@@ -5,7 +5,7 @@ description: "Align a repository to the AGENTS.md contract: graph, focus holon a
 
 # align — aligning a repository to the AGENTS.md contract
 
-**Use when:** the user says "align this repo", "verstak align", "set up AGENTS.md", "update AGENTS.md", "bring this project up to standard"; unasked only in a repository marked by our cover (`verstak`'s `Start`), on the signs `door-start`, `Alignment`, names (a cover older or below this file's contract, or missing what the harness you run in needs — `verstak`'s Survey); a repository without our cover — never unasked, only on the person's word for it; a `Project` slot left `open` (round 2); an `AGENTS.md` line contradicting the method or retelling it.
+**Use when:** the user says "align this repo", "connect this project to Verstak", "verstak align", "set up AGENTS.md", "update AGENTS.md", "bring this project up to standard"; unasked only in a repository marked by our cover (`verstak`'s `Start`), on the signs `door-start`, `Alignment`, names (a cover older or below this file's contract, or missing what the harness you run in needs — `verstak`'s Survey); a repository without our cover — never unasked, only on the person's word for it; a `Project` slot left `open` (round 2); an `AGENTS.md` line contradicting the method or retelling it.
 
 **Grounding:** knowledge passed forward sits where the next session meets it and points rather than copies. `AGENTS.md` holds repository facts and the way into the graph and `verstak`. Decisions go on nodes, the conversation in the alignment case.
 
