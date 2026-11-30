@@ -163,6 +163,12 @@ without a grant answers with the sign-in address (the bridge also prints it and 
 open a browser); after sign-in the next call goes through. Nothing to copy or register; a
 plugin update brings the new bridge.
 
+**The Codex app and `spawn node ENOENT`.** The app, started outside a terminal, doesn't see
+the shell's `PATH`, so a `node` installed by nvm or the like isn't found. Link it where the
+app looks — `ln -s "$(command -v node)" /usr/local/bin/node` (may need `sudo`) — or register
+the manual entry below with the absolute path from `command -v node` as its command (it then
+overrides the plugin's entry, as the next paragraph says).
+
 **Switching from the manual path:** remove the old entry and the flat skill —
 `codex mcp remove verstak` and `npx skills remove verstak --global`. A `[mcp_servers.verstak]`
 entry left in `config.toml` silently overrides the plugin's server (`codex mcp list` shows
@@ -426,10 +432,18 @@ the connection are picked up, then to start the new session with the `verstak` d
 
 In the fresh session the user calls the `verstak` door and says what they want in their
 own words. The agent checks the connection — `verstak_realm(action="list")` answers with
-the graphs — and the door leads from there. A repository they want on verstak they ask for
-by name ("/verstak align this repo"): the `align` method brings it to the verstak standard
-(`AGENTS.md` + session rituals) and seeds the graph with the structure the codebase already
-shows. Nothing offers it unasked.
+the graphs — and tells the person, in three short lines and plain words:
+
+- signed in as whom;
+- their memory is one across their sessions and harnesses on this account; the harness's
+  own memory (Claude Code's `MEMORY.md`) stays beside it, local to that harness;
+- this folder stays quiet until they ask: saying "connect this project to Verstak" turns it
+  on here.
+
+Not the setup's mechanics (blocked tools, entry names): they read as "Verstak is off".
+"Connect this project to Verstak" runs the `align` method: it brings the repository to the
+verstak standard (`AGENTS.md` + session rituals) and seeds the graph with the structure the
+codebase already shows. Nothing does it unasked.
 
 ## 6. Optional: refuse the blocking question tool outside covered repositories
 
