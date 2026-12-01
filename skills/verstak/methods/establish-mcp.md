@@ -22,7 +22,7 @@ node ~/.verstak-bridge/verstak-bridge.mjs doctor      # or: node BRIDGE doctor
 
 Changes nothing. Run it from the project directory: it reports the build, the server and the grant, the harness config entries, and a "subagents" section for the project's agent files. **Do what it says**: every mismatch comes with its fix command. Quote the build from its first line (`vX.Y.Z+hash`) when discussing a breakage. Its report is for you, not the person: never retell its mechanics (blocked tools, entry names, `disallowedTools`) — they read as "Verstak is off"; tell the outcome as `Once the graph answers` says.
 
-**A Claude Code subagent file with its own `tools:` list**: doctor's block adds the satellite entry and `disallowedTools`, but not the satellite's tools to that list — add `mcp__verstak-sub-<agent>__*` to `tools:` yourself, else the satellite bridge starts and the subagent sees no graph tool. Whether Claude Code honours that wildcard in `tools:` is unobserved: after a restart, a subagent run whose `verstak_me` answers is the check; it sees no graph tool → list the satellite's tools by name.
+**A Claude Code subagent file with its own `tools:` list**: doctor's block adds the satellite entry and `disallowedTools`, but not the satellite's tools to that list — add `mcp__<entry name>__*` to `tools:` yourself — the entry's key as the file carries it (`verstak-sub-<agent>` by doctor's block, a custom one kept), else the satellite bridge starts and the subagent sees no graph tool. Whether Claude Code honours that wildcard in `tools:` is unobserved: after a restart, a subagent run in which a graph read its entry keeps (`verstak_look`, or any tool its `--tools` leaves) answers is the check; it sees no graph tool → list the satellite's tools by name (`mcp__<entry name>__<tool>`).
 
 ## No bridge or no entry — install it
 
@@ -122,4 +122,4 @@ What the bridge doesn't advise on its own:
 
 **Tell the person what now holds**, in three short lines and their words: signed in as whom (`verstak_me(action="whoami")`); their memory is one across their sessions and harnesses on this account, beside the harness's own memory (Claude Code's `MEMORY.md`), which stays with that harness; and in this folder — a repository without our cover stays quiet until they ask, and saying "connect this project to Verstak" turns it on here (`methods/align.md`). Say how, don't offer it or do it unasked (the door, `Start`). Never "mark", "cover", "align" or a tool name to them.
 
-Transport is not the work: back to the door's `Start` — orient before answering anything (`methods/entry.md`); in a repository, `methods/align.md`.
+Transport is not the work: back to the door's `Start` — orient before answering anything (`methods/entry.md`); in a repository, whether align is due is the door's Survey, never this method's word.
