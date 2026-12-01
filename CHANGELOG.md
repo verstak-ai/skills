@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.9.1](https://github.com/verstak-ai/skills/compare/v4.9.0...v4.9.1) (2026-12-01)
+
+
+### Bug Fixes
+
+* the bridge core synced to the sibling's 8.17.1 — the OpenCode plugin keeps the delivery's MCP entry while it has no bridge; a card's repeat is muted only for the card answered ([#474](https://github.com/verstak-ai/skills/issues/474)) ([7f0289e](https://github.com/verstak-ai/skills/commit/7f0289e0c0fadf2a3af8db4ae177ed832d6e36f0))
+
 ## [4.9.0](https://github.com/verstak-ai/skills/compare/v4.8.2...v4.9.0) (2026-12-01)
 
 
