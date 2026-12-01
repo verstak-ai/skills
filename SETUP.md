@@ -164,10 +164,9 @@ open a browser); after sign-in the next call goes through. Nothing to copy or re
 plugin update brings the new bridge.
 
 **The Codex app and `spawn node ENOENT`.** The app, started outside a terminal, doesn't see
-the shell's `PATH`, so a `node` installed by nvm or the like isn't found. Link it where the
-app looks — `ln -s "$(command -v node)" /usr/local/bin/node` (may need `sudo`) — or register
-the manual entry below with the absolute path from `command -v node` as its command (it then
-overrides the plugin's entry, as the next paragraph says).
+the shell's `PATH`, so a `node` installed by nvm or the like isn't found. Start Codex from a
+shell where `node` is found — `doctor` names the same fix. The plugin's entry takes no
+absolute path.
 
 **Switching from the manual path:** remove the old entry and the flat skill —
 `codex mcp remove verstak` and `npx skills remove verstak --global`. A `[mcp_servers.verstak]`
