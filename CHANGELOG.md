@@ -1,5 +1,14 @@
 # Changelog
 
+## [4.8.2](https://github.com/verstak-ai/skills/compare/v4.8.1...v4.8.2) (2026-12-01)
+
+
+### Bug Fixes
+
+* setup ends in plain words — who signed in, one memory, how to connect the project; subagent tools: list and the Codex app's node path ([#468](https://github.com/verstak-ai/skills/issues/468)) ([96749d3](https://github.com/verstak-ai/skills/commit/96749d31e1dede08da58e5d9634eb2ca376fa71b))
+* the subagent tools: check probes a graph read its entry keeps; establish-mcp leaves align to the door's Survey ([#471](https://github.com/verstak-ai/skills/issues/471)) ([7a64183](https://github.com/verstak-ai/skills/commit/7a64183e158961beb504d9d1442341b923fa510d))
+* unwitnessed setup steps narrowed — the subagent tools: step names its check, the Codex app's node error points to doctor's fix ([#470](https://github.com/verstak-ai/skills/issues/470)) ([9a05309](https://github.com/verstak-ai/skills/commit/9a05309117f87f5af8af6d1a69f8dbd184351680))
+
 ## [4.8.1](https://github.com/verstak-ai/skills/compare/v4.8.0...v4.8.1) (2026-11-28)
 
 
