@@ -14,7 +14,7 @@ import {
 } from "./bridge-io.ts";
 import { createChildren } from "./children.ts";
 import { answerHalt } from "./cuts.ts";
-import { listInBackground, waitListed } from "./firstlist.ts";
+import { listedKind, listInBackground, waitListed } from "./firstlist.ts";
 import { type Halted, idleHalf, type SpawnBasis, type ToolsHalf } from "./half.ts";
 import { createHandoff } from "./handoff.ts";
 import * as holder from "./holder.ts";
@@ -483,6 +483,7 @@ export async function setupTools(
       // A lead ends as by the launcher's revoke — its bridge takes the seat off; any other child's bridge goes down with it.
       if (!(slot.satelliteOf && leads.heard(child, "stopped", slot.place))) forget(child);
     },
+    listed: firstListed.then(() => listedKind(state.serverSeen, state.listed)),
     async stop() {
       stopped = true;
       reap();

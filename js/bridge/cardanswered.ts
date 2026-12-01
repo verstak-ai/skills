@@ -1,8 +1,9 @@
 // A card this session already answered (graph @nks/nks-dev, node #10328): the bridge saw its
 // own case-tool answer go out and succeed, so a later repeat of that card (repeat: true) enters
 // no turn — the agent would answer twice. Only what this process saw; the case is not read. A card
-// is its case (id, or graph and number) and its key or entry: the same number in another graph is
-// another card.
+// is its case (id, or graph and number) and its entry — the ask the answer names by in_reply_to,
+// which the surface requires of an answer (#6876): the same number in another graph is another
+// card, and another card on the same key — a clarification asked under it — is another too (#11647).
 import { tool } from "../delivery/index.ts";
 import { type Frame } from "../shared/channel.ts";
 import { scoped } from "../shared/scope.ts";
@@ -40,18 +41,15 @@ const casesOf = (realm: unknown, room: unknown, id: unknown): string[] => {
   return [...(uuid && UUID_RE.test(uuid) ? [`id:${uuid}`] : []), ...(r && n ? [`${r}#${n}`] : [])];
 };
 
-/** After the reply: a successful answer of this session marks its card by key and by entry. */
+/** After the reply: a successful answer of this session marks the ask it named by in_reply_to. */
 export function noteCardAnswer(msg: JsonRpcMessage, reply: JsonRpcMessage): void {
   if (msg.params?.name !== tool("case") || reply.error || reply.result?.isError) return;
   const a = obj(msg.params?.arguments);
-  if (a.action !== "answer") return;
-  const uuid = UUID_RE.test(text(a.room));
-  const key = text(a.key);
   const entry = digits(a.in_reply_to);
-  for (const c of casesOf(a.realm, uuid ? null : a.room, uuid ? a.room : null)) {
-    if (key) mark(`${c}|k:${key}`);
-    if (entry) mark(`${c}|e:${entry}`);
-  }
+  if (a.action !== "answer" || !entry) return;
+  const uuid = UUID_RE.test(text(a.room));
+  for (const c of casesOf(a.realm, uuid ? null : a.room, uuid ? a.room : null))
+    mark(`${c}|e:${entry}`);
 }
 
 /** A server repeat of a card this session answered: logged, and true — it goes to no one. */
@@ -61,13 +59,8 @@ export function answeredRepeat(frame: Frame | null): boolean {
   const r = obj(f.room);
   // case records name the case by seq, and its graph on the room (the envelope's as a fallback)
   const cases = casesOf(r.realm ?? f.realm, r.seq ?? r.number, r.id);
-  const line = obj(f.line);
-  const key = text(line.key ?? f.key);
-  const entry = digits(f.entry_id ?? line.entry_id);
-  const hit = cases.some(
-    (c) =>
-      (!!key && S.answered.has(`${c}|k:${key}`)) || (!!entry && S.answered.has(`${c}|e:${entry}`)),
-  );
+  const entry = digits(f.entry_id ?? obj(f.line).entry_id);
+  const hit = !!entry && cases.some((c) => S.answered.has(`${c}|e:${entry}`));
   if (hit)
     log(`card repeat ${String(frame.id ?? "?")} of a card this session answered — not raised`);
   return hit;
