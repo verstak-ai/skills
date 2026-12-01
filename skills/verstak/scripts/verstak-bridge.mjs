@@ -252,7 +252,7 @@ var spawnedForSchema = (description) => ({
 });
 
 // js/delivery/version.ts
-var VERSION = "4.9.0";
+var VERSION = "4.9.1";
 var BUILD_MARK = "verstak-build";
 var CHANNEL_MARK = "verstak-build:release";
 
@@ -6713,26 +6713,19 @@ var casesOf2 = (realm, room, id) => {
 function noteCardAnswer(msg, reply2) {
   if (msg.params?.name !== tool("case") || reply2.error || reply2.result?.isError) return;
   const a = obj3(msg.params?.arguments);
-  if (a.action !== "answer") return;
-  const uuid = UUID_RE.test(text3(a.room));
-  const key3 = text3(a.key);
   const entry = digits(a.in_reply_to);
-  for (const c of casesOf2(a.realm, uuid ? null : a.room, uuid ? a.room : null)) {
-    if (key3) mark(`${c}|k:${key3}`);
-    if (entry) mark(`${c}|e:${entry}`);
-  }
+  if (a.action !== "answer" || !entry) return;
+  const uuid = UUID_RE.test(text3(a.room));
+  for (const c of casesOf2(a.realm, uuid ? null : a.room, uuid ? a.room : null))
+    mark(`${c}|e:${entry}`);
 }
 function answeredRepeat(frame2) {
   if (frame2?.type !== "message" || frame2.repeat !== true || !S4.answered.size) return false;
   const f = frame2;
   const r = obj3(f.room);
   const cases = casesOf2(r.realm ?? f.realm, r.seq ?? r.number, r.id);
-  const line = obj3(f.line);
-  const key3 = text3(line.key ?? f.key);
-  const entry = digits(f.entry_id ?? line.entry_id);
-  const hit = cases.some(
-    (c) => !!key3 && S4.answered.has(`${c}|k:${key3}`) || !!entry && S4.answered.has(`${c}|e:${entry}`)
-  );
+  const entry = digits(f.entry_id ?? obj3(f.line).entry_id);
+  const hit = !!entry && cases.some((c) => S4.answered.has(`${c}|e:${entry}`));
   if (hit)
     log(`card repeat ${String(frame2.id ?? "?")} of a card this session answered — not raised`);
   return hit;
