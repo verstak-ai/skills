@@ -144,7 +144,7 @@ test("a server clock notice reads as one English line of facts, unknowns named",
   assert.match(card, /^card unanswered: case #7 \(id: r-1, graph: nks-dev\) \[12\], key: t1; /);
   assert.match(
     card,
-    /addressee: @tester:proba \(id: s-1, role: 48\); listening: no; last move: unknown; role called: yes/,
+    /addressee: @tester:proba \(id: s-1, role: 48\); listening: no; role called: yes/,
   );
   const due = frameToText(notice("line_due", { holder: {}, escalated: "x" }), "");
   assert.match(

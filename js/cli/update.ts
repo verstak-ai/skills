@@ -37,6 +37,7 @@ export async function runUpdate(argv: string[]): Promise<void> {
   if (latest.error) out(cw().downloadFailed(latest.error));
   if (latest.downloaded.length) for (const p of latest.downloaded) out(cw().placed(p));
   else out(cw().nothingPlaced(homeBridgePath()));
+  for (const note of latest.notes ?? []) out(note);
   harnessReport();
   out("");
   out(cw().next());

@@ -1,8 +1,8 @@
 // The agent's end on the harness's word (graph @nks/nks-dev, nodes #7493, #9232): its seats go
 // at once, by the same stop as after the death window — its own socket's token (deadstop.ts),
 // so a bridge of another machine that took the name while the end awaited its exits keeps its
-// seat. Only an api without the stop, or a run whose main seat is not among its own, revokes by
-// name (caseexit.ts).
+// seat. Only a run whose main seat is not among its own (no socket of its own) revokes by name
+// (caseexit.ts).
 import { type SeatKey } from "../shared/seat.ts";
 import { revokeOwnPlaces, type Revokes } from "./caseexit.ts";
 import { dropConfirmed, seatKeyOf } from "./deadseat.ts";
@@ -44,16 +44,11 @@ export async function endOnWord(
       settleMoved(places, main, socket);
       return { end: none, left: [] };
     }
-    // The api refused the event (endreport.ts): not ended, no fallback, no window to repeat it.
+    // The api refused the event (endreport.ts): not ended, no window to repeat it.
     if (how === "refused")
       return { end: { ...none, failed: places.map((s) => s.name ?? "") }, left: [] };
-    if (how === "unknown") {
-      log(
-        `${seatKeyOf(main)}: the stop by its token did not answer: ${why} — the window repeats it`,
-      );
-      return { end: { ...none, failed: places.map((s) => s.name ?? "") }, left: places };
-    }
-    log(`${seatKeyOf(main)}: no stop by token on this api (${why}) — a revoke by name`);
+    log(`${seatKeyOf(main)}: the end by its token did not end it: ${why} — the window repeats it`);
+    return { end: { ...none, failed: places.map((s) => s.name ?? "") }, left: places };
   }
   const end = await revokeOwnPlaces(places);
   return { end, left: dropConfirmed(places, end.revoked) };

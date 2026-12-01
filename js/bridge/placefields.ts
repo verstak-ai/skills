@@ -56,9 +56,16 @@ export function noteSatelliteOf(address: string, id: string | null): void {
   P.satelliteOfId = CFG.satellite && id ? id : "";
 }
 
+/** A model name as the seat carries it: without the vendor prefix; "" — none. */
+export const seatModelOf = (m: unknown): string =>
+  typeof m === "string" && m.trim() ? m.trim().replace(/^[^/]*\//, "") : "";
+
+/** The model the seat's next register names ("" — none). */
+export const seatModel = (): string => P.model;
+
 /** The model from the stand call, without the vendor prefix. */
 export function rememberModel(m: unknown): void {
-  if (typeof m === "string" && m.trim()) P.model = m.trim().replace(/^[^/]*\//, "");
+  if (seatModelOf(m)) P.model = seatModelOf(m);
 }
 
 /**

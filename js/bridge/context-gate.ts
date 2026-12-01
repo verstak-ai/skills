@@ -10,7 +10,7 @@ import {
   recoveryFault,
   recoverySeat as seat,
 } from "./context-state.ts";
-import { sameRealm } from "./realms.ts";
+import { canonRealm, realmRelation, resolvedRealm } from "./realms.ts";
 import { emit } from "./streams.ts";
 import { toolDeclaresAction } from "./toolsync.ts";
 import type { JsonRpcMessage } from "./types.ts";
@@ -87,7 +87,7 @@ export function contextCall(msg: JsonRpcMessage): Promise<JsonRpcMessage> | null
     const place = usagePlace();
     const own = seat();
     return (async () => {
-      const valid =
+      const seatOk =
         place &&
         own &&
         Object.keys(args).every((k) =>
@@ -96,9 +96,16 @@ export function contextCall(msg: JsonRpcMessage): Promise<JsonRpcMessage> | null
         (args.karta === undefined ||
           String(args.karta).replace(/^#/, "") === String(place.karta).replace(/^#/, "")) &&
         (args.name === undefined || args.name === place.name) &&
-        args.realm !== undefined &&
-        sameRealm(args.realm, place.realm);
-      if (!valid || seat() !== own || current() !== r) return answer(msg, refusalReason(), true);
+        args.realm !== undefined;
+      const rel = place ? realmRelation(args.realm, place.realm) : "other";
+      const live = seat() === own && current() === r;
+      // A short address the bridge has not linked is not guessed (no list read here, #10740):
+      // the refusal names the seat's full address so the next call passes.
+      if (seatOk && live && rel === "unknown") {
+        const held = resolvedRealm(place.realm) ? canonRealm(place.realm) : String(place.realm);
+        return answer(msg, words(CONTEXT_GATE).alias(String(args.realm), held), true);
+      }
+      if (!seatOk || rel !== "same" || !live) return answer(msg, refusalReason(), true);
       try {
         if (r) finishRecovery(r);
       } catch (e) {

@@ -2,7 +2,9 @@
 // #8622, #8616, #8621): a subscription per seat channel, the table channel_id → the session
 // holding it; a frame goes to that session only and is acked {channel_id, sub, seq}, a repeat
 // of its id is acked and goes to no one; a frame without a channel — the journal, no one.
+import { CHANNEL } from "../delivery/index.ts";
 import { type Frame, holdSocket, statusUrl } from "../shared/channel.ts";
+import { words } from "../shared/lang.ts";
 import { closedBy, type Ends, refusedBy } from "./muxends.ts";
 import { type FrameRoutes, routeFrame } from "./muxframe.ts";
 import { lifeOfLetGo } from "./muxlifecheck.ts";
@@ -11,6 +13,7 @@ import { pauseOf } from "./muxprobe.ts";
 import { asSeatFrame, deliver, earlyLines, holdEarly, type Sub } from "./muxsub.ts";
 import { createTable, type SubTable } from "./muxtable.ts";
 import { createTicker, type Ticker } from "./muxtick.ts";
+import { log } from "./streams.ts";
 
 export interface Mux extends Pick<SubTable, "liveOf" | "heldOf" | "settled"> {
   readonly link: Link;
@@ -132,11 +135,27 @@ export function createMux(url: string, onSocket?: (s: Sub) => void): Mux {
   const life = (channel: string, f: Frame): void => lifeOfLetGo(link, channel, f);
   const routes: FrameRoutes = { byRef, byChannel, hello, refused, closed, frame, life };
 
+  // As a 4000 from the server: «another holds the channel» — the holding session named.
+  function refuseTwice(s: Sub, held: Sub): void {
+    const sid = held.sessionId();
+    const text = words(CHANNEL).twice(sid ? `${held.scope} (${sid})` : held.scope);
+    log(`dispatcher: ${text}`);
+    Object.assign(s, { closed: true, live: false });
+    // After holdChannel has returned its holder: the word finds the holding as a 4000 would.
+    queueMicrotask(() => {
+      s.o.onNote?.(text);
+      (s.o.onEvicted ?? s.o.onDeadToken)(4000);
+    });
+  }
+
   return {
     link,
     ticker,
     add(s) {
       onSockets.delete(s.secret);
+      // A second session on a held channel would take its frames silently (#310): refused aloud.
+      const held = active().find((x) => x.secret === s.secret && x.scope !== s.scope && !x.handing);
+      if (held) return refuseTwice(s, held);
       subs.add(s);
       subscribe(s);
     },

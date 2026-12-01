@@ -1,5 +1,7 @@
 // Hold state (hold.ts) per bridge session (shared/scope.ts): in the machine daemon each
 // session has its own channel socket and place doors, like separate bridge processes.
+import { createHash } from "node:crypto";
+
 import { type Holder } from "../shared/channel.ts";
 import { scoped } from "../shared/scope.ts";
 import { type ChannelEvent, type Door } from "./door.ts";
@@ -16,6 +18,8 @@ export const H = scoped(() => ({
   door: null as Door | null,
   currentKey: null as string | null,
   currentUrl: null as string | null,
+  lastGenUrl: null as string | null,
+  holderSeq: 0,
   currentStatusUrl: null as string | null,
   /** key of the place taken from this bridge by close 4000 */
   evictedKey: null as string | null,
@@ -55,6 +59,26 @@ export const H = scoped(() => ({
   /** seats a stand call in flight took or bound again (connect, register answered): a stop meanwhile takes them off */
   taken: null as { realm: string; karta: string; name: string }[] | null,
 }));
+
+let holderSeqCounter = 0;
+
+/** Irreversible 16-hex fingerprint of a channel socket URL — rotates on every take/reissue (#11537). */
+export const holderGenOf = (url: string | null | undefined): string | null =>
+  url ? createHash("sha256").update(url).digest("hex").slice(0, 16) : null;
+
+/** Current live holder generation and monotonic sequence: null once evicted (4000) or released. */
+export function currentHolderGen(): { gen: string; seq: number } | null {
+  if (!H.holder || H.evictedKey || !H.currentUrl) return null;
+  if (H.currentUrl !== H.lastGenUrl) {
+    H.lastGenUrl = H.currentUrl;
+    H.holderSeq = ++holderSeqCounter;
+  }
+  const gen = holderGenOf(H.currentUrl);
+  return gen ? { gen, seq: H.holderSeq } : null;
+}
+
+/** Current live holder generation string (or null). */
+export const holderGeneration = (): string | null => currentHolderGen()?.gen ?? null;
 
 /** A channel connect or register answered: the seat goes into the stand call's list, if one runs. */
 export function noteTaken(a: Record<string, unknown>): void {

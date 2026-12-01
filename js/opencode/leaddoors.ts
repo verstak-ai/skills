@@ -44,7 +44,7 @@ export interface Leads {
   goneWhy(child: string): string | undefined;
   /** The child's bridge word: "held" names the seat. true — the child is ended, do not deliver to it. */
   heard(child: string, kind: unknown, place?: Place | null): boolean;
-  /** A child of a previous plugin instance returns as a lead — with its errand case, said turn, last text. */
+  /** A child of a previous plugin instance returns as a lead — with its errand case and said turn. */
   back(child: string, was: Partial<Snapshot> & { name?: string; of?: Place | null }): void;
   /** The seat could not be returned — the bridge goes down, the parent gets a word without a wake-up. */
   fail(child: string, why: string): Promise<void>;
@@ -73,14 +73,11 @@ export interface Released {
 export interface RunEnd {
   failed: string[];
   revoked: SeatKey[];
-  /** The platform ids of the seats the run's end covered: a child_ended names its child by them. */
-  ids?: string[];
 }
 
 /** Its cases are not here: whether a leave is the last, the platform says (casesleft.ts). */
 export interface Snapshot {
   noted: boolean;
-  last?: string;
   /** A leave accepted and waiting for its turn's end — it must survive a reload (№1317 [19]). */
   leaving?: string;
 }
@@ -138,8 +135,7 @@ export function leadDoors(
       if (!got?.ended) return null;
       // A bare name (an older bridge) is no seat: it confirms nothing.
       const revoked = (got.revoked ?? []).filter((k: any) => typeof k?.name === "string");
-      const ids = (got.ids ?? []).filter((id: unknown) => typeof id === "string");
-      return { failed: got.failed ?? [], revoked, ids };
+      return { failed: got.failed ?? [], revoked };
     },
     sits: (child, realm) => casesLeft(slots.get(child)?.bridge, realm),
     seal: (child) => end(child, null),

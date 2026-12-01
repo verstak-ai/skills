@@ -16,9 +16,8 @@ export interface LostEntry {
   moved?: boolean;
   of?: { realm: string; karta: string; name: string } | null;
   noted?: boolean;
-  /** The child's seat name and last text — the outcome at the end after a reload. */
+  /** The child's seat name — its revoke by name before "held" after a reload. */
   name?: string;
-  last?: string;
   /** A leave accepted before the stop, waiting for its turn's end — the end must still come (№1317 [19]). */
   leaving?: string;
   /** When the session stood on the seat (its hold record's stoodAt): the era two markers are judged by (case №954). */
@@ -26,7 +25,7 @@ export interface LostEntry {
 }
 
 /**
- * A marker record: a child carries the root's seat, the told turn, its seat name and last text.
+ * A marker record: a child carries the root's seat, the told turn and its seat name.
  * A former record's errand case (room) is not read: the platform says which cases are left.
  */
 export const entryOf = (e: LostEntry): LostEntry => ({
@@ -41,7 +40,6 @@ export const entryOf = (e: LostEntry): LostEntry => ({
         of: e.of ?? null,
         ...(e.noted ? { noted: true } : {}),
         ...(e.name ? { name: e.name } : {}),
-        ...(e.last ? { last: e.last } : {}),
         ...(e.leaving ? { leaving: e.leaving } : {}),
       }
     : {}),

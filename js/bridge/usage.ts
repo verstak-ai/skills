@@ -6,13 +6,14 @@
 // tact instead (#8617), register only for the skill set. The last snapshot bypasses the
 // threshold before the seat is left or closed: a closed seat answers 404.
 import { envName, method, USAGE } from "../delivery/index.ts";
-import { HOSTED_CLIENTS, OPENCODE_CLIENT } from "../shared/clients.ts";
+import { OPENCODE_CLIENT, usageClient } from "../shared/clients.ts";
 import { words } from "../shared/lang.ts";
 import { bindScope, scoped } from "../shared/scope.ts";
 import { harnessName } from "./client.ts";
 import { observeContext, observeSkill } from "./context-gate.ts";
 import { isParked } from "./hold.ts";
 import { onDispatcher, tickFor } from "./muxhold.ts";
+import { followSeatModel } from "./passportmodel.ts";
 import { rememberUsage } from "./placefields.ts";
 import { registerMove } from "./ratelimit.ts";
 import { skillsNeedRegister } from "./skillwatch.ts";
@@ -58,32 +59,34 @@ async function publish(place: Standing, u: Usage | null): Promise<boolean> {
   return ok;
 }
 
-/** `method("usage") {tokens?, input?, output?, cache_read?, cache_write?, model?, context?, window?}`. */
-export async function runUsage(msg: JsonRpcMessage): Promise<JsonRpcMessage> {
-  const answer = (result: Record<string, unknown>): JsonRpcMessage => ({
-    jsonrpc: "2.0",
-    id: msg.id,
-    result,
-  });
-  if (!HOSTED_CLIENTS.has(harnessName()))
-    return answer({
+/** Apply a usage snapshot inside the current session scope (MCP usage method or harness hook). */
+export async function applyUsage(
+  params: Record<string, unknown>,
+  forceRegister = false,
+): Promise<{ pushed: boolean; usage: Usage | null; why?: string; observed?: boolean }> {
+  if (!usageClient(harnessName()))
+    return {
       pushed: false,
       usage: null,
       why: words(USAGE).notHosted(),
-    });
-  const params = (msg.params ?? {}) as Record<string, unknown>;
+    };
   if (harnessName() === OPENCODE_CLIENT) {
     await observeContext(params);
     await observeSkill(params.recovery);
   }
-  if (params.recovery) return answer({ observed: true });
+  if (params.recovery) return { pushed: false, usage: null, observed: true };
   const u = usageOf(params);
-  if (!u)
-    return answer({
+  if (!u) {
+    if (forceRegister) {
+      const s = usagePlace();
+      if (s) return { pushed: await publish(s, null), usage: null };
+    }
+    return {
       pushed: false,
       usage: null,
       why: words(USAGE).noNumbers(),
-    });
+    };
+  }
   const s = usagePlace();
   const gap = !!s && Date.now() - U.at >= MIN_GAP_MS;
   const bytes = Buffer.byteLength(JSON.stringify(u));
@@ -92,16 +95,34 @@ export async function runUsage(msg: JsonRpcMessage): Promise<JsonRpcMessage> {
     // is not kept for the next register; a changed skill set still registers, with the last
     // snapshot within the limit, if any (#8620).
     log(`usage: ${bytes} bytes, over ${USAGE_MAX} — not sent, not kept`);
-    if (gap && s && skillsNeedRegister(s)) await publish(s, null);
-    return answer({ pushed: false, usage: u, why: words(USAGE).tooLarge(USAGE_MAX) });
+    if (s && (forceRegister || (gap && skillsNeedRegister(s)))) await publish(s, null);
+    return { pushed: false, usage: u, why: words(USAGE).tooLarge(USAGE_MAX) };
   }
   U.latest = u;
   rememberUsage(u);
-  const tact = !!s && byTact(u);
-  // register stays for a changed skill set; the numbers it no longer carries under the dispatcher.
-  const due = gap && ((!tact && moved(U.published, u)) || (!!s && skillsNeedRegister(s)));
+  if (s && u.model) void followSeatModel(u.model, s.realm).catch(() => {}); // #334
+  const tact = !forceRegister && !!s && byTact(u);
+  // register stays for a changed skill set or an attribute capability change (e.g. stop.ack).
+  const due =
+    forceRegister || (gap && ((!tact && moved(U.published, u)) || (!!s && skillsNeedRegister(s))));
   const registered = due && s ? await publish(s, u) : false;
-  return answer({ pushed: tact || registered, usage: u });
+  return { pushed: tact || registered, usage: u };
+}
+
+/** `method("usage") {tokens?, input?, output?, cache_read?, cache_write?, model?, context?, window?}`. */
+export async function runUsage(msg: JsonRpcMessage): Promise<JsonRpcMessage> {
+  const answer = (result: Record<string, unknown>): JsonRpcMessage => ({
+    jsonrpc: "2.0",
+    id: msg.id,
+    result,
+  });
+  const got = await applyUsage((msg.params ?? {}) as Record<string, unknown>);
+  if (got.observed) return answer({ observed: true });
+  return answer({
+    pushed: got.pushed,
+    usage: got.usage,
+    ...(got.why ? { why: got.why } : {}),
+  });
 }
 
 const numbers = (u: Usage | null): string => JSON.stringify({ ...u, at: null });

@@ -27,7 +27,7 @@ export const createHandoff =
     if (!s?.child || !s.satelliteOf || !s.holding) return false;
     if (!home || !to?.directory || to.directory === home.directory) return false;
     const was = d.leads.handoff(session);
-    [s.noted, s.last] = [was.noted, was.last];
+    s.noted = was.noted;
     // The child's calls in the new folder wait for the marker (children.ts, settled), not stand a second satellite.
     handOver(
       session,

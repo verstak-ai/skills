@@ -23,6 +23,6 @@ const verdict = (cut: LineCut): string => {
 export const LINE_LIMIT: Readonly<Record<Lang, LineLimitWords>> = {
   en: {
     tooLong: (size, limit, cut) =>
-      `the server's answer is ${size} MB, over the harness's line limit (${limit} MB); the bridge did not pass it on, so as not to break the MCP transport. Nothing broke: the next calls go as before. ${verdict(cut)}. Narrow the call: one graph instead of realm="*", fold=true, limit`,
+      `the server's answer is ${size} MB, over the harness's line limit (${limit} MB); the bridge did not pass it on, so as not to break the MCP transport. Nothing broke: the next calls go as before. ${verdict(cut)}. Narrow the call: a smaller limit or narrower selection fields — those this tool accepts`,
   },
 };

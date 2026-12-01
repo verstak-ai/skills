@@ -124,6 +124,11 @@ export function createRootSeats(d: RootSeatDoors): RootSeats {
       d.cancel(session);
       seatings.get(session)?.abort.abort();
     },
+    revive(session) {
+      dead.delete(session);
+      told.delete(session);
+      seatings.delete(session);
+    },
     stop() {
       stopped = true;
       again.clear();

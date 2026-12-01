@@ -19,7 +19,7 @@ import { H, stoppedInMove } from "./holdstate.ts";
 import { holdWords } from "./holdwords.ts";
 import { listenBlock } from "./listen.ts";
 import { normKarta } from "./names.ts";
-import { dropExtra, extraIn, extraPlaces } from "./places.ts";
+import { dropExtra, extraIn } from "./places.ts";
 import { otherRealm } from "./realms.ts";
 import { lateSeat } from "./runend.ts";
 import { rememberedPlace, replyText } from "./standing.ts";
@@ -201,18 +201,8 @@ export function absorbRevokeReply(msg: JsonRpcMessage, reply: JsonRpcMessage): J
   setRevokingOwn(false);
   settleBesideRevoke(msg);
   const a = msg.params.arguments;
-  if (reply?.error || reply?.result?.isError) {
-    // The server keeps the channel's main seat while other graphs' seats stand on it
-    // (graph @nks/nks-dev, nodes #5186, #5838): say what holds the channel.
-    const held = extraPlaces().map((p) => p.door.key);
-    const content = reply.result?.content;
-    if (revokesOwn(msg) && held.length && Array.isArray(content))
-      content.push({
-        type: "text",
-        text: words(ABSORB).mainSeatHeld(state.standing?.name, held.join(", ")),
-      });
-    return reply;
-  }
+  // A refusal is the server's word as it came (a seat ends whole, #11446).
+  if (reply?.error || reply?.result?.isError) return reply;
   const beside = extraIn(a.realm);
   if (beside && names(a, beside.standing)) {
     // Another graph's seat revoked by us: drop its door and record, the channel stays (#5838).

@@ -12,5 +12,12 @@ export const SECTIONS = {
   /** A push to the trunk — the merge word on a push to main or master, before the merge heading. */
   trunk: (h: string): boolean => /push/i.test(h) && /main|master|trunk/i.test(h),
   /** The persistence rules — the memory guard's refusal. */
-  persist: (h: string): boolean => /persistence/i.test(h),
+  persist: (h: string): boolean => /persistence|where meaning lives/i.test(h),
 } as const;
+
+/**
+ * The repository's layout label — the gotchas' home the memory guard's refusal points to: a
+ * "**Layout**" item or heading, as it stands in the file. None — null.
+ */
+export const LAYOUT_LABEL = (text: string): string | null =>
+  /\*\*(Layout)\*\*|^#{1,6}\s+(Layout)\s*$/m.exec(text)?.slice(1).find(Boolean) ?? null;

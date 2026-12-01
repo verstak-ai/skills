@@ -27,3 +27,10 @@ export const SKILLS_ROOT_ENV = envName("SKILLS_ROOT");
 // A set is recognised by the delivery bridge inside it, at `<root>/<BRIDGE_SKILL>/scripts/<BRIDGE_FILE>`
 // (bridge/skillset.ts, opencode/skillread.ts, #6847).
 export const HOSTED_CLIENTS: ReadonlySet<string> = new Set([PI_CLIENT, OPENCODE_CLIENT]);
+
+/** Antigravity harness (CLI, App, IDE): hooks deliver usage and confirm stop via the daemon (#11537). */
+export const isAntigravityClient = (name: string): boolean => /antigravity|\bagy\b/i.test(name);
+
+/** Clients whose usage snapshots the bridge accepts into attrs.usage. */
+export const usageClient = (name: string): boolean =>
+  HOSTED_CLIENTS.has(name) || isAntigravityClient(name);

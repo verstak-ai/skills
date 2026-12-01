@@ -14,6 +14,7 @@ import type { Plugin } from "@opencode/plugin";
 import { OPENCODE, PLUGIN, PRODUCT } from "../delivery/index.ts";
 import { markFrame } from "../shared/frame-text.ts";
 import { words } from "../shared/lang.ts";
+import { createArchive } from "./archive.ts";
 import { authDir } from "./bridge-io.ts";
 import { setupChannel } from "./channel.ts";
 import { setupCommands } from "./commands.ts";
@@ -23,20 +24,23 @@ import { directWord, standDirect } from "./direct.ts";
 import { idleHalf } from "./half.ts";
 import { createHalts } from "./halts.ts";
 import { createHookContext } from "./hook-context.ts";
-import { homeOf, sessionDirectory } from "./host.ts";
+import { homeOf } from "./host.ts";
 import { createKeepAlive, keepaliveTitle } from "./keepalive.ts";
 import { teller } from "./leaddoors.ts";
 import { channelEnds } from "./leadends.ts";
+import { guardMcpEntries } from "./mcp-entries.ts";
 import { sliceBy } from "./mindslice.ts";
 import { annotate } from "./notice.ts";
 import { createOnboardStart } from "./onboardstart.ts";
 import { createPulseFeed } from "./pulse.ts";
+import type { EndEvent } from "./putdown.ts";
 import { setupQuestionGuard } from "./questions.ts";
 import { quietCalls } from "./quiet-calls.ts";
 import { toldAside } from "./replynotes.ts";
 import { createRites } from "./rites.ts";
 import { createRootSeats } from "./rootseat.ts";
 import { startWords, watchCover } from "./rootseat-start.ts";
+import { createRoots } from "./sessionroots.ts";
 import { setupSkillReads } from "./skillread.ts";
 import { createSpawnStarts } from "./spawned-for.ts";
 import { type Say, setupTools } from "./tools.ts";
@@ -44,15 +48,12 @@ import { createTurnEnds } from "./turnend.ts";
 import { createTwins, sweepAll } from "./twins.ts";
 import { createUsageFeed } from "./usage.ts";
 import { createWaits } from "./waits.ts";
-
 export type Context = Plugin.Context;
-
 /** How often an instance looks for its children under a stop it was not told of (another server, a reload). */
 const SWEEP_MS = 5_000;
 /** The refusal of an order's stop when the channel half (the interrupt) did not come up. */
 const CHANNEL_DOWN = "channel_down";
 const nothing = (): void => {};
-
 /* eslint-disable @typescript-eslint/no-explicit-any -- SDK events and answers without a schema */
 async function setup(ctx: Context): Promise<() => Promise<void>> {
   // A guard registration failure must fail loading, not silently allow questions.
@@ -63,53 +64,13 @@ async function setup(ctx: Context): Promise<() => Promise<void>> {
     process.stderr.write(`[${PRODUCT}${level === "info" ? "" : "/" + level}] ${text}\n`);
   };
 
-  // Root sessions seen and when: a subagent shares its parent's bridge (root by the parentID chain),
-  // and an ownerless bridge's frame goes to the freshest one seen — the v2 context lists no sessions.
-  const roots = new Map<string, string>();
-  const seen = new Map<string, number>();
+  // Root sessions, their parents and when each was seen (sessionroots.ts).
+  const { roots, seen, parents, rootOf, freshestRoot } = createRoots(ctx);
   const createdHere = new Set<string>();
   const spawnStarts = createSpawnStarts(
     (sessionID) => ctx.session.context({ sessionID } as any),
     (word) => say(word, "error"),
   );
-  // Child → parent as learnt: the owner's stop reaches a session's descendants (channel.ts, #7440).
-  const parents = new Map<string, string>();
-  async function rootOf(sessionID: string): Promise<string> {
-    const known = roots.get(sessionID);
-    if (known) {
-      seen.set(known, Date.now());
-      return known;
-    }
-    let root = sessionID;
-    try {
-      const visited = new Set<string>();
-      for (;;) {
-        visited.add(root);
-        const res: any = await ctx.session.get({ sessionID: root } as any);
-        const parent: string | undefined = res?.parentID ?? res?.data?.parentID;
-        if (!parent || visited.has(parent)) break;
-        parents.set(root, parent);
-        root = parent;
-      }
-    } catch {
-      // Unreadable now (not on disk yet at session.created): its own root for now, not cached (#4283).
-      seen.set(root, Date.now());
-      return root;
-    }
-    roots.set(sessionID, root);
-    seen.set(root, Date.now());
-    return root;
-  }
-  function freshestRoot(): string | null {
-    let best: string | null = null;
-    let at = -1;
-    for (const [id, t] of seen) {
-      if (t <= at) continue;
-      best = id;
-      at = t;
-    }
-    return best;
-  }
   // Each half under its own try: a failed one takes neither the other nor the plugin's load.
   let onChannel: (session: string | null, params: unknown, child?: boolean) => void = () => {};
   let ch: ReturnType<typeof setupChannel> | null = null;
@@ -178,11 +139,15 @@ async function setup(ctx: Context): Promise<() => Promise<void>> {
       pulse.seated(s);
   };
   try {
+    await guardMcpEntries(ctx, say).catch((e: Error) => say(e.message, "error"));
     half = await setupTools(
       ctx,
       say,
       heard,
-      rootOf,
+      // Every session's bridge is found by its root, so the archive verdict is read first: a
+      // session archived before this instance heard of it — a cold child — raises no bridge and
+      // stands no satellite; the half's guards then refuse it (archive.ts vet, #11476).
+      async (s) => (await archive.vet(s), rootOf(s)),
       (s) => flushUsage(s),
       closed,
       // No channel half — no interrupt: the order's stop is refused, not reported executed.
@@ -196,9 +161,18 @@ async function setup(ctx: Context): Promise<() => Promise<void>> {
     say(words(PLUGIN).notRaised((e as Error).message), "error");
   }
 
+  // An archived session is ended (archive.ts, #11476): never seated, its end reported.
+  const archive = createArchive(ctx, {
+    end: (s, still) => ended(s, "session_closed", still),
+    hold: (s, on) => half.archived(s, on),
+    revive: (s) => {
+      ch?.revived(s);
+      rootSeats.revive(s);
+    },
+  });
   // A root of an aligned project seats itself by the cover of its directory (rootseat.ts).
   const rootSeats = createRootSeats({
-    directoryOf: (s) => sessionDirectory(ctx, s),
+    directoryOf: (s) => archive.directoryOf(s),
     halted: (s) => !ch || closed(s),
     seat: (s, realm, karta, cancelled) => half.seatRoot(s, realm, karta, cancelled),
     role: (s) => spawnStarts.karta(s),
@@ -352,6 +326,21 @@ async function setup(ctx: Context): Promise<() => Promise<void>> {
     tell: teller(ctx, say, closed),
     isLead: (s) => half.leadOf(s) !== null,
   });
+  /** The session ended — deleted, or archived (#11476): everything of it goes, its end to the server. */
+  // `still` — the end still stands when the last usage snapshot is answered: an archived session
+  // taken out of the archive meanwhile is live again (archive.ts revives it), its end is dropped.
+  function ended(id: string, event: EndEvent, still = () => true): void {
+    for (const x of [hookContext, spawnStarts, commands, pulse, turns, compaction, rootSeats])
+      x.forget(id);
+    for (const x of [onboard, rites]) x.forget(id);
+    for (const m of [roots, seen, createdHere, parents]) m.delete(id);
+    ch?.gone(id);
+    void usage.flush(id).finally(() => {
+      if (!still()) return;
+      usage.forget(id);
+      half.forget(id, event);
+    });
+  }
   const controller = new AbortController();
   void (async () => {
     try {
@@ -364,30 +353,15 @@ async function setup(ctx: Context): Promise<() => Promise<void>> {
         pulse.onEvent(ev);
         compaction.onEvent(ev);
         turns.onEvent(ev);
+        archive.onEvent(ev); // archived — ended, out of the archive — live again (archive.ts)
         switch (ev?.type) {
           case "session.compaction.failed":
             if (id) hookContext.failed(id);
             break;
           case "session.deleted":
             if (!id) break;
-            hookContext.forget(id);
-            spawnStarts.forget(id);
-            commands.forget(id);
-            pulse.forget(id);
-            turns.forget(id);
-            compaction.forget(id);
-            rootSeats.forget(id);
-            onboard.forget(id);
-            rites.forget(id);
-            roots.delete(id);
-            seen.delete(id);
-            createdHere.delete(id);
-            parents.delete(id);
-            ch?.gone(id);
-            void usage.flush(id).finally(() => {
-              usage.forget(id);
-              half.forget(id);
-            });
+            archive.forget(id);
+            ended(id, "session_deleted");
             break;
           case "session.created": {
             // data.parentID is the parent, not the root: a grandchild takes its parent's root.

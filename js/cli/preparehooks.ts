@@ -8,8 +8,9 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { PREPARE, type PrepareAddr, type PrepareLeft } from "../delivery/index.ts";
-import { words } from "../shared/lang.ts";
+import { LAYOUT_LABEL, PREPARE, type PrepareAddr, type PrepareLeft } from "../delivery/index.ts";
+import { words, wordsIn } from "../shared/lang.ts";
+import { bodyLang, sectionsOf } from "../shared/ritualcover.ts";
 import {
   cmd,
   type Entry,
@@ -31,8 +32,19 @@ const GUARD_MATCHER = "Write|Edit|MultiEdit|NotebookEdit";
 /** Text inside a single-quoted shell word. */
 const quoted = (t: string): string => `'${t.replace(/'/g, "'\\''")}'`;
 
-const guardCommand = (graph: string): string =>
-  `${GUARD_HEAD}echo ${quoted(words(PREPARE).guard(graph))}${GUARD_TAIL}`;
+/**
+ * The guard's message names the repository's own sections (#9913, #9351): the persistence
+ * section's heading and the layout's label as AGENTS.md holds them, in its body's language —
+ * absent, not named. `text` — AGENTS.md as prepare writes it; none — the template's words.
+ */
+function guardCommand(graph: string, text: string | null): string {
+  const w = text === null ? words(PREPARE) : wordsIn(PREPARE, bodyLang(text));
+  const msg =
+    text === null
+      ? w.guard(graph)
+      : w.guard(graph, sectionsOf(text).persist ?? null, LAYOUT_LABEL(text));
+  return `${GUARD_HEAD}echo ${quoted(msg)}${GUARD_TAIL}`;
+}
 
 /** Whether prepare wrote a command: the guard's head and tail around one quoted message, any words. */
 const written = (c: string): boolean => {
@@ -80,9 +92,10 @@ function guard(
   addr: PrepareAddr | null,
   out: Outcome,
   preserve: boolean,
+  agents: string | null,
 ): boolean {
   const k = KNOWN["hook.guard"];
-  const command = addr ? guardCommand(addr.graph) : undefined;
+  const command = addr ? guardCommand(addr.graph, agents) : undefined;
   const known = knownOf(root, s, "hook.guard");
   const stale = known.filter((h) => h.command !== command && written(cmd(h)));
   const unread = hooksOf(s, k.event, k.on).find((h) => opaque(root, cmd(h)));
@@ -114,6 +127,7 @@ export function prepareHooks(
   out: Outcome,
   on: ReadonlySet<string>,
   preserve = false,
+  agents: string | null = null,
 ): string | null {
   const dir = join(root, ".claude");
   const path = join(dir, "settings.json");
@@ -125,7 +139,8 @@ export function prepareHooks(
   } catch {
     return path;
   }
-  const changed = (on.has("guard") && guard(root, s, addr, out, preserve)) || questionChanged;
+  const changed =
+    (on.has("guard") && guard(root, s, addr, out, preserve, agents)) || questionChanged;
   const carried = CARRIED.filter((kind) => on.has(kind.slice("hook.".length)));
   for (const kind of carried) if (knownOf(root, s, kind).length) out.left.push(kind);
   // A start script prepare cannot read may be the repository's start hook: named for reading.

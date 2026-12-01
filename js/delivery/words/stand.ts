@@ -34,7 +34,8 @@ export interface StandWords {
   noWatchdog: () => string;
   noSocket: () => string;
   besideNoDoor: () => string;
-  besideHeard: () => string;
+  /** self — the harness hears every seat itself (pi, OpenCode); null — a watchdog per seat. */
+  besideHeard: (self: "pi" | "opencode" | null) => string;
   heldAlready: () => string;
   hello: (pending: string) => string;
   noLocalSocket: (why: string) => string;
@@ -112,8 +113,10 @@ export const STAND: Readonly<Record<Lang, StandWords>> = {
       "The bridge holds no socket — nothing to listen with; check the connect answer.",
     besideNoDoor: () =>
       "The seat is recorded, but it has no door — the bridge's channel socket is not alive; this graph's frames will not come here.",
-    besideHeard: () =>
-      "This bridge holds the channel socket — this graph's seat frames go to its watchdog.",
+    besideHeard: (self) =>
+      self
+        ? `This bridge holds the channel socket; this graph's seat frames are taken by the ${self === "pi" ? "pi extension" : "OpenCode plugin"} itself — no watchdog needed.`
+        : "This bridge holds the channel socket, but this graph's seat has its own door: the main seat's watchdog does not hear this graph's frames — listen to this seat by the «Listen» line above.",
     heldAlready: () => "This bridge holds the socket (hello came when the socket opened).",
     hello: (pending) => `hello received: frames waiting — ${pending}.`,
     noLocalSocket: (why) =>

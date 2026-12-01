@@ -6,16 +6,15 @@
 // its turn only interrupts the turn (#7493, the owner's word in №607 [41]); a parent's cancel
 // that cut it by cascade is a word to the parent (cascade.ts). No idle ceiling: waiting for a
 // human is not neglect. A plugin reload is no end: the child returns (children.ts). At the end
-// the child's bridge goes down, the outcome goes to the parent as a synthetic message, and
-// nothing reaches the child's session any more (#7505). Contract — leaddoors.ts, words — leadwords.ts.
+// the child's bridge goes down, the parent learns of it by the server's child_ended (#11362 point 6),
+// and nothing reaches the child's session any more (#7505). Contract — leaddoors.ts, words — leadwords.ts.
 
 import { tool } from "../delivery/index.ts";
 import { sameSeat } from "../shared/seat.ts";
 import { createCascade } from "./cascade.ts";
-import { type ChildSeat, sendsChildEnded, serverEnded, toldChildEnded } from "./childended.ts";
 import type { LeadDoors, Leads, RunEnd } from "./leaddoors.ts";
 import type { Up } from "./leadframes.ts";
-import { endWord, unrevokedWord, W } from "./leadwords.ts";
+import { unrevokedWord, W } from "./leadwords.ts";
 import { type Place, standsBy } from "./satellite.ts";
 
 interface Lead {
@@ -26,8 +25,7 @@ interface Lead {
   running?: boolean;
   noted?: boolean;
   failing?: boolean; // its last turn failed — the parent was told (#9046)
-  leaving?: string; // leaving said mid-turn — the end waits for the turn's end and its text
-  last?: string;
+  leaving?: string; // leaving said mid-turn — the end waits for the turn's end
 }
 
 const roomNo = (room: unknown): string => String(room ?? "").replace(/^\s*[#№]\s*|\s+$/g, "");
@@ -45,12 +43,11 @@ export function createLeads(d: LeadDoors): Leads {
   const parentOf = (child: string) => d.parentOf(child).catch(() => null);
 
   /**
-   * The end: the outcome to the parent, then the bridge ends its run and goes down (ended); with
-   * a server that sends child_ended the run ends first and its notice is the outcome.
-   * The outcome wakes and goes steer: OpenCode's own synthetic on the child's quiet wakes the
-   * parent first, and a queued word would land only after its turn. A seat taken down by the
-   * platform and an unreturned seat (lost) do not wake.
-   * own — the launcher's revoke follows by its own bridge: no correction word here. A parent
+   * The end: the bridge ends its run and goes down (ended). The parent learns of the seat's end
+   * only by the server's child_ended (#11362 point 6) — no word of the plugin's own, no window; the
+   * child's last text is the harness's task result. Words to the parent stay only where no seat
+   * end of the server is: an unreturned seat (lost) and a seat its bridge could not end
+   * (unrevokedWord, not waking). own — the launcher's revoke: no correction word here. A parent
    * ended or stopped itself gets nothing: the word goes up to a live ancestor unwoken (teller).
    * The answer — the child's bridge's run end (what it revoked itself); not ended by it — null.
    */
@@ -72,43 +69,17 @@ export function createLeads(d: LeadDoors): Leads {
     // Ended from the first word: while the bridge ends its run, the child's write is a refusal (№147).
     if (ended && !kept) d.seal(child);
     const parent = await l.parent;
-    const last = (l.last ?? "").trim();
     const tell = async (text: string, wakes: boolean) => {
       if (parent) await d.tell(parent, text, wakes);
       else d.say(W().noParent(text), "warning");
     };
-    const word =
-      kind === "lost" ? W().lost(who(l, child), why) : endWord(who(l, child), why, last, kept);
-    // A server known to send child_ended (childended.ts) tells the parent once the seat ends:
-    // the run ends first, the plugin's own word goes only when no notice came within the window.
-    // Otherwise — as before: the word first, then the run's end (№147). A plain seat that stays
-    // is not ended — no notice to wait for. A notice names the child by its seat's id, which the
-    // run's end gives (the seat name is reused by the next child); by the name only without one.
-    const me: ChildSeat = { seat: l.place?.name ?? null, child, ids: [] };
-    const records: ChildSeat[] = [];
-    // The launcher's own revoke (own) is the parent's act: the server sends the parent no
-    // child_ended for it (nks-api #48) — nothing waits for one; a late one is a told end.
-    const server = sendsChildEnded() && !kept && !own;
-    const told = async (): Promise<void> => {
-      await tell(word, wake);
-      records.push(toldChildEnded(me)); // a late notice of this end is not a second turn
-    };
-    const heard = async (): Promise<boolean> => {
-      if (!(await serverEnded(me))) return false;
-      d.say(W().serverSaidEnd(who(l, child)), "info");
-      return true;
-    };
-    if (!server) await told();
-    if (!ended || kept) {
-      if (server && !(await heard())) await told();
-      return null;
-    }
+    d.say(W().endSaid(who(l, child), why), "info");
+    // An unreturned seat is no seat end of the server: the parent hears of it from the plugin.
+    if (kind === "lost") await tell(W().lost(who(l, child), why), wake);
+    if (!ended || kept) return null;
     // A failed release is a correction that does not wake.
     const run = await d.close(child).catch(() => null);
-    for (const c of [me, ...records]) c.ids.push(...(run?.ids ?? []));
     await d.end(child).catch((e: Error) => d.say(W().notDown(who(l, child), e.message), "warning"));
-    if (server && (await heard())) return run;
-    if (server) await told();
     const failed = run?.failed ?? null;
     if (kind !== "lost" && !own && (failed === null || failed.length))
       await tell(unrevokedWord(who(l, child), failed), false);
@@ -256,23 +227,22 @@ export function createLeads(d: LeadDoors): Leads {
       if (over.has(child)) return;
       const l = stood(child, false);
       if (was.noted) l.noted = true; // the turn was told to the parent by the previous instance
-      if (was.last) l.last ??= was.last; // the outcome at the end — after a reload too
       if (was.name && was.of) l.place ??= { ...was.of, name: was.name }; // revoke by name before "held"
       // A leave the previous instance had already accepted is not lost to the reload: the
-      // turn's end it waited for may never reach this instance — its end still comes, with
-      // the freshest text the marker carried (the regression of №1317 [19]; a terminal event
+      // turn's end it waited for may never reach this instance — its end still comes (the
+      // regression of №1317 [19]; a terminal event
       // that never arrives anywhere stays an open risk, not this path).
       if (was.leaving && !l.running) void finish(child, was.leaving);
     },
     fail: async (child, why) => void (await finish(child, why, true, false, "lost")),
     snapshot: (child) => {
       const l = leads.get(child);
-      return { noted: !!l?.noted, last: l?.last, leaving: l?.leaving };
+      return { noted: !!l?.noted, leaving: l?.leaving };
     },
     handoff(child) {
       const l = leads.get(child);
       leads.delete(child); // neither "ended" nor over: the lead lives in the new folder's instance
-      return { noted: !!l?.noted, last: l?.last, leaving: l?.leaving };
+      return { noted: !!l?.noted, leaving: l?.leaving };
     },
     nameOf: (child) => leads.get(child)?.place?.name ?? (leads.has(child) ? child : null),
     upOf: (child) => leads.get(child)?.up ?? null,
@@ -284,9 +254,6 @@ export function createLeads(d: LeadDoors): Leads {
       switch (ev.type) {
         case "session.execution.started":
           l.running = true;
-          return;
-        case "session.text.ended":
-          if (typeof ev.data?.text === "string" && ev.data.text.trim()) l.last = ev.data.text;
           return;
         case "session.execution.interrupted":
           l.running = false;

@@ -1,13 +1,9 @@
-// A dead agent's seats after the death window (graph @nks/nks-dev, nodes #7493, #7621; case
-// №677): the channel ends by its dead socket's own token — POST <api>/channel/ws/{token}/stop
-// (case №675, api 0.124.0) ends every seat the channel carries, main and beside, except those
-// another live channel holds, and only while {token} is still current: the check and the end in
-// one transaction, so a holder who took the name in the window keeps it. Its 200 lists the seats
-// really ended. An api without the stop falls back to the board's check and a revoke by name:
-// there a holder taking the name between the check and the revoke loses its seat — the race
-// this stop closes.
-import { apiBase } from "../shared/channel.ts";
-import { namedFetch } from "../shared/http.ts";
+// A dead agent's seats after the death window (graph @nks/nks-dev, nodes #7493, #7621, #11362;
+// case №677): the channel ends by its dead socket's own token — the end event (endreport.ts)
+// ends every seat the channel carries, main and beside, except those another live channel holds,
+// and only while {token} is still current: the check and the end in one transaction, so a holder
+// who took the name in the window keeps it. Its 200 lists the seats really ended. A run with no
+// socket of its main seat closes by the board's check and a revoke by name.
 import { revokeOwnPlaces } from "./caseexit.ts";
 import { dropConfirmed, seatKeyOf, stillOwn } from "./deadseat.ts";
 import { reportEnd } from "./endreport.ts";
@@ -15,10 +11,7 @@ import { dropOwnHoldRecord } from "./holdrecord.ts";
 import { log } from "./streams.ts";
 import { type Standing } from "./transport.ts";
 
-/** The 404 rule of a token that is not current: reissued, the channel or the seat ended. */
-const NOT_CURRENT = "ws_token_not_current";
-
-export type Stop = "stopped" | "moved" | "absent" | "unknown";
+export type Stop = "stopped" | "moved" | "unknown";
 
 /** errors[0].rule of a ProblemDetail body; null — no rule (or no JSON). */
 export function ruleOf(body: string): string | null {
@@ -45,30 +38,6 @@ export function endedOf(body: string): string[] {
   } catch {
     return [];
   }
-}
-
-/** The stop by the dead socket's token, read as stopped, moved (not ours), absent (old api) or unknown. */
-export async function stopBySocket(
-  socketUrl: string,
-): Promise<{ how: Stop; why: string; ended: string[] }> {
-  const token = new URL(socketUrl).pathname.split("/channel/ws/")[1];
-  if (!token) return { how: "absent", why: "no token in the socket address", ended: [] };
-  let res: Response;
-  try {
-    res = await namedFetch(`${apiBase(socketUrl)}/channel/ws/${token}/stop`, {
-      method: "POST",
-      signal: AbortSignal.timeout(5000),
-    });
-  } catch (e) {
-    return { how: "unknown", why: (e as Error).message, ended: [] };
-  }
-  const body = (await res.text().catch(() => "")).trim();
-  const why = `${res.status} ${body.slice(0, 120)}`;
-  if (res.ok) return { how: "stopped", why, ended: endedOf(body) };
-  if (res.status === 405) return { how: "absent", why, ended: [] };
-  if (res.status !== 404) return { how: "unknown", why, ended: [] };
-  const rule = ruleOf(body);
-  return { how: rule === NOT_CURRENT ? "moved" : rule ? "unknown" : "absent", why, ended: [] };
 }
 
 /** The board's check and a revoke by name, the seats beside first (revokeOwnPlaces). */
@@ -128,8 +97,7 @@ export function settleMoved(places: Standing[], main: Standing, socket: string):
  * seat among them with its dead socket's address, or null; `ids` — the platform ids of the seats
  * by key, as far as register, hello or connect named them. With `main` one stop by its token
  * ends the whole channel; a hold record goes only for a seat its ended[] names, and only if the
- * record is still this channel's (the same socket address). Without `main` or on an old api — by
- * the board.
+ * record is still this channel's (the same socket address). Without `main` — by the board.
  */
 export async function closeDeadSeats(
   places: Standing[],
@@ -147,13 +115,8 @@ export async function closeDeadSeats(
     return;
   }
   if (how === "moved") return settleMoved(places, main.seat, main.socket);
-  if (how === "refused") return; // the api refused the event (endreport.ts): no fallback, no repeat
-  if (how === "unknown")
-    return log(
-      `${seatKeyOf(main.seat)}: the stop by its token did not answer: ${why} — not closed, the seats go by the platform's term`,
-    );
+  if (how === "refused") return; // the api refused the event (endreport.ts): no repeat
   log(
-    `${seatKeyOf(main.seat)}: no stop by token on this api (${why}) — the board's check and a revoke by name`,
+    `${seatKeyOf(main.seat)}: the end by its token did not end it: ${why} — not closed, the seats go by the platform's term`,
   );
-  await closeByBoard(places, status, say);
 }

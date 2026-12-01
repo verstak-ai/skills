@@ -11,7 +11,7 @@
 import { envName, OPENCODE_KEEP } from "../delivery/index.ts";
 import { words } from "../shared/lang.ts";
 import { authDir } from "./bridge-io.ts";
-import { homeOf, sessionDirectory } from "./host.ts";
+import { archivedIn, homeOf, sessionDirectory } from "./host.ts";
 import { channelEnds } from "./leadends.ts";
 import { writeLostMarker } from "./marker.ts";
 import type { Context } from "./plugin.ts";
@@ -65,7 +65,7 @@ export function createMoves(ctx: Context, say: Say) {
       .then(() => ctx.session.get({ sessionID } as any))
       .catch(() => null);
     if (s === null) return false;
-    if (s?.time?.archived ?? s?.data?.time?.archived) {
+    if (archivedIn(s)) {
       ends.end(sessionID);
       return false;
     }

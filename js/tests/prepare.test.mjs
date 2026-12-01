@@ -108,9 +108,20 @@ test("prepare: align-hooks.md's start sample, its slots filled, says the deliver
   assert.match(start, REPO_SIGNS.startMark, "the repository signs see such a hook");
 });
 
+// The guard cites the repository's own persistence heading as AGENTS.md holds it (core 8.17.0):
+// align-hooks.md's sample is an aligned repository's, its body under the template's Persistence;
+// a repository whose AGENTS.md has no such heading yet gets a guard naming no section.
+const persisted = () => {
+  const d = repo();
+  writeFileSync(join(d, "AGENTS.md"), "# widget\n\n## Persistence\n- State lives in the repo.\n");
+  return d;
+};
+
 test("prepare: the memory guard is align-hooks.md's sample with the graph filled", () => {
-  assert.deepEqual(commands(dir, "PreToolUse"), [fill(GUARD_SAMPLE)]);
-  const blocked = spawnSync("/bin/sh", ["-c", commands(dir, "PreToolUse")[0]], {
+  const d = persisted();
+  prepare(d, ADDR);
+  assert.deepEqual(commands(d, "PreToolUse"), [fill(GUARD_SAMPLE)]);
+  const blocked = spawnSync("/bin/sh", ["-c", commands(d, "PreToolUse")[0]], {
     encoding: "utf8",
     input: JSON.stringify({ tool_input: { file_path: "/x/.claude/projects/p/memory/a.md" } }),
   });
@@ -118,11 +129,20 @@ test("prepare: the memory guard is align-hooks.md's sample with the graph filled
   assert.equal(blocked.stderr, `${PREPARE.en.guard("r7")}\n`);
 });
 
+test("prepare: a repository with no persistence heading gets a guard naming no section", () => {
+  const blocked = spawnSync("/bin/sh", ["-c", commands(dir, "PreToolUse")[0]], {
+    encoding: "utf8",
+    input: JSON.stringify({ tool_input: { file_path: "/x/.claude/projects/p/memory/a.md" } }),
+  });
+  assert.equal(blocked.status, 2);
+  assert.equal(blocked.stderr, `${PREPARE.en.guard("r7", null)}\n`);
+});
+
 // A guard written by an earlier delivery in its own words (contract 11 named a stub the
 // directory no longer has) is prepare's own: rewritten in place to today's words, not kept
 // (graph @nks/nks-dev, node #7910; the core's preparehooks.ts at the sibling's v7.34.0).
 test("prepare: a guard in an earlier delivery's words is rewritten to today's", () => {
-  const d = repo();
+  const d = persisted();
   const now = "This dir stays frozen: nothing is written here.";
   const old = fill(GUARD_SAMPLE).replace(now, "This dir stays frozen at its prohibition stub.");
   assert.notEqual(old, fill(GUARD_SAMPLE), "the sample carries today's words");

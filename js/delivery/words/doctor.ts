@@ -63,6 +63,8 @@ export interface DoctorWords {
   claudeNoManual: () => string;
   ocNoPlugin: (copy: string) => string;
   ocNoPackaged: (copy: string) => string;
+  /** The plugin is older than the bridge (no delivery beside it): build — the plugin's, bridge — the bridge's version. */
+  ocBehind: (copy: string, build: string, bridge: string) => string;
   ocSame: (copy: string) => string;
   ocDiffers: (copy: string, packaged: string) => string;
   ocUnreadable: (p: string) => string;
@@ -169,6 +171,8 @@ export const DOCTOR: Readonly<Record<Lang, DoctorWords>> = {
       `OpenCode: no plugin (${copy}) — the verstak skill's establish-mcp method places it on connect`,
     ocNoPackaged: (copy) =>
       `OpenCode: the plugin ${copy} is installed; there is no plugin next to this delivery file, nothing to compare with`,
+    ocBehind: (copy, build, bridge) =>
+      `OpenCode: the plugin ${copy} — build ${build}, the bridge v${bridge}: the plugin lags — the bridge's update subcommand lays the release's plugin`,
     ocSame: (copy) => `OpenCode: the plugin ${copy} — the same build as in the delivery`,
     ocDiffers: (copy, packaged) =>
       `OpenCode: the plugin ${copy} — DIFFERENT bytes, update from the delivery: cp "${packaged}" ${copy}`,

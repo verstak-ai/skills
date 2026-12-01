@@ -38,6 +38,7 @@ import {
 } from "../shared/seam-host.ts";
 import { compareVersions } from "../shared/semver.ts";
 import { VERSION, versionIn } from "../shared/version.ts";
+import { handleAgyHook } from "./agy-hook-host.ts";
 import { BUILD } from "./build.ts";
 import { parseArgs } from "./config.ts";
 import { idleWatch } from "./daemon-idle.ts";
@@ -57,14 +58,9 @@ import { sessionSnapshot } from "./snapshot.ts";
 import { rotateJournal } from "./store.ts";
 import { log, setProcessLog } from "./streams.ts";
 import { localSuspend, pauseSettled } from "./suspend.ts";
+import { noteSessionLag } from "./thinlag.ts";
 import { bearer, letGo, state } from "./transport.ts";
-import {
-  pendNotice,
-  startFreshnessWatch,
-  syncHome,
-  tellNotice,
-  updatesDisabled,
-} from "./update.ts";
+import { startFreshnessWatch, syncHome, tellNotice, updatesDisabled } from "./update.ts";
 
 /** A duration in ms from the environment variable `name`, else `dflt` (thin.ts reads it too). */
 export const ms = (name: string, dflt: number): number => {
@@ -93,21 +89,16 @@ const JOURNAL_MAX = 256_000;
 /** Exit code: this grant's daemon is already alive — the spawner waits for it instead of going full. */
 export const DAEMON_BUSY_EXIT = 75;
 
-const SELF = (() => {
+const tryOf = <T>(fn: () => T, fallback: T): T => {
   try {
-    return fileURLToPath(import.meta.url);
+    return fn();
   } catch {
-    return process.argv[1] ?? "";
-  }
-})();
-
-const versionOfFile = (path: string): string | null => {
-  try {
-    return versionIn(readFileSync(path, "utf8"));
-  } catch {
-    return null;
+    return fallback;
   }
 };
+const SELF = tryOf(() => fileURLToPath(import.meta.url), process.argv[1] ?? "");
+const versionOfFile = (path: string): string | null =>
+  tryOf(() => versionIn(readFileSync(path, "utf8")), null);
 
 export async function daemonMain(argv: string[]): Promise<void> {
   const successor = argv.includes("--successor");
@@ -257,6 +248,7 @@ export async function daemonMain(argv: string[]): Promise<void> {
         ),
       ),
     }),
+    hook: (req) => handleAgyHook(engines, req),
     draining: () => draining,
     // A pause asked during handover becomes a harness pause (suspend.ts), not a refusal.
     answerDraining(id, msg) {
@@ -286,6 +278,7 @@ export async function daemonMain(argv: string[]): Promise<void> {
                 env: hello.env ?? {},
                 cwd: hello.cwd,
                 pid: hello.pid,
+                ...(typeof hello.ppid === "number" && hello.ppid > 0 ? { ppid: hello.ppid } : {}),
                 path: hello.path,
                 patSha: hello.patSha ?? null,
               },
@@ -345,10 +338,9 @@ export async function daemonMain(argv: string[]): Promise<void> {
       log(
         `session ${id} for pid ${hello.pid} (${hello.build}, ${hello.path}) argv=${JSON.stringify(hello.argv)}`,
       );
-      if (lastNotice && opened?.scope) {
-        const notice = lastNotice;
-        runIn(opened.scope, () => pendNotice(notice));
-      }
+      // The release lag, and a thin bridge older than this daemon (#11593), in the first tool reply.
+      const last = lastNotice;
+      if (opened?.scope) runIn(opened.scope, () => noteSessionLag(last, hello.build));
       newerBridge(hello);
       return traced;
     },

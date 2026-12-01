@@ -64,6 +64,7 @@ export interface SessionOrigin {
   env: Record<string, string>;
   cwd: string;
   pid: number;
+  ppid?: number;
   path?: string;
   patSha?: string | null;
 }
@@ -102,7 +103,13 @@ export function openSession(
   if (!origin) return openIn(io, null, null);
   const scope = newScope(
     opts.id ?? `s${++counter}`,
-    { env: origin.env, cwd: origin.cwd, pid: origin.pid, path: origin.path ?? "" },
+    {
+      env: origin.env,
+      cwd: origin.cwd,
+      pid: origin.pid,
+      ...(origin.ppid ? { ppid: origin.ppid } : {}),
+      path: origin.path ?? "",
+    },
     isSessionEnvKey,
   );
   scope.log = opts.log ?? null;

@@ -12,7 +12,10 @@ export interface ListenWords {
   self: (pi: boolean) => string;
   claude: (monitor: string, exit: string) => string;
   codexLine: (codex: string, exit: string) => string;
-  any: (monitor: string, exit: string, codex: string) => string;
+  /** Antigravity CLI (agy): its MCP notifications do not wake a sleeping session — a background run_command with watchdog-exit does. */
+  agy: (self: string, key: string, where: string) => string;
+  agyLine: (agy: string) => string;
+  any: (monitor: string, exit: string, codex: string, agy: string) => string;
 }
 
 export const LISTEN: Readonly<Record<Lang, ListenWords>> = {
@@ -33,6 +36,9 @@ export const LISTEN: Readonly<Record<Lang, ListenWords>> = {
       `The ${pi ? "pi extension" : "OpenCode plugin"} listens itself — no watchdog needed: frames enter the turn by their kind, a graph question posed to a role at the next turn.`,
     claude: (monitor, exit) => `Listen: ${monitor}; without Monitor — ${exit}.`,
     codexLine: (codex, exit) => `Listen: ${codex}; without the app-server door — ${exit}.`,
-    any: (monitor, exit, codex) => `Listen: ${monitor}; ${exit}; ${codex}.`,
+    agy: (self, key, where) =>
+      `in Antigravity CLI (agy) MCP notifications do not wake a sleeping session — keep a background run_command (WaitMsBeforeAsync=500, IsDaemon=false, NotificationTimeoutSeconds large or empty): node "${self}" watchdog-exit ${key}${where} (it exits zero on the first message, and by that exit agy wakes); re-arm it after every exit`,
+    agyLine: (agy) => `Listen: ${agy}.`,
+    any: (monitor, exit, codex, agy) => `Listen: ${monitor}; ${exit}; ${codex}; ${agy}.`,
   },
 };

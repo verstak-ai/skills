@@ -11,10 +11,16 @@ const HEAD = "\u0001";
 const ARGS = "\u0002";
 const N = 1234567;
 const NUM = new RegExp(String(N), "g");
+/**
+ * A quoted value of the history call, read back quoted or bare: earlier bridges printed room and
+ * since as bare numbers, this one quotes them (#335) — a queued old count line stays quiet.
+ */
+const eitherQuote = (pattern: string, value: string): string =>
+  pattern.replaceAll(`="${value}"`, `="?${value}"?`);
 
 function countLine(lang: (typeof LANGS)[number]): string {
   const T = FRAME_TEXT[lang];
-  const call = esc(flat(T.caseHistory(ARGS, N)))
+  const call = eitherQuote(esc(flat(T.caseHistory(ARGS, N))), String(N))
     .replace(ARGS, `[^()]*`)
     .replace(NUM, String.raw`-?\d+`);
   const cases = `(?:${call}(?:;${call})*|${esc(flat(T.myCases()))})`;
@@ -39,10 +45,13 @@ function compact(lang: (typeof LANGS)[number]): string {
     .replace(HEAD, caseHead)
     .replace(NUM, String.raw`\d+`);
   const gone = esc(flat(T.supersededLines(N))).replace(NUM, String.raw`\d+`);
-  const history = esc(flat(T.inFull(T.caseHistory(ARGS, N))))
+  const history = eitherQuote(esc(flat(T.inFull(T.caseHistory(ARGS, N)))), String(N))
     .replace(ARGS, "[^()]*")
     .replace(NUM, String.raw`-?\d+`);
-  const template = esc(flat(T.inFull(T.caseHistory('realm=R, action="history", room=N', "S"))));
+  const template = ["N", "S"].reduce(
+    (p, v) => eitherQuote(p, v),
+    esc(flat(T.inFull(T.caseHistory('realm=R, action="history", room="N"', "S")))),
+  );
   const fallback = esc(flat(T.inFull("")));
   const cursor = String.raw`·realm="(?:[^"\\]|\\.)*",since=\d+`;
   const line = `${count}(?:${gone})?`;

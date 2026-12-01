@@ -13,6 +13,7 @@ import { refusedAudience } from "./audience.ts";
 import { ensureAuth } from "./auth.ts";
 import { localAway } from "./away.ts";
 import { crossPlaceRefusal, resolveAgainstLed, serialized } from "./call.ts";
+import { noteCaseRead } from "./caseread.ts";
 import {
   claimReply,
   refused as refusalReply,
@@ -61,6 +62,7 @@ import { isStandCall } from "./stand.ts";
 import { resumeByOrigin, standForHarness } from "./standdelivery.ts";
 import { ensureStanding, isUnattributed, noteStanding, replyText } from "./standing.ts";
 import { localStatus } from "./status.ts";
+import { withHeard } from "./statusheard.ts";
 import { loadServerCache, saveServerCache, sleep } from "./store.ts";
 import { emit, log } from "./streams.ts";
 import { localSuspend } from "./suspend.ts";
@@ -119,7 +121,7 @@ function ownClient(): boolean {
 
 /** The delivery-behind notice, once per session, into the first tool reply with a body. */
 function withNotice(reply: JsonRpcMessage): JsonRpcMessage {
-  const content = reply?.result?.content;
+  const content = withHeard(reply)?.result?.content; // the server's late busy-line word (#289)
   if (!Array.isArray(content)) return reply;
   const notice = takeNotice();
   if (notice && !content.some((c) => NOTICE_MARK.test(c?.text ?? ""))) {
@@ -145,7 +147,7 @@ async function deliverOne(msg: JsonRpcMessage): Promise<void> {
   if (refuseLaunch(msg)) return;
   const local = LOCAL.reduce((got, f) => got ?? f(msg), contextCall(msg));
   if (local) {
-    emit(await local);
+    emit(withHeard(await local));
     return;
   }
   const isInit = msg?.method === "initialize";
@@ -327,7 +329,9 @@ async function deliverOne(msg: JsonRpcMessage): Promise<void> {
         // the place — a satellite's case join, a provisional seat's first write (replynotes.ts).
         await noteReply(msg, held);
         const reply = absorbCloseReply(msg, absorbRevokeReply(msg, absorbChannelReply(msg, held)));
-        emit(forHarness(withNotice(reply)));
+        const shown = forHarness(withNotice(reply));
+        noteCaseRead(msg.params?.name, msg.params?.arguments, shown); // as the harness gets it (#11594)
+        emit(shown);
       }
       endTaking?.();
       return;

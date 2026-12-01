@@ -1,7 +1,7 @@
 // A satellite's end (graph @nks/nks-dev, nodes #11362, #6593): reported by the one end call by its
 // socket's token (endreport.ts); the seats its ended[] names are ended, the rest are another
-// holder's and stay. The revoke by name is only the one fallback on an api without the route (404
-// with no rule, 405); a refusal (403, 422), a token not current or no answer revoke nothing.
+// holder's and stay. The revoke by name is only for a satellite with no socket of its own; a
+// refusal (403, 422), a token not current or any other answer revoke nothing.
 import { type SeatKey } from "../shared/seat.ts";
 import { type Revokes, revokeSatellitePlaces } from "./caseexit.ts";
 import { type EndEvent, reportEnd } from "./endreport.ts";
@@ -27,14 +27,7 @@ export async function endSatellite(
   const none: Revokes = { failed: [], revoked: [], probably: [] };
   if (!places.length) return none;
   if (!socket) return revokeSatellitePlaces(places);
-  // The one fallback — an api without the route (404 with no rule, 405): the revoke by name.
-  let fellBack = false;
-  const absent = async () => {
-    fellBack = true;
-    return { how: "absent" as const, why: "no end-event route", ended: [] };
-  };
-  const r = await reportEnd(socket, event, null, absent);
-  if (fellBack) return revokeSatellitePlaces(places);
+  const r = await reportEnd(socket, event);
   if (r.how === "moved") {
     log(`the satellite's token is not current — another holder took it or it ended; not revoked`);
     return none;

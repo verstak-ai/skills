@@ -181,27 +181,14 @@ test("a question to you closed or re-asked elsewhere names who, never the text",
 });
 
 // The life check (graph @nks/nks-dev, case #1046): the way to answer under the platform's text,
-// the root's line about a warned child seat, and the stop for silence after it (#8121).
-test("the life check names the way to answer, a child seat's release, and the stop for silence", () => {
+// the warned seat, and the stop for silence after it (#8121).
+test("the life check names the way to answer, the warned seat and the stop for silence", () => {
   assert.equal(
     FRAME_TEXT.en.lifeCheckReply(),
     "Answer with an action: update your status — verstak_stand(realm, status=<what you are doing>) — or say a word in the case.",
   );
   assert.equal(FRAME_TEXT.en.lifeCheckSeat("s.sub-1"), "Seat warned: s.sub-1.");
   assert.equal(FRAME_TEXT.en.lifeCheckSeat(""), "Seat warned: the platform did not name the seat.");
-  const child = OPENCODE.en.lifeCheckChild("s.sub-1", "931", "@x/dev");
-  assert.match(child, /^Verstak: .*s\.sub-1/);
-  assert.ok(
-    child.includes(
-      'verstak_channel(realm="@x/dev", action="revoke", standing="s.sub-1", karta=931)',
-    ),
-    child,
-  );
-  assert.doesNotMatch(child, /verstak_stand/, "the root's status saves no child's seat");
-  assert.match(
-    OPENCODE.en.lifeCheckChild("", "", ""),
-    /realm="<graph>", action="revoke", standing="<seat name>", karta=<role>/,
-  );
   assert.match(
     STOP.en.stopped("proba", "silent"),
     /taken off \(by the platform: no action of yours after the liveness wake-up\)/,
@@ -354,14 +341,18 @@ test("no delivery word points at the channel log the server drops", async () => 
 // The reply line under a person's direct word (graph @nks/nks-dev, node #9128): the
 // sibling core prints it from this word, so it must name our channel tool and carry
 // the person's seat and the word's id.
-test("a person's direct word gets a full reply line in our words, or names what is missing", () => {
+test("a direct word gets a full reply line in our words, or names what is missing", () => {
   assert.equal(
-    FRAME_TEXT.en.humanWordReply("@person/graph", "1226", "@person:window", "word-9"),
+    FRAME_TEXT.en.directWordReply("@person/graph", "1226", "@person:window", "word-9"),
     'reply: verstak_channel(action="send", realm=@person/graph, karta=1226, standing=@person:window, in_reply_to=word-9, text=…)',
   );
   assert.equal(
-    FRAME_TEXT.en.noReplyAddress({ realm: false, karta: true, standing: true, id: false }),
+    FRAME_TEXT.en.noReplyAddress({ realm: false, karta: true, standing: true, id: false }, true),
     "no address to reply: missing the person's role, the person's seat",
+  );
+  assert.equal(
+    FRAME_TEXT.en.noReplyAddress({ realm: false, karta: true, standing: false, id: false }, false),
+    "no address to reply: missing the author's role",
   );
 });
 
@@ -422,9 +413,15 @@ test("the mind patterns read the readiness sign and a search row", async () => {
   assert.ok(!MIND_MISSING.test(ready));
   assert.ok(MIND_MISSING.test("  personal_mind «Personal memory» — missing · lacks: mind_realm"));
   const row = MIND_ROW.exec(
-    "  🗺️ A short plan first (#3, phenomenon, Pt/Va/Ad, v1) — Before a task, a plan",
+    "  🗺️ A short plan first (#3, phenomenon, Pt/Va/Ad, v1) · arrows 1→ 0← — Before a task, a plan",
   );
-  assert.deepEqual(row?.slice(1), ["🗺️ A short plan first", "3", "Before a task, a plan"]);
+  // Groups: name, seq, the head after the type, the tail after the bracket (the core parses it).
+  assert.deepEqual(row?.slice(1), [
+    "🗺️ A short plan first",
+    "3",
+    ", Pt/Va/Ad, v1",
+    "· arrows 1→ 0← — Before a task, a plan",
+  ]);
   const seen = MIND_ROW.exec(
     "  🗺️ A short plan before starting a task (#3, phenomenon, Pm/Va/Ad, v1)",
   );

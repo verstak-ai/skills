@@ -75,6 +75,8 @@ export interface SeamHello {
   env: Record<string, string>;
   cwd: string;
   pid: number;
+  /** The thin bridge's parent — the harness process; one per harness session (#11593). */
+  ppid?: number;
   /** Personal token fingerprint (sha256, 16 chars); null — OAuth login. A daemon with another refuses. */
   patSha?: string | null;
   /** Local session id for reattach; absent — a new session. */
@@ -83,6 +85,39 @@ export interface SeamHello {
   probe?: boolean;
   /** Sessionless machine inventory; used together with probe for old daemon compatibility. */
   snapshot?: boolean;
+  /** Sessionless harness hook message (e.g. Antigravity); used together with probe for old daemon compatibility. */
+  hook?: SeamHookRequest;
+}
+
+export interface SeamHookRef {
+  /** Server standing_id UUID of the seat life. */
+  id: string;
+  /** 16-hex holder generation fingerprint (rotates on take/socket reissue). */
+  gen: string;
+}
+
+export interface SeamHookRequest {
+  harness: "antigravity";
+  event: "PreInvocation" | "PostInvocation" | "Stop";
+  conversation_id: string;
+  /** Seat life + holder generation pairs observed strictly in this conversation's own stand answers, newest first. */
+  standing_refs?: SeamHookRef[];
+  /** Usage snapshot parsed from the conversation transcript. */
+  usage?: Record<string, unknown>;
+  /** Stop hook terminationReason reported by the harness (e.g. TERMINAL_CUSTOM_HOOK). */
+  termination_reason?: string;
+}
+
+export interface SeamHookResponse {
+  /** True when the daemon matched conversation_id to a live harness session. */
+  bound: boolean;
+  /** True when the usage snapshot was taken by the bound session. */
+  usage_pushed?: boolean;
+  /** Present when the bound session was stopped by an order or the owner. */
+  stop?: {
+    order?: string;
+    text: string;
+  };
 }
 
 export interface SeamWelcome {
@@ -102,6 +137,7 @@ export interface SeamWelcome {
   path?: string;
   snapshot?: MachineSnapshot;
   snapshot_error?: "snapshot failed";
+  hook?: SeamHookResponse;
 }
 
 export interface SeamLog {
@@ -227,6 +263,7 @@ export function helloFrame(o: {
     env: seamEnv(),
     cwd: process.cwd(),
     pid: process.pid,
+    ppid: process.ppid,
     session: o.session ?? null,
     patSha: o.patSha ?? null,
     ...(o.probe ? { probe: true } : {}),

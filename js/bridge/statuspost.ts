@@ -6,6 +6,7 @@ import { namedFetch } from "../shared/http.ts";
 import { words } from "../shared/lang.ts";
 import { closedUnder } from "./errors.ts";
 import { liveOnDispatcher, onDispatcher, onFellBack, type SeatScope, tickFor } from "./muxhold.ts";
+import { toldTrim } from "./statusheard.ts";
 import { inTurn, inTurnWithin } from "./statusturn.ts";
 import { log } from "./streams.ts";
 
@@ -28,10 +29,27 @@ export interface StatusOutcome {
 export interface StatusTrim {
   doing: string;
   message: string;
+  /** What the trimming cut off the sent line ("" — not derivable), said with the limit (#289). */
+  cut: string;
 }
 
+/** The sent line's tail the taken one lacks: the taken line is its head, "…" at the end. */
+function cutOf(sent: string, doing: string): string {
+  const head = doing.replace(/…$/, "").trimEnd();
+  return sent.startsWith(head) ? sent.slice(head.length).trim() : "";
+}
+
+const trimOf = (sent: string, doing: string, message: string): StatusTrim => ({
+  doing,
+  message,
+  cut: cutOf(sent, doing),
+});
+
 const TRIMMED = "trimmed_to_limit";
-/** The api 0.108.0 line limit — only to derive the taken line when the reply does not name it. */
+/**
+ * The api 0.108.0 line limit — to derive the taken line when the reply does not name it, and
+ * the bound the agent is told on trimming: the POST reply does not name it as a number (#289).
+ */
 const LIMIT = 64;
 
 type Obj = Record<string, unknown>;
@@ -67,13 +85,13 @@ function acceptedIn(body: string, sent: string): Pick<StatusOutcome, "doing" | "
   if (!w.code) return told === null ? {} : { doing: told };
   const doing = told ?? trimToWord(sent, LIMIT);
   const message = typeof w.message === "string" ? w.message.trim() : "";
-  return { doing, trimmed: { doing, message } };
+  // Fields inside the warning beyond code and message are not the contract: not read.
+  return { doing, trimmed: trimOf(sent, doing, message) };
 }
 
-/** The trimming nudge to the agent: the server's word, otherwise what was trimmed. */
+/** The trimming nudge to the agent: the limit, what was cut, and the server's word if any (#289). */
 export function trimNudge(t: StatusTrim): string {
-  if (t.message) return words(STATUS_POST).trimmedBy(t.message);
-  return words(STATUS_POST).trimmed();
+  return words(STATUS_POST).trimmed(LIMIT, t.cut, t.message);
 }
 
 // A channel the dispatcher carries takes the line into the tact, no POST (graph @nks/nks-dev,
@@ -82,7 +100,8 @@ function byTick(url: string, text: string, scope: SeatScope): StatusOutcome | nu
   if (!tickFor(url, scope, { status: text })) return null;
   if ([...text].length <= LIMIT) return { ok: true, body: "", doing: text };
   const doing = trimToWord(text, LIMIT);
-  return { ok: true, body: "", doing, trimmed: { doing, message: "" } };
+  toldTrim(doing); // the server's later status_trimmed of this very line is not said again
+  return { ok: true, body: "", doing, trimmed: trimOf(text, doing, "") };
 }
 
 // The same POST to a named address — for the exit, when the standing is already released.

@@ -29,7 +29,9 @@ after(() => rmSync(scratch, { recursive: true, force: true }));
 
 export const COVER =
   "---\nverstak:\n  graph: r7\n  holon: 12\n  agent_role: 34\n  contract: 11\n  stamp: 2026-11-03\n---\n# x\n";
-export const PUSHED = "To github.com:o/r.git\n   a1b2c3d..e4f5a6b  feat/x -> feat/x";
+export const PUSHED = "To github.com:o/r.git\n * [new branch]      feat/x -> feat/x";
+/** A repeated push into a branch whose PR is open: every ref an update (core 8.17.0, `again`). */
+export const AGAIN = "To github.com:o/r.git\n   a1b2c3d..e4f5a6b  feat/x -> feat/x";
 let n = 0;
 export function repo({ agents = COVER, settings } = {}) {
   const dir = join(scratch, `r${n++}`);

@@ -17,7 +17,7 @@ export { MIND_MISSING, MIND_PRESENT, MIND_ROW } from "./patterns/mind.ts";
 export { MINE_NONE, MINE_ROW } from "./patterns/mine.ts";
 export { REPO_SIGNS } from "./patterns/reposigns.ts";
 export { SAT_LOGIN_RE, SAT_OLD_FLAG_RE } from "./patterns/satprobe.ts";
-export { SECTIONS } from "./patterns/sections.ts";
+export { LAYOUT_LABEL, SECTIONS } from "./patterns/sections.ts";
 export {
   BRIDGE_FILE,
   BRIDGE_NAME,
@@ -72,6 +72,7 @@ export { CONTRACT_WORDS, type ContractWords } from "./words/contract.ts";
 export { DEAF, type DeafWords } from "./words/deaf.ts";
 export { DIRECT_READ_WORD, type DirectReadWords } from "./words/direct-reads.ts";
 export { DOCTOR, type DoctorWords } from "./words/doctor.ts";
+export { AGY, type AgyWords } from "./words/doctoragy.ts";
 export { HARNESS, type HarnessWords } from "./words/doctorharness.ts";
 export { DOOR, type DoorWords } from "./words/door.ts";
 export {
@@ -79,6 +80,7 @@ export {
   type CaseLineWords,
   FRAME_TEXT,
   type FrameTextWords,
+  type PersonDelivery,
 } from "./words/frame-text.ts";
 export { HANDOFF, type HandoffWords } from "./words/handoff.ts";
 export { HEARING, type HearingWords } from "./words/hearing.ts";
@@ -90,6 +92,7 @@ export { LINE_LIMIT, type LineCut, type LineLimitWords } from "./words/linelimit
 export { LISTEN, type ListenWords } from "./words/listen.ts";
 export { LOST, type LostWords } from "./words/lostplaces.ts";
 export { MACHINE_STATUS, type MachineStatusWords } from "./words/machinestatus.ts";
+export { MCP_ENTRY } from "./words/mcpentry.ts";
 export { MIND_SLICE, type MindSliceWords } from "./words/mindslice.ts";
 export { MOMENT, type MomentWords } from "./words/moment.ts";
 export { NAMES, type NameWords } from "./words/names.ts";
@@ -131,6 +134,7 @@ export { RUN_END, type RunEndWords } from "./words/runend.ts";
 export { SATELLITE, type SatelliteWords } from "./words/satellite.ts";
 export { SAT_PROBE, type SatProbeWords } from "./words/satprobe.ts";
 export { type Kin, SEPARATE, type SeparateWords } from "./words/separate.ts";
+export { SESSION_CHANGE } from "./words/sessionchange.ts";
 export { SKILL_CATCHUP, type SkillCatchupWords } from "./words/skillcatchup.ts";
 export { SPAWNED_FOR, type SpawnedForWords } from "./words/spawned-for.ts";
 export { STALE, type StaleWords } from "./words/stalebatch.ts";

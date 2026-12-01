@@ -31,6 +31,13 @@ export function unheardListenBlock(realm?: string): string | null {
   return words(LISTEN).unheard(listenLine(key));
 }
 
+/** The harness hears every seat of the channel itself (pi's extension, the OpenCode plugin); null — it needs a watchdog. */
+export function selfHeard(): "pi" | "opencode" | null {
+  const client = clientName();
+  if (!NOTIFIED_CLIENTS.has(client)) return null;
+  return client === PI_CLIENT ? "pi" : "opencode";
+}
+
 /** The own harness's single listen line for seat `key`. */
 function listenLine(key: string): string {
   const W = words(LISTEN);
@@ -43,12 +50,17 @@ function listenLine(key: string): string {
   const monitor = W.monitor(self, key, where);
   const exit = W.exit(self, key, where);
   const codex = W.codex(self, key, where);
+  const agy = W.agy(self, key, where);
   // claude-code observed in the Claude Code handshake; Codex by substring, its handshake not observed.
+  // agy (#11439) by either spelling, its handshake not observed either — so the line for an
+  // unknown harness carries its recipe too.
   return NOTIFIED_CLIENTS.has(client)
     ? W.self(client === PI_CLIENT)
     : client === "claude-code"
       ? W.claude(monitor, exit)
       : /codex/i.test(client)
         ? W.codexLine(codex, exit)
-        : W.any(monitor, exit, codex);
+        : /antigravity|\bagy\b/i.test(client)
+          ? W.agyLine(agy)
+          : W.any(monitor, exit, codex, agy);
 }
