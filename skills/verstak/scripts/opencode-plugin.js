@@ -217,7 +217,7 @@ var QUESTION_SCOPE = "repo";
 var SPAWNED_FOR_ENV = envName("SPAWNED_FOR");
 
 // js/delivery/version.ts
-var VERSION = "4.9.0";
+var VERSION = "4.9.1";
 var BUILD_MARK = "verstak-build";
 
 // js/delivery/words/asks.ts
@@ -463,7 +463,8 @@ var LINE_LIMIT = {
 // js/delivery/words/mcpentry.ts
 var MCP_ENTRY = {
   en: {
-    removed: (names2) => `Verstak MCP entries ${names2} are switched off in this OpenCode session: the one path to the graph is the delivery plugin. The config file still holds them — remove them there (the bridge's doctor names the file).`
+    removed: (names2) => `Verstak MCP entries ${names2} are switched off in this OpenCode session: the one path to the graph is the delivery plugin. The config file still holds them — remove them there (the bridge's doctor names the file).`,
+    kept: () => "Verstak: the plugin's bridge answered without graph tools — Verstak MCP entries of the config stay on as the path to the graph."
   }
 };
 
@@ -6434,6 +6435,33 @@ function createChildren(d) {
   return { childSlot, back, pause: pause3, settled };
 }
 
+// js/opencode/satellite.ts
+var STAND_TOOL2 = tool("stand");
+function standsBy(name, args) {
+  if (name === STAND_TOOL2) return args.context_restored !== true;
+  return name === tool("channel") && ["connect", "mint", "register"].includes(String(args.action));
+}
+var busyOnly = (args) => typeof args.status === "string" && takingArgs(args).length === 0;
+function ownPlace(slot2) {
+  const p = slot2?.child ? slot2.place : null;
+  if (!p?.name) return null;
+  const of = slot2?.satelliteOf?.name;
+  return of && isSatelliteOf(of, p.name) ? null : p.name;
+}
+function heldPlace(data) {
+  const p = data?.place;
+  if (typeof p?.name !== "string" || !p.name) return null;
+  return { realm: String(p.realm), karta: String(p.karta), name: p.name };
+}
+function asSatellite(args, of, leads = false) {
+  if (args.context_restored === true) return true;
+  const busy = busyOnly(args);
+  if (!of) return busy;
+  args.satellite_of ??= of.name;
+  if (!(leads && busy) && (args.karta == null || args.karta === "")) args.karta = of.karta;
+  return busy;
+}
+
 // js/opencode/keep.ts
 var WATCH_MS = Number(process.env[envName("BRIDGE_WATCH_MS")] || 5 * 6e4);
 var PATIENCE_MS = Number(process.env[envName("RESUME_PATIENCE_MS")] || 1e4);
@@ -6643,6 +6671,14 @@ if (IDLE_MS <= WATCH_MS)
 var REAP_MS = Number(process.env[envName("BRIDGE_REAP_MS")] || 6e4);
 
 // js/opencode/firstlist.ts
+function listedKind(seen, list) {
+  if (!seen) return "none";
+  const graph = list.some((t) => {
+    const name = String(t?.name ?? "");
+    return name.startsWith(TOOL_PREFIX) && name !== STAND_TOOL2;
+  });
+  return graph ? "graph" : "toolless";
+}
 var COLD_LIST_MS = 1e4;
 async function listInBackground(o) {
   const W6 = words(OPENCODE);
@@ -6716,7 +6752,8 @@ var idleHalf = () => ({
   },
   children: () => [],
   halt() {
-  }
+  },
+  listed: Promise.resolve("none")
 });
 
 // js/opencode/handoff.ts
@@ -6842,33 +6879,6 @@ function sameSeat2(seat, realm, karta) {
   if (canonical(x) && slug(y)) return x.slice(x.indexOf("/") + 1) === y;
   if (slug(x) && canonical(y)) return x === y.slice(y.indexOf("/") + 1);
   return slug(x) && slug(y) && x === y;
-}
-
-// js/opencode/satellite.ts
-var STAND_TOOL2 = tool("stand");
-function standsBy(name, args) {
-  if (name === STAND_TOOL2) return args.context_restored !== true;
-  return name === tool("channel") && ["connect", "mint", "register"].includes(String(args.action));
-}
-var busyOnly = (args) => typeof args.status === "string" && takingArgs(args).length === 0;
-function ownPlace(slot2) {
-  const p = slot2?.child ? slot2.place : null;
-  if (!p?.name) return null;
-  const of = slot2?.satelliteOf?.name;
-  return of && isSatelliteOf(of, p.name) ? null : p.name;
-}
-function heldPlace(data) {
-  const p = data?.place;
-  if (typeof p?.name !== "string" || !p.name) return null;
-  return { realm: String(p.realm), karta: String(p.karta), name: p.name };
-}
-function asSatellite(args, of, leads = false) {
-  if (args.context_restored === true) return true;
-  const busy = busyOnly(args);
-  if (!of) return busy;
-  args.satellite_of ??= of.name;
-  if (!(leads && busy) && (args.karta == null || args.karta === "")) args.karta = of.karta;
-  return busy;
 }
 
 // js/opencode/rootseat-by.ts
@@ -8554,6 +8564,7 @@ async function setupTools(ctx, say, onChannel, rootOf, flushUsage2 = async () =>
       keeper.forget(child);
       if (!(slot2.satelliteOf && leads.heard(child, "stopped", slot2.place))) forget2(child);
     },
+    listed: firstListed.then(() => listedKind(state2.serverSeen, state2.listed)),
     async stop() {
       stopped = true;
       reap();
@@ -9549,16 +9560,24 @@ function server() {
     return null;
   }
 }
-async function guardMcpEntries(ctx, say) {
+async function guardMcpEntries(ctx, say, up) {
   if (!ctx.mcp?.transform) return;
   const found = /* @__PURE__ */ new Set();
   const delivered = /* @__PURE__ */ new Map();
-  await ctx.mcp.transform((editor) => {
+  const arm2 = async () => {
+    const bridge = findBridge().path;
+    const listed = bridge ? await up : "none";
+    if (listed === "toolless") say(words(MCP_ENTRY).kept(), "warning");
+    if (!bridge || listed !== "graph") return;
+    await suppress(bridge);
+    await ctx.mcp.reload();
+  };
+  const suppress = (bridge) => ctx.mcp.transform((editor) => {
     const added = [];
     const selected = server();
     for (const [name, entry] of editor.list()) {
       if (entry.disabled) continue;
-      const own = entry.type === "local" ? isDeliveryBridge(entry, findBridge().path, ctx.location?.directory ?? process.cwd()) : selected !== null && mcpEntryKind(entry, selected) === "http";
+      const own = entry.type === "local" ? isDeliveryBridge(entry, bridge, ctx.location?.directory ?? process.cwd()) : selected !== null && mcpEntryKind(entry, selected) === "http";
       if (!own) continue;
       editor.remove(name);
       if (!found.has(name)) added.push(name);
@@ -9566,6 +9585,7 @@ async function guardMcpEntries(ctx, say) {
     }
     if (added.length) say(words(MCP_ENTRY).removed(added.join(", ")), "warning");
   });
+  void arm2().catch((e) => say(e.message, "error"));
   await ctx.tool.hook("execute.after", async (event) => {
     if (event.status !== "completed" || !found.size) return;
     const session = String(event.sessionID);
@@ -11518,8 +11538,11 @@ async function setup(ctx) {
     if (s && (kind2 === "held" || kind2 === "attached" || kind2 === "resumed" || p?.data?.frame?.type === "hello"))
       pulse.seated(s);
   };
+  let listed = (_up) => {
+  };
+  const up = new Promise((r) => listed = (p) => void p.then(r, () => r("none")));
   try {
-    await guardMcpEntries(ctx, say).catch((e) => say(e.message, "error"));
+    await guardMcpEntries(ctx, say, up).catch((e) => say(e.message, "error"));
     half = await setupTools(
       ctx,
       say,
@@ -11540,6 +11563,7 @@ async function setup(ctx) {
   } catch (e) {
     say(words(PLUGIN).notRaised(e.message), "error");
   }
+  listed(half.listed);
   const archive = createArchive(ctx, {
     end: (s, still) => ended2(s, "session_closed", still),
     hold: (s, on) => half.archived(s, on),
