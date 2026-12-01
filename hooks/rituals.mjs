@@ -111,6 +111,7 @@ var CONTEXT_GATE = {
     refused: `Context may have been compacted (the context fill dropped by half or more). The write was not sent; reads stay available. Reread the verstak skill and the role's methods, then confirm the reread explicitly: ${tool("stand")}(realm=<your graph>, context_restored=true). Then repeat the write.`,
     confirmed: "The reread is confirmed for this seat and this recovery generation; writes are allowed again.",
     field: "Confirm explicitly that the verstak skill and the role's methods were reread after a context collapse. Only on the seat you already hold; local to the bridge — no register, no new seat.",
+    alias: (given, canon) => `Confirmation not accepted: the bridge did not link the address "${given}" to its seat's graph (${canon}) without reading the graph list, and the gate reads no list. The write was not sent. Repeat with the full address: ${tool("stand")}(realm="${canon}", context_restored=true).`,
     storage: (why) => `The context recovery mark could not be saved or read: ${why}. The write was not sent; reads stay available. A storage failure does not confirm the reread.`
   }
 };
@@ -179,7 +180,7 @@ var SECTIONS = {
   /** A push to the trunk — the merge word on a push to main or master, before the merge heading. */
   trunk: (h) => /push/i.test(h) && /main|master|trunk/i.test(h),
   /** The persistence rules — the memory guard's refusal. */
-  persist: (h) => /persistence/i.test(h)
+  persist: (h) => /persistence|where meaning lives/i.test(h)
 };
 
 // js/delivery/spawned-for.ts
@@ -198,14 +199,34 @@ function openCard(c) {
   const who = c.standing && role ? `${c.standing} (${role})` : c.standing ?? role ?? "unknown";
   return `  case #${c.room} [${c.entry}], key ${c.key}: asked by ${who}, since ${c.askedAt}`;
 }
+function personCard(f, head2) {
+  const role = f.karta === null ? "" : ` (role #${f.karta})`;
+  const who = `addressee — a person${role}`;
+  const d = f.person?.delivery ?? null;
+  const lastAct = f.lastAct ? [`last move: ${f.lastAct}`] : [];
+  if (!d) return [head2, who, ...lastAct, "delivery: unknown"].join("; ");
+  const fronts = d.fronts.map(
+    (x) => `${x.front ?? "unnamed"}: ${x.taken ? "took it" : "did not take it"}`
+  );
+  if (!d.fronts.length && !d.malformed) fronts.push("taken by no front");
+  if (d.malformed) fronts.push(`malformed fronts: ${d.malformed}`);
+  const read2 = !d.read || d.read === "unknown" ? "unknown" : d.read;
+  return [head2, who, ...lastAct, ...fronts, `read: ${read2}`].join("; ");
+}
 function clockNotice(kind, f) {
   const unknown = "unknown";
   const flag = (v) => v === null ? unknown : v ? "yes" : "no";
   const card = kind === "card_unanswered";
   const ref = `case #${f.room ?? unknown} (id: ${f.roomId ?? unknown}, graph: ${f.realm ?? unknown}) [${f.entry ?? unknown}], key: ${f.key ?? unknown}`;
+  const head2 = `${card ? "card unanswered" : "line due"}: ${ref}`;
+  if (card && f.person) return personCard(f, head2);
   const who = `${card ? "addressee" : "holder"}: ${f.standing ?? unknown} (id: ${f.standingId ?? unknown}, role: ${f.karta ?? unknown})`;
-  const facts = card ? `listening: ${flag(f.listening)}; last move: ${f.lastAct ?? unknown}; role called: ${flag(f.roleCalled)}` : `due: ${f.due ?? unknown}; passed to the assigner: ${flag(f.escalated)}`;
-  return `${card ? "card unanswered" : "line due"}: ${ref}; ${who}; ${facts}`;
+  const facts = card ? [
+    f.listening === null ? "" : `listening: ${flag(f.listening)}`,
+    f.lastAct === null ? "" : `last move: ${f.lastAct}`,
+    f.roleCalled === null ? "" : `role called: ${flag(f.roleCalled)}`
+  ] : [`due: ${f.due ?? unknown}`, `passed to the assigner: ${flag(f.escalated)}`];
+  return [head2, who, ...facts.filter(Boolean)].join("; ");
 }
 var FRAME_TEXT = {
   en: {
@@ -223,14 +244,15 @@ var FRAME_TEXT = {
     askAnswered: (n, by) => `; your question [${n}] is closed: answered by ${by}`,
     askMoved: (n, to) => `; your question [${n}] is re-asked of ${to}`,
     inFull: (cases) => `in full — ${cases || FRAME_TEXT.en.myCases()}`,
-    caseHistory: (args, since) => `${tool("case")}(${args}, since=${since})`,
+    // since a string, as the tool's schema takes it: the printed call runs as printed.
+    caseHistory: (args, since) => `${tool("case")}(${args}, since="${since}")`,
     lifeCheckReply: () => `Answer with an action: update your status — ${tool("stand")}(realm, status=<what you are doing>) — or say a word in the case.`,
     lifeCheckSeat: (name) => `Seat warned: ${name || "the platform did not name the seat"}.`,
-    humanWordReply: (realm, karta, standing, id) => `reply: ${tool("channel")}(action="send", realm=${realm}, karta=${karta}, standing=${standing}, in_reply_to=${id}, text=…)`,
-    noReplyAddress: (m) => `no address to reply: missing ${[
+    directWordReply: (realm, karta, standing, id) => `reply: ${tool("channel")}(action="send", realm=${realm}, karta=${karta}, standing=${standing}, in_reply_to=${id}, text=…)`,
+    noReplyAddress: (m, person) => `no address to reply: missing ${[
       m.realm && "the graph",
-      m.karta && "the person's role",
-      m.standing && "the person's seat",
+      m.karta && (person ? "the person's role" : "the author's role"),
+      m.standing && (person ? "the person's seat" : "the author's seat"),
       m.id && "the word's id"
     ].filter(Boolean).join(", ")}`
   }
@@ -289,6 +311,7 @@ var RITES = {
   en: {
     lifecycle: () => "Persistence",
     push: () => `${FRAME_MARK} Pushed, nothing shipped yet: self-review the diff, the vocabulary pass over the PR text; pick the review tier for the batch (verstak, methods/code-work.md, Cold review).`,
+    again: () => `${FRAME_MARK} Pushed again into an open PR, nothing new shipped: self-review the delta; review once per finished batch (verstak, methods/code-work.md, Cold review).`,
     merge: () => `${FRAME_MARK} Merged: the after-merge acts (verstak, methods/code-work.md, After merge) — weave, the map, modes on evidence not on merge, end by axis, reconcile, feedback, vocabulary; work tasked by another agent: the seed and delivery modes only.`,
     early: (graph) => `Load the verstak skill (/verstak) and run its Start section before anything else. Onboarding unfinished: graph ${graph}, no holon or roles yet — continue it from the first missing sign.`
   }
@@ -753,7 +776,7 @@ function startWord(c) {
 // js/shared/trunkpush.ts
 import { execFileSync } from "node:child_process";
 var TRUNK = /^(?:refs\/heads\/)?(?:main|master)$/;
-var REF_LINE = /^ [ *+-] \S+(?: \S+)*? +\S+ -> (\S+)/gm;
+var REF_LINE = /^ ([ *+-]) \S+(?: \S+)*? +\S+ -> (\S+)/gm;
 var words2 = (args) => args.match(/(?:\\.|'[^']*'|"(?:[^"\\]|\\.)*"|[^ '"\\])+/g) ?? [];
 function git(cwd, ...a) {
   try {
@@ -786,8 +809,11 @@ function targets(args) {
 }
 var isTrunk = (branch) => TRUNK.test(branch);
 var namesTrunk = (runs) => runs.some((args) => (targets(args) ?? []).some((r) => TRUNK.test(r)));
+var refFlags = (output) => [...output.matchAll(REF_LINE)].map((m) => m[1] ?? "");
+var REF_LIKE = /^ ?[ *+\-!=][\t ](?=.* -> |\s*\[|\s*[0-9a-f]{4,}\.\.)/;
+var unreadRefLines = (output) => output.split("\n").filter((l) => REF_LIKE.test(l) && !new RegExp(REF_LINE.source).test(l)).length;
 function toTrunk(runs, output, cwd, quiet2 = false) {
-  const printed2 = [...output.matchAll(REF_LINE)].map((m) => m[1] ?? "");
+  const printed2 = [...output.matchAll(REF_LINE)].map((m) => m[2] ?? "");
   if (printed2.length) return printed2.some((r) => TRUNK.test(r));
   const branch = () => cwd ? git(cwd, "symbolic-ref", "--short", "-q", "HEAD") : "";
   if (quiet2) return namesTrunk(runs) ? true : isTrunk(branch()) ? null : false;
@@ -872,6 +898,11 @@ function pushedTo(c, cwd) {
   const to = toTrunk(pushRuns(c), c.output, cwd, QUIET.test(c.command));
   return to === null ? null : to ? "trunk" : "branch";
 }
+function pushedAgain(c) {
+  const flags = refFlags(c.output);
+  if (!flags.length || unreadRefLines(c.output) > 0) return false;
+  return flags.every((f) => f === " " || f === "+");
+}
 function merged(c) {
   if (HELD.test(c.output)) return false;
   const noop = "-h|--help|--auto|--disable-auto";
@@ -884,7 +915,7 @@ function shellNotes(cover, call, dir, skip = () => false) {
   const { on, holon, sections } = cover;
   const push = on.has("push") && !skip("push") ? pushedTo(call, dir) : null;
   const said = [];
-  if (push === "branch") said.push(W.push(sections.check));
+  if (push === "branch") said.push((pushedAgain(call) ? W.again : W.push)(sections.check));
   if (push === "trunk" || on.has("merge") && !skip("merge") && merged(call))
     said.push(W.merge(holon, ...mergeHeads(sections, push === "trunk")));
   return said;
@@ -1012,9 +1043,10 @@ var HEAD2 = "";
 var ARGS = "";
 var N = 1234567;
 var NUM = new RegExp(String(N), "g");
+var eitherQuote = (pattern, value) => pattern.replaceAll(`="${value}"`, `="?${value}"?`);
 function countLine(lang2) {
   const T = FRAME_TEXT[lang2];
-  const call = esc(flat(T.caseHistory(ARGS, N))).replace(ARGS, `[^()]*`).replace(NUM, String.raw`-?\d+`);
+  const call = eitherQuote(esc(flat(T.caseHistory(ARGS, N))), String(N)).replace(ARGS, `[^()]*`).replace(NUM, String.raw`-?\d+`);
   const cases = `(?:${call}(?:;${call})*|${esc(flat(T.myCases()))})`;
   const count = esc(flat(T.count(HEAD2, N, 0))).replace(HEAD2, ".+?").replace(NUM, String.raw`\d+`);
   return `${count}[^()]*?${esc(flat(T.noneYours()))}${esc(flat(T.inFull(ARGS))).replace(ARGS, cases)}\\.`;
@@ -1027,8 +1059,11 @@ function compact(lang2) {
   const caseHead = esc(flat(ROOM[lang2].case(HEAD2))).replace(HEAD2, "[^«»():;]+") + "(?:«[^»]*»)?";
   const count = esc(flat(T.count(HEAD2, N, 0))).replace(HEAD2, caseHead).replace(NUM, String.raw`\d+`);
   const gone = esc(flat(T.supersededLines(N))).replace(NUM, String.raw`\d+`);
-  const history = esc(flat(T.inFull(T.caseHistory(ARGS, N)))).replace(ARGS, "[^()]*").replace(NUM, String.raw`-?\d+`);
-  const template = esc(flat(T.inFull(T.caseHistory('realm=R, action="history", room=N', "S"))));
+  const history = eitherQuote(esc(flat(T.inFull(T.caseHistory(ARGS, N)))), String(N)).replace(ARGS, "[^()]*").replace(NUM, String.raw`-?\d+`);
+  const template = ["N", "S"].reduce(
+    (p, v) => eitherQuote(p, v),
+    esc(flat(T.inFull(T.caseHistory('realm=R, action="history", room="N"', "S"))))
+  );
   const fallback = esc(flat(T.inFull("")));
   const cursor = String.raw`·realm="(?:[^"\\]|\\.)*",since=\d+`;
   const line = `${count}(?:${gone})?`;
@@ -1197,9 +1232,13 @@ function turnWord(input, dir) {
 try {
   const input = hookInput();
   const dir = typeof input.cwd === "string" && input.cwd ? input.cwd : process.env.CLAUDE_PROJECT_DIR || process.cwd();
-  const reason = input.hook_event_name === "Stop" ? turnWord(input, dir) : null;
-  if (reason) process.stdout.write(`${JSON.stringify({ decision: "block", reason })}
+  const word2 = input.hook_event_name === "Stop" ? turnWord(input, dir) : null;
+  if (word2) {
+    process.stderr.write(`${word2}
 `);
+    process.stdout.write(`${JSON.stringify({ systemMessage: word2 })}
+`);
+  }
   const said = riteWords(input, dir);
   if (said.length) {
     const hookEventName = String(input.hook_event_name);
