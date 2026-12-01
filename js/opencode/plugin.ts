@@ -21,7 +21,7 @@ import { setupCommands } from "./commands.ts";
 import { createCompaction } from "./compaction.ts";
 import { setupContextGate } from "./context-gate.ts";
 import { directWord, standDirect } from "./direct.ts";
-import { idleHalf } from "./half.ts";
+import { idleHalf, type Listed } from "./half.ts";
 import { createHalts } from "./halts.ts";
 import { createHookContext } from "./hook-context.ts";
 import { homeOf } from "./host.ts";
@@ -138,8 +138,11 @@ async function setup(ctx: Context): Promise<() => Promise<void>> {
     )
       pulse.seated(s);
   };
+  // The parallel MCP entries go only once this plugin's bridge answered (#11646).
+  let listed = (_up: Promise<Listed>): void => {};
+  const up = new Promise<Listed>((r) => (listed = (p) => void p.then(r, () => r("none"))));
   try {
-    await guardMcpEntries(ctx, say).catch((e: Error) => say(e.message, "error"));
+    await guardMcpEntries(ctx, say, up).catch((e: Error) => say(e.message, "error"));
     half = await setupTools(
       ctx,
       say,
@@ -160,6 +163,7 @@ async function setup(ctx: Context): Promise<() => Promise<void>> {
   } catch (e) {
     say(words(PLUGIN).notRaised((e as Error).message), "error");
   }
+  listed(half.listed);
 
   // An archived session is ended (archive.ts, #11476): never seated, its end reported.
   const archive = createArchive(ctx, {

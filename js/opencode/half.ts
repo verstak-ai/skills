@@ -20,6 +20,9 @@ export type SpawnBasis = (
   holding: boolean,
 ) => string | undefined;
 
+/** The first list answered with graph tools, answered without any, or never (no bridge, stopped). */
+export type Listed = "graph" | "toolless" | "none";
+
 export interface ToolsHalf {
   /** The session died (deleted; archived — `session_closed`, #11476) — its bridge released with its standing. */
   forget(session: string, event?: EndEvent): void;
@@ -62,6 +65,8 @@ export interface ToolsHalf {
   children(): string[];
   /** An ancestor of the child was stopped: its seat goes down as by its own 4001 (#7440, #6625). */
   halt(child: string): void;
+  /** The plugin's own bridge's first tool list: with graph tools, without them, none (#11646). */
+  listed: Promise<Listed>;
 }
 
 export const idleHalf = (): ToolsHalf => ({
@@ -85,6 +90,7 @@ export const idleHalf = (): ToolsHalf => ({
   moved() {},
   children: () => [],
   halt() {},
+  listed: Promise.resolve("none"),
 });
 
 /* eslint-enable @typescript-eslint/no-explicit-any */

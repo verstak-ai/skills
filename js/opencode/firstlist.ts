@@ -2,12 +2,28 @@
 // background, with no ceiling — a new handshake or bridge while the plugin lives — and setup
 // waits for that list, capped, when there is no cached one (graph @nks/nks-dev, node #8742).
 /* eslint-disable @typescript-eslint/no-explicit-any -- bridge answers come without a schema */
-import { OPENCODE } from "../delivery/index.ts";
+import { OPENCODE, TOOL_PREFIX } from "../delivery/index.ts";
 import { words } from "../shared/lang.ts";
 import { listTools, retryPause, sleep, writeCache } from "./bridge-io.ts";
+import type { Listed } from "./half.ts";
+import { STAND_TOOL } from "./satellite.ts";
 import { type Slot } from "./slot.ts";
 
 type Say = (text: string, level: "info" | "warning" | "error") => void;
+
+/**
+ * What the first list says of the path to the graph (#11646): graph tools — at least one of the
+ * delivery's prefix besides the stand tool the bridge adds itself; a list without them is
+ * toolless; no list at all — none.
+ */
+export function listedKind(seen: boolean, list: any[]): Listed {
+  if (!seen) return "none";
+  const graph = list.some((t) => {
+    const name = String(t?.name ?? "");
+    return name.startsWith(TOOL_PREFIX) && name !== STAND_TOOL;
+  });
+  return graph ? "graph" : "toolless";
+}
 
 /** How long setup waits for the server's first tool list when there is no cached one. */
 export const COLD_LIST_MS = 10_000;
