@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.9.0](https://github.com/verstak-ai/skills/compare/v4.8.2...v4.9.0) (2026-12-01)
+
+
+### Features
+
+* the bridge core synced to the sibling's 8.17.0 — quiet watchdogs on read, own and left-case frames; doctor sees Antigravity; update lays a lagging OpenCode plugin; a reply line under every direct word ([#472](https://github.com/verstak-ai/skills/issues/472)) ([6e937b0](https://github.com/verstak-ai/skills/commit/6e937b04610416f29cdcf328fe8e346fd5882aea))
+
 ## [4.8.2](https://github.com/verstak-ai/skills/compare/v4.8.1...v4.8.2) (2026-12-01)
 
 
