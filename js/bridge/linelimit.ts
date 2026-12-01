@@ -7,16 +7,24 @@
 // anything else is dropped with a log line. BRIDGE_MAX_LINE_BYTES sets the limit; 0 — no limit.
 import { BRIDGE_NAME, envName, LINE_LIMIT, type LineCut } from "../delivery/index.ts";
 import { words } from "../shared/lang.ts";
+import { envOf } from "../shared/scope.ts";
 import { BUILD } from "./build.ts";
 import { type JsonRpcMessage } from "./types.ts";
 
 const MIB = 1024 * 1024;
 const LIMIT_ENV = envName("BRIDGE_MAX_LINE_BYTES");
 
+/** The limit of the harness's bridge: in a daemon session, the thin bridge's environment. */
 export function lineLimit(): number {
-  const raw = process.env[LIMIT_ENV]?.trim();
+  const raw = envOf(LIMIT_ENV)?.trim();
   const v = Number(raw);
   return raw && Number.isInteger(v) && v >= 0 ? v : MIB;
+}
+
+/** The message would reach the harness only as the short refusal (or not at all). */
+export function overLineLimit(msg: JsonRpcMessage): boolean {
+  const limit = lineLimit();
+  return !!limit && Buffer.byteLength(JSON.stringify(msg), "utf8") > limit;
 }
 
 const mb = (bytes: number): string => (bytes / MIB).toFixed(1);

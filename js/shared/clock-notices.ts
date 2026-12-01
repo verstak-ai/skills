@@ -1,5 +1,5 @@
 // Server clock facts, not a new frame or case-record kind (graph @nks/nks-dev, #10167).
-import { FRAME_TEXT } from "../delivery/index.ts";
+import { FRAME_TEXT, type PersonDelivery } from "../delivery/index.ts";
 import type { Frame } from "./channel.ts";
 import { words } from "./lang.ts";
 
@@ -39,6 +39,26 @@ function kind(frame: Frame): "card_unanswered" | "line_due" | null {
     : null;
 }
 
+/**
+ * A card to a person: the server's delivery to the person's fronts (#11372, #6867) — each front's
+ * name as it gave it (or null) and whether it took the frame from the queue; malformed entries are
+ * counted, not dropped silently. null — no delivery block arrived.
+ */
+function deliveryOf(v: unknown): PersonDelivery | null {
+  const d = rec(v);
+  if (!Array.isArray(d.fronts)) return null;
+  const fronts: PersonDelivery["fronts"] = [];
+  let malformed = 0;
+  for (const e of d.fronts) {
+    const x = rec(e);
+    const name = x.front === null ? null : text(x.front);
+    const taken = bool(x.taken);
+    if (taken === null || (name === null && x.front !== null)) malformed++;
+    else fronts.push({ front: name, taken });
+  }
+  return { fronts, malformed, read: text(d.read) };
+}
+
 function dataOf(frame: Frame, notice: "card_unanswered" | "line_due") {
   const d = rec(frame.provenance?.notice_data);
   const r = rec(d.room);
@@ -48,17 +68,25 @@ function dataOf(frame: Frame, notice: "card_unanswered" | "line_due") {
     standing: text(who.standing),
     karta_seq: number(who.karta_seq),
   };
+  // A person is no seat: its listening and role-called facts are not carried (#11372).
+  const person = notice === "card_unanswered" && who.kind === "person";
   return {
     room: { id: text(r.id), number: number(r.number), realm: text(r.realm) },
     entry_id: number(d.entry_id),
     key: text(d.key),
     ...(notice === "card_unanswered"
-      ? {
-          to: seat,
-          listening: bool(d.listening),
-          last_act_at: timestamp(d.last_act_at),
-          role_called: bool(d.role_called),
-        }
+      ? person
+        ? {
+            to: { ...seat, kind: "person" as const },
+            last_act_at: timestamp(d.last_act_at),
+            delivery: deliveryOf(d.delivery),
+          }
+        : {
+            to: seat,
+            listening: bool(d.listening),
+            last_act_at: timestamp(d.last_act_at),
+            role_called: bool(d.role_called),
+          }
       : { holder: seat, due_at: timestamp(d.due_at), escalated: bool(d.escalated) }),
   };
 }
@@ -94,5 +122,6 @@ export function clockNoticeText(frame: Frame): string {
     roleCalled: "role_called" in d ? d.role_called : null,
     due: "due_at" in d ? d.due_at : null,
     escalated: "escalated" in d ? d.escalated : null,
+    person: "delivery" in d ? { delivery: d.delivery } : null,
   });
 }

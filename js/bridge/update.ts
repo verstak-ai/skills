@@ -170,6 +170,8 @@ export interface Latest {
   tag: string | null;
   /** What this check downloaded home. */
   downloaded: string[];
+  /** What the download had to say beside what it laid: a plugin of no readable version (#11531). */
+  notes?: string[];
   error?: string;
   /** Refusal by an exhausted GitHub API limit: pointless to ask before this (epoch ms). */
   rate_limited_until?: number;
@@ -199,6 +201,7 @@ export async function downloadRelease(
   tag: string,
   version: string,
   authDir: string,
+  notes: string[] = [],
 ): Promise<string[]> {
   const written: string[] = [];
   const base = `${RAW_URL}/${tag}`;
@@ -211,18 +214,34 @@ export async function downloadRelease(
     writeAtomic(home, bridge);
     written.push(home);
   }
-  const plugin = opencodePluginPath();
-  if (existsSync(plugin)) {
-    const fresh = await fetchText(`${base}/skills/${BRIDGE_SKILL}/scripts/${PLUGIN_FILE}`);
-    if (readFileSync(plugin, "utf8") !== fresh) {
-      writeAtomic(plugin, fresh);
-      written.push(plugin);
-    }
-  }
+  const plugin = await layPlugin(base, version);
+  written.push(...plugin.laid);
+  if (plugin.note) notes.push(plugin.note);
   const setup = await fetchText(`${base}/SETUP.md`);
   writeAtomic(setupPathOf(authDir), setup);
   written.push(setupPathOf(authDir));
   return written;
+}
+
+/**
+ * The installed OpenCode plugin against the release's, apart from the bridge (#11531): the home
+ * bridge may become the release by another way while the plugin stays an older build. One older
+ * than the release is laid; the same or a newer one stays — never a downgrade; one of no readable
+ * version is laid, and that is said (`note`). Not installed — nothing.
+ */
+async function layPlugin(
+  base: string,
+  version: string,
+): Promise<{ laid: string[]; note?: string }> {
+  const plugin = opencodePluginPath();
+  if (!existsSync(plugin)) return { laid: [] };
+  const installed = readFileSync(plugin, "utf8");
+  const have = versionIn(installed);
+  if (have && compareVersions(have, version) >= 0) return { laid: [] };
+  const fresh = await fetchText(`${base}/skills/${BRIDGE_SKILL}/scripts/${PLUGIN_FILE}`);
+  if (installed === fresh) return { laid: [] };
+  writeAtomic(plugin, fresh);
+  return { laid: [plugin], ...(have ? {} : { note: uw().pluginUnread(plugin, version) }) };
 }
 
 /**
@@ -249,17 +268,22 @@ export async function checkLatest(
   const cached = readLatest(authDir);
   if (!force && cached && Date.now() + earlyMs < checkExpiresAt(cached)) return cached;
   const latest: Latest = { checked_at: Date.now(), version: null, tag: null, downloaded: [] };
+  const notes: string[] = [];
   try {
     const tag = await resolveTag(force);
     latest.tag = tag;
     latest.version = tag ? tag.replace(/^v/, "") : null;
     if (latest.version && compareVersions(latest.version, VERSION) > 0) {
-      latest.downloaded = await downloadRelease(tag as string, latest.version, authDir);
+      latest.downloaded = await downloadRelease(tag as string, latest.version, authDir, notes);
     } else if (force && tag) {
-      // On demand the installer is always taken: install steps may change without a new bridge build.
+      // On demand the installer is always taken: install steps may change without a new bridge
+      // build; and the plugin, which may lag the bridge (#11531).
+      const plugin = await layPlugin(`${RAW_URL}/${tag}`, latest.version ?? VERSION);
+      if (plugin.note) notes.push(plugin.note);
       writeAtomic(setupPathOf(authDir), await fetchText(`${RAW_URL}/${tag}/SETUP.md`));
-      latest.downloaded = [setupPathOf(authDir)];
+      latest.downloaded = [...plugin.laid, setupPathOf(authDir)];
     }
+    if (notes.length) latest.notes = notes;
   } catch (e) {
     latest.error = (e as Error).message;
     if (e instanceof RateLimitError) {

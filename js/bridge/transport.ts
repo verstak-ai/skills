@@ -1,7 +1,7 @@
-import { ID_PREFIX, SERVER_LOCALE } from "../delivery/index.ts";
+import { ID_PREFIX, SERVER_LOCALE, SESSION_CHANGE } from "../delivery/index.ts";
 import { withFieldsAsked } from "../shared/fields.ts";
 import { namedFetch } from "../shared/http.ts";
-import { lang } from "../shared/lang.ts";
+import { lang, words } from "../shared/lang.ts";
 import { scoped } from "../shared/scope.ts";
 import { noteServerDate } from "./clock.ts";
 import { CFG } from "./config.ts";
@@ -20,6 +20,7 @@ import { loginPublished } from "./oauth/flow.ts";
 import { repeatable } from "./repeat.ts";
 import { throughGate } from "./returngate.ts";
 import { closeSession, noteOpened } from "./sessionclose.ts";
+import { hearLater } from "./statusheard.ts";
 import { loadStore, saveServerCache } from "./store.ts";
 import { debug, emit, log } from "./streams.ts";
 import { heardListChanged, isListChanged } from "./toolsync.ts";
@@ -37,6 +38,7 @@ export interface Standing {
 // One server session per bridge session (shared/scope.ts): the machine daemon has many.
 export const state = scoped(() => ({
   sessionId: null as string | null,
+  confirmedSession: null as string | null, // survives a failed reopen
   protocolVersion: null as string | null,
   initParams: null as unknown, // params of the harness's initialize, for transparent replay
   reinitCounter: 0,
@@ -66,6 +68,11 @@ export const state = scoped(() => ({
   // The session that came back through the machine's return gate: its further returns are its tail (#11413).
   returned: null as string | null,
 }));
+
+function noteSessionChange(oldId: string | null, newId: string | null): void {
+  if (oldId && oldId !== newId)
+    hearLater(words(SESSION_CHANGE).changed(oldId.slice(-8), newId?.slice(-8) ?? "?"));
+}
 
 /**
  * A knock of this session's return through the machine's gate (returngate.ts, #11375). A
@@ -189,6 +196,16 @@ export async function post(msg: JsonRpcMessage, heard: (m: JsonRpcMessage) => vo
   };
   const onMessage = (m: JsonRpcMessage): void => {
     if (msg.method && msg.id !== undefined && m.id === msg.id) answered = true;
+    if (
+      answerSession &&
+      answerSession === state.sessionId &&
+      msg.id !== undefined &&
+      m.id === msg.id &&
+      (msg.method !== "initialize" || (!!m.result && !m.error))
+    ) {
+      noteSessionChange(state.confirmedSession, answerSession);
+      state.confirmedSession = answerSession;
+    }
     if (boundByHeader && msg.id !== undefined && m.id === msg.id) noteBinding(m);
     if (isListChanged(m)) heardListChanged(msg, emit);
     else heard(m);
@@ -327,7 +344,7 @@ export async function post(msg: JsonRpcMessage, heard: (m: JsonRpcMessage) => vo
     throw new UpstreamError("session expired upstream", "session", null, UpstreamError.NOT_SENT);
   }
   const sid = res.headers.get("mcp-session-id");
-  if (sid) {
+  if (sid && (isInit || sentSession === state.sessionId)) {
     if (sid !== state.sessionId && !isInit) {
       // The server turned the session over UNDER this call: whatever it just did
       // ran in a session nobody registered. The reply below carries the mark; the
@@ -336,7 +353,9 @@ export async function post(msg: JsonRpcMessage, heard: (m: JsonRpcMessage) => vo
         `upstream replaced the session mid-call (${state.sessionId} -> ${sid}) — this call may have gone unattributed`,
       );
     }
-    if (sid !== state.sessionId) noteOpened(sid);
+    if (sid !== state.sessionId) {
+      noteOpened(sid);
+    }
     state.sessionId = sid; // a session id may ride any answer, including an empty one
     state.sessionToken = token;
     // A session opened with the header is bound at the handshake on a surface that
@@ -347,7 +366,7 @@ export async function post(msg: JsonRpcMessage, heard: (m: JsonRpcMessage) => vo
     // idempotent call per turnover buys attribution on both.
   }
   // Only the session this answer opened may be marked as bound by its sign.
-  answerSession = state.sessionId;
+  answerSession = sid ?? sentSession ?? state.sessionId;
   if (res.status === 202 || res.status === 204) {
     requireAnswer();
     return;

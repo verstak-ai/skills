@@ -1,6 +1,6 @@
 import { FRAME_MARK, FRAME_TEXT, ROOM } from "../delivery/index.ts";
 import { addressedToMine, closedQuestion } from "./addressed.ts";
-import { classifyOrigin, type Frame, type FrameOrigin } from "./channel.ts";
+import { classifyOrigin, type Frame, type FrameOrigin, isDirectWord } from "./channel.ts";
 import { clockNoticeText } from "./clock-notices.ts";
 import { compactCounts } from "./frame-format.ts";
 import { superseded } from "./keyfold.ts";
@@ -118,18 +118,19 @@ function tail(frame: Frame, withReply: boolean): string {
 export const markFrame = (text: string): string => `${FRAME_MARK} ${text}`;
 
 /**
- * The reply line under a person's direct word (#9128): the answer reaches the window
- * under the word only as send with in_reply_to, and send is executable only in full —
- * the frame's graph, the person's role (from_karta_seq, else user_karta_seq) and the
- * NAME of their seat (from_standing; an id does not name a seat for send). A part
- * missing is said aloud instead of silence, so the doer does not hunt for an address;
- * a doer's word carries no line at all.
+ * The reply line under a direct word (#9128): the answer reaches its author under the word
+ * only as send with in_reply_to, and send is executable only in full — the frame's graph,
+ * the author's role (from_karta_seq, a person's else user_karta_seq) and the NAME of their
+ * seat (from_standing; an id does not name a seat for send). A person's word and a doer's
+ * alike: without the line a doer answered by opening a case. A part missing is said aloud
+ * instead of silence, so the reader does not hunt for an address.
  */
-function humanWordReply(frame: Frame, origin: FrameOrigin): string {
-  if (origin !== "human") return "";
+function directWordReply(frame: Frame, origin: FrameOrigin): string {
+  if (!isDirectWord({ ...frame, origin })) return "";
+  const person = origin === "human";
   const f = frame as Rec;
   const p = rec(frame.provenance);
-  const karta = idOf(p.from_karta_seq) || idOf(p.user_karta_seq);
+  const karta = idOf(p.from_karta_seq) || (person ? idOf(p.user_karta_seq) : "");
   const missing = {
     realm: !idOf(f.realm),
     karta: !karta,
@@ -137,8 +138,8 @@ function humanWordReply(frame: Frame, origin: FrameOrigin): string {
     id: !idOf(frame.id),
   };
   return Object.values(missing).every((x) => !x)
-    ? T().humanWordReply(need(f.realm), need(karta), need(p.from_standing), need(frame.id))
-    : T().noReplyAddress(missing);
+    ? T().directWordReply(need(f.realm), need(karta), need(p.from_standing), need(frame.id))
+    : T().noReplyAddress(missing, person);
 }
 
 /**
@@ -188,10 +189,10 @@ function frameText(frame: Frame | null | undefined, raw: string, withCase: boole
   }
   // Direct word, wake-up, graph event — no instruction to answer (#6574); two name the way
   // to answer: the life check (case #1046) — a seat silent past it is put out — and a
-  // person's word from the window (#9128): without an address its reply is lost.
+  // direct word, a person's or a doer's (#9128): without an address its reply is lost.
   const lines = [`${whoOf(frame, true) || "?"}${tail(frame, true)}`];
   if (text) lines.push(text);
-  const reply = humanWordReply(frame, origin);
+  const reply = directWordReply(frame, origin);
   if (reply) lines.push(reply);
   if (isLifeCheck(frame)) lines.push(T().lifeCheckSeat(warnedSeat(frame)), T().lifeCheckReply());
   return lines.join("\n");
@@ -415,7 +416,7 @@ function cursorOf(frames: Frame[]): { realm: string; room: string; since: number
   if (entries.some((e) => !e || !Number.isSafeInteger(Number(e)) || Number(e) < 1)) return null;
   return {
     realm: c.realm,
-    room: JSON.stringify(room.seq ?? room.id),
+    room: JSON.stringify(String(room.seq ?? room.id)), // a string, as the tool takes it (#335)
     since: Math.min(...entries.map(Number)) - 1,
   };
 }
@@ -425,7 +426,7 @@ export function batchPointer(frames: Frame[]): string {
   const c = cursors[0];
   if (!c || cursors.some((cursor) => !cursor)) return T().inFull("");
   if (cursors.length > 1)
-    return T().inFull(T().caseHistory('realm=R, action="history", room=N', "S"));
+    return T().inFull(T().caseHistory('realm=R, action="history", room="N"', "S"));
   return T().inFull(
     T().caseHistory(`realm=${JSON.stringify(c.realm)}, action="history", room=${c.room}`, c.since),
   );

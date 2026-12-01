@@ -17,6 +17,8 @@ export interface ContextGateWords {
   field: string;
   /** The mark could not be saved or read: a write stays refused. */
   storage: (why: string) => string;
+  /** A confirmation whose realm the bridge could not link to its seat's graph without reading the graph list. */
+  alias: (given: string, canon: string) => string;
 }
 
 export const CONTEXT_GATE: Readonly<Record<Lang, ContextGateWords>> = {
@@ -30,6 +32,8 @@ export const CONTEXT_GATE: Readonly<Record<Lang, ContextGateWords>> = {
     field:
       "Confirm explicitly that the verstak skill and the role's methods were reread after a context collapse. " +
       "Only on the seat you already hold; local to the bridge — no register, no new seat.",
+    alias: (given, canon) =>
+      `Confirmation not accepted: the bridge did not link the address "${given}" to its seat's graph (${canon}) without reading the graph list, and the gate reads no list. The write was not sent. Repeat with the full address: ${tool("stand")}(realm="${canon}", context_restored=true).`,
     storage: (why) =>
       `The context recovery mark could not be saved or read: ${why}. The write was not sent; reads stay available. A storage failure does not confirm the reread.`,
   },

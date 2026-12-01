@@ -30,7 +30,7 @@ import { takeLostMarker } from "./marker.ts";
 import { createModels } from "./models.ts";
 import { createMoves } from "./moves.ts";
 import type { Context } from "./plugin.ts";
-import { type PutDown } from "./putdown.ts";
+import { type EndEvent, type PutDown } from "./putdown.ts";
 import { startReaper } from "./reaper.ts";
 import { revokeAsLauncher } from "./release.ts";
 import { toldAside, wireNotes } from "./replynotes.ts";
@@ -441,11 +441,11 @@ export async function setupTools(
       inSlot(slot, async () => (await callThrough(slot, name, args, sessionID, true)).content),
   });
 
-  function forget(session: string, word: PutDown | null = null): void {
+  function forget(session: string, word: PutDown | null = null, event?: EndEvent): void {
     runEnds.clear(session); // a deleted session takes its run-end mark along
     launcher.forget(session);
     keeper.forget(session);
-    seats.forget(session, word);
+    seats.forget(session, word, event);
   }
 
   // No cached list: the first prompt would get no graph tools without the server's (firstlist.ts).
@@ -455,11 +455,12 @@ export async function setupTools(
     launch: launcher.launch,
     ...seats.half,
     bridgeOf: (s) => holder.bridgeOf(s, slots), // a moved root's — its holder's (#11463)
-    forget(s) {
+    forget(s, event) {
       seats.cancel(s);
-      forget(s, "end"); // a deleted session is the agent's end: its seat closes (#7493)
+      forget(s, "end", event); // a deleted or archived session is the agent's end (#7493, #11476)
       runEnds.clear(s, true); // no session — no final mark either
     },
+    archived: (s, on) => (on ? seats.cancel(s) : seats.revive(s)), // no bridge raised for it (#11476)
     onEvent: (ev) => [models, leads].forEach((x) => x.onEvent(ev)),
     leadOf: (s) => leads.nameOf(s),
     ended: (s) => leads.ended(s),

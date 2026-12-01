@@ -5,17 +5,10 @@ import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
-import { isProductionServer } from "../bridge/config.ts";
-import { BRIDGE_NAME, HARNESS, type HarnessWords } from "../delivery/index.ts";
+import { HARNESS, type HarnessWords } from "../delivery/index.ts";
 import { parseJsonc } from "../shared/jsonc.ts";
 import { words } from "../shared/lang.ts";
-import { escapeRe } from "../shared/regex.ts";
-import { PRODUCT_PATTERN } from "./installnames.ts";
-
-/** A command part that runs this delivery's bridge: its file or its home copy. */
-const BRIDGE_PART_RE = new RegExp(
-  `(^|[\\\\/])${PRODUCT_PATTERN}[^\\\\/]*\\.mjs$|${escapeRe(BRIDGE_NAME)}`,
-);
+import { looksLikeBridge, mcpEntryKind } from "../shared/mcp-entry.ts";
 
 const hw = (): HarnessWords => words(HARNESS);
 
@@ -47,26 +40,6 @@ export function openCodeMcpEntries(out: (s: string) => void): void {
   // Two kinds of own entry: a local bridge of this delivery (namespaced tools, a bridge
   // shared by the service's sessions) and a native http entry on the production address
   // (around the bridge, no standing). A foreign server under a path with the product name is not ours.
-  const kindOf = (v: unknown): "bridge" | "http" | null => {
-    const e = (v ?? {}) as { command?: string | string[]; args?: string[]; url?: string };
-    const parts = [
-      ...(Array.isArray(e.command) ? e.command : e.command ? [e.command] : []),
-      ...(e.args ?? []),
-    ];
-    if (parts.some((p) => BRIDGE_PART_RE.test(String(p)))) return "bridge";
-    // Exactly two production addresses (#5040), decided by the shared predicate.
-    if (e.url && isProductionServer(e.url)) return "http";
-    return null;
-  };
-  // The path that made the entry count as the bridge, so the reader can check: the match is by file name.
-  const bridgePath = (v: unknown): string => {
-    const e = (v ?? {}) as { command?: string | string[]; args?: string[] };
-    const parts = [
-      ...(Array.isArray(e.command) ? e.command : e.command ? [e.command] : []),
-      ...(e.args ?? []),
-    ].map(String);
-    return parts.find((p) => BRIDGE_PART_RE.test(p)) ?? parts.join(" ");
-  };
   let unreadable = 0;
   const sources: [string, string][] = [];
   for (const f of new Set(files)) {
@@ -85,15 +58,24 @@ export function openCodeMcpEntries(out: (s: string) => void): void {
   for (const [file, text] of sources) {
     try {
       const cfg = parseJsonc(text) as { mcp?: Record<string, unknown> };
-      for (const [name, v] of Object.entries(cfg.mcp ?? {})) {
-        const kind = kindOf(v);
+      const mcp = cfg.mcp ?? {};
+      const entries = mcp.servers && typeof mcp.servers === "object" ? mcp.servers : mcp;
+      for (const [name, v] of Object.entries(entries)) {
+        const kind = mcpEntryKind(v);
         if (!kind) continue;
         found++;
-        if ((v as { enabled?: boolean }).enabled === false) {
+        if (
+          (v as { enabled?: boolean; disabled?: boolean }).enabled === false ||
+          (v as { disabled?: boolean }).disabled === true
+        ) {
           out(hw().ocDisabled(name, file));
           continue;
         }
-        out(kind === "bridge" ? hw().ocBridge(name, file, bridgePath(v)) : hw().ocHttp(name, file));
+        out(
+          kind === "bridge"
+            ? hw().ocBridge(name, file, looksLikeBridge(v))
+            : hw().ocHttp(name, file),
+        );
       }
     } catch {
       unreadable++;

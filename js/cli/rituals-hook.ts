@@ -88,8 +88,12 @@ try {
     typeof input.cwd === "string" && input.cwd
       ? input.cwd
       : process.env.CLAUDE_PROJECT_DIR || process.cwd();
-  const reason = input.hook_event_name === "Stop" ? turnWord(input, dir) : null;
-  if (reason) process.stdout.write(`${JSON.stringify({ decision: "block", reason })}\n`);
+  // The lost word is shown, never a continued turn (#11362): the plugin opens no turn itself.
+  const word = input.hook_event_name === "Stop" ? turnWord(input, dir) : null;
+  if (word) {
+    process.stderr.write(`${word}\n`);
+    process.stdout.write(`${JSON.stringify({ systemMessage: word })}\n`);
+  }
   const said = riteWords(input, dir);
   if (said.length) {
     const hookEventName = String(input.hook_event_name);

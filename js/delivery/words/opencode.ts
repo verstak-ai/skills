@@ -47,13 +47,6 @@ export interface OpencodeWords {
   tact: () => string;
   tactWaits: () => string;
   tactWaitsFolded: () => string;
-  /** The life check's label in the log (channel.ts). */
-  lifeCheck: () => string;
-  /**
-   * The root's line about a child session's seat the platform warned: the child is not woken.
-   * Empty name, role or graph — a placeholder.
-   */
-  lifeCheckChild: (name: string, karta: string, realm: string) => string;
   childGone: (frame: string, id: string, text: string) => string;
   /** text — the start of the frame. */
   childEnded: (frame: string, id: string, text: string) => string;
@@ -62,8 +55,6 @@ export interface OpencodeWords {
   sessionUnknown: (id: string, frame: string) => string;
   /** The hold of a session not known to be live is full: its oldest frame goes. */
   holdFull: (id: string, frame: string) => string;
-  /** The server's child_ended for an end the plugin already told the parent of: not delivered. */
-  childEndedTold: (standing: string) => string;
   nowhere: (frame: string, text: string) => string;
   halted: (frame: string, id: string) => string;
   /** The pulse (#7529): the session holds so many frames laid and not taken by its turn yet. */
@@ -142,11 +133,6 @@ export const OPENCODE: Readonly<Record<Lang, OpencodeWords>> = {
     tactWaits: () => "Verstak: the attention tact waits for the end of the session's turn",
     tactWaitsFolded: () =>
       "Verstak: the attention tact waits for the end of the session's turn — the previous waiting one is folded",
-    lifeCheck: () => "life check",
-    lifeCheckChild: (name, karta, realm) =>
-      `Verstak: the platform will put out the subagent's seat ${name || "<seat name>"} unless it acts: ` +
-      `still working — its own move keeps it; ended — release it: ${tool("channel")}(realm="${realm || "<graph>"}", ` +
-      `action="revoke", standing="${name || "<seat name>"}", karta=${karta || "<role>"}).`,
     childGone: (frame, id, text) =>
       `Verstak: ${frame} for the seat of child session ${id}, which no longer exists — not readdressing it to the root; ` +
       `a case record stays in the case (${tool("case")} history), a direct word did not reach the root; the child session's seat is extra on a channel where the root stands on: whether to revoke it, decide knowing the cost (standing) —${text}`,
@@ -158,8 +144,6 @@ export const OPENCODE: Readonly<Record<Lang, OpencodeWords>> = {
       `Verstak: session ${id} — not known to be live: the host did not answer — the ${frame} is held in the plugin's memory until the host tells; no turn opens`,
     holdFull: (id, frame) =>
       `Verstak: session ${id} — too many frames held while the host is silent about it; the oldest (${frame}) was not delivered`,
-    childEndedTold: (standing) =>
-      `Verstak: the server's child_ended of ${standing} was not delivered — the plugin already told the parent of that end`,
     nowhere: (frame, text) =>
       `Verstak: ${frame} HAS NOWHERE TO GO — the plugin has seen no live root session; a case record stays in the case (${tool("case")} history), a direct word did not arrive — ` +
       text,

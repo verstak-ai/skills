@@ -57,16 +57,18 @@ let n = 0;
 function stop(entries, extra = {}, dir = repo({ agents: null })) {
   const transcript = join(dir, `t${n++}.jsonl`);
   writeFileSync(transcript, entries.map((e) => JSON.stringify(e)).join("\n") + "\n");
-  return claudeRaw(dir, { hook_event_name: "Stop", transcript_path: transcript, ...extra });
+  const out = claudeRaw(dir, { hook_event_name: "Stop", transcript_path: transcript, ...extra });
+  // Core 8.17.0: the plugin never continues a turn itself — the word is shown, the turn ends.
+  assert.ok(!out || (!("decision" in out) && !("continue" in out)), JSON.stringify(out));
+  return out;
 }
 
-test("a frame's turn ending with text and no word laid: our wake word, once", () => {
+test("a frame's turn ending with text and no word laid: our wake word shown, the turn not continued, once", () => {
   const turn = [...armed, notice("bx1", "Case #5: word [3]"), said("Owner, a question: take it?")];
   const out = stop(turn);
-  assert.equal(out?.decision, "block", JSON.stringify(out));
-  assert.equal(out.reason, TURN.en.wake());
-  assert.ok(out.reason.includes(`${tool("case")} line`));
-  assert.doesNotMatch(out.reason, FOREIGN);
+  assert.equal(out?.systemMessage, TURN.en.wake(), JSON.stringify(out));
+  assert.ok(out.systemMessage.includes(`${tool("case")} line`));
+  assert.doesNotMatch(out.systemMessage, FOREIGN);
   assert.equal(stop(turn, { stop_hook_active: true }), null, "the turn it woke is not woken again");
 });
 
@@ -89,8 +91,8 @@ test("the cover's rituals: field — without `turn` silent, with it or with no f
   const turn = [...armed, notice("bx1", "a frame"), said("to the console — take it?")];
   const field = (rituals) => COVER.replace("  stamp:", `  rituals:${rituals}\n  stamp:`);
   assert.equal(stop(turn, {}, repo({ agents: field(" start push") })), null, "start push");
-  assert.equal(stop(turn, {}, repo({ agents: field(" start turn") }))?.decision, "block");
-  assert.equal(stop(turn, {}, repo())?.decision, "block", "no field — every ritual");
+  assert.ok(stop(turn, {}, repo({ agents: field(" start turn") }))?.systemMessage);
+  assert.ok(stop(turn, {}, repo())?.systemMessage, "no field — every ritual");
 });
 
 // A quiet turn's end (#9345, core v7.30.1): a short line with no question is a receipt, not a word
@@ -98,7 +100,7 @@ test("the cover's rituals: field — without `turn` silent, with it or with no f
 test("no wake word for a short receipt; a question or a long report is woken", () => {
   const frame = notice("bx1", "Case #5: word [3]");
   assert.equal(stop([...armed, frame, said("received, waiting for CI")]), null, "a receipt");
-  assert.equal(stop([...armed, frame, said("take it?")])?.decision, "block", "a question");
+  assert.ok(stop([...armed, frame, said("take it?")])?.systemMessage, "a question");
   const long = `Report: ${"done, checked. ".repeat(25)}`;
-  assert.equal(stop([...armed, frame, said(long)])?.decision, "block", "past 280 characters");
+  assert.ok(stop([...armed, frame, said(long)])?.systemMessage, "past 280 characters");
 });

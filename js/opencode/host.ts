@@ -54,6 +54,28 @@ export function notFound(e: unknown): boolean {
 }
 
 /**
+ * The host's session info says archived (#11476, #9256): one rule across the plugin — an archived
+ * session is ended. Reads the info as session.get answers it or as an event carries it.
+ */
+export function archivedIn(info: unknown): boolean {
+  const s = info as {
+    time?: { archived?: number };
+    data?: { time?: { archived?: number } };
+    info?: { time?: { archived?: number } };
+  } | null;
+  return !!(s?.time?.archived ?? s?.data?.time?.archived ?? s?.info?.time?.archived);
+}
+
+/** The session is archived by the host's word now; unreadable — not known as archived. */
+export async function isArchived(ctx: Context, id: string): Promise<boolean> {
+  try {
+    return archivedIn(await ctx.session.get({ sessionID: id } as never));
+  } catch {
+    return false;
+  }
+}
+
+/**
  * The session's standing for channel words: "live" — it exists, "ended" — the host says it is
  * archived or knows of no such session, "unknown" — the lookup failed another way (no proof of an
  * end, but also no evidence that a delivery is safe).
@@ -67,7 +89,7 @@ export async function accepting(ctx: Context, id: string): Promise<"live" | "end
       data?: { id?: string; time?: { archived?: number } };
     };
     if ((shape?.id ?? shape?.data?.id) !== id) return "unknown";
-    return (shape?.time?.archived ?? shape?.data?.time?.archived) ? "ended" : "live";
+    return archivedIn(shape) ? "ended" : "live";
   } catch (e) {
     return notFound(e) ? "ended" : "unknown";
   }

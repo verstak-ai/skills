@@ -121,7 +121,7 @@ export async function runPrepare(argv: string[]): Promise<void> {
   const { on } = ritualsOf(coverBlock(cover.text, COVER.root));
   const policyError = prepareQuestionPolicy(root, false);
   if (policyError) return say(json, 1, { refused: policyError });
-  const unparsed = prepareHooks(root, addr, out, on, !!warning);
+  const unparsed = prepareHooks(root, addr, out, on, !!warning, cover.text);
   if (unparsed) return say(json, 1, { refused: W.unparsed(unparsed) });
   const policyWriteError = prepareQuestionPolicy(root);
   if (policyWriteError) return say(json, 1, { refused: policyWriteError });

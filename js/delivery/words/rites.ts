@@ -12,6 +12,8 @@ export interface RiteWords {
   lifecycle: () => string;
   /** A push opened or updated a PR; check — the repo's self-check heading (our word cites the method instead). */
   push: (check?: string) => string;
+  /** A repeated push into a branch with an open PR: nothing new shipped; check — as for push. */
+  again: (check?: string) => string;
   /** A forge merge merged a PR, the trunk was pulled, or a push went straight to main or master; the holon is not named (one text). */
   merge: (holon?: string, ...heads: (string | undefined)[]) => string;
   /** The start while the cover names only the graph: no holon or role yet, onboarding unfinished. */
@@ -23,6 +25,8 @@ export const RITES: Readonly<Record<Lang, RiteWords>> = {
     lifecycle: () => "Persistence",
     push: () =>
       `${FRAME_MARK} Pushed, nothing shipped yet: self-review the diff, the vocabulary pass over the PR text; pick the review tier for the batch (verstak, methods/code-work.md, Cold review).`,
+    again: () =>
+      `${FRAME_MARK} Pushed again into an open PR, nothing new shipped: self-review the delta; review once per finished batch (verstak, methods/code-work.md, Cold review).`,
     merge: () =>
       `${FRAME_MARK} Merged: the after-merge acts (verstak, methods/code-work.md, After merge) — weave, the map, modes on evidence not on merge, end by axis, reconcile, feedback, vocabulary; work tasked by another agent: the seed and delivery modes only.`,
     early: (graph) =>

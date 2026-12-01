@@ -18,6 +18,8 @@ import {
   SEAM_REATTACH_GRACE_MS,
   type SeamFrame,
   type SeamHello,
+  type SeamHookRequest,
+  type SeamHookResponse,
   writeFrame,
 } from "./seam.ts";
 import {
@@ -55,6 +57,8 @@ export interface SeamHost {
   /** How many sessions the daemon holds — in a probe answer. */
   count?(): number;
   snapshot?(): MachineSnapshot;
+  /** Sessionless harness hook request (graph @nks/nks-dev, node #11537). */
+  hook?(req: SeamHookRequest): SeamHookResponse | Promise<SeamHookResponse>;
   /** The daemon's file — in a probe answer. */
   path?: string;
   /**
@@ -169,6 +173,14 @@ export function serveSeam(socket: Socket, host: SeamHost, graceMs = SEAM_REATTAC
         say("seam snapshot failed");
       }
     }
+    let hook: SeamHookResponse | undefined;
+    if (hello.hook && host.hook) {
+      try {
+        hook = await host.hook(hello.hook);
+      } catch (e) {
+        say(`seam hook failed: ${(e as Error).message}`);
+      }
+    }
     const welcome = (id: string | null, resumed: boolean) =>
       writeFrame(socket, {
         t: "welcome",
@@ -182,8 +194,9 @@ export function serveSeam(socket: Socket, host: SeamHost, graceMs = SEAM_REATTAC
         ...(id === null && host.path ? { path: host.path } : {}),
         ...(snapshot ? { snapshot } : {}),
         ...(snapshot_error ? { snapshot_error } : {}),
+        ...(hook ? { hook } : {}),
       });
-    if (hello.probe || hello.snapshot) {
+    if (hello.probe || hello.snapshot || hello.hook) {
       welcome(null, false);
       socket.end();
       return;

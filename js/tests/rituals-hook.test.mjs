@@ -14,7 +14,7 @@ import { test } from "node:test";
 
 import { PREPARE, RITES } from "../delivery/index.ts";
 import { REPO } from "./built.mjs";
-import { bash, COVER, PUSHED, repo, ritesOf, start } from "./rites-kit.mjs";
+import { AGAIN, bash, COVER, PUSHED, repo, ritesOf, start } from "./rites-kit.mjs";
 
 const FOREIGN = new RegExp("\\p{Script=Cyrillic}|is" + "kron", "iu");
 const FULL = PREPARE.en.start({ graph: "r7", holon: "12", role: "34" });
@@ -74,6 +74,7 @@ test("claude code: a cover naming only the graph — the early word", () => {
 test("claude code: push and merge by outcome, our words", () => {
   const dir = repo();
   assert.equal(bash(dir, "git push origin HEAD", PUSHED)?.additionalContext, RITES.en.push());
+  assert.equal(bash(dir, "git push origin HEAD", AGAIN)?.additionalContext, RITES.en.again());
   assert.equal(bash(dir, "gh pr merge 12 --squash")?.additionalContext, RITES.en.merge());
   assert.equal(bash(dir, "gh pr merge --help", "Usage: gh pr merge"), null);
   assert.equal(bash(dir, "echo git push", ""), null);

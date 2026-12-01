@@ -4,6 +4,7 @@
 import { ROOT_SEAT } from "../delivery/index.ts";
 import type { Bridge } from "../shared/bridge-client.ts";
 import { words } from "../shared/lang.ts";
+import type { EndEvent } from "./putdown.ts";
 import type { Home, LostEntry } from "./records.ts";
 import type { Seating } from "./rootseat-by.ts";
 import type { Slot } from "./slot.ts";
@@ -20,8 +21,10 @@ export type SpawnBasis = (
 ) => string | undefined;
 
 export interface ToolsHalf {
-  /** The session died — its bridge is released together with its standing. */
-  forget(session: string): void;
+  /** The session died (deleted; archived — `session_closed`, #11476) — its bridge released with its standing. */
+  forget(session: string, event?: EndEvent): void;
+  /** The session is archived (`on`) — its calls raise no bridge — or out of the archive again (#11476). */
+  archived(session: string, on: boolean): void;
   /** A service event: a lead subagent's turn, text, deletion (leads.ts, #6625). */
   onEvent(ev: any): void;
   /** A session's first prompt — the launch line with a case runs before the model's turn (launch.ts). */
@@ -63,6 +66,7 @@ export interface ToolsHalf {
 
 export const idleHalf = (): ToolsHalf => ({
   forget() {},
+  archived() {},
   onEvent() {},
   launch: async () => null,
   seatRoot: async () => ({ error: words(ROOT_SEAT).noBridge() }),

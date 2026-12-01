@@ -7,7 +7,7 @@ import { holdFilePathOf } from "../shared/standings.ts";
 import { textOf } from "./bridge-io.ts";
 import { foreign } from "./holder.ts";
 import { writeLostMarker } from "./marker.ts";
-import { type PutDown, putDown } from "./putdown.ts";
+import { type EndEvent, type PutDown, putDown } from "./putdown.ts";
 import type { Home } from "./records.ts";
 import { seatBy, type SeatDoors } from "./rootseat-by.ts";
 import { asSatellite, heldPlace, type Place, standsBy } from "./satellite.ts";
@@ -215,7 +215,9 @@ export function createSeatLife(d: Doors) {
       return kind === "held" && data?.automatic === true;
     },
     cancel,
-    forget(s: string, word: PutDown | null = null) {
+    /** Out of the archive (#11476): the session's calls raise its bridge again. */
+    revive: (s: string) => void deleted.delete(s),
+    forget(s: string, word: PutDown | null = null, event?: EndEvent) {
       const slot = d.slots.get(s);
       if (!slot) return;
       const a = attempts.get(s);
@@ -224,7 +226,7 @@ export function createSeatLife(d: Doors) {
         return;
       }
       slot.ownStop = true;
-      void putDown(slot, word); // the bridge's shutdown releases the standing: key, socket, busy line
+      void putDown(slot, word, event); // the bridge's shutdown releases the standing: key, socket, busy line
       drop(s, slot);
     },
     stopSlots(home: Home | null, spare: Slot | null) {

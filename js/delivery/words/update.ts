@@ -7,6 +7,8 @@ export interface UpdateWords {
   reexecNewer: (homeVersion: string, version: string, path: string) => string;
   restartFailed: (error: string) => string;
   versionMismatch: (got: string, version: string) => string;
+  /** The installed OpenCode plugin names no readable version — the release's is laid. */
+  pluginUnread: (path: string, version: string) => string;
   bridgeDownloaded: () => string;
   downloadFailed: (error: string, self: string) => string;
   homeSymlink: () => string;
@@ -35,6 +37,8 @@ export const UPDATE: Readonly<Record<Lang, UpdateWords>> = {
     restartFailed: (error) => `restart failed: ${error}`,
     versionMismatch: (got, version) =>
       `the downloaded bridge names v${got}, the release — v${version}`,
+    pluginUnread: (path, version) =>
+      `the OpenCode plugin ${path} names no readable version — the release's v${version} is laid`,
     bridgeDownloaded: () =>
       `The fresh bridge is already downloaded into ~/${HOME_DIR} and comes up with a new session.`,
     downloadFailed: (error, self) =>

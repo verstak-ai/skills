@@ -15,6 +15,7 @@ import {
 } from "../delivery/index.ts";
 import { setServerLang } from "../shared/lang.ts";
 import { envOf, scoped } from "../shared/scope.ts";
+import { selectedServer, serverChoicePath } from "../shared/server-choice.ts";
 import { BUILD } from "./build.ts";
 import { log } from "./streams.ts";
 import { type Config } from "./types.ts";
@@ -42,15 +43,7 @@ export function resolveServerChoice(word: string): string | null {
  * The machine's persistent address choice, a file beside the grant: a plugin entry
  * carries no arguments. Read when neither argument nor environment names the address.
  */
-export const serverChoicePath = (authDir: string): string => join(authDir, "server");
-export function readServerChoice(authDir: string): string | null {
-  try {
-    const text = readFileSync(serverChoicePath(authDir), "utf8").trim();
-    return text ? new URL(text).href : null;
-  } catch {
-    return null;
-  }
-}
+export { serverChoicePath };
 export function writeServerChoice(authDir: string, url: string): string {
   const path = serverChoicePath(authDir);
   mkdirSync(authDir, { recursive: true, mode: 0o700 });
@@ -146,10 +139,9 @@ export function readArgs(argv: string[]): Config {
     else throw new ArgsError(`unknown argument: ${a}`, 2);
   }
   if (!cfg.serverUrl) {
-    const fromEnv = envOf(envName("BRIDGE_URL"))?.trim();
-    const fromFile = fromEnv ? null : readServerChoice(cfg.authDir);
-    cfg.serverUrl = fromEnv || fromFile || DEFAULT_SERVER_URL;
-    cfg.serverSource = fromEnv ? "env" : fromFile ? "file" : "default";
+    const selected = selectedServer(cfg.authDir);
+    cfg.serverUrl = selected.url;
+    cfg.serverSource = selected.source;
   }
   try {
     new URL(cfg.serverUrl);

@@ -14,6 +14,8 @@ export interface ScopeOrigin {
   env: Record<string, string>;
   cwd: string;
   pid: number;
+  /** The harness bridge's parent, the harness itself; absent from an earlier thin bridge. */
+  ppid?: number;
   /** The harness bridge's file: the skill set is found by it (skillset.ts). */
   path: string;
 }
@@ -111,5 +113,10 @@ export function envOf(k: string): string | undefined {
 
 /** pid of the session's owner: the harness bridge, not the daemon. */
 export const sessionPid = (): number => currentScope().origin?.pid ?? process.pid;
+/** pid of the harness that launched the session's bridge; 0 — not told by its thin bridge. */
+export const sessionParentPid = (): number => {
+  const o = currentScope().origin;
+  return o ? (o.ppid ?? 0) : process.ppid;
+};
 /** Directory the harness launched the bridge from. */
 export const sessionCwd = (): string => currentScope().origin?.cwd ?? process.cwd();

@@ -5,7 +5,7 @@ import { ASK_KINDS, askedMine, askFromPerson } from "./asks.ts";
 import { classifyOrigin, type Frame } from "./channel.ts";
 import { numberedKey } from "./numbering.ts";
 import { byKind, inviteMine, mineOf, obj, roomKind, seatIs, str } from "./room-kinds.ts";
-import { namesAddress, seatOf } from "./seats.ts";
+import { namesAddress, ownRecord, seatOf } from "./seats.ts";
 
 type Rec = Record<string, unknown>;
 
@@ -88,6 +88,7 @@ export function addressedToMine(frame: Frame | null | undefined): boolean {
   }
   // Question memory before any decision: an accepted answer to me closes the key even if addressed above.
   const closed = rk && ASK_CLOSERS.has(rk.kind) ? askMemory(f) : "";
+  if (ownRecord(frame)) return false; // the seat's own record is an echo (#11594)
   // The named seat, by id first (seatIs): mine, another's, or none named. Another's wins
   // over importance and a reply (#6574); my own question to my seat is an echo.
   const seat = rk ? seatOf(frame, rk.kind) : null;
@@ -127,7 +128,8 @@ export function addressedToMine(frame: Frame | null | undefined): boolean {
   if (closed) f.closes_mine = closed;
   if (rk && ASK_CLOSERS.has(rk.kind) && f.addressed === true) return true;
   if (rk?.kind === "invite" || rk?.kind === "withdraw") return inviteMine(f);
-  if (rk && LOUD_KINDS.has(rk.kind)) return true;
+  // A closing of a case the seat left is marked not addressed by the bridge (caseleft.ts).
+  if (rk && LOUD_KINDS.has(rk.kind)) return f.addressed !== false;
   // Question kinds have an addressee (#6867): a person's answer to someone else is not a word to me.
   // A retract names the answer it takes back (#8074): like the answer, it is the asker's word, not everyone's.
   if ((rk && (ASK_KINDS.has(rk.kind) || rk.kind === "retract")) || askFromPerson(f)) return false;

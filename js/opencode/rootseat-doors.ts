@@ -45,5 +45,7 @@ export interface RootSeats {
    */
   moved(session: string, here: string | null): void;
   forget(session: string): void;
+  /** Out of the archive (#11476): seated anew on its next prompt, as a fresh root. */
+  revive(session: string): void;
   stop(): void;
 }

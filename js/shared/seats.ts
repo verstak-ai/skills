@@ -44,5 +44,15 @@ export function namesAddress(f: Rec, kind: string): boolean {
   );
 }
 
+/**
+ * The seat's own record — written by it, or its own join (fields.standing): an echo that
+ * never wakes it (graph @nks/nks-dev, node #11594).
+ */
+export function ownRecord(frame: Frame): boolean {
+  const f = frame as Rec;
+  if (byMe(f)) return true;
+  return f.event_kind === "room.joined" && seatIs(f, obj(obj(f.line).fields).standing) === true;
+}
+
 /** The record names my seat explicitly. */
 export const namedMine = (frame: Frame, kind: string): boolean => seatOf(frame, kind) === true;

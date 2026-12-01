@@ -5,6 +5,7 @@ import { statSync } from "node:fs";
 
 import { type Frame } from "../shared/channel.ts";
 import { eventIn, eventKeyOf, type Marks, sameCopy, seenIds } from "../shared/seen.ts";
+import { answeredRepeat } from "./cardanswered.ts";
 import { type Door } from "./door.ts";
 import { log } from "./streams.ts";
 
@@ -71,6 +72,7 @@ export function redundantCopy(
   frame: Frame | null,
   d: Pick<Door, "ring" | "seen" | "seenPath" | "stale">,
 ): boolean {
+  if (answeredRepeat(frame)) return true; // its card this session answered already (#10328)
   const ev = redundantEvent(frame, d);
   const id = frame?.id;
   if (ev)

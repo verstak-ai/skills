@@ -14,6 +14,7 @@ import { words } from "../shared/lang.ts";
 import { compareVersions } from "../shared/semver.ts";
 import { VERSION, versionIn } from "../shared/version.ts";
 import { codexCopies } from "./codexcache.ts";
+import { agyHome } from "./doctoragy.ts";
 import { PLUGIN_KEY_RE } from "./installnames.ts";
 import { todo } from "./subwords.ts";
 
@@ -38,6 +39,7 @@ function sets(codexHomes: string[]): [string, Kind][] {
   for (const home of codexHomes)
     for (const c of codexCopies(home)) found.push([join(c.dir, "skills"), "codex"]);
   found.push([join(homedir(), ".agents", "skills"), "flat"]);
+  found.push([join(agyHome(), "skills"), "other"]); // Antigravity (#11593)
   const own = skillsRoot();
   if (own) found.push([own, "other"]);
   const seen = new Set<string>();

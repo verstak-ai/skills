@@ -27,7 +27,7 @@ import {
   TOOL_PREFIX,
 } from "../delivery/protocol.ts";
 import { casesLeft } from "../opencode/casesleft.ts";
-import { endWord } from "../opencode/leadwords.ts";
+import { W as leadWords } from "../opencode/leadwords.ts";
 import { versionIn } from "../shared/version.ts";
 import { BUILT_BRIDGE, REPO } from "./built.mjs";
 
@@ -197,17 +197,13 @@ test("the context gate's door is our skill", () => {
   assert.equal(CONTEXT_DOOR, door);
 });
 
-// A lead child's end carries its last text as testimony, not acceptance, and a cut is said, not
-// hidden behind an ellipsis: the English words the core puts around a long outcome.
-test("a lead child's end names its last word testimony and says how much of a long one is shown", () => {
-  const long = endWord("child", "it left its seat", "a".repeat(4100));
-  assert.match(long, /Its final report follows — testimony, not acceptance evidence/);
-  assert.match(
-    long,
-    /\n\[report truncated: 4000 of 4100 characters shown — incomplete here, whole in its case\]$/,
+// A lead child's end (core 8.17.0): the plugin no longer retells the child's last text to the
+// parent — the server's child_ended tells the parent of the seat's end; the plugin logs one line.
+test("a lead child's end is a log line naming the server's child_ended, not a retold report", () => {
+  const said = leadWords().endSaid("child", "it left its seat");
+  assert.equal(
+    said,
+    "Verstak: subagent child has ended — it left its seat; the server tells the parent of its seat's end (child_ended)",
   );
-  assert.equal(long.match(/a{4000,}/)[0].length, 4000, "the shown part is 4000 characters");
-  const short = endWord("child", "it left its seat", "a".repeat(4000));
-  assert.doesNotMatch(short, /report truncated/, "an outcome at the limit is shown whole");
-  assert.match(short, /a{4000}$/);
+  assert.match(said, /^Verstak: /);
 });

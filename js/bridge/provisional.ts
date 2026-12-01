@@ -9,12 +9,16 @@
 // Only a service call names a seat provisional: its id carries the service prefix the plugin
 // alone sends (shared/serviceid.ts), so an agent's argument cannot fake it. Per session
 // (shared/scope.ts): the daemon holds one per session.
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
+import { hostname } from "node:os";
 
 import { STAND_MOVES, tool } from "../delivery/index.ts";
+import { isAntigravityClient } from "../shared/clients.ts";
 import { words } from "../shared/lang.ts";
+import { sessionParentPid } from "../shared/scope.ts";
 import { SERVICE_ID } from "../shared/serviceid.ts";
 import { readsOnly } from "../shared/toolreads.ts";
+import { harnessName } from "./client.ts";
 import {
   type HoldRecord,
   keyOf,
@@ -29,9 +33,27 @@ import type { JsonRpcMessage } from "./types.ts";
 
 /** Fresh service seats have their own address even when two instances read an empty board.
  * Never race for host.repo (or host.repo.model) and rotate the neighbour's socket. */
-export function name(base: string): string {
-  const suffix = `.root-${randomBytes(6).toString("hex")}`;
+export function name(base: string, id: string = randomBytes(6).toString("hex")): string {
+  const suffix = `.root-${id}`;
   return (base || "root").slice(0, NAME_MAX - suffix.length).replace(/[.-]+$/, "") + suffix;
+}
+
+/** A derived name as stood: a provisional seat's fresh suffix, an agy session's own one. */
+export const derivedSeat = (derived: string, auto: boolean): string =>
+  auto ? name(derived) : agySeatName(derived);
+
+/**
+ * Parallel Antigravity sessions over one repo derive one host.repo.model (#11593): a derived
+ * name gets the same per-session suffix, its id the harness process that launched the session's
+ * bridge — one for one session, the same across a bridge restart in it, another for a parallel one.
+ */
+export function agySeatName(derived: string): string {
+  const ppid = sessionParentPid();
+  if (!derived || !ppid || !isAntigravityClient(harnessName())) return derived;
+  return name(
+    derived,
+    createHash("sha256").update(`${hostname()}|${ppid}`).digest("hex").slice(0, 12),
+  );
 }
 
 /** The call takes a provisional seat: the service id and the plugin's flag together. */

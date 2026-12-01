@@ -48,7 +48,7 @@ import { keyOf, noteSeatBase } from "./holdrecord.ts";
 import { stoppedDuring, stoppedSince, stopsNow } from "./holdstate.ts";
 import { knock, resetKnocks } from "./knock.ts";
 import { heardOnReturn, returnToStanding } from "./leave.ts";
-import { listenBlock } from "./listen.ts";
+import { listenBlock, selfHeard } from "./listen.ts";
 import { clearingRegister } from "./modelclear.ts";
 import {
   deriveParts,
@@ -158,7 +158,7 @@ async function standOnce(msg: JsonRpcMessage): Promise<JsonRpcMessage> {
   const parts = asked || sat ? null : deriveParts(model, cwd);
   const fitted = parts ? fitName(parts) : null;
   const derived = asked || sat ? "" : (fitted?.name ?? "");
-  let name = asked || sat?.name || (auto ? provisional.name(derived) : derived);
+  let name = asked || sat?.name || provisional.derivedSeat(derived, auto);
   const base = sat ? "" : name; // base of a seat beside: the derived or explicit name (#6706)
   karta = seatKarta(realm, karta, name); // "agent" — the own seat's role, before any check (hearing.ts)
   // The bridge already stands on a separate seat of this name — go there (#5407); take=true calls the name itself.
@@ -183,7 +183,7 @@ async function standOnce(msg: JsonRpcMessage): Promise<JsonRpcMessage> {
     (a.take === true || replaces) &&
     ledThere?.name &&
     (ledThere.name !== name || String(ledThere.karta) !== karta)
-      ? { ...ledThere }
+      ? { ...ledThere, id: standingIdIn(realm) } // the seat life a release ends (siblingrelease.ts)
       : null;
   if (parts && fitted && fitted.cut.length) {
     const what = fitted.cut.map((k) => sw().cutPart(k)).join(", ");
@@ -455,7 +455,7 @@ async function standOnce(msg: JsonRpcMessage): Promise<JsonRpcMessage> {
 
   // 3. hello — proof of holding; fresh only for this call's connect.
   if (!heardHere) lines.push(sw().besideNoDoor());
-  else if (beside) lines.push(sw().besideHeard());
+  else if (beside) lines.push(sw().besideHeard(selfHeard()));
   else if (socketBefore) lines.push(sw().heldAlready());
   else {
     const hello = await awaitHello(4000);

@@ -9,6 +9,7 @@ import { holdWords } from "./holdwords.ts";
 import { dropExtra, extraIn, extraOf, extraPlaces } from "./places.ts";
 import { sameRealm } from "./realms.ts";
 import { standingsInRealm } from "./refusal.ts";
+import { dropOwnRelease, noteOwnRelease } from "./siblingrelease.ts";
 import { sw } from "./standwords.ts";
 import { type Standing, state } from "./transport.ts";
 
@@ -34,15 +35,26 @@ const STANDS_IN_REALM = "channel_already_stands_in_realm";
  */
 export async function releasePrior(
   realm: string,
-  prior: Standing,
+  prior: Standing & { id?: string | null },
 ): Promise<{ ok: boolean; note: string }> {
   const name = prior.name ?? "";
   const beside = extraOf(realm, prior.karta, name)?.door.key;
   const args = { action: "revoke", realm, karta: String(prior.karta), standing: name };
   if (beside) setRevokingBeside(beside, true);
-  const r = await callTool(tool("channel"), args).finally(() => {
-    if (beside) setRevokingBeside(beside, false);
-  });
+  // Another bridge of this session may hear this very seat life end (#11496): its id, taken
+  // when the stand began — the door is the new seat's by now. Noted before sending (the 4001
+  // may beat the answer); kept only if the revoke is accepted.
+  const life = prior.id ?? null;
+  noteOwnRelease(life);
+  const r = await callTool(tool("channel"), args)
+    .catch((e: Error) => {
+      dropOwnRelease(life);
+      throw e;
+    })
+    .finally(() => {
+      if (beside) setRevokingBeside(beside, false);
+    });
+  if (r.isError) dropOwnRelease(life);
   if (!r.isError) {
     if (beside) dropExtra(beside, holdWords().revokedOwn(), true, "own");
     return { ok: true, note: mw().priorReleased(name) };

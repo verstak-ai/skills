@@ -8,6 +8,7 @@ import { isGraphInbox } from "../shared/graph-inbox.ts";
 import { isLifeCheck, noteSeen, recordKeyOf } from "../shared/seen.ts";
 import { markAddressed } from "./addressmark.ts";
 import { frameRef } from "./batchlog.ts";
+import { quietLeftClosing } from "./caseleft.ts";
 import { givenIds } from "./fanout.ts";
 import { log } from "./streams.ts";
 
@@ -32,6 +33,7 @@ export function countedBefore(
 ): boolean {
   const { seen, seenPath } = d;
   if (frame?.type === "message") markAddressed(frame, seenPath, seen);
+  if (frame?.type === "message") quietLeftClosing(frame, seenPath); // #11594
   if (!frame || !givenRecord(frame, seen, seenPath)) return false;
   const id = typeof frame.id === "string" ? frame.id : "";
   if (id) noteSeen(seenPath, id, seen);

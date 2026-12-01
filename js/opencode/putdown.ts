@@ -8,6 +8,8 @@ import { words } from "../shared/lang.ts";
 import type { Slot } from "./slot.ts";
 
 export type PutDown = "end" | "away";
+/** How the session ended, for the end event (#11362): deleted, or archived — closed (#11476). */
+export type EndEvent = "session_deleted" | "session_closed";
 
 /** `end` waits for the revokes of the main seat and those beside; `away` is a mark only. */
 const SAY_MS: Record<PutDown, number> = { end: 8_000, away: 1_000 };
@@ -32,12 +34,16 @@ const unconfirmed = (got: Ended): string | null =>
  * root's bridge — a first connect in flight has no seat here yet, and the bridge itself knows
  * whether a seat waits or answers late (case №677, №2264).
  */
-export async function putDown(slot: Slot, word: PutDown | null): Promise<void> {
+export async function putDown(
+  slot: Slot,
+  word: PutDown | null,
+  event: EndEvent = "session_deleted",
+): Promise<void> {
   if (word && !slot.child) {
     // Without a seat known here an unanswered `end` says nothing: there may be none to revoke.
     const seated = slot.holding || !!slot.key;
     const got = await slot.bridge
-      .request(method(word), word === "end" ? { event: "session_deleted" } : {}, {
+      .request(method(word), word === "end" ? { event } : {}, {
         timeoutMs: SAY_MS[word],
         service: true,
       })

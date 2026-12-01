@@ -13,9 +13,18 @@ import { STOP, type StopWho } from "../delivery/index.ts";
 import { words } from "../shared/lang.ts";
 import { type Door } from "./door.ts";
 import { broadcast, type ChannelEvent, forgetSeat, notify, releasedAsOwn } from "./hold.ts";
-import { type Frame, H, noteEndedSeat, whenStopped } from "./holdstate.ts";
+import {
+  currentHolderGen,
+  type Frame,
+  H,
+  holderGenOf,
+  noteEndedSeat,
+  whenStopped,
+} from "./holdstate.ts";
 import { holdWords } from "./holdwords.ts";
+import { noteHookStop } from "./orderhalt.ts";
 import { dropExtra, extraPlaces, type Place } from "./places.ts";
+import { releasedBySibling } from "./siblingrelease.ts";
 import { standingLog } from "./store.ts";
 import { log } from "./streams.ts";
 import { state } from "./transport.ts";
@@ -35,12 +44,26 @@ function dropUnsent(key: string, doors: (Door | null | undefined)[]): void {
   if (n) standingLog(`stopped ${key}: ${n} undelivered frame(s) dropped, not given`);
 }
 
-function stopAgent(key: string, how: string, reason: string, order?: string): void {
+function stopAgent(
+  key: string,
+  how: string,
+  reason: string,
+  order?: string,
+  standingId?: string,
+): void {
   const text = stopWord(state.standing?.name ?? "", reason);
   log(text);
   standingLog(`stopped ${key}: ${how}${reason ? ` (${reason})` : ""}`);
   dropUnsent(key, [H.door, ...extraPlaces().map((p) => p.door)]);
   H.stopped = { n: H.stopped.n + 1, key, text };
+  const liveGen = currentHolderGen();
+  noteHookStop(
+    text,
+    standingId || H.door?.standingId || undefined,
+    liveGen?.gen ?? holderGenOf(H.currentUrl) ?? undefined,
+    liveGen?.seq ?? H.holderSeq,
+    order,
+  );
   const ev: ChannelEvent = {
     kind: "stopped",
     key,
@@ -75,7 +98,7 @@ export function stopSeatByOrder(
   const reason = by ? `revoked:${by}` : "";
   const seat = seatOf(id, to);
   if (seat === "main" && H.currentKey)
-    stopAgent(H.currentKey, `stop order ${order}`, reason, order);
+    stopAgent(H.currentKey, `stop order ${order}`, reason, order, id);
   else if (seat && seat !== "main") stopBeside(seat, reason);
   return seat === null ? null : seat === "main" ? "main" : "beside";
 }
@@ -121,7 +144,13 @@ function seatEnded(key: string, frame: Frame): void {
   if (!namesMain(id, frame))
     return log(`standing_ended for seat ${id || "unnamed"}, not one this bridge knows — ignored`);
   if (releasedAsOwn("standing_ended")) return; // the frame outran the answer of the session's own revoke or close
-  stopAgent(key, "standing_ended", reason);
+  stopOrSibling(key, "standing_ended", reason, id);
+}
+
+/** The session's own release by its other bridge is no stop (siblingrelease.ts, #11496). */
+function stopOrSibling(key: string, what: string, reason: string, id = H.door?.standingId): void {
+  if (!releasedBySibling(id || null, reason, what)) return stopAgent(key, what, reason);
+  forgetSeat(holdWords().revokedOwn());
 }
 
 /** Whom a frame or an order is addressed to (api: to_standing_id, to_standing). */
@@ -146,5 +175,5 @@ function namesMain(id: string, to: Addressed): boolean {
 }
 
 whenStopped((key, code, reason, ended) =>
-  ended ? seatEnded(key, ended) : stopAgent(key, `close ${code}`, reason),
+  ended ? seatEnded(key, ended) : stopOrSibling(key, `close ${code}`, reason),
 );

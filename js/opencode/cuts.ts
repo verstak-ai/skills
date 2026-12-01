@@ -79,6 +79,15 @@ export interface CutDeps {
   archive: (id: string, on: boolean, current?: () => boolean) => Promise<void>;
 }
 
+/**
+ * The session's archive is a stop's own (#9256), process-wide: its session.updated is no end by
+ * the archive rule (archive.ts, #11476) — the stop keeps its own end, the client's close included.
+ */
+export function stopArchived(id: string): boolean {
+  const global = globalThis as unknown as Record<string, Set<string> | undefined>;
+  return !!global[`${GLOBAL_PREFIX}ArchivedStops`]?.has(id);
+}
+
 export function createCuts(d: CutDeps) {
   const cutDone = new Map<string, string>(); // the stops whose turn is cut
   const cutting = new Map<string, string>(); // the stops whose interrupt is in flight

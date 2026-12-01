@@ -9,12 +9,8 @@ export interface LeadWords {
   placeClosed: () => string;
   placeEvictedRefusal: () => string;
   placeClosedRefusal: () => string;
-  end: (who: string, why: string, done: string, said: string) => string;
-  /** The mark on a truncated outcome: shown of total characters. */
-  cut: (shown: number, total: number) => string;
-  endKept: (who: string, kept: string) => string;
-  endPlain: () => string;
-  keptLine: (who: string, place: string) => string;
+  /** The log line about an end (no word to the parent: the server's child_ended tells it). */
+  endSaid: (who: string, why: string) => string;
   keptSaid: (who: string, place: string) => string;
   unrevokedUnknown: (who: string) => string;
   unrevoked: (who: string, places: string, first: string) => string;
@@ -35,8 +31,6 @@ export interface LeadWords {
   endUnwritten: (sessionID: string, message: string) => string;
   endUnlifted: (sessionID: string, message: string) => string;
   notDown: (who: string, message: string) => string;
-  /** The server's child_ended told the parent: the plugin's own end word is not sent. */
-  serverSaidEnd: (who: string) => string;
   leftSeat: () => string;
   leftCases: () => string;
   leftCase: (room: string) => string;
@@ -78,30 +72,22 @@ export const LEAD: Readonly<Record<Lang, LeadWords>> = {
       "its satellite seat was revoked not through the launcher or closed by the platform (4001)",
     placeEvictedRefusal: () => "its satellite seat was evicted by another holder",
     placeClosedRefusal: () => "its satellite seat was revoked or closed by the platform (4001)",
-    cut: (shown, total) =>
-      `\n[report truncated: ${shown} of ${total} characters shown — incomplete here, whole in its case]`,
-    end: (who, why, done, said) =>
-      `Verstak: subagent ${who} ENDED — ${why}. The errand is over, not just a turn: ${done}` +
-      `Its final report follows — testimony, not acceptance evidence; the case and the carrier hold the grounds and limits:\n${said || "(it left no text — see its case)"}`,
-    endKept: (who, kept) =>
-      `${keptEn(who, kept)}; revoke only on the user's word: ${tool("channel")}(action="revoke", standing="${kept}"). `,
-    endPlain: () =>
-      "its bridge goes down, it leaves its cases, its seat is revoked (if not, a separate word says so). ",
-    keptLine: keptEn,
+    endSaid: (who, why) =>
+      `Verstak: subagent ${who} has ended — ${why}; the server tells the parent of its seat's end (child_ended)`,
     keptSaid: (who, place) => `Verstak: ${keptEn(who, place)}`,
     unrevokedUnknown: (who) =>
       `Verstak: subagent ${who}'s bridge is down without saying whether its seat was revoked; if the seat is still on the board — ${tool("channel")}(action="revoke").`,
     unrevoked: (who, places, first) =>
       `Verstak: subagent ${who}'s seat is not revoked (network): ${places} — ${tool("channel")}(action="revoke", standing="${first}").`,
     turn: (place) =>
-      `Verstak: subagent ${place} ended a turn, not the errand — it waits for frames of its case; its outcome lands here when it ends. ` +
+      `Verstak: subagent ${place} ended a turn, not the errand — it waits for frames of its case; the server tells of its end (child_ended). ` +
       `Release it earlier: ${tool("channel")}(action="revoke", standing="${place}").`,
     notice: (child, place) =>
       `Verstak: the OpenCode notice <subagent sessionID="${child}" state="completed"> ends a TURN of subagent ${place}, not the errand: ` +
-      `it stays on its own seat, waiting for frames of its case. It is not finished until its outcome lands here marked "ENDED". ` +
+      `it stays on its own seat, waiting for frames of its case. Do not count it finished — the server tells of its end (child_ended). ` +
       `To release it earlier — ${tool("channel")}(action="revoke", standing="${place}").`,
     release: (who) =>
-      `Verstak: subagent ${who} is released — bridge down, out of its cases, seat revoked; its outcome is the synthetic message here.`,
+      `Verstak: subagent ${who} is released — bridge down, out of its cases, seat revoked on the platform.`,
     unreleased: (who, why) =>
       `Verstak: subagent ${who} has ended and its bridge is down, but its seat is NOT revoked — the platform answered: ${why}. ` +
       `Repeat ${tool("channel")}(action="revoke", standing="${who}", karta) or tell the user.`,
@@ -127,8 +113,6 @@ export const LEAD: Readonly<Record<Lang, LeadWords>> = {
       `Verstak: the subagent of session ${sessionID} stood again, but the record of its end was not removed from disk (${message}) — after a plugin reload it will count as ended again`,
     notDown: (who, message) =>
       `Verstak: the bridge of subagent ${who} was not put down after the outcome — ${message}`,
-    serverSaidEnd: (who) =>
-      `Verstak: the server told the parent of subagent ${who}'s end (child_ended) — the plugin sends no word of its own`,
     leftSeat: () => "left its seat by the outcome",
     leftCases: () => "left its cases by the outcome",
     leftCase: (room) => `left case #${room} by the outcome`,

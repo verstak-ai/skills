@@ -63,9 +63,7 @@ export function setupChannel(pi: ExtensionAPI): (params: any) => void {
   pi.on("session_shutdown", async () => {
     ended = true;
     ctxRef = null;
-    if (tactPoll) clearInterval(tactPoll);
-    tactPoll = null;
-    tact = null;
+    dropTact();
     if (asideTimer) clearTimeout(asideTimer);
     asideTimer = null;
     aside.splice(0);
@@ -175,6 +173,11 @@ export function setupChannel(pi: ExtensionAPI): (params: any) => void {
   // The turn's end is agent_end; a tact that came while its handlers run is caught by polling.
   let tact: ChannelEvent | null = null;
   let tactPoll: ReturnType<typeof setInterval> | null = null;
+  function dropTact(): void {
+    if (tactPoll) clearInterval(tactPoll);
+    tactPoll = null;
+    tact = null;
+  }
   function releaseTact(): void {
     if (tactPoll) clearInterval(tactPoll);
     tactPoll = null;
@@ -319,9 +322,12 @@ export function setupChannel(pi: ExtensionAPI): (params: any) => void {
       case "note":
         if (ctxRef?.hasUI && ev.text) ctxRef.ui.notify(P.note(ev.text), "warning");
         return;
+      case "released":
+        // The agent's session ended (the end gate, #11362): a tact held for the turn's end goes to no one.
+        if (ev.ended) dropTact();
+        return;
       case "attached":
       case "held":
-      case "released":
       case "lost":
       case "resumed":
         return;

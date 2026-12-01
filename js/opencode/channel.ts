@@ -14,7 +14,7 @@ import { cardFrame } from "../shared/open-cards.ts";
 import { carryGraphMarks, deliveryKeys, isLifeCheck } from "../shared/seen.ts";
 import { separateGraphBatch } from "../shared/softbatch.ts";
 import { authDir } from "./bridge-io.ts";
-import { endToldAlready, laidEnds, rideEnds } from "./childendride.ts";
+import { laidEnds, noteEnds, rideEnds } from "./childendride.ts";
 import { createCuts } from "./cuts.ts";
 import { processDescendants, processParent, shareLineage } from "./cutwait.ts";
 import { createHolds, live } from "./endgate.ts";
@@ -22,7 +22,6 @@ import { createHalts, descendantsOf } from "./halts.ts";
 import { archiver } from "./host.ts";
 import { channelEnds } from "./leadends.ts";
 import { type ChildLeads, fromLauncher, NO_LEADS } from "./leadframes.ts";
-import { createLifeChecks } from "./lifecheck.ts";
 import { pileCounts, settleCuts, withCut } from "./pilecuts.ts";
 import {
   carryContextFrame,
@@ -49,6 +48,7 @@ export interface Channel {
   status(session: string, busy: boolean): void;
   /** The session was deleted: its waiting tact has nowhere to go (tacts.ts), its stop goes (halts.ts). */
   gone(session: string): void;
+  revived(session: string): void;
   /** The session or an ancestor is stopped (another instance's stop too): its turn is cut once; false — not stopped. */
   halt(session: string): boolean;
   /**
@@ -268,13 +268,6 @@ export function setupChannel(
     return !!frames?.some((f) => fromLauncher(f, launcher));
   };
 
-  /** The life check (lifecheck.ts): queued, alone, to the root — a child's seat is named to it. */
-  const lives = createLifeChecks(parents);
-  function lifeCheck(session: string | null, child: boolean, frame: Frame): void {
-    const p = lives.prompt(session, child, frame);
-    void deliver(p.session, p.text, p.what, "queue");
-  }
-
   function dropPile(key: string): void {
     const p = piles.get(key);
     if (p?.timer) clearTimeout(p.timer);
@@ -329,10 +322,11 @@ export function setupChannel(
       holds.gone(session);
       for (const k of ["child", "root"]) dropPile(`${k}:${session}`);
       tacts.gone(session);
-      lives.gone(session);
       halts.gone(session);
       cuts.forget(session);
     },
+    /** Out of the archive (#11476): the session's end goes, words reach it again. */
+    revived: (session: string) => ends.lift(session),
     // Each reading cuts the descendants this instance serves, a child born during the wait too;
     // other instances cut theirs by the same stops (plugin.ts sweep).
     async halted(session, signal) {
@@ -403,8 +397,7 @@ export function setupChannel(
           return;
         }
       }
-      const told = endToldAlready(session, ev); // child_ended: as any frame or batch (childended.ts)
-      if (told) return say(W.childEndedTold(told), "info");
+      noteEnds(session, ev); // child_ended: as any frame or batch, its body rides to a prompt (childendride.ts)
       switch (ev.kind) {
         case "frame": {
           const frame = cardFrame(ev.frame ?? null);
@@ -415,10 +408,11 @@ export function setupChannel(
             pile(session, child, frame);
             return say(P.listening(), "info");
           }
-          if (frame?.type === "status" || frame?.type === "life_check") return; // the bridge's
+          // The bridge's; liveness is never a turn, the older life check frame neither (#11362).
+          if (frame?.type === "status" || frame?.type === "life_check" || isLifeCheck(frame))
+            return;
           // The frame's path (#5851): with event_kind — the kind's rule, without — its own stack (#4957).
           // The launcher's word to its working lead steers its turn whatever its stack (#7505).
-          if (isLifeCheck(frame)) return lifeCheck(session, child, frame as Frame);
           const steers = !!frame && launcherWordIn(session, child, [frame]);
           if (frame && !steers && toPile(frame)) return pile(session, child, frame);
           const own = piles.get(`${child ? "child" : "root"}:${session ?? ""}`);
@@ -462,7 +456,6 @@ export function setupChannel(
           }
           return;
         case "held":
-          if (child && session) lives.held(session, ev.place);
           if (params?.data?.automatic === false) {
             // only an attributed explicit transition lifts the stop
             halts.held(session);

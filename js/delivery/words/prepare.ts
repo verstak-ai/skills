@@ -39,7 +39,8 @@ export interface PrepareWords {
   start: (a: PrepareAddr) => string;
   /** The memory guard's message; graph — the cover's rN (no full address without the network). */
   /** section — the repository's own persistence heading as it stands; null — none found, none cited. */
-  guard: (graph: string, section?: string | null) => string;
+  /** layout — the repository's layout label (the gotchas' home); our text routes no gotchas. */
+  guard: (graph: string, section?: string | null, layout?: string | null) => string;
   /** keys — the cover's keys named twice (cover.repeat) or its unknown rituals (cover.rituals). */
   left: (item: PrepareLeft, keys?: string) => string;
   /** A script-form hook prepare could not tell as this kind: none of its own is put beside it. */

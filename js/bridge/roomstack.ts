@@ -11,6 +11,7 @@ import { classifyOrigin, type Frame } from "../shared/channel.ts";
 import { batchHead, foldAsides } from "../shared/frame-text.ts";
 import { isGraphInbox } from "../shared/graph-inbox.ts";
 import { byKind, deferredMine, roomKind, stackOf } from "../shared/room-kinds.ts";
+import { ownRecord } from "../shared/seats.ts";
 import { deliveryKeys, type Marks, noteSeen, splitBatch } from "../shared/seen.ts";
 import { type ChannelEvent, type Door } from "./door.ts";
 import { HumanWords, idOf, isWordOf } from "./humanwords.ts";
@@ -155,7 +156,12 @@ export function batchForWatchdogs(
   const rk = roomKind(frame);
   const f = rec(frame);
   // An ask from a person's seat is routed by addressing (asks.ts askFromPerson).
-  let human = (frame.origin ?? classifyOrigin(frame)) === "human" && !askFromPerson(frame);
+  // The seat's own record and a closing of a case it left are not a human's word to it (#11594).
+  let human =
+    (frame.origin ?? classifyOrigin(frame)) === "human" &&
+    !askFromPerson(frame) &&
+    !ownRecord(frame) &&
+    !(frame.addressed === false && /^room\.clos(ing|ed)$/.test(String(f.event_kind)));
   // Two-phase word (graph @nks/nks-dev, node #5953): the word in flight and an abort are
   // batched; the body is the human's word, a separate event, and the word in flight leaves
   // the pending batch — one event wakes, carrying the text.
