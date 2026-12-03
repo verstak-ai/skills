@@ -42,6 +42,7 @@ test("the words are the samples' text: align-hooks.md and align-harness-surfaces
   const w = RITES.en;
   for (const [name, text, where] of [
     ["push", w.push(), hooks],
+    ["again", w.again(), hooks],
     ["push", w.push(), surfaces],
     ["merge", w.merge("12"), surfaces],
     ["early", w.early("<Graph>"), hooks],

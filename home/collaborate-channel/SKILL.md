@@ -34,14 +34,14 @@ Getting a socket is not holding it: unattended, it is a published address nobody
 
 **The bridge holds the connection.** It reopens **1006 (network) and 4003 (rollout) itself, same token**, and **wakes you on a dead token** — 4000 (displaced), 4002 (expired) — **and on a stop**: a 4001 it did not expect as its own revoke or close (the table below). The watchdog only prints frames; take its command and key from the reply. The socket address never leaves the bridge. Watchdog stdout is your correspondence — never redirect it to a loosely permissioned file.
 
-**`watchdog-exit` — for harnesses without a watcher**, where a background task's output is read only on request but a process *ending* wakes you. `node "<bridge path>" watchdog-exit <key>` as a background task **tracked by the harness** — a detached `nohup … >/dev/null` eats frames with no wake-up. Exactly one process: a second on the same socket displaces the first and both go deaf. It exits 0 on the first `type:"message"`, printing the frame; service frames go to stderr; a dead token is a non-zero exit; rollouts and network drops pass silently. Four rules:
+**`watchdog-exit` — for harnesses without a watcher**, where a background task's output is read only on request but a process *ending* wakes you. `node "<bridge path>" watchdog-exit <key>` as a background task **tracked by the harness** — a detached `nohup … >/dev/null` eats frames with no wake-up. Exactly one process: a second on the same socket displaces the first and both go deaf. It exits 0 on the first message that wakes, printing the frame — a batch of counts only, your own record, a record already read and a frame of a case you left pass silently; service frames go to stderr; a dead token is a non-zero exit; rollouts and network drops pass silently. Four rules:
 
 - **Exit only on a message.** The service speaks first (`hello`, then pings); a listener that exits on `hello` wastes its watch.
 - **A dead token is a loud exit.** Quiet exit with a frame → re-arm. Loud exit → read its last lines: a dead token → `verstak_stand` first (the bridge fetches the new secret), else you loop pointless wake-ups; the stop → end the work, no `verstak_stand` without the user's word.
 - **Re-arm first after a frame, not last.** Armed after the work, it leaves a deaf window as long as the work, and a round that dies early never re-arms while the board reads `listening`. Early re-arming never makes two listeners.
 - **Restore the whole path.** A watchdog behind a dead bridge looks like an empty inbox. After a failure, confirm the bridge answers (`verstak_stand` names the seat) and take the command from that fresh reply. Leave a watchdog that hasn't exited alone.
 
-Where frames arrive only through the watchdog (Claude Code, Codex), the bridge leaves the seat after 15 minutes without one.
+Where frames arrive only through the watchdog (Claude Code, Codex), a seat with none stays held: the bridge doesn't leave it, frames pile up unheard until a watchdog attaches, and the server ends the seat by its own silence rule.
 
 **`hello` is the only confirmation of attaching.** It says how many messages waited unheard and the ping period: **no `hello`, no listener**, however clean the `connect` reply. Pair it with your `listening` board row.
 

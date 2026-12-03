@@ -26,6 +26,11 @@ Copy this envelope into the push command below. Repository-specific additions mu
 {"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":"[verstak] Pushed, nothing shipped yet: self-review the diff, the vocabulary pass over the PR text; pick the review tier for the batch (verstak, methods/code-work.md, Cold review)."}}
 ```
 
+The delivery's own hook tells a repeated push — every ref in git's report an update, none new — by a shorter word; a repository's own hook built from this recipe says the push word every time:
+```json
+{"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":"[verstak] Pushed again, every ref an update: self-review the delta; review once per finished batch; no PR open for the branch yet — open it (verstak, methods/code-work.md, Branch and worktree, Cold review)."}}
+```
+
 The merge command's envelope, the same way:
 ```json
 {"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":"[verstak] Merged: the after-merge acts (verstak, methods/code-work.md, After merge) — weave, the map, modes on evidence not on merge, end by axis, reconcile, feedback, vocabulary; work tasked by another agent: the seed and delivery modes only."}}
