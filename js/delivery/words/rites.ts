@@ -26,7 +26,7 @@ export const RITES: Readonly<Record<Lang, RiteWords>> = {
     push: () =>
       `${FRAME_MARK} Pushed, nothing shipped yet: self-review the diff, the vocabulary pass over the PR text; pick the review tier for the batch (verstak, methods/code-work.md, Cold review).`,
     again: () =>
-      `${FRAME_MARK} Pushed again into an open PR, nothing new shipped: self-review the delta; review once per finished batch (verstak, methods/code-work.md, Cold review).`,
+      `${FRAME_MARK} Pushed again, every ref an update: self-review the delta; review once per finished batch; no PR open for the branch yet — open it (verstak, methods/code-work.md, Branch and worktree, Cold review).`,
     merge: () =>
       `${FRAME_MARK} Merged: the after-merge acts (verstak, methods/code-work.md, After merge) — weave, the map, modes on evidence not on merge, end by axis, reconcile, feedback, vocabulary; work tasked by another agent: the seed and delivery modes only.`,
     early: (graph) =>

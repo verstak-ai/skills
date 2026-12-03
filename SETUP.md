@@ -431,15 +431,9 @@ the connection are picked up, then to start the new session with the `verstak` d
 
 In the fresh session the user calls the `verstak` door and says what they want in their
 own words. The agent checks the connection — `verstak_realm(action="list")` answers with
-the graphs — and tells the person, in three short lines and plain words:
-
-- signed in as whom;
-- their memory is one across their sessions and harnesses on this account; the harness's
-  own memory (Claude Code's `MEMORY.md`) stays beside it, local to that harness;
-- this folder stays quiet until they ask: saying "connect this project to Verstak" turns it
-  on here.
-
-Not the setup's mechanics (blocked tools, entry names): they read as "Verstak is off".
+the graphs — and tells the person in plain words what now holds: the `verstak` skill's
+`establish-mcp` method, `Once the graph answers`, carries those three lines, not the setup's
+mechanics (blocked tools, entry names), which read as "Verstak is off".
 "Connect this project to Verstak" runs the `align` method: it brings the repository to the
 verstak standard (`AGENTS.md` + session rituals) and seeds the graph with the structure the
 codebase already shows. Nothing does it unasked.
