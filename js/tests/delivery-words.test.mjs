@@ -18,6 +18,7 @@ import { FRAME_TEXT } from "../delivery/words/frame-text.ts";
 import { HOLD } from "../delivery/words/hold.ts";
 import { LAUNCH } from "../delivery/words/launch.ts";
 import { LEAD } from "../delivery/words/leads.ts";
+import { MOMENT } from "../delivery/words/moment.ts";
 import { OPENCODE } from "../delivery/words/opencode.ts";
 import { OPENCODE_KEEP } from "../delivery/words/opencode-keep.ts";
 import { ORCHESTRA } from "../delivery/words/orchestra.ts";
@@ -502,4 +503,12 @@ test("the catch-up words send the agent to reread the role's methods", () => {
 test("a blocked catch-up points at the recovery by hand", () => {
   const w = SKILL_CATCHUP.en.gate("/r", "1.0.0", "2.0.0", "/r/../.skill-catchup.lock", "");
   assert.match(w, /SETUP\.md, section 3, SKILLS DELIVERY BLOCKED/);
+});
+
+// The bridge never leaves a seat by itself (the core since 8.17): the leave word must not
+// promise an automatic leave the bridge no longer makes.
+test("the leave word promises no automatic leave of an unwatched seat", () => {
+  const w = MOMENT.en.leave();
+  assert.doesNotMatch(w, /15 minutes|itself leaves only/, w);
+  assert.match(w, /never leaves a seat by itself/, w);
 });
