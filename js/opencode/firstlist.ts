@@ -4,7 +4,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- bridge answers come without a schema */
 import { OPENCODE, TOOL_PREFIX } from "../delivery/index.ts";
 import { words } from "../shared/lang.ts";
-import { listTools, retryPause, sleep, writeCache } from "./bridge-io.ts";
+import { type Catalog, listTools, retryPause, sleep } from "./bridge-io.ts";
 import type { Listed } from "./half.ts";
 import { STAND_TOOL } from "./satellite.ts";
 import { type Slot } from "./slot.ts";
@@ -33,8 +33,9 @@ export interface FirstListOptions {
   shake: (slot: Slot) => void;
   spare: { get: () => Slot | null; set: (slot: Slot | null) => void };
   stopped: () => boolean;
-  state: { listed: any[]; source: string; serverSeen: boolean };
-  reload: () => Promise<void>;
+  state: Catalog & { serverSeen: boolean };
+  /** A fetched full list's one landing (relist.ts): pending neighbours, then this instance's queue. */
+  landed: (list: unknown[], askedAt: number, via?: Slot) => Promise<boolean>;
   say: Say;
   /** The first list failed — the bridge died or the server refused; the retries go on. */
   missed: () => void;
@@ -45,18 +46,22 @@ export async function listInBackground(o: FirstListOptions): Promise<void> {
   const W = words(OPENCODE);
   let first = o.spawn();
   o.spare.set(first);
-  let [misses, deaths] = [0, 0]; // deaths in a row: the replacement pause grows, no spawn storm
+  let [misses, deaths, unpublished] = [0, 0, 0]; // in a row: the pause grows, no spawn storm
   for (;;) {
     if (o.stopped()) return;
     try {
       await first.ready;
+      const askedAt = Date.now();
       const list = await listTools(first.bridge);
       o.state.serverSeen = true;
-      const same = JSON.stringify(list) === JSON.stringify(o.state.listed);
-      o.state.listed = list;
-      o.state.source = W.fromServer();
-      writeCache(list);
-      if (!same) await o.reload();
+      // The same landing as every relist: pending instances of the grant get it, then this
+      // instance's one publish queue — a relist asked later keeps its list (#12111).
+      // Not published — this loop retries on its own: an empty catalog has no call to retry by.
+      if (!(await o.landed(list, askedAt, first))) {
+        if (o.stopped()) return;
+        await sleep(retryPause(unpublished++));
+        continue;
+      }
       o.say(W.raised(list.length), "info");
       return;
     } catch (e) {

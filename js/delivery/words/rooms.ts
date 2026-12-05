@@ -39,6 +39,16 @@ export interface RoomWords {
   stale: () => string;
   bodyRead: (how: string) => string;
   whoHuman: (user: string) => string;
+  /** Tail of a forwarded user word's author (#11690): the seat that forwarded it, second. */
+  forwardedBy: (by: string) => string;
+  /**
+   * Author of a seat's record on behalf of a user without forwarding (a companion answering for
+   * them, #9385): the author is the seat; who is the user's handle or role name, empty when the
+   * user has no handle.
+   */
+  onBehalf: (seat: string, who: string) => string;
+  /** The forwarding user with no handle and no role in the case's graph (#11690). */
+  noHandle: () => string;
   whoRole: (karta: string) => string;
   whoSibling: (karta: string) => string;
   whoPlatform: () => string;
@@ -88,6 +98,9 @@ export const ROOM: Readonly<Record<Lang, RoomWords>> = {
     stale: () => "stale",
     bodyRead: (how) => `body: ${how}`,
     whoHuman: (user) => `user${user}`,
+    forwardedBy: (by) => `, forwarded by ${by}`,
+    onBehalf: (seat, who) => `${seat} on behalf of ${who || "a user without a handle"}`,
+    noHandle: () => "a user without a handle",
     whoRole: (karta) => `role #${karta}`,
     whoSibling: (karta) => `sibling of role #${karta}`,
     whoPlatform: () => "platform — a wake-up",

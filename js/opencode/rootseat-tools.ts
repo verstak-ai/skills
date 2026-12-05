@@ -4,6 +4,8 @@ import { readFileSync } from "node:fs";
 import { LOGGERS, PLUGIN, ROOT_SEAT, SPAWNED_FOR, tool } from "../delivery/index.ts";
 import { words } from "../shared/lang.ts";
 import { holdFilePathOf } from "../shared/standings.ts";
+import { readsOnly } from "../shared/toolreads.ts";
+import type { Hold } from "./archive.ts";
 import { textOf } from "./bridge-io.ts";
 import { foreign } from "./holder.ts";
 import { writeLostMarker } from "./marker.ts";
@@ -55,12 +57,15 @@ type Life = {
 
 export function createSeatLife(d: Doors) {
   const deleted = new Set<string>();
+  // A launcher's archived run (archive.ts, #11657): it reads the graph, never seats, writes nothing.
+  const readers = new Set<string>();
   const attempts = new Map<string, Life>();
   const epochs = new Map<string, number>();
   let awaying: Promise<void> = Promise.resolve();
   const cancelled = (s: string) =>
     d.stopped() ||
     deleted.has(s) ||
+    readers.has(s) ||
     attempts.get(s)?.cancelledHere === true ||
     attempts.get(s)?.cancelled() === true;
   const recorded = (slot: Slot, session: string) => {
@@ -108,10 +113,21 @@ export function createSeatLife(d: Doors) {
     }
   }
   return {
-    guard(s: string, service = false) {
+    /** With the call's `name`: a launcher's archived run only reads (#11657). */
+    guard(s: string, service = false, name?: string, args: Record<string, unknown> = {}) {
       if (d.stopped() || deleted.has(s) || (service && cancelled(s)))
         throw new Error(words(ROOT_SEAT).cancelled());
+      if (name !== undefined && readers.has(s) && !readsOnly(name, args, true))
+        throw new Error(words(ROOT_SEAT).archivedReads());
     },
+    /** What an archived session's calls may do (archive.ts), set before anything was seated for it. */
+    hold(s: string, how: Hold) {
+      if (how === "closed") return cancel(s);
+      deleted.delete(s); // an archive's end is no more (#11476)
+      if (how === "reads") readers.add(s);
+      else readers.delete(s);
+    },
+    reader: (s: string) => readers.has(s),
     epoch: (s: string) => epochs.get(s) ?? 0,
     async explicit<T>(
       s: string,
@@ -215,8 +231,6 @@ export function createSeatLife(d: Doors) {
       return kind === "held" && data?.automatic === true;
     },
     cancel,
-    /** Out of the archive (#11476): the session's calls raise its bridge again. */
-    revive: (s: string) => void deleted.delete(s),
     forget(s: string, word: PutDown | null = null, event?: EndEvent) {
       const slot = d.slots.get(s);
       if (!slot) return;
@@ -304,6 +318,7 @@ export function createSeatLife(d: Doors) {
         );
       },
       cancelSeat: cancel,
+      satellite: (s: string) => !!d.slots.get(s)?.satelliteOf,
       async releaseSeat(s: string) {
         const attempt = attempts.get(s);
         const slot = attempt?.slot;

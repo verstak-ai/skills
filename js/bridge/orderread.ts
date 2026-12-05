@@ -3,6 +3,7 @@
 import { namedFetch } from "../shared/http.ts";
 import { headers, type Order, TIMEOUT_MS } from "./orderack.ts";
 import { readSince, settled, writeSince } from "./orderjournal.ts";
+import { log } from "./streams.ts";
 
 const PAGE = 200;
 /** A bound on one read: so many pages of open orders is a fault, not a queue. */
@@ -46,24 +47,38 @@ async function ordersPage(
  * The account's open stop orders, page by page by next_since while a page brings items; each
  * page goes to `take` as it comes. The read starts at the home's cursor; once what `take`
  * started has ended, the cursor moves over the leading orders settled on this disk
- * (orderjournal.ts readSince) — another session's order holds it where it is.
+ * (orderjournal.ts readSince) — another session's order holds it where it is. One pass reads at
+ * most MAX_PAGES pages: `paged(ok)` — the pages are taken, ok false — a page the api did not
+ * answer; `paged(true, next)` — the cap reached while the cursor still moved: the next pass goes
+ * on from `next` (the caller's call with `from`), and only the first pass moves the home's cursor.
+ * `asking` — a page is asked now.
  */
 export async function readOpenOrders(
   base: string,
   take: (orders: Order[]) => Promise<void>[],
+  paged: (ok: boolean, next?: number) => void = () => {},
+  asking: () => void = () => {},
+  from?: number,
 ): Promise<void> {
-  const start = readSince(base);
+  const start = from ?? readSince(base);
   const read: Order[] = [];
   const running: Promise<void>[] = [];
   let since = start;
-  for (let n = 0; n < MAX_PAGES; n++) {
+  let ok = true;
+  let through = false;
+  for (let n = 0; n < MAX_PAGES && !through; n++) {
+    asking();
     const page = await ordersPage(base, since);
+    if (!page) ok = false;
+    through = !page?.orders.length || page.next <= since;
     if (!page?.orders.length) break;
     read.push(...page.orders);
     running.push(...take(page.orders));
-    if (page.next <= since) break;
     since = page.next;
   }
+  if (!through) log(`open stop orders: ${MAX_PAGES} pages read and more remain — read on`);
+  paged(ok, through ? undefined : since);
+  if (from !== undefined) return; // an earlier pass's orders may be open: the cursor stays
   await Promise.allSettled(running);
   let floor = start;
   for (const o of read) {

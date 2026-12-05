@@ -3,6 +3,7 @@ import { withFieldsAsked } from "../shared/fields.ts";
 import { namedFetch } from "../shared/http.ts";
 import { lang, words } from "../shared/lang.ts";
 import { scoped } from "../shared/scope.ts";
+import { CAPABILITIES_HEADER, withCapabilities } from "./capabilities.ts";
 import { noteServerDate } from "./clock.ts";
 import { CFG } from "./config.ts";
 import {
@@ -16,6 +17,7 @@ import {
 } from "./downwindow.ts";
 import { closedUnder, DownError, errorCode, errorMessage, UpstreamError } from "./errors.ts";
 import { boundByHandshake } from "./handshake.ts";
+import { withHintsAsked } from "./hints.ts";
 import { loginPublished } from "./oauth/flow.ts";
 import { repeatable } from "./repeat.ts";
 import { throughGate } from "./returngate.ts";
@@ -170,10 +172,20 @@ export const seatLeftJudgedBy = (judge: () => boolean): void => {
   seatLeft = judge;
 };
 
-// One POST to the server for one JSON-RPC message. Forwards every message the
+// One POST to the server for one JSON-RPC message. A satellite's initialize names its tool
+// groups (capabilities.ts, #12111); a refusal of them goes back named — never a retry
+// without the header, which would hand a satellite all groups.
+export const post = (msg: JsonRpcMessage, heard: (m: JsonRpcMessage) => void): Promise<void> =>
+  withCapabilities(msg, heard, postOnce);
+
+// One POST for one message. Forwards every message the
 // server answers with (JSON body or a per-request SSE stream) via onMessage —
 // except tools/list_changed, which goes to the harness whoever asked (toolsync.ts, #6819).
-export async function post(msg: JsonRpcMessage, heard: (m: JsonRpcMessage) => void): Promise<void> {
+async function postOnce(
+  msg: JsonRpcMessage,
+  heard: (m: JsonRpcMessage) => void,
+  caps: string | null,
+): Promise<void> {
   let answered = false;
   // The standing header this initialize is sent with (null — no initialize, or no standing
   // to bind), and the session as the answer's own id leaves it.
@@ -256,9 +268,11 @@ export async function post(msg: JsonRpcMessage, heard: (m: JsonRpcMessage) => vo
   if (state.protocolVersion) headers["mcp-protocol-version"] = state.protocolVersion;
   boundByHeader = isInit ? standingHeader() : null;
   if (boundByHeader) headers["x-nks-standing"] = boundByHeader;
+  if (caps) headers[CAPABILITIES_HEADER] = caps;
 
-  // The bridge asks for reply fields on every session open, re-opens too (shared/fields.ts).
-  const sent = isInit ? { ...msg, params: withFieldsAsked(msg.params) } : msg;
+  // The bridge asks for reply fields and takes hints on every session open, re-opens too
+  // (shared/fields.ts, hints.ts).
+  const sent = isInit ? { ...msg, params: withHintsAsked(withFieldsAsked(msg.params)) } : msg;
   const send = (): Promise<Response> =>
     namedFetch(CFG.serverUrl, {
       method: "POST",

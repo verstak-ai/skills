@@ -30,6 +30,8 @@ export interface RootSeatWords {
   ownSeated: (place: string, karta: string, realm: string, file: string) => string;
   /** The instance or session was stopped: the seating is cancelled. */
   cancelled: () => string;
+  /** The session was created archived: graph reads only, no seat and no writes. */
+  archivedReads: () => string;
   /** A cancelled seating whose seat could not be revoked. */
   cleanupFailed: (place: string, why: string) => string;
   /** The bridge did not prove this attempt took the provisional seat. */
@@ -72,6 +74,8 @@ export const ROOT_SEAT: Readonly<Record<Lang, RootSeatWords>> = {
     ownSeated: (place, karta, realm, file) =>
       `Verstak: own seat ${place} — role #${karta} in ${realm} (${file}); your writes sign with it. Another name: ${tool("stand")} with take.`,
     cancelled: () => "The instance or session is stopped; no new seating is allowed.",
+    archivedReads: () =>
+      "The session was created archived: it may only read the graph; it takes no seat and writes nothing.",
     cleanupFailed: (place, why) =>
       `Cancelled seating ${place}: could not revoke the seat (${why}); the bridge is closing, the seat may remain until the server's idle expiry.`,
     unproven: () =>

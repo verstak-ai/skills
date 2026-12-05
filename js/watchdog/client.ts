@@ -198,6 +198,9 @@ export function attach(path: string, o: AttachOptions): () => void {
           handover = true; // the close that follows is not the bridge leaving
           continue;
         }
+        // The door asks whether this client shows the missed-hints block: it does not, so it does
+        // not answer — the session's hints stay in its tool replies (bridge/hints.ts).
+        if (ev.kind === "asks") continue;
         // The end gate (#11359): after the agent's session ended nothing opens a turn — no frame,
         // batch, stale, alive/dead/evicted word, no last flush: the watchdog leaves at once, 0.
         if (ev.kind === "released" && ev.ended) {

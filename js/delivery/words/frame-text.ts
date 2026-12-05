@@ -88,7 +88,12 @@ export interface FrameTextWords {
   /** The server marked the card a repeat; n — its repeat number, null — not given. */
   cardRepeat: (n: number | null) => string;
   /** The server's snapshot of the seat's unanswered cards; malformed — the field was unreadable. */
-  openCards: (count: number | null, oldest: string | null, malformed?: boolean) => string;
+  openCards: (
+    count: number | null,
+    oldest: string | null,
+    malformed?: boolean,
+    legacy?: boolean,
+  ) => string;
   /** One card of the snapshot, under the count line; the time as the server sent it. */
   openCard: (card: OpenCardFacts) => string;
   /** How many cards of the snapshot are not shown: malformed. */
@@ -131,8 +136,8 @@ export const FRAME_TEXT: Readonly<Record<Lang, FrameTextWords>> = {
   en: {
     clockNotice: (kind, facts) => clockNotice(kind, facts),
     cardRepeat: (n) => `card repeated: ${n ?? "repeat number unknown"}`,
-    openCards: (count, oldest, malformed = false) =>
-      `your unanswered cards: ${count ?? "unknown"}${oldest ? `; the oldest since ${oldest}` : ""}${malformed ? " (my_open_cards unreadable)" : ""}`,
+    openCards: (count, oldest, malformed = false, legacy = false) =>
+      `${legacy ? "unanswered cards" : "your unanswered cards"}: ${count ?? "unknown"}${oldest ? `; the oldest since ${oldest}` : ""}${malformed ? " (my_open_cards unreadable)" : ""}`,
     openCard: (c) => openCard(c),
     cardsMalformed: (n) => `  malformed cards not shown: ${n} (my_open_cards.items)`,
     myCases: () => `${tool("case")}(action="mine"), then read each`,

@@ -10,6 +10,7 @@ import { runIn, type Scope, scoped } from "../shared/scope.ts";
 import { ownPidAlive } from "../shared/seam-entrance.ts";
 import { harnessName } from "./client.ts";
 import { type ChannelEvent, Door, type DoorHooks } from "./door.ts";
+import { endedSince } from "./endedseats.ts";
 import {
   dropHoldRecord,
   formerKeysOf,
@@ -193,6 +194,7 @@ export function dropExtra(
   const handover = !forget && !as ? handoverReason() : null;
   if (handover) {
     p.door.broadcast({ kind: "handover", key, text: handover });
+    p.door.handedOver = true; // what the gate holds for it goes to the successor (ordergate.ts spillHeld)
     p.door.close();
     return standingLog(`handed over ${key} beside the channel: ${handover}`);
   }
@@ -287,8 +289,18 @@ export function strayOf(frame: Frame | null, primary: Place): string | null {
 /**
  * Whose door a frame is (#5838): by id, else by graph, address and role naming exactly
  * one seat. No address — the main seat; several or none — the main seat with a word, not silently.
+ * Addressed to a seat that ended (its stop order heard, standing_ended — endedseats.ts) — no door:
+ * to no one, never to the main seat instead (#7519).
  */
-export function routeFrame(frame: Frame | null, primary: Place): { door: Door; note?: string } {
+export function routeFrame(
+  frame: Frame | null,
+  primary: Place,
+): { door: Door | null; note?: string } {
+  const to = typeof frame?.to_standing_id === "string" ? frame.to_standing_id : "";
+  if (to && to !== primary.door.standingId && endedSince(to, 0)) {
+    standingLog(`frame ${String(frame?.id ?? "?")} for ended seat ${to} not given`);
+    return { door: null };
+  }
   if (!frame || !extras.size) return { door: primary.door };
   const fits = fitsOf(frame, all(primary));
   if (!fits) return { door: primary.door };

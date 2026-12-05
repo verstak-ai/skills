@@ -14,6 +14,8 @@ export interface OpencodeWords {
   commandsDown: (message: string) => string;
   noPermissionHooks: () => string;
   skillReadsDown: (message: string) => string;
+  /** A satellite with no root bridge — the personal slice is skipped this turn (#12111). */
+  satelliteNoSlice: (session: string) => string;
   hearingLost: (hhmm: string, message: string) => string;
   fromCache: () => string;
   fromServer: () => string;
@@ -57,6 +59,8 @@ export interface OpencodeWords {
   holdFull: (id: string, frame: string) => string;
   nowhere: (frame: string, text: string) => string;
   halted: (frame: string, id: string) => string;
+  /** A stopped session's model request opened by a channel word OpenCode queued before the stop: refused. */
+  haltedTurn: (id: string) => string;
   /** The pulse (#7529): the session holds so many frames laid and not taken by its turn yet. */
   pulseOverflow: (id: string, waiting: number) => string;
   haltUnwritten: (id: string, message: string) => string;
@@ -92,6 +96,8 @@ export const OPENCODE: Readonly<Record<Lang, OpencodeWords>> = {
       "Verstak: this OpenCode has no permission hooks — files of the delivery's skills outside the working copy are read with an ask.",
     skillReadsDown: (message) =>
       `Verstak: reading the delivery's skill files did not open — ${message}`,
+    satelliteNoSlice: (session) =>
+      `Verstak: the user's rules for satellite ${session} are not read this turn — no root bridge, and a satellite has no settings tools.`,
     hearingLost: (hhmm, message) =>
       `Verstak: hearing lost at ${hhmm} — the bridge exited (${message}). ` +
       `The hearing watchdog raises it and returns the seat from disk; if you will not wait — ${tool("stand")}.`,
@@ -149,6 +155,8 @@ export const OPENCODE: Readonly<Record<Lang, OpencodeWords>> = {
       text,
     halted: (frame, id) =>
       `Verstak: ${frame} not delivered — session ${id} was stopped by taking its seat off; it is not woken until it takes a seat again explicitly`,
+    haltedTurn: (id) =>
+      `Verstak: the turn of session ${id} is refused — a channel word queued before its seat was taken off opened it; the session is stopped and is not woken until it takes a seat again explicitly`,
     pulseOverflow: (id, waiting) =>
       `Verstak: ${waiting} frames laid into session ${id} wait for its turn — OpenCode does not take them; the pulse keeps them all`,
     haltUnwritten: (id, message) =>

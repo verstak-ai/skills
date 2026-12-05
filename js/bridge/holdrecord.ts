@@ -55,6 +55,8 @@ export interface HoldRecord {
    * (holdcanon.ts); one key as a string, several as a list.
    */
   formerKey?: string | string[];
+  /** The MCP server the record was written under: only its own server's api is read by it (realmapi.ts). */
+  server?: string;
 }
 
 /** A record's earlier keys, its own key aside. */
@@ -161,6 +163,7 @@ export function writeHoldRecord(
         base: B.get(key) ?? rec.base ?? was?.base ?? baseOnDisk(key) ?? undefined,
         stoodAt: S.get(key) ?? rec.stoodAt ?? was?.stoodAt,
         formerKey: rec.formerKey ?? was?.formerKey,
+        server: CFG.serverUrl,
         at,
       }) + "\n",
     );

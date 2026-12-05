@@ -2,6 +2,7 @@
 // ended or ending lead gets nothing into its session, and its launcher's addressed word
 // enters its running turn whatever the stack.
 import { addressedToMine } from "../shared/addressed.ts";
+import { type Bridge } from "../shared/bridge-client.ts";
 import { type Frame } from "../shared/channel.ts";
 import { roomKind } from "../shared/room-kinds.ts";
 
@@ -11,9 +12,18 @@ export interface ChildLeads {
   ended(session: string): boolean;
   /** Its launcher's seat name; not a live lead — null. */
   launcherOf(session: string): string | null;
+  /** The bridge of the session's seat — a pile asks it for the open hints at flush (pilecuts.ts). */
+  bridgeOf?(session: string): Bridge | null;
 }
 
 export const NO_LEADS: ChildLeads = { ended: () => false, launcherOf: () => null };
+
+/** The tools half as the channel reads it, whenever it comes up (plugin.ts). */
+export const leadsOf = (half: () => Required<ChildLeads>): Required<ChildLeads> => ({
+  ended: (s) => half().ended(s),
+  launcherOf: (s) => half().launcherOf(s),
+  bridgeOf: (s) => half().bridgeOf(s),
+});
 
 /** A lead's parent session; root — the parent has no parent of its own. */
 export interface Up {

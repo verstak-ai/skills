@@ -149,11 +149,9 @@ async function standOnce(msg: JsonRpcMessage): Promise<JsonRpcMessage> {
   if (notOwner) return (lines.push(notOwner), done(true));
   // A subagent's satellite seat (satellite.ts, #6002): only on a satellite bridge, and only it there.
   const gate = await satelliteGate(a, realm, karta, asked);
-  if (gate && !gate.ok) {
-    lines.push(gate.refusal);
-    return done(true);
-  }
+  if (gate && !gate.ok) return (lines.push(gate.refusal), done(true));
   const sat = gate?.ok ? { name: gate.name, caller: gate.caller } : null;
+  if (gate?.ok) realm = gate.realm ?? realm; // resolved by the caller's inbox (realmapi.ts)
   if (gate?.ok) nameNotes.push(...gate.notes);
   const parts = asked || sat ? null : deriveParts(model, cwd);
   const fitted = parts ? fitName(parts) : null;

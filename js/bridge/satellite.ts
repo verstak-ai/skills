@@ -24,11 +24,12 @@ import { words } from "../shared/lang.ts";
 import { isSatelliteOf, satelliteName, SUB_RE } from "../shared/satname.ts";
 import { scoped, sessionPid } from "../shared/scope.ts";
 import { type BoardEntry, nameOf, readBoard } from "./board.ts";
-import { type Answer, callTool as call, short } from "./call.ts";
+import { type Answer, callTool as call, realmList, short } from "./call.ts";
 import { CFG } from "./config.ts";
 import { NAME_MAX, nameFault, normKarta } from "./names.ts";
 import { noteSatelliteOf } from "./placefields.ts";
-import { otherRealm } from "./realms.ts";
+import { noteChannelAddress } from "./realmapi.ts";
+import { canonicalRealm, otherRealm, OWN_REALM, resolvedRealm } from "./realms.ts";
 import { nextRunAfterEnd } from "./runend.ts";
 import { log } from "./streams.ts";
 import { state } from "./transport.ts";
@@ -50,6 +51,8 @@ export type SatellitePick =
       callerKarta: string;
       callerId: string | null;
       notes: string[];
+      /** The seat's graph resolved by the gate, when the stand could not resolve it. */
+      realm?: string;
     }
   | { ok: false; refusal: string };
 
@@ -307,7 +310,14 @@ export async function satelliteGate(
     return refuse(sw().derivesName());
   await nextRunAfterEnd(); // a closed seat is no `led` (graph @nks/nks-dev, node #11271)
   const b = await call(tool("channel"), { action: "list", realm });
-  if (b.isError) return refuse(sw().boardUnread(short(b.text)));
+  // A cold satellite (no settings, no channel address on the machine) with a bare name: the way
+  // out is the full name — the server resolves a bare name only to the caller's own graph (#12113).
+  if (b.isError)
+    return refuse(
+      resolvedRealm(realm) || realm === OWN_REALM
+        ? sw().boardUnread(short(b.text))
+        : sw().bareRealm(realm, short(b.text)),
+    );
   const s = state.standing;
   const led = s && !otherRealm(s.realm, realm) ? (s.name ?? null) : null;
   const { entries } = readBoard(b);
@@ -315,6 +325,10 @@ export async function satelliteGate(
     pickSatellite(entries, of, karta, led, claim),
   );
   if (!pick.ok) return pick;
+  // Before its own socket the satellite knows the api by its caller's inbox: a name the stand
+  // could not resolve yet resolves now (realmapi.ts, #12113).
+  noteChannelAddress(entries.find((e) => e.address === pick.caller)?.incoming);
+  if (!resolvedRealm(realm)) pick.realm = await canonicalRealm(realm, realmList);
   if (unsure && pick.name !== led) pick.notes.push(sw().claimsUnsure(unsure, pick.name));
   // Only a one-role board (list with karta) prints the seat id, as the last line under the seat.
   if (!pick.callerId) {

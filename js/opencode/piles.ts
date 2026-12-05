@@ -6,6 +6,7 @@ import { classifyOrigin, type Frame, isDirectWord } from "../shared/channel.ts";
 import { batchShown, batchText, countsWithShown, frameToText } from "../shared/frame-text.ts";
 import { isGraphInbox } from "../shared/graph-inbox.ts";
 import { receiptGraph } from "../shared/graph-receipt.ts";
+import { withHintBlock } from "../shared/hints.ts";
 import { roomKind, stackOf } from "../shared/room-kinds.ts";
 import { eventIn, eventKeyOf, splitBatch } from "../shared/seen.ts";
 import { batchBodyText, ridesIn } from "../shared/stalebatch.ts";
@@ -39,17 +40,14 @@ export function toRiders(p: Riders, frames: Frame[], max: number): void {
   p.riders = [...p.riders.filter(isGraphInbox), ...soft];
 }
 
-/** The piles' riding counts and cuts as head lines, the carrier frame under its case's count (#9654). */
-export function ridingOf(ps: Riders[], frame: Frame | null, raw: string): string {
+/**
+ * The piles' riding counts and cuts as head lines, the carrier frame under its case's count
+ * (#9654); the wake closes with the missed hints the frame came with (shared/hints.ts).
+ */
+export function ridingOf(ps: Riders[], frame: Frame | null, raw: string, hints?: string): string {
   const outs = ps.map((p) => takeRiders(p, false));
-  return withCut(
-    outs.flatMap((o) => o.cut),
-    rideWith(
-      outs.flatMap((o) => o.kept),
-      frame,
-      raw,
-    ),
-  );
+  const [cut, kept] = [outs.flatMap((o) => o.cut), outs.flatMap((o) => o.kept)];
+  return withHintBlock(withCut(cut, rideWith(kept, frame, raw)), hints);
 }
 
 export interface Pile extends Riders {
@@ -58,6 +56,8 @@ export interface Pile extends Riders {
   timer: ReturnType<typeof setTimeout> | null;
   /** The prompt in the session queue, not taken yet; inbox null — still in flight. */
   pending: { session: string; inbox: string | null; at: number } | null;
+  /** Its flushes' texts in order: a later flush's ask waits for the earlier one (pilecuts.ts). */
+  texts?: Promise<void>;
 }
 
 /** A server hello snapshot or graph inbox waits for context, without a pile timer. */
@@ -78,13 +78,17 @@ export function rideWith(got: Frame[], frame: Frame | null, raw: string): string
   return countsWithShown(got, [...batchShown(got), { frame, text }]).join("\n");
 }
 
-/** Waiting counts of a case a stale or wake-up batch shows ride in it, counted in that case (#9654). */
+/**
+ * Waiting counts of a case a stale or wake-up batch shows ride in it, counted in that case
+ * (#9654); the wake closes with the missed hints the batch came with (shared/hints.ts).
+ */
 export function ridersInBatch(p: Riders | undefined, ev: ChannelEvent): string {
   const frames = ev.frames ?? [];
   const waiting = p?.riders.filter((f) => !isGraphInbox(f)) ?? [];
-  if (!Array.isArray(ev.frames) || !ev.body) return ev.text ?? "";
+  if (!Array.isArray(ev.frames) || !ev.body) return withHintBlock(ev.text ?? "", ev.hints);
   const out = p && ridesIn(waiting, frames, ev.body) ? takeRiders(p, false) : null;
-  return withCut(out?.cut ?? [], batchBodyText(frames, ev.body, out?.kept ?? []));
+  const text = withCut(out?.cut ?? [], batchBodyText(frames, ev.body, out?.kept ?? []));
+  return withHintBlock(text, ev.hints);
 }
 
 /** Pending graph text suppresses its counted case copy before either is handed out. */

@@ -8,7 +8,8 @@ interface Message {
   content?: unknown;
 }
 const record = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null;
-function checkpoint(m: Message): string | null {
+/** A compaction checkpoint's keepID — the original message it stands in for; null — not a checkpoint. */
+export function checkpoint(m: Message): string | null {
   if (!record(m.metadata) || typeof m.metadata.keepID !== "string") return null;
   if (!Array.isArray(m.content) || m.content.length !== 1) return null;
   const part: unknown = m.content[0];

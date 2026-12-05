@@ -80,6 +80,7 @@ export function takeHookStop(): { order?: string; text: string } | null {
     hookHalt.stopped = null;
     return null;
   }
+  if (hookHalt.stopped.delivered) return null;
   hookHalt.stopped.delivered = true;
   const { order, text } = hookHalt.stopped;
   return { text, ...(order ? { order } : {}) };

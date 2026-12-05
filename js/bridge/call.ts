@@ -5,6 +5,7 @@ import { words } from "../shared/lang.ts";
 import { rememberMindRealmList } from "../shared/mindslice.ts";
 import { scoped } from "../shared/scope.ts";
 import { absorbChannelReply } from "./absorb.ts";
+import { hasSettings } from "./capabilities.ts";
 import { claimReply } from "./claimdelivery.ts";
 import { errorMessage } from "./errors.ts";
 import { structuredOf } from "./fields.ts";
@@ -15,11 +16,13 @@ import { normKarta, normName } from "./names.ts";
 import { SEAT_CALLS, seatCallModel } from "./passportmodel.ts";
 import { noteLocaleEcho } from "./placefields.ts";
 import { extraIn } from "./places.ts";
+import { apiRealmList } from "./realmapi.ts";
 import { canonRealm, otherRealm, resolveRealms, unknownRealm, unresolvedWord } from "./realms.ts";
 import { type Refusal, refusalOf } from "./refusal.ts";
 import { OWN_CALL_PREFIX } from "./repeat.ts";
 import { launchBasis, refuseClaim, rememberBasis } from "./spawned-for.ts";
 import { noteStanding, replyText } from "./standing.ts";
+import { log } from "./streams.ts";
 import { takingSeat } from "./taking.ts";
 import { post, state } from "./transport.ts";
 import { type JsonRpcMessage } from "./types.ts";
@@ -47,8 +50,22 @@ export function leadsOtherPlace(realm: unknown, karta: unknown, name: unknown): 
   return sameKarta && n === (s.name ?? "") ? null : (beside ?? led);
 }
 
-/** The graph list's text (the realm tool's action="list"); a refusal — null. */
+/**
+ * The graph list's text in the realm tool's line form; unread — null. The api's list first, for
+ * every session (realmapi.ts, #12113); unread there — the realm tool where the session has
+ * settings, else the names go as given and the log says so.
+ */
 export async function realmList(): Promise<string | null> {
+  const api = await apiRealmList();
+  if ("text" in api) {
+    // The whole list, as the realm tool's: the personal slice reuses it (shared/mindslice.ts).
+    rememberMindRealmList(api.text, { action: "list", realms: api.refs.map((ref) => ({ ref })) });
+    return api.text;
+  }
+  if (!hasSettings()) {
+    log(`graph list unread (api: ${api.why}); no settings tools here — graph names go as given`);
+    return null;
+  }
   const r = await callTool(tool("realm"), { action: "list" });
   return r.isError ? null : r.text;
 }

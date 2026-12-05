@@ -51,6 +51,22 @@ export const HALTS_CAPABILITY = `${PRODUCT}/halts`;
 export const STANDING_CAPABILITY = `${PRODUCT}/standing`;
 
 /**
+ * `_meta` keys of a tool answer meant only for the bridge (graph @nks/nks-dev, nodes #6751, #7131):
+ * hints of the expected move and the moves the call made. The first bridge declares it in the
+ * initialize `capabilities.experimental` — so the server takes the nudges out of the answer's text;
+ * it is also the wake frame's field carrying the session's unacknowledged hints to the seat's clients.
+ */
+export const HINTS_KEY = `${PRODUCT}/hints`;
+export const DONE_KEY = `${PRODUCT}/done`;
+/**
+ * The bridge client's key (in this release the OpenCode plugin) in its initialize: "my wakes are
+ * closed by hints". For the bridge only: the server's `HINTS_KEY` is declared by the bridge alone —
+ * an older bridge forwards this key to the server, which ignores an unknown key and keeps the nudge
+ * in the body.
+ */
+export const HINTS_WAKE_KEY = `${PRODUCT}/hints-wake`;
+
+/**
  * Server protocol keys not derived from the product name: the server's surface names them
  * (api refusal — `_meta[refusal]`). Confirmed 2026-10-08 against mcp.verstak.ai 0.108.0: its
  * initialize answer names `verstak/structured` and `verstak/refusal` in capabilities.experimental.

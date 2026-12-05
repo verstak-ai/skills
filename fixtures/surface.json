@@ -1,7 +1,7 @@
 {
   "server": {
     "name": "verstak",
-    "version": "0.159.3"
+    "version": "0.166.0"
   },
   "protocolVersion": "2025-06-18",
   "resource": "https://mcp.verstak.ai",
@@ -375,10 +375,8 @@
     ],
     "verstak_channel": [
       "action",
-      "all",
       "attrs",
       "channel",
-      "fold",
       "in_reply_to",
       "karta",
       "locale",
@@ -388,7 +386,8 @@
       "satellite_of",
       "spawned_for",
       "standing",
-      "text"
+      "text",
+      "verbose"
     ],
     "verstak_delete_node": [
       "basis_version",
@@ -452,6 +451,7 @@
     "verstak_orient": [
       "action",
       "arrow_types",
+      "category",
       "depth",
       "direction",
       "focus",

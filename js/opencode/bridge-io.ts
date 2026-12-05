@@ -6,6 +6,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  renameSync,
   statSync,
   writeFileSync,
 } from "node:fs";
@@ -17,9 +18,9 @@ import {
   BRIDGE_FILE,
   envName,
   HALTS_CAPABILITY,
+  HINTS_WAKE_KEY,
   HOME_DIR,
   OPENCODE,
-  PLUGIN,
 } from "../delivery/index.ts";
 import { type Bridge, resultToContent } from "../shared/bridge-client.ts";
 import { OPENCODE_CLIENT } from "../shared/clients.ts";
@@ -101,19 +102,34 @@ function grantStamp(): string {
 
 export const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
-export function readCache(): any[] | null {
+/** The cached catalog and when its list was asked; an earlier build's bare list — asked at 0. */
+function readCacheFile(): { askedAt: number; tools: any[] } | null {
   try {
-    const list = JSON.parse(readFileSync(cachePath(), "utf8"));
-    return Array.isArray(list) && list.length ? list : null;
+    const v = JSON.parse(readFileSync(cachePath(), "utf8"));
+    if (Array.isArray(v)) return { askedAt: 0, tools: v };
+    return Array.isArray(v?.tools) ? { askedAt: Number(v.asked_at) || 0, tools: v.tools } : null;
   } catch {
     return null;
   }
 }
 
-export function writeCache(tools: any[]): void {
+export function readCache(): any[] | null {
+  const list = readCacheFile()?.tools;
+  return list?.length ? list : null;
+}
+
+/**
+ * The catalog to disk, shared by every instance of the grant (#12111): a list asked earlier than
+ * the one the file holds is not written — an older answer that arrives last never overwrites a
+ * newer list. `askedAt` — taken before the request. Written through a rename: never half a file.
+ */
+export function writeCache(tools: any[], askedAt: number): void {
   try {
+    if ((readCacheFile()?.askedAt ?? 0) > askedAt) return;
     mkdirSync(join(cachePath(), ".."), { recursive: true, mode: 0o700 });
-    writeFileSync(cachePath(), JSON.stringify(tools), { mode: 0o600 });
+    const tmp = `${cachePath()}.${process.pid}.tmp`;
+    writeFileSync(tmp, JSON.stringify({ asked_at: askedAt, tools }), { mode: 0o600 });
+    renameSync(tmp, cachePath());
   } catch {
     /* the cache is a convenience, not an obligation */
   }
@@ -143,12 +159,15 @@ export async function handshake(
         "initialize",
         {
           protocolVersion: PROTOCOL,
-          // answer fields — for this client too (#6637); the stop's interrupt is confirmed (#7519)
+          // answer fields — for this client too (#6637); the stop's interrupt is confirmed (#7519);
+          // its wakes close with the missed hints (channel.ts, #6751) — the bridge-local key: the
+          // server key is the bridge's to send, an earlier bridge forwards this one to no effect
           capabilities: {
             experimental: {
               ...FIELDS_CAPABILITIES.experimental,
               ...COMPACT_COUNTS,
               [HALTS_CAPABILITY]: {},
+              [HINTS_WAKE_KEY]: {},
             },
           },
           clientInfo: { name: OPENCODE_CLIENT, version: "1" },
@@ -213,24 +232,40 @@ export function textOf(result: any): string {
 
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
-/** The server changed its tools and the bridge said list_changed (#5406): reread and replace. */
-export async function refreshToolList(
-  b: Bridge,
-  state: { listed: any[]; source: string },
+/** An instance's catalog; `askedAt` — when its list was asked (0 — the cache or nothing). */
+export interface Catalog {
+  listed: unknown[];
+  source: string;
+  askedAt: number;
+}
+
+/**
+ * The one choke point of the catalog (#12111): the first list and every relist land here. A list
+ * asked earlier than the one the catalog holds never replaces it — in memory as on disk. A changed
+ * list is committed only once `reload` published it: a reload that fails puts the catalog back —
+ * only if nothing newer was published meanwhile — and throws, so a retry still sees the change.
+ * Called through an instance's one publish queue (relist.ts).
+ */
+export async function applyList(
+  state: Catalog,
+  list: unknown[],
+  askedAt: number,
   reload: () => Promise<void>,
-  say: (text: string, level: "info" | "warning") => void,
-  live: () => boolean, // the plugin is not stopped: after a stop — no replacement, no word
-): Promise<void> {
-  try {
-    const list = await listTools(b);
-    if (!live() || JSON.stringify(list) === JSON.stringify(state.listed)) return;
-    state.listed = list;
-    state.source = words(OPENCODE).fromServer();
-    writeCache(list);
-    await reload();
-    say(words(OPENCODE).serverChanged(list.length), "info");
-  } catch (e) {
-    if (!live()) return;
-    say(words(PLUGIN).relistFailed((e as Error).message), "warning");
+): Promise<"older" | "same" | "changed"> {
+  if (state.askedAt > askedAt) return "older";
+  const was = { listed: state.listed, askedAt: state.askedAt, source: state.source };
+  Object.assign(state, { askedAt, source: words(OPENCODE).fromServer() });
+  if (JSON.stringify(list) === JSON.stringify(state.listed)) {
+    writeCache(list, askedAt);
+    return "same";
   }
+  state.listed = list;
+  try {
+    await reload(); // the transform reads state.listed
+  } catch (e) {
+    if (state.askedAt === askedAt && state.listed === list) Object.assign(state, was);
+    throw e;
+  }
+  writeCache(list, askedAt);
+  return "changed";
 }

@@ -12,6 +12,7 @@
 import { STOP, type StopWho } from "../delivery/index.ts";
 import { words } from "../shared/lang.ts";
 import { type Door } from "./door.ts";
+import { noteCut, WHOLE } from "./endedseats.ts";
 import { broadcast, type ChannelEvent, forgetSeat, notify, releasedAsOwn } from "./hold.ts";
 import {
   currentHolderGen,
@@ -101,6 +102,26 @@ export function stopSeatByOrder(
     stopAgent(H.currentKey, `stop order ${order}`, reason, order, id);
   else if (seat && seat !== "main") stopBeside(seat, reason);
   return seat === null ? null : seat === "main" ? "main" : "beside";
+}
+
+/**
+ * The stop order for seat `id` is this session's (stoporder.ts, after holdsSeat): from now the
+ * doors it stops give nothing — what waited is dropped, as the stop itself would — until the stop
+ * is given. The main seat stops the whole session, so every door of it, seats beside included; a
+ * seat beside — its own door. The doors' keys back for liftCut.
+ */
+export function heardStop(id: string, to: Addressed = {}): string[] {
+  const seat = seatOf(id, to);
+  const doors = seat === "main" ? [H.door, ...extraPlaces().map((p) => p.door)] : [seat?.door];
+  const held = doors.filter((d): d is Door => !!d);
+  // The main seat's stop is the session's: a seat beside stood after it is cut too.
+  const keys = [...held.map((d) => d.key), ...(seat === "main" ? [WHOLE] : [])];
+  noteCut(keys);
+  for (const d of held) {
+    dropUnsent(d.key, [d]);
+    d.stale.drop();
+  }
+  return keys;
 }
 
 /** The session's seat with this id: the main one, one beside, or none. */
