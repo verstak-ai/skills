@@ -103,4 +103,4 @@ Not distributed this way: a short word with one doer; a forwarded message carrie
 
 ## After writing
 
-**writing**, `After writing` — `CHECKS:` (a fresh phenomenon's orphan flag: stitch it to the kriya that takes it) and, on the key phenomena, the trace: did the lifecycle connect? Next moment: the admitted items show a shared pattern → **assembly**.
+**writing**, `After writing` — `CHECKS:` (the write's own integrity now; a fresh phenomenon's orphan flag is care debt: stitch it to the kriya that takes it in quiet time, item 7) and, on the key phenomena, the trace: did the lifecycle connect? Next moment: the admitted items show a shared pattern → **assembly**.
