@@ -107,6 +107,12 @@ export interface Run {
   reaped?: string;
   /** Transient refusals of that close so far; it is tried again until a bound. */
   reap_tries?: number;
+  /** When the local Orca first called the row's terminal stale with no seat held in it here
+   * (#11685): the row no longer counts toward its launcher's limit, nothing else changes. */
+  terminal_absent?: string;
+  /** The launch's Orca call carried no ORCA_ENVIRONMENT / ORCA_PAIRING_CODE: its terminal lives
+   * on the local Orca, and only such a row may be asked about there (#11685). */
+  orca_local?: boolean;
   /** The proof of the client's end a tree cleanup saw, kept apart from `why` (a kept tree's
    * reason overwrites it) and bound to this very run (#11189). */
   client_gone?: { proof: string; identity: string };

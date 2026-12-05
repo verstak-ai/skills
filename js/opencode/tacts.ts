@@ -33,6 +33,8 @@ export interface Tacts {
   gone(session: string): void;
   /** The plugin stops: waiting tacts go now. */
   stop(): void;
+  /** The session's turn is busy, or a tact prompt waits in its queue: a prompt joins a turn. */
+  occupied(session: string): boolean;
 }
 
 /** `takenEarly` — ids taken before the prompt's answer (shared with channel.ts case piles). */
@@ -119,5 +121,6 @@ export function setupTacts(
     stop() {
       for (const id of [...held.keys()]) release(id);
     },
+    occupied,
   };
 }

@@ -5,6 +5,7 @@ import { CASE_LINE, ROOM, ROOM_AUTO, ROOM_REL, VERDICT } from "../delivery/index
 import { addressedMine, ASK_KINDS, askedMine, askText, askValues } from "./asks.ts";
 import { classifyOrigin, type Frame } from "./channel.ts";
 import { words } from "./lang.ts";
+import { signedAuthor, signKey, signOf } from "./on-behalf.ts";
 import {
   addresseeOf,
   after,
@@ -181,8 +182,13 @@ export function roomKind(frame: Frame | null | undefined): RoomKind | null {
       ? f.in_reply_to_from
       : line.author,
   );
-  const byWhom =
-    (frame.origin ?? classifyOrigin(frame)) === "human"
+  // A record for a person (#11690, #9385): a forwarded word puts the person from on_behalf_of
+  // first, the seat second; any other signed record keeps the seat as author, on their behalf.
+  const sign = signOf(f);
+  const relayed = !!sign?.relays && (kind === "said" || kind === "body");
+  const byWhom = sign
+    ? signedAuthor(sign, authorName, relayed)
+    : (frame.origin ?? classifyOrigin(frame)) === "human"
       ? `${authorName} (${words(ROOM).whoHuman("")})`
       : authorName;
   const values: Rec = {
@@ -246,7 +252,8 @@ export function roomKind(frame: Frame | null | undefined): RoomKind | null {
     : null;
   if (to && (withheld || seatIs(f, ...named) === false)) {
     const counts = kind === "said";
-    const pair = JSON.stringify([roomOf(f.room), authorName, to.addr[0]]);
+    // The pair names the author's identity: a companion's own word and its forward never fold (#11690).
+    const pair = JSON.stringify([roomOf(f.room), authorName, signKey(sign), to.addr[0]]);
     const id = need(counts ? values.entry_id : values.refers_to);
     const by = need(values.author);
     const addressee = need(to.label);

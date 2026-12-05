@@ -14,6 +14,7 @@ import { readLaunchers } from "./orchestra-launchers.ts";
 import { closeEnded, expireLaunches, foldTape, quench, settleStops } from "./orchestra-quench.ts";
 import { raiseRows } from "./orchestra-raise.ts";
 import { reapOwn } from "./orchestra-reap.ts";
+import { markAbsent } from "./orchestra-reap-absent.ts";
 import { type Held, noHeld } from "./orchestra-reap-held.ts";
 import { roleRefusal } from "./orchestra-role.ts";
 import { readRuns, syncClosed, writeRuns } from "./orchestra-runs.ts";
@@ -42,6 +43,8 @@ export function leadAct(
     gone?: { gone: boolean },
     invited?: TactInvites,
   ): Promise<string[]> {
+    // The leading half's start: the terminal-absent check starts nothing 10 s past it.
+    const begun = Date.now();
     const runs = readRuns(authDir);
     for (const r of reads) foldTape(r.realm, r.signals as Record<string, unknown>[], runs);
     const said: string[] = [];
@@ -76,6 +79,7 @@ export function leadAct(
       );
       syncClosed(runs, readRuns(authDir));
       said.push(...(await reapOwn(authDir, runs, gone, undefined, undefined, undefined, held)));
+      said.push(...(await markAbsent(runs, gone, undefined, held, undefined, undefined, begun)));
       said.push(...(await closeEnded(runs, gone, undefined, held)));
       if (gone?.gone) return said;
       writeRuns(authDir, runs);

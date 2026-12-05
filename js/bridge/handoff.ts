@@ -11,6 +11,7 @@ import { type ChannelEvent } from "./door.ts";
 import { formerKeysOf } from "./holdrecord.ts";
 import { E, liveWhenFree } from "./holdstate.ts";
 import { onDispatcher } from "./muxhold.ts";
+import { spillHeld } from "./ordergate.ts";
 import { type Place, strayOf } from "./places.ts";
 import { closeSpool, drainSpool, HANDOFF_MS, openSpool, spoolFrame } from "./spool.ts";
 import { publishStatusTo } from "./statuspost.ts";
@@ -24,6 +25,9 @@ function keepUntilEvicted(holder: Holder, key: string, statusUrl: string | null)
   const path = spoolFilePathOf(CFG.authDir, key);
   const door = socketPathOf(CFG.authDir, key);
   openSpool(path);
+  // What the gate holds goes first: in this bridge's memory it would be lost (ordergate.ts).
+  const spilled = spillHeld((raw) => spoolFrame(path, raw));
+  if (spilled) log(`place ${key}: ${spilled} frame(s) held by the gate go to the handover spool`);
   let timer: ReturnType<typeof setTimeout> | undefined;
   let over = false;
   const done = new Promise<void>((resolve) => {

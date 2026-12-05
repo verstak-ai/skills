@@ -21,7 +21,15 @@ Fetching is the adapter's job (`gh`, a file read, a transcript). Per item it han
 
 No provenance → it doesn't get in. Cut along the distinctions the graph will carry, not the source's paragraphs: too fine gives many nodes, too coarse gives containers.
 
-**A canvas adapter.** A canvas (Obsidian `.canvas`: JSON with `nodes` and `edges`) is not prose but claims and relations the author already marked up: read its structure, never retell it. A card (`nodes`, `type` text, file or link) is the author's claim — its text, file or link is the content; a group (`type` group, its `label`) is the common subject of the cards it encloses by coordinates; an arrow (`edges`, `fromNode` and `toNode`, its `label`) is a relation the author drew between two claims, its direction read off its ends (`fromEnd`/`toEnd`: an arrowhead or none) — no arrowhead, or one at both ends, gives no direction to invent: it becomes a link only where an arrow type the graph allows between those two nodes carries its meaning, the label going into the link's `sense`; no fitting type, or no label → no link and no invented relation — the outcome names it among what is doubtful. The file's order of cards is drawing order (which lies on top), not the order the author thought in: read no sequence into it. An arrow whose end names a missing card is let in as a question, not a link; a file card whose file didn't come with the canvas is named in the outcome as unread.
+**A canvas adapter.** A canvas (Obsidian `.canvas`: JSON with `nodes` and `edges`) is not text: unpack what the person did on it, never retell it. Canvases mean very different things, and there is no one way to lay a canvas into the graph: this paragraph gives only the reading of its structure. Read every sign at once, dropping none for want of another:
+- cards (`nodes`, `type` text, file, link) — their text, file or link; they can be claims, questions, headings; a file card whose file didn't come with the canvas is not guessed at — name it in the outcome as unread;
+- arrows (`edges`) — a link the person drew, by default from card to card (`fromNode` → `toNode`; `fromEnd`/`toEnd` only refine it: an arrowhead only at `fromEnd` — backwards, at both — both ways, at neither — no direction); a `label`, where there is one, names its meaning; an arrow without a label is a link too; an arrow whose end names a missing card is named in the outcome as a question;
+- nearness on the canvas — what sits beside what, groups (`type` group, `label`) and which cards they enclose by coordinates;
+- the order in the file — its layers (lower comes earlier in the array); a new card goes to the end, but so does one raised to the top, so the order doesn't show which card was added first: read it as one sign beside the others, and ask for any sequence the layout would rest on;
+- the meaning of the cards' texts and their relations by meaning.
+A colour without the author's legend is a sign, not a meaning.
+
+How to lay what you read into the graph is not this paragraph's rule: the way comes recorded in the graph (the target's `way`, above), from the person's personal memory or from talking with them. No way → don't lay it out by your own default: show the person the structure you read and the layout you propose, and ask.
 
 ## 1. Map the form to a node type
 

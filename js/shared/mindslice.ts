@@ -49,8 +49,13 @@ export function rememberMindRealmList(text: string, structured?: unknown): void 
   C.listing = { text, structured, at: Date.now() };
 }
 
-async function ownMind(call: MindCall, key: object): Promise<string | null> {
+async function ownMind(
+  call: MindCall,
+  key: object,
+  options: MindSliceOptions,
+): Promise<string | null> {
   const cache = cacheFor(key);
+  if (!cache.handle && options.handle) cache.handle = options.handle;
   if (!cache.handle) {
     const who = await call(tool("me"), { action: "whoami" });
     if (who.isError) throw new Error(who.text);
@@ -61,8 +66,11 @@ async function ownMind(call: MindCall, key: object): Promise<string | null> {
   if (cache.result !== null && Date.now() < cache.expires) return cache.result ? address : null;
   cache.listing = C.listing && Date.now() - (C.listing.at ?? 0) < 10_000 ? C.listing : null;
   if (!cache.listing) {
-    const listing = await call(tool("realm"), { action: "list" });
-    if (listing.isError) throw new Error(listing.text);
+    const listing = options.list
+      ? await options.list()
+      : await call(tool("realm"), { action: "list" });
+    if (!listing) throw new Error("realm list unread");
+    if ("isError" in listing && listing.isError) throw new Error(listing.text);
     cache.listing = listing;
   }
   const { text, structured } = cache.listing;
@@ -108,6 +116,10 @@ const fragment = (tail: string): string => {
 export interface MindSliceOptions {
   strict?: boolean;
   cacheKey?: object;
+  /** The account's handle known without the settings group (a satellite's seat address). */
+  handle?: string;
+  /** The graph list without the settings group; null — unread. */
+  list?: () => Promise<Listing | null>;
 }
 
 /** The slice as a block of lines; strict recovery propagates failures instead of rendering them. */
@@ -118,7 +130,7 @@ export async function mindSlice(call: MindCall, options: MindSliceOptions = {}):
     return W.unread(brief(text));
   };
   try {
-    const realm = await ownMind(call, options.cacheKey ?? call);
+    const realm = await ownMind(call, options.cacheKey ?? call, options);
     if (!realm) return W.absent();
     const got = await call(tool("search"), { ...SLICE_ARGS, realm });
     if (got.isError) return unread(got.text);

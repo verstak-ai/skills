@@ -28,6 +28,7 @@ import { homeOf } from "./host.ts";
 import { createKeepAlive, keepaliveTitle } from "./keepalive.ts";
 import { teller } from "./leaddoors.ts";
 import { channelEnds } from "./leadends.ts";
+import { leadsOf } from "./leadframes.ts";
 import { guardMcpEntries } from "./mcp-entries.ts";
 import { sliceBy } from "./mindslice.ts";
 import { annotate } from "./notice.ts";
@@ -43,6 +44,7 @@ import { startWords, watchCover } from "./rootseat-start.ts";
 import { createRoots } from "./sessionroots.ts";
 import { setupSkillReads } from "./skillread.ts";
 import { createSpawnStarts } from "./spawned-for.ts";
+import { admitted, channelTurn, forgetTurns, turnEnded, turnStarted } from "./stopturn.ts";
 import { type Say, setupTools } from "./tools.ts";
 import { createTurnEnds } from "./turnend.ts";
 import { createTwins, sweepAll } from "./twins.ts";
@@ -102,7 +104,7 @@ async function setup(ctx: Context): Promise<() => Promise<void>> {
         cancelContext();
         sweepAll();
       },
-      { ended: (s) => half.ended(s), launcherOf: (s) => half.launcherOf(s) },
+      leadsOf(() => half),
       (s, inbox, _delivery, text) => {
         pulse.prompted(s, inbox);
         turns.laid(s, inbox, text);
@@ -168,7 +170,7 @@ async function setup(ctx: Context): Promise<() => Promise<void>> {
   // An archived session is ended (archive.ts, #11476): never seated, its end reported.
   const archive = createArchive(ctx, {
     end: (s, still) => ended(s, "session_closed", still),
-    hold: (s, on) => half.archived(s, on),
+    hold: (s, how) => half.archived(s, how),
     revive: (s) => {
       ch?.revived(s);
       rootSeats.revive(s);
@@ -198,9 +200,19 @@ async function setup(ctx: Context): Promise<() => Promise<void>> {
   );
   const started = startWords(rootSeats, (s) => onboard.prompt(s), closed);
   // The human's rules by the session's own bridge (mindslice.ts, #9817); no seat — none.
+  // A satellite has no settings tools (#12111): its rules go by the root's bridge (#8223); no root
+  // bridge — no slice this turn and one line, never a failing read the strict hook would retry.
   const rulesOf = (s: string, strict = false): Promise<string> | null => {
-    const bridge = half.bridgeOf(s);
-    return bridge ? sliceBy(bridge, { strict }) : null;
+    if (!half.satellite(s)) {
+      const bridge = half.bridgeOf(s);
+      return bridge ? sliceBy(bridge, { strict }) : null;
+    }
+    return rootOf(s).then((root) => {
+      const bridge = root !== s ? half.bridgeOf(root) : null;
+      if (bridge) return sliceBy(bridge, { strict });
+      say(W.satelliteNoSlice(s), "info");
+      return "";
+    });
   };
   const hookContext = createHookContext(closed);
   cancelContext = () => {
@@ -218,6 +230,9 @@ async function setup(ctx: Context): Promise<() => Promise<void>> {
   try {
     await ctx.session.hook("prompt", async (p) => {
       const sid = String(p.sessionID);
+      // A channel prompt, by its metadata, kept in memory and on disk (stopturn.ts).
+      const unkept = admitted(sid, String(p.messageID), p.metadata);
+      if (unkept) say(W.haltUnwritten(sid, unkept), "warning");
       const prepared = hookContext.prepare(sid, String(p.messageID));
       prepared.put(commands.word(sid, p.metadata));
       turns.prompt(sid, p.prompt.text);
@@ -261,13 +276,17 @@ async function setup(ctx: Context): Promise<() => Promise<void>> {
   try {
     for (const hook of ["context", "compaction"] as const)
       await ctx.session.hook(hook, async (req) => {
+        const sid = String(req.sessionID);
+        // A channel word queued before the stop opens no turn of the stopped session, nor the
+        // compaction it would trigger before its turn's request (stopturn.ts).
+        if (stops.halted(sid) && channelTurn(sid, req.messages)) throw new Error(W.haltedTurn(sid));
+        if (hook === "context" && !stops.halted(sid)) turnStarted(sid, req.messages);
         annotate(req, (s) => half.leadOf(s));
         if (hook === "compaction") {
-          hookContext.compact(String(req.sessionID));
+          hookContext.compact(sid);
           compaction.instruct(req);
         } else await compaction.tell(req);
         if (hook === "context") {
-          const sid = String(req.sessionID);
           try {
             spawnStarts.guard(sid);
           } catch (e) {
@@ -338,6 +357,7 @@ async function setup(ctx: Context): Promise<() => Promise<void>> {
       x.forget(id);
     for (const x of [onboard, rites]) x.forget(id);
     for (const m of [roots, seen, createdHere, parents]) m.delete(id);
+    forgetTurns(id);
     ch?.gone(id);
     void usage.flush(id).finally(() => {
       if (!still()) return;
@@ -357,6 +377,8 @@ async function setup(ctx: Context): Promise<() => Promise<void>> {
         pulse.onEvent(ev);
         compaction.onEvent(ev);
         turns.onEvent(ev);
+        const unkept = turnEnded(ev, (s) => stops.halted(s)); // a live turn's channel message is used (stopturn.ts)
+        if (id && unkept) say(W.haltUnwritten(id, unkept), "warning");
         archive.onEvent(ev); // archived — ended, out of the archive — live again (archive.ts)
         switch (ev?.type) {
           case "session.compaction.failed":
@@ -408,7 +430,7 @@ async function setup(ctx: Context): Promise<() => Promise<void>> {
             break;
           case "session.inbox.delivered":
           case "session.inbox.cancelled":
-            if (id && typeof ev.data?.inboxID === "string") ch?.taken(id, ev.data.inboxID);
+            if (id && typeof ev.data?.inboxID === "string") ch?.taken(id, ev.data.inboxID, ev.type);
             break;
           case "session.idle":
             if (id) ch?.taken(id);

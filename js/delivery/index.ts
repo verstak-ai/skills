@@ -43,8 +43,11 @@ export {
   SUB_ENTRY_PREFIX,
 } from "./product.ts";
 export {
+  DONE_KEY,
   FRAME_MARK,
   HALTS_CAPABILITY,
+  HINTS_KEY,
+  HINTS_WAKE_KEY,
   ID_PREFIX,
   LOGGERS,
   method,
@@ -84,6 +87,7 @@ export {
 } from "./words/frame-text.ts";
 export { HANDOFF, type HandoffWords } from "./words/handoff.ts";
 export { HEARING, type HearingWords } from "./words/hearing.ts";
+export { HINTS, type HintWords } from "./words/hints.ts";
 export { HOLD, type HoldWords } from "./words/hold.ts";
 export { LAUNCH, type LaunchWords } from "./words/launch.ts";
 export { LEAD, type LeadWords } from "./words/leads.ts";

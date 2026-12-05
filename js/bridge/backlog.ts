@@ -19,12 +19,15 @@ const BACKLOG_KEEP = 20;
 
 const at = (f: Frame): string => (typeof f.received_at === "string" ? f.received_at : "");
 
+/** The batch out; `carried` — every frame of the window, the counted ones too (a handover spools them all). */
+type Flush = (ev: ChannelEvent, carried: Frame[]) => void;
+
 export class Backlog {
   /** Shows the first BACKLOG_KEEP, marks all as given (graph @nks/nks-dev, node #5831). */
   private readonly all: Frame[] = [];
   private pending = 0;
   private timer: ReturnType<typeof setTimeout> | null = null;
-  private flush: ((ev: ChannelEvent) => void) | null = null;
+  private flush: Flush | null = null;
 
   /** The seat's marks: an event already in a turn is not repeated (seen.ts eventIn). */
   private readonly has: Marks;
@@ -41,7 +44,7 @@ export class Backlog {
   }
 
   /** An open window is not extended, only filled. */
-  open(expected: number, emit: (ev: ChannelEvent) => void): void {
+  open(expected: number, emit: Flush): void {
     this.pending = Math.max(this.pending, expected);
     this.flush = emit;
     if (this.timer) return;
@@ -94,13 +97,16 @@ export class Backlog {
     const head = incomplete ? words(BACKLOG).head(count, expected, got.length, 0) : "";
     const body = { head, shown: got.map((_, i) => i), incomplete };
     logBatch("wake-up", this.seat(), all);
-    emit({
-      kind: "backlog",
-      frames: got,
-      marks: keys,
-      pending: expected,
-      text: batchBodyText(got, body),
-      body,
-    });
+    emit(
+      {
+        kind: "backlog",
+        frames: got,
+        marks: keys,
+        pending: expected,
+        text: batchBodyText(got, body),
+        body,
+      },
+      all,
+    );
   }
 }

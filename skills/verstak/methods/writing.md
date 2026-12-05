@@ -176,7 +176,8 @@ Can't pick → two questions are tangled. Can name where it breaks → `risk`; c
 4. A kriya → do its actor and its applicable `ahara`/`utpatti` exist? A one-sided edge — `Edge kriyas` (Decision 5).
 5. You replaced a node → move anchors and consumers over and retire the predecessor by its carrying axis (`supersedes` only between vimarshas). An unreleased predecessor is a live duplicate.
 6. `CHECKS`, a connected trace and legal arrows are graph integrity, not the truth of a behavioural claim (Decision 3).
-7. **Next moment:** the write answered a question → end it by axis (`methods/inquiry.md`); neighbours still describe the old shape → `methods/weaving.md`.
+7. **Care debt goes to quiet time, not this move.** The write's receipt counts the care-debt lines it owes — the fresh node's tensions; they are done later, in a quiet tact: your own debt is `verstak_realm(action="care_debt", realm, standing=<your seat's id>)` (without `standing` — the whole graph's); after the move is made, `care_recheck` on the node checks it again — the line closes once the tension is gone; letting one go is `care_release` with a reason. The debt belongs to the seat that wrote and never passes to whoever launched it; a subagent session has no `verstak_realm` and nothing to read its debt with — its assignment's outcome names its seat and the debt count from the receipt, and the launcher finds its lines by `care_debt` with `standing=<the subagent's seat id>` and works them the same way: `care_recheck` by the line's node, `care_release` by its `debt_id`; the lines stay with the subagent's seat. The write's own integrity — a refusal, a wrong arrow, `CHECKS` above — stays this move's work.
+8. **Next moment:** the write answered a question → end it by axis (`methods/inquiry.md`); neighbours still describe the old shape → `methods/weaving.md`.
 
 ## Operational
 

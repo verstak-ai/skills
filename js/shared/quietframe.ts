@@ -3,6 +3,7 @@
 // head or none. Read back from the words the delivery writes them with (frame-text.ts,
 // stalebatch.ts), whitespace aside: the watchdog wraps long lines (watchdog.ts wrapLines).
 import { FRAME_MARK, FRAME_TEXT, LANGS, ROOM, STALE } from "../delivery/index.ts";
+import { withoutHintBlock } from "./hints.ts";
 
 const flat = (s: string): string => s.replace(/\s+/g, "");
 const esc = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -66,14 +67,14 @@ const COMPACT = new RegExp(
 const CARDS = new RegExp(
   `(?:${LANGS.flatMap((lang) => {
     const T = FRAME_TEXT[lang];
-    const count = [
-      esc(flat(T.openCards(null, null))),
-      esc(flat(T.openCards(null, null, true))),
-      esc(flat(T.openCards(N, null))).replace(NUM, String.raw`\d+`),
-      esc(flat(T.openCards(N, ARGS)))
+    const count = [false, true].flatMap((legacy) => [
+      esc(flat(T.openCards(null, null, false, legacy))),
+      esc(flat(T.openCards(null, null, true, legacy))),
+      esc(flat(T.openCards(N, null, false, legacy))).replace(NUM, String.raw`\d+`),
+      esc(flat(T.openCards(N, ARGS, false, legacy)))
         .replace(NUM, String.raw`\d+`)
         .replace(ARGS, String.raw`[0-9T:.+Z-]+`),
-    ];
+    ]);
     const askers: [string | null, number | null][] = [
       [ARGS, N],
       [ARGS, null],
@@ -90,13 +91,20 @@ const CARDS = new RegExp(
   }).join("|")})$`,
 );
 
+const unmarked = (text: string): string => {
+  const t = flat(text);
+  return t.startsWith(FRAME_MARK) ? t.slice(FRAME_MARK.length) : t;
+};
+
 /** A frame's text (under the delivery's mark or not) that addresses nothing to the seat. */
 export function quiet(text: string): boolean {
-  const t = flat(text);
-  const body = t.startsWith(FRAME_MARK) ? t.slice(FRAME_MARK.length) : t;
+  const whole = unmarked(text);
+  // The missed-hints block closes a wake's text: context it rides, not an address — told by its
+  // seal, never by a word that only starts like its head (hints.ts withoutHintBlock).
+  const body = unmarked(withoutHintBlock(text));
   const withoutCards = body.replace(CARDS, "");
   return (
-    (withoutCards !== body && !withoutCards) ||
+    (withoutCards !== whole && !withoutCards) ||
     QUIET.test(withoutCards) ||
     COMPACT.test(withoutCards)
   );

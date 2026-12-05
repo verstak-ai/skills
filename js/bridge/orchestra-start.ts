@@ -9,6 +9,7 @@ import { launchArgv, orcaLaunch } from "./orchestra-orca.ts";
 import { bindTerminal } from "./orchestra-orca-bind.ts";
 import { orcaSeesTree } from "./orchestra-orca-seen.ts";
 import { coverRefusal, homeLine, homeOf } from "./orchestra-raise-gates.ts";
+import { orcaLocal } from "./orchestra-reap-absent.ts";
 import { type Run, writeRuns } from "./orchestra-runs.ts";
 import { prepareTree } from "./orchestra-tree.ts";
 import { dropUnlaunched } from "./orchestra-tree-drop.ts";
@@ -117,8 +118,11 @@ export async function startRun(
     writeRuns(authDir, runs);
     return `${why}, ${kept}`;
   }
+  // Whether this very call could reach only the local Orca — its terminal is asked about there.
+  const local = orcaLocal();
   const got = await orcaLaunch(launchArgv(run.harness, run.worktree, run.model, prompt));
   if (got.handle) run.terminal = got.handle;
+  if (got.handle && local) run.orca_local = true;
   if (got.runtime) run.runtime = got.runtime;
   if (got.prompt) run.prompt = got.prompt;
   if (got.receipt) run.receipt = got.receipt;
