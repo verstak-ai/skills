@@ -1,5 +1,18 @@
 # Changelog
 
+## [4.10.0](https://github.com/verstak-ai/skills/compare/v4.9.1...v4.10.0) (2026-12-05)
+
+
+### Features
+
+* the bridge core synced to the sibling's 8.20.0 — missed hints ride the seat's wake, a satellite's session is graph and case; the corpus takes a case's subject, a forwarded word's author, care debt in quiet time and the canvas's reading ([#479](https://github.com/verstak-ai/skills/issues/479)) ([3e5b872](https://github.com/verstak-ai/skills/commit/3e5b8728804cd77e00af58c7d017c0f010c8ccfd))
+
+
+### Bug Fixes
+
+* the corpus catches up with the bridge core — no automatic leave, the child's end by child_ended, the turn word's reader, the repeated-push word, foreman's account board, establish-mcp's closing summary in one home ([#476](https://github.com/verstak-ai/skills/issues/476)) ([25dca96](https://github.com/verstak-ai/skills/commit/25dca961cc7dca2069b9a1d3fc4328e1492d7819))
+* writing names versions, releases, PRs and case numbers as provenance with the next-release probe; foreman orders the readings of the work's state ([#478](https://github.com/verstak-ai/skills/issues/478)) ([52942a5](https://github.com/verstak-ai/skills/commit/52942a5e13c2751c636c7cb36497aef9d6951bf2))
+
 ## [4.9.1](https://github.com/verstak-ai/skills/compare/v4.9.0...v4.9.1) (2026-12-01)
 
 
