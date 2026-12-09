@@ -18,6 +18,8 @@ export interface MindSliceWords {
   unknown: () => string;
   /** A refusal of readiness or of the search; why — its prose. */
   unread: (why: string) => string;
+  /** A repeated stand of the same hold: the rules were already given to this session, not reread. */
+  repeated: () => string;
 }
 
 const MARK = "Verstak · the human's own:";
@@ -40,5 +42,7 @@ export const MIND_SLICE: Readonly<Record<Lang, MindSliceWords>> = {
       `${MARK} no own mind graph confirmed (${tool("me")} readiness) — the rules slice was not read; the work goes on without it.`,
     unread: (why) =>
       `${MARK} the rules slice of mind was not read (${why}) — the work goes on without it.`,
+    repeated: () =>
+      `${MARK} their rules for working with agents were given above in this session (the same hold of the seat). After a context compaction — ${tool("stand")}(realm=<your graph>, context_restored=true): its answer gives them again.`,
   },
 };

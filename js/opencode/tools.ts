@@ -176,6 +176,7 @@ export async function setupTools(
   });
   const seats = createSeatLife({
     stopped: () => stopped,
+    closed,
     slots,
     authDir,
     slotFor,

@@ -1,3 +1,4 @@
+import { caseRealm } from "../delivery/case-label.ts";
 import { FRAME_MARK, FRAME_TEXT, ROOM } from "../delivery/index.ts";
 import { addressedToMine, closedQuestion } from "./addressed.ts";
 import { classifyOrigin, type Frame, type FrameOrigin, isDirectWord } from "./channel.ts";
@@ -61,10 +62,10 @@ function caseOf(frame: Frame): { room: string; zachin: string; realm: string } |
 /** Case key of the frame — the watchdog tells by it whether the case was in the batch. */
 export const caseKey = (frame: Frame): string => caseOf(frame)?.room ?? "";
 
-function caseHead(frame: Frame, withZachin: boolean): string {
+function caseHead(frame: Frame, withZachin: boolean, realm?: string): string {
   const c = caseOf(frame);
   if (!c) return "";
-  const no = W().case(need(c.room));
+  const no = caseRealm(W().case(need(c.room)), c.realm || realm);
   return withZachin && c.zachin ? `${no} «${c.zachin}»` : no;
 }
 
@@ -155,14 +156,25 @@ function directWordReply(frame: Frame, origin: FrameOrigin): string {
  * word from the window (#9128). withCase false — the line stands under its case's count,
  * which names the case (underCounts, #9654).
  */
-export function frameToText(frame: Frame | null | undefined, raw: string, withCase = true): string {
-  const text = frameText(frame, raw, withCase);
+export function frameToText(
+  frame: Frame | null | undefined,
+  raw: string,
+  withCase = true,
+  realm?: string,
+): string {
+  if (frame && realm && caseOf(frame) && !caseOf(frame)?.realm) frame = { ...frame, realm };
+  const text = frameText(frame, raw, withCase, realm);
   if (!frame || !withCase) return text;
   const cards = openCardsText(frame);
   return hasCards(text, cards) ? text : `${text}\n${cards}`;
 }
 
-function frameText(frame: Frame | null | undefined, raw: string, withCase: boolean): string {
+function frameText(
+  frame: Frame | null | undefined,
+  raw: string,
+  withCase: boolean,
+  realm?: string,
+): string {
   if (!frame) return raw;
   const notice = clockNoticeText(frame);
   if (notice) return notice;
@@ -182,7 +194,7 @@ function frameText(frame: Frame | null | undefined, raw: string, withCase: boole
     const who = rk || origin === "platform" ? "" : whoOf(frame, false);
     const by = [author, who].filter(Boolean).join(", ");
     const withReply = !rk || !CAPTION_REPLY.has(rk.kind);
-    const label = [withCase ? caseHead(frame, true) : "", entry ? `[${entry}]` : ""];
+    const label = [withCase ? caseHead(frame, true, realm) : "", entry ? `[${entry}]` : ""];
     const head =
       `${[...label.filter(Boolean), words].join(" ")}` +
       `${by ? ` — ${by}` : ""}${tail(frame, withReply)}`;
@@ -213,12 +225,18 @@ export const warnedSeat = (frame: Frame): string =>
  * frame (foldAsides), absent for a lone frame. No envelope: batchPointer reads it whole.
  * withCase false — under its case's count, which names the case (underCounts, #9654).
  */
-export function batchLine(frame: Frame, run?: number, withZachin = true, withCase = true): string {
+export function batchLine(
+  frame: Frame,
+  run?: number,
+  withZachin = true,
+  withCase = true,
+  realm?: string,
+): string {
   const notice = clockNoticeText(frame);
   if (notice) return notice;
   const f = frame as Rec;
   const rk = roomKind(frame);
-  const head = withCase ? caseHead(frame, withZachin) : "";
+  const head = withCase ? caseHead(frame, withZachin, realm) : "";
   const pre = head ? `${head} ` : "";
   if (rk?.aside) return pre + (run === undefined ? rk.words : rk.aside.run(run));
   const line = rec(f.line);

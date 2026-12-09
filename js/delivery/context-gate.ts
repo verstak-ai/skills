@@ -19,6 +19,8 @@ export interface ContextGateWords {
   storage: (why: string) => string;
   /** A confirmation whose realm the bridge could not link to its seat's graph without reading the graph list. */
   alias: (given: string, canon: string) => string;
+  /** A confirmation carrying parameters besides realm and context_restored. */
+  extra: (keys: string) => string;
 }
 
 export const CONTEXT_GATE: Readonly<Record<Lang, ContextGateWords>> = {
@@ -36,5 +38,7 @@ export const CONTEXT_GATE: Readonly<Record<Lang, ContextGateWords>> = {
       `Confirmation not accepted: the bridge did not link the address "${given}" to its seat's graph (${canon}) without reading the graph list, and the gate reads no list. The write was not sent. Repeat with the full address: ${tool("stand")}(realm="${canon}", context_restored=true).`,
     storage: (why) =>
       `The context recovery mark could not be saved or read: ${why}. The write was not sent; reads stay available. A storage failure does not confirm the reread.`,
+    extra: (keys) =>
+      `Confirmation refused: extra parameters ${keys}. Remove them and retry; update status in a separate call.`,
   },
 };

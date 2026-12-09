@@ -6,22 +6,19 @@
 // parsed entries only, so a changed page never reaches past this file. Every history read
 // carries since and advance=false: the reader holds no seat, and the platform's own cursor
 // must not move — without since a one-seat account would read from that seat's cursor instead.
-import { namedFetch } from "../shared/http.ts";
+import { caseHistory, caseOf } from "../shared/api/cases.ts";
+import { type Init } from "../shared/api/door.ts";
 import { ORCHESTRA_SESSION_HEADER, ORCHESTRA_SESSION_ID } from "./orchestra-session.ts";
 
 /** The raised door's own cap (#6010); the case door shares it. */
 const LIMIT = 200;
 const TIMEOUT_MS = 10_000;
 
-/** One history path with both of the holder's read parameters always present. */
-const historyPath = (room: string, since: number): string =>
-  `/rooms/${encodeURIComponent(room)}/history?since=${since}&limit=${LIMIT}&advance=false`;
-
 /** One case-door GET under the orchestrator identity; a refusal's rule rides the error. A
  * 409 standing_required under advance=false cannot happen by the holder's word — its arrival
  * is an api defect, said aloud in the journal and named in the error. */
-async function caseGet(base: string, token: string, path: string): Promise<unknown> {
-  const res = await namedFetch(`${base}${path}`, {
+async function caseGet(token: string, door: (init: Init) => Promise<Response>): Promise<unknown> {
+  const res = await door({
     headers: {
       authorization: `Bearer ${token}`,
       [ORCHESTRA_SESSION_HEADER]: ORCHESTRA_SESSION_ID,
@@ -148,7 +145,10 @@ export async function readCaseHistory(
   let cursor = since ?? 0;
   const out: CaseEntry[] = [];
   for (;;) {
-    const page = parseCasePage(await caseGet(base, token, historyPath(room, cursor)));
+    const since = cursor;
+    const page = parseCasePage(
+      await caseGet(token, (i) => caseHistory(base, room, { since, limit: LIMIT }, i)),
+    );
     if (!page.entries.length) return { entries: out, cursor };
     if (page.cursor <= cursor) throw new Error("history_stalled");
     out.push(...page.entries);
@@ -162,5 +162,5 @@ export async function readCaseStatus(
   token: string,
   room: string,
 ): Promise<"open" | "closed"> {
-  return parseCaseStatus(await caseGet(base, token, `/rooms/${encodeURIComponent(room)}`));
+  return parseCaseStatus(await caseGet(token, (i) => caseOf(base, room, i)));
 }

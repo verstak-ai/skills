@@ -82,11 +82,26 @@ const settle = (ms = SETTLE_MS) => new Promise((r) => setTimeout(r, ms));
  */
 export async function probeScope(file: string, own: string, foreign: string): Promise<Scope> {
   const aliasRoot = mkdtempSync(join(tmpdir(), "ritual-scope-alias-"));
+  const stdout = process.stdout.write;
+  const stderr = process.stderr.write;
+  let output = "";
+  const capture = ((chunk: string | Uint8Array, encoding?: unknown, callback?: () => void) => {
+    output += String(chunk);
+    if (typeof encoding === "function") (encoding as () => void)();
+    else callback?.();
+    return true;
+  }) as typeof process.stdout.write;
   try {
     const alias = join(aliasRoot, "own");
     symlinkSync(own, alias, "dir");
+    process.stdout.write = capture;
+    process.stderr.write = capture;
     return await probeWith(file, own, alias, foreign);
+  } catch (e) {
+    throw new Error(`${String(e)}${output ? `\n${output}` : ""}`, { cause: e });
   } finally {
+    process.stdout.write = stdout;
+    process.stderr.write = stderr;
     rmSync(aliasRoot, { recursive: true, force: true });
   }
 }

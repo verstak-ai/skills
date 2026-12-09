@@ -16,7 +16,8 @@
 import * as diagnostics from "node:diagnostics_channel";
 
 import { CHANNEL, envName } from "../delivery/index.ts";
-import { namedFetch, namedSocket } from "./http.ts";
+import { serviceVersion } from "./api/service.ts";
+import { namedSocket } from "./http.ts";
 import { words } from "./lang.ts";
 
 /** The channel where undici (Node's WebSocket) publishes every incoming protocol ping. */
@@ -62,34 +63,9 @@ export const FLAP_PAUSES_MS = (
   .map(Number)
   .filter((n) => Number.isFinite(n) && n > 0);
 
-/** Both schemes: with `wss:` alone a ws address never reached the service. */
-function httpOrigin(socketUrl: string): string {
-  return new URL(socketUrl).origin.replace(/^wss:/, "https:").replace(/^ws:/, "http:");
-}
-
-export function versionUrl(socketUrl: string): string {
-  return apiBase(socketUrl) + "/version";
-}
-
-/** The api beside the channel: the socket's origin under /api (graph @nks/nks-dev, node #7510). */
-export function apiBase(socketUrl: string): string {
-  return httpOrigin(socketUrl) + "/api";
-}
-
-/**
- * The status address is derived, not stored as a second secret. A fallback: a string
- * issued beside the socket is always right.
- */
-export function statusUrl(socketUrl: string): string {
-  return socketUrl
-    .replace(/^wss:/, "https:")
-    .replace(/^ws:/, "http:")
-    .replace("/channel/ws/", "/channel/status/");
-}
-
 export async function serviceUp(socketUrl: string): Promise<{ version?: string } | null> {
-  return namedFetch(versionUrl(socketUrl), { signal: AbortSignal.timeout(5000) })
-    .then((r) => (r.ok ? (r.json() as Promise<{ version?: string }>) : null))
+  return serviceVersion(socketUrl, { signal: AbortSignal.timeout(5000) })
+    .then((r) => (r.ok ? r.json() : null))
     .catch(() => null);
 }
 

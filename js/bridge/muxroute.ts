@@ -3,7 +3,8 @@
 // holding it; a frame goes to that session only and is acked {channel_id, sub, seq}, a repeat
 // of its id is acked and goes to no one; a frame without a channel — the journal, no one.
 import { CHANNEL } from "../delivery/index.ts";
-import { type Frame, holdSocket, statusUrl } from "../shared/channel.ts";
+import { statusUrl } from "../shared/api/channel.ts";
+import { type Frame, holdSocket } from "../shared/channel.ts";
 import { words } from "../shared/lang.ts";
 import { noteChannelSession } from "./channelnamed.ts";
 import { closedBy, type Ends, refusedBy } from "./muxends.ts";

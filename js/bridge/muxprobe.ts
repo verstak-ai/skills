@@ -3,7 +3,7 @@
 // the socket's events. A runtime that publishes nothing (Bun) leaves the answer unknown.
 import * as diagnostics from "node:diagnostics_channel";
 
-import { apiBase, FLAP_PAUSES_MS } from "../shared/channel.ts";
+import { FLAP_PAUSES_MS } from "../shared/channel.ts";
 import { namedFetch } from "../shared/http.ts";
 
 const HEADERS = "undici:request:headers";
@@ -71,10 +71,6 @@ export async function verdictOf(
   const seen = [e.timedOut ? "timeout" : `refused (${e.code})`, e.status, plain && `GET ${plain}`];
   return { none: false, why: `not reached (${seen.filter(Boolean).join(", ")})` };
 }
-
-/** The dispatcher address beside the channel: <apiBase>/channel/mux, ws scheme. */
-export const muxUrlOf = (socketUrl: string): string =>
-  `${apiBase(socketUrl).replace(/^http/, "ws")}/channel/mux`;
 
 /** A pause of the channel ladder, jittered below its step: never longer than the step. */
 export function pauseOf(n: number): number {

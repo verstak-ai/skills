@@ -11,10 +11,12 @@ import { readFile } from "node:fs/promises";
 export interface SeatHolder {
   pid: number;
   seats: string[];
+  /** The seats' standing ids, null where not known; absent — not read. */
+  ids?: (string | null)[];
 }
 /** Why this terminal must not be closed — `client_holds_seat <seat>` or `client_hold_unknown
  * (<refusal>)`; null — every live seat holder was read and none stands in it. */
-export type Held = (terminal: string) => Promise<string | null>;
+export type Held = ((terminal: string) => Promise<string | null>) & { snapshot?: () => Held };
 
 export const noHeld: Held = () => Promise.resolve(null);
 
@@ -66,14 +68,14 @@ export async function terminalOf(pid: number): Promise<TerminalRead> {
 /** Whether a live seat stands in this terminal, by the daemon's own sessions — every seat of
  * every holder seen in it, the terminal and the way out (case №6388); one holder not read makes
  * the answer unknown unless another is seen holding it. */
-export const heldBy =
-  (holders: () => SeatHolder[], terminalOfPid = terminalOf): Held =>
-  async (terminal) => {
+export const heldBy = (holders: () => SeatHolder[], terminalOfPid = terminalOf): Held => {
+  const evaluate = async (
+    terminal: string,
+    reads: Promise<{ holder: SeatHolder; read: TerminalRead }[]>,
+  ): Promise<string | null> => {
     let unknown: string | null = null;
     const seats = new Set<string>();
-    for (const h of holders()) {
-      if (!h.seats.length) continue;
-      const read = await terminalOfPid(h.pid);
+    for (const { holder: h, read } of await reads) {
       if ("refused" in read) unknown ??= read.refused;
       else if (read.terminal === terminal) for (const s of h.seats) seats.add(s);
     }
@@ -82,6 +84,19 @@ export const heldBy =
       return `client_holds_seat ${[...seats].sort().join(", ")} in terminal ${terminal} — to free it: revoke or stop that seat (the bridge's \`stop <seat>\`), or close the terminal`;
     return unknown ? `client_hold_unknown (${unknown})` : null;
   };
+  const take = () =>
+    Promise.all(
+      holders()
+        .filter((h) => h.seats.length)
+        .map(async (holder) => ({ holder, read: await terminalOfPid(holder.pid) })),
+    );
+  const held: Held = (terminal) => evaluate(terminal, take());
+  held.snapshot = () => {
+    let reads: ReturnType<typeof take> | undefined;
+    return (terminal) => evaluate(terminal, (reads ??= take()));
+  };
+  return held;
+};
 
 /** What a tact last said of each run's kept terminal: a word goes once per change (case №6388). */
 const told = new Map<string, string>();

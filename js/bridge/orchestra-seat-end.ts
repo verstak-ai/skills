@@ -1,5 +1,5 @@
 import { ORCHESTRA } from "../delivery/index.ts";
-import { namedFetch } from "../shared/http.ts";
+import { myStanding } from "../shared/api/places.ts";
 import { words } from "../shared/lang.ts";
 import type { Run } from "./orchestra-runs.ts";
 
@@ -7,13 +7,10 @@ import type { Run } from "./orchestra-runs.ts";
 export async function seatEnded(base: string, token: string, r: Run): Promise<boolean> {
   try {
     if (!r.standing_id) return false;
-    const res = await namedFetch(
-      `${base}/me/standings?standing=${encodeURIComponent(r.standing_id)}`,
-      {
-        headers: { authorization: `Bearer ${token}` },
-        signal: AbortSignal.timeout(10_000),
-      },
-    );
+    const res = await myStanding(base, r.standing_id, {
+      headers: { authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(10_000),
+    });
     if (!res.ok) return false;
     const body: unknown = await res.json();
     const rows: unknown = Array.isArray(body) ? body : (body as { items?: unknown } | null)?.items;

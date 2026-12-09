@@ -5,7 +5,8 @@
 // the watchdog, and MCP notifications/message under LOGGERS.channel for pi.
 // One socket per channel, places of several graphs on it (#5838, places.ts).
 // The busy text is written by the doer beside the socket (#4231) and published by the bridge.
-import { type HoldOptions, isDirectWord, statusUrl as deriveStatusUrl } from "../shared/channel.ts";
+import { statusUrl as deriveStatusUrl } from "../shared/api/channel.ts";
+import { type HoldOptions, isDirectWord } from "../shared/channel.ts";
 import { isGraphInbox } from "../shared/graph-inbox.ts";
 import { bindAll } from "../shared/scope.ts";
 import { deliveryKeys, isLifeCheck, noteSeen } from "../shared/seen.ts";
@@ -30,7 +31,7 @@ import {
   handoverReason,
 } from "./holdstate.ts";
 import { deadWord, holdWords } from "./holdwords.ts";
-import { routeNamed } from "./lifeseat.ts";
+import { routeNamed, withSeatRealm } from "./lifeseat.ts";
 import { holdChannel } from "./muxhold.ts";
 import {
   addExtra,
@@ -439,7 +440,7 @@ function openHolder(url: string, key: string): void {
             log(note);
             d.broadcast({ kind: "note", text: note });
           }
-          deliverTo(d, raw, frame, full);
+          deliverTo(d, raw, frame, withSeatRealm(full, d, primary));
           E.pulse?.(full?.type === "hello" ? "hello" : "frame");
           if (full?.type === "hello") drainWhenFree(() => takeSpool(key, held, onFrame)); // the leaving daemon's (#6586), after the seats beside (#7602)
         });

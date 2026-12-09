@@ -5,7 +5,11 @@
 import { execFile } from "node:child_process";
 import { readFileSync } from "node:fs";
 
+import { servesOther } from "./orchestra-dsh-group.ts";
+import type { SeatHolder } from "./orchestra-reap-held.ts";
 import type { Run } from "./orchestra-runs.ts";
+
+export { servesOther } from "./orchestra-dsh-group.ts";
 
 /** Exits this process saw, by pid: a restarted daemon finds the pid gone instead. */
 export const exits = new Map<number, string>();
@@ -22,10 +26,24 @@ const commandOf = (pid: number): Promise<string | null> =>
     ),
   );
 
-/** Proven ours and alive; no ps, another command, an error — not ours. */
+/** The process's birth time as ps tells it (#12752): pid and birth time name one process; null —
+ * no such process or no ps. */
+export const birthOf = (pid: number): Promise<string | null> =>
+  new Promise((done) =>
+    execFile(
+      "ps",
+      ["-o", "lstart=", "-p", String(pid)],
+      { windowsHide: true, timeout: 5_000 },
+      (e, out) => done(e ? null : String(out).trim() || null),
+    ),
+  );
+
+/** Proven ours and alive; no ps, another command, another birth time, an error — not ours. */
 async function ours(r: Run): Promise<boolean> {
   const d = r.dsh;
   if (!d || exits.has(d.pid)) return false;
+  // A row that carries the birth time: a pid born at another time is another process (#12752).
+  if (d.born && (await birthOf(d.pid)) !== d.born) return false;
   if (children.has(d.pid)) return true;
   if (!d.model) return false;
   return (await commandOf(d.pid))?.includes(d.model) ?? false;
@@ -64,9 +82,20 @@ export async function dshExit(r: Run): Promise<string | undefined> {
   return (await ours(r)) ? undefined : "unknown";
 }
 
-/** End the run's own process group — only while it is proven ours and alive. */
-export async function dshTerminate(r: Run, why: string): Promise<void> {
+/** End the run's own process group — only while it is proven ours and alive, and, given the
+ * daemon's seat holders, only while it serves no other live session (#12817). */
+export async function dshTerminate(
+  r: Run,
+  why: string,
+  holders?: () => SeatHolder[],
+): Promise<void> {
   if (!r.dsh || r.dsh.terminated || !(await ours(r))) return;
+  const kept = holders ? await servesOther(r, holders) : null;
+  if (kept) {
+    r.dsh.spared = kept;
+    return;
+  }
+  delete r.dsh.spared;
   try {
     process.kill(-r.dsh.pid, "SIGTERM");
     r.dsh.terminated = why;
@@ -77,12 +106,12 @@ export async function dshTerminate(r: Run, why: string): Promise<void> {
 
 /** One observation of a live dsh run: events read, a confirmed stop ends its own process; true
  * when its exit is newly seen — the caller records it as the client's exit. */
-export async function observeDsh(r: Run): Promise<boolean> {
+export async function observeDsh(r: Run, holders?: () => SeatHolder[]): Promise<boolean> {
   if (!r.dsh || r.dsh.exit) return false;
   const seen = dshEvents(r.dsh.events);
   if (seen.session && !r.dsh.session) r.dsh.session = seen.session;
   if (seen.final) r.dsh.final = seen.final;
-  if (r.stop_outcome === "stopped") await dshTerminate(r, "stopped");
+  if (r.stop_outcome === "stopped") await dshTerminate(r, "stopped", holders);
   const exit = await dshExit(r);
   if (!exit) return false;
   r.dsh.exit = exit;

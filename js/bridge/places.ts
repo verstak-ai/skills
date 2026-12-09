@@ -52,6 +52,12 @@ const standingNames = (): string[] =>
     s ? [s.name ?? `${s.realm}#${s.karta}`] : [],
   );
 
+/** The ids of those seats as their doors hold them; null — a seat standing whose id is not known. */
+const standingIds = (): (string | null)[] => [
+  ...(state.standing ? [H.door?.standingId ?? null] : []),
+  ...extraPlaces().map((x) => x.door.standingId ?? null),
+];
+
 /** The daemon's sessions whose thin bridge lives and stands a seat, by the bridge's pid: a
  * launch's terminal whose client stands here is not reaped (orchestra-reap-held.ts). */
 export function seatHolders(
@@ -64,7 +70,8 @@ export function seatHolders(
     const pid = pids.get(id);
     if (!pid || (!attached.has(id) && !ownPidAlive(pid))) continue;
     const seats = s.scope ? runIn(s.scope, standingNames) : standingNames();
-    if (seats.length) out.push({ pid, seats });
+    const ids = s.scope ? runIn(s.scope, standingIds) : standingIds();
+    if (seats.length) out.push({ pid, seats, ids });
   }
   return out;
 }

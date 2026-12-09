@@ -165,6 +165,19 @@ export function skillsAttr(): { name: string; version: string; stamp?: string } 
   } catch {
     log(`installed skills root is missing or unreadable: ${root}; not selecting another set`);
   }
+  if (version === "unknown" && existsSync(join(root, "..", ".git"))) {
+    try {
+      const manifest: unknown = JSON.parse(
+        readFileSync(join(root, "..", ".claude-plugin", "plugin.json"), "utf8"),
+      );
+      if (manifest && typeof manifest === "object" && "version" in manifest) {
+        const v = manifest.version;
+        if (typeof v === "string" && /^\d+\.\d+\.\d+(?:[-+][\w.-]+)?$/.test(v)) version = v;
+      }
+    } catch {
+      // The git installation has no readable version manifest.
+    }
+  }
   const lock = lockSet(root);
   const stamp = lock.stamp ?? treeStamp(root);
   return { name: lock.name, version, ...(stamp ? { stamp } : {}) };

@@ -2,7 +2,7 @@
 import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { namedFetch } from "../shared/http.ts";
+import { realmRaised } from "../shared/api/orchestra.ts";
 import { seamRunDir } from "../shared/seam-entrance.ts";
 import { writeOwned } from "./doorfiles.ts";
 import { foldTape } from "./orchestra-quench.ts";
@@ -32,18 +32,21 @@ export async function bindExecRaised(
   }
   const reads = await Promise.all(
     realms.map(async (realm) => {
-      const q = new URLSearchParams({ limit: "200" });
-      if (cursors[realm]) q.set("since", cursors[realm]);
-      const res = await namedFetch(`${base}/realms/${encodeURIComponent(realm)}/raised?${q}`, {
-        headers: {
-          authorization: `Bearer ${token}`,
-          [ORCHESTRA_SESSION_HEADER]: ORCHESTRA_SESSION_ID,
+      const res = await realmRaised(
+        base,
+        realm,
+        { limit: 200, since: cursors[realm] },
+        {
+          headers: {
+            authorization: `Bearer ${token}`,
+            [ORCHESTRA_SESSION_HEADER]: ORCHESTRA_SESSION_ID,
+          },
+          redirect: "error",
+          signal: AbortSignal.timeout(10_000),
         },
-        redirect: "error",
-        signal: AbortSignal.timeout(10_000),
-      });
+      );
       if (!res.ok) throw new Error("exec_raised_unreadable");
-      const value = (await res.json()) as { items?: unknown; cursor?: unknown };
+      const value = await res.json();
       if (
         !Array.isArray(value?.items) ||
         value.items.some((v) => !v || typeof v !== "object" || Array.isArray(v)) ||

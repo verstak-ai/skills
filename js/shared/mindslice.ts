@@ -120,6 +120,8 @@ export interface MindSliceOptions {
   handle?: string;
   /** The graph list without the settings group; null — unread. */
   list?: () => Promise<Listing | null>;
+  /** Told when the slice was not read and its refusal is rendered instead. */
+  onUnread?: () => void;
 }
 
 /** The slice as a block of lines; strict recovery propagates failures instead of rendering them. */
@@ -127,6 +129,7 @@ export async function mindSlice(call: MindCall, options: MindSliceOptions = {}):
   const W = words(MIND_SLICE);
   const unread = (text: string): string => {
     if (options.strict) throw new Error(brief(text));
+    options.onUnread?.();
     return W.unread(brief(text));
   };
   try {

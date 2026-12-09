@@ -66,7 +66,13 @@ async function tokenRequestOnce(meta: Meta, params: Record<string, string>): Pro
     ...(params.client_id ? { client_id: params.client_id } : {}),
     ...(byCode ? { by_code: true } : {}),
   };
-  saveStore({ tokens });
+  const client = loadStore().client;
+  saveStore({
+    tokens,
+    ...(params.grant_type === "authorization_code" && client?.client_id === params.client_id
+      ? { client: { ...client, proven: true, sign_in_pending: false } }
+      : {}),
+  });
   clearGrantState(); // a grant in hand ends whatever the machine held against it
   grantLog(
     `tokens stored (${params.grant_type}); access good for ` +

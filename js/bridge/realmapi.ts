@@ -9,8 +9,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { envName } from "../delivery/index.ts";
-import { apiBase } from "../shared/channel.ts";
-import { namedFetch } from "../shared/http.ts";
+import { apiBase } from "../shared/api/door.ts";
+import { listRealms } from "../shared/api/graph.ts";
 import { scoped } from "../shared/scope.ts";
 import { CFG } from "./config.ts";
 import { writeOwned } from "./doorfiles.ts";
@@ -116,12 +116,15 @@ async function allItems(
   const items: unknown[] = [];
   let cursor: string | null = null;
   for (let page = 0; page < MAX_PAGES; page++) {
-    const q = cursor ? `&cursor=${encodeURIComponent(cursor)}` : "";
     if (deadline.aborted) return `the list took longer than ${LIST_MS} ms`;
-    const res = await namedFetch(`${base}/realms?limit=${LIMIT}${q}`, {
-      headers: { authorization: `Bearer ${token}` },
-      signal: AbortSignal.any([deadline, AbortSignal.timeout(TIMEOUT_MS)]),
-    }).catch((e: unknown) => {
+    const res = await listRealms(
+      base,
+      { limit: LIMIT, cursor },
+      {
+        headers: { authorization: `Bearer ${token}` },
+        signal: AbortSignal.any([deadline, AbortSignal.timeout(TIMEOUT_MS)]),
+      },
+    ).catch((e: unknown) => {
       if (deadline.aborted) return null;
       throw e;
     });

@@ -2,8 +2,8 @@
 // #8620, #8622, #8623): the same Holder a socket per seat gives (../shared/channel.ts), so the
 // holding (hold.ts) does not tell the paths apart. Without a dispatcher — the socket per seat,
 // as before, until the process restarts. Process-wide: one connection per api for all sessions.
+import { muxUrlOf, secretOf } from "../shared/api/channel.ts";
 import { type Holder, type HoldOptions, holdSocket } from "../shared/channel.ts";
-import { muxUrlOf } from "./muxprobe.ts";
 import { createMux, type Mux } from "./muxroute.ts";
 import {
   type Early,
@@ -13,7 +13,6 @@ import {
   newSub,
   type SeatScope,
   seatsFor,
-  secretOf,
   type Sub,
 } from "./muxsub.ts";
 

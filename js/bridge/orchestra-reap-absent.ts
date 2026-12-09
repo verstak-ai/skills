@@ -60,8 +60,7 @@ export const markHolds = (r: Run, env: NodeJS.ProcessEnv = process.env): boolean
   !!r.terminal_absent && r.orca_local === true && orcaLocal(env);
 /** Orca asks one tact makes here; the rest wait for the next tact. */
 export const ASKS_PER_TACT = 4;
-/** Rows one tact looks at here: each costs the daemon up to two reads of its seat holders'
- * environments (`ps` on macOS, up to 5 s a holder); the rest wait for the next tact. */
+/** Rows one tact looks at here; the rest wait for the next tact. */
 export const ROWS_PER_TACT = 8;
 /** Time since the step began after which no new row is started here. */
 export const TACT_MS = 10_000;
@@ -82,6 +81,7 @@ export async function markAbsent(
 ): Promise<string[]> {
   /** Past the tact's time no new held read or Orca ask starts; the rest wait in rotation. */
   const late = (): boolean => clock() - begun >= TACT_MS;
+  held = held.snapshot?.() ?? held;
   const said: string[] = [];
   const row = (r: Run, why: string) =>
     said.push(words(ORCHESTRA).leadRow(r.realm, r.room, r.invite, why));
@@ -133,7 +133,7 @@ export async function markAbsent(
       unmark(r, shown === "shown" ? "terminal_shown" : "terminal_unconfirmed");
       continue;
     }
-    // A seat may have stood in the terminal while Orca answered: then no mark, and none stays.
+    // Injected readers may observe a seat standing while Orca answered.
     if ((await held(terminal)) !== null) {
       unmark(r, "seat_held");
       continue;

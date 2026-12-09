@@ -12,9 +12,9 @@ const FLAGS = ["agent", "worktree", "model", "prompt", "surface", "json"];
 export function run(
   args: string[],
   timeoutMs: number,
-  command: "orca" | "ssh" | "git" = "orca",
+  command: "orca" | "orca-ide" | "ssh" | "git" = "orca",
   cwd?: string,
-): Promise<{ code: number | string; out: string }> {
+): Promise<{ code: number | string; out: string; err: string }> {
   return new Promise((resolve) => {
     execFile(
       command,
@@ -31,7 +31,7 @@ export function run(
               )
             : process.env,
       },
-      (err, stdout) => {
+      (err, stdout, stderr) => {
         const e = err as (NodeJS.ErrnoException & { killed?: boolean }) | null;
         const code = !e
           ? 0
@@ -40,7 +40,11 @@ export function run(
             : typeof e.code === "number"
               ? e.code
               : (e.code ?? 1);
-        resolve({ code, out: String(stdout ?? "") });
+        if (code === "ENOENT" && command === "orca") {
+          void run(args, timeoutMs, "orca-ide", cwd).then(resolve);
+          return;
+        }
+        resolve({ code, out: String(stdout ?? ""), err: String(stderr ?? "") });
       },
     );
   });
@@ -62,6 +66,12 @@ export async function orcaReady(onVersion?: (version: string) => void): Promise<
     /* below */
   }
   return "orca_schema_unverified";
+}
+
+export async function orcaAdmission(): Promise<string> {
+  let version = "version unavailable";
+  const refusal = await orcaReady((v) => (version = v || version));
+  return `Orca ${version}: schema ${refusal ?? "ready"}`;
 }
 
 /** A remote url in the repository form of #4518: host/org/repo, no scheme, user or .git. */
@@ -213,6 +223,26 @@ interface LaunchWords {
   receipt?: { mode: string; reason: string };
 }
 
+/** Diagnostics are untrusted: mask known environment secrets and common credential forms. */
+function safeDiagnostic(input: string): string {
+  let text = input
+    .replace(/\bBearer\s+[^\s,;]+/gi, "Bearer [redacted]")
+    .replace(/\b([a-z][a-z0-9+.-]*:\/\/)[^\s/@]+@/gi, "$1[redacted]@")
+    .replace(
+      /\b([a-z0-9_]*(?:token|secret|password|api[_-]?key)[a-z0-9_]*["']?\s*[=:]\s*)(?:"[^"]*"|'[^']*'|[^\s&,;]+)/gi,
+      "$1[redacted]",
+    );
+  for (const [key, value] of Object.entries(process.env)) {
+    if (/(?:token|secret|password|api_?key)/i.test(key) && value && value.length >= 4)
+      text = text.split(value).join("[redacted]");
+  }
+  return [...text]
+    .map((c) => (c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127 ? " " : c))
+    .join("")
+    .trim()
+    .slice(0, 300);
+}
+
 /** The launch answer's prompt and receipt words (#9966 v18, observed on 1.4.257): a launch
  * counts as submitted only when the answer says prompt.delivery "submit" and prompt.outcome
  * "handed-to-terminal" — the only pair observed to hand the one-line prompt to the terminal
@@ -261,9 +291,22 @@ export async function orcaLaunch(argv: string[]): Promise<
     };
   }
   if (r.code === "timeout") return { outcome: "ambiguous", why: "launch_timeout" };
-  // Orca's own refusal names its code (#10598); a bare exit stays a bare exit.
+  // Orca's own refusal names its code (#10598); a bare exit carries its diagnostic.
   const code = safeCode(answerCode(r.out));
-  return { outcome: "failed", why: code ? `launch_refused_${code}` : `launch_exit_${r.code}` };
+  let message = r.err;
+  if (!message) {
+    try {
+      const error = (JSON.parse(r.out) as { error?: { message?: unknown } }).error;
+      if (typeof error?.message === "string") message = error.message;
+    } catch {
+      /* No structured diagnostic. */
+    }
+  }
+  const detail = safeDiagnostic(message);
+  return {
+    outcome: "failed",
+    why: code ? `launch_refused_${code}` : `launch_exit_${r.code}${detail ? ` (${detail})` : ""}`,
+  };
 }
 
 /**

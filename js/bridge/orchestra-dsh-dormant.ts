@@ -4,6 +4,7 @@
 // journal until a word wakes the continuation `dsh --session-id` (orchestra-dsh-run.ts) or the
 // sleep ends — a closed case, a revoked seat, a stop order on the seat, the window. The seat's
 // own stop at the exit is not touched: the sleep arms only where the run would end anyway.
+import { caseRealm } from "../delivery/case-label.ts";
 import { ORCHESTRA } from "../delivery/index.ts";
 import { words } from "../shared/lang.ts";
 import { continueOpenCode } from "./exec-continue.ts";
@@ -439,7 +440,9 @@ export async function stepDormant(
         out.push(w().leadRow(r.realm, r.room, r.invite, r.why));
         continue;
       }
-      const task = homeLine(resolved.own, r) + w().dshContinue(r.room, verdict.wake.n);
+      const task =
+        homeLine(resolved.own, r) +
+        w().dshContinue(caseRealm(`№${r.room}`, r.realm), verdict.wake.n);
       const why = await launch(authDir, runs, key, spec, task);
       // The cursor lands on the waking entry only when the continuation truly launched: a
       // refused one keeps the sleep, and the same word is tried again next tact (#10995).

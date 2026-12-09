@@ -110,12 +110,9 @@ export function callbackPort(rung = 0): number {
 // Rauthy deletes a dynamic client that made no login within its cleanup
 // horizon — 60 minutes by default for unauthenticated registration — and the
 // NotFound that meets a kept client_id happens in the human's browser, where
-// the bridge never sees it (graph @nks/nks-dev, node #4539). A browser flow
-// starts only when the grant is dead or absent, so an old registration has
-// nothing left to offer it: the flow reuses a registration only while it is
-// young (a retry of a login just offered), and otherwise makes one anew —
-// cheap, and the server discards the leftovers itself. The clock is the
-// server-corrected one, like every other hour the bridge judges by.
+// the bridge never sees it (graph @nks/nks-dev, node #4539). A registration
+// must be young, and an unanswered sign-in must not reuse an unproven client.
+// The clock is server-corrected, like every other hour the bridge judges by.
 export const REGISTRATION_REUSE_MS = 45 * 60_000;
 
 export function registrationReusable(
@@ -128,13 +125,21 @@ export function registrationReusable(
 
 export async function ensureClient(meta: Meta, redirectUri: string): Promise<Client> {
   if (CFG.staticClientId) return { client_id: CFG.staticClientId };
-  const stored = loadStore().client;
-  if (registrationReusable(stored, redirectUri)) return stored as Client;
+  const store = loadStore();
+  const stored = store.client;
+  const proven = stored?.proven || store.tokens?.client_id === stored?.client_id;
+  if (registrationReusable(stored, redirectUri) && (proven || stored?.sign_in_pending === false)) {
+    const client = { ...stored, sign_in_pending: true } as Client;
+    saveStore({ client });
+    return client;
+  }
   if (stored?.client_id && stored.redirect_uri === redirectUri) {
     log(
-      stored.registered_at
-        ? "the dynamic client registration is older than the server's cleanup horizon — registering anew for this login"
-        : "the dynamic client registration carries no timestamp (an earlier build wrote it) — registering anew for this login",
+      registrationReusable(stored, redirectUri)
+        ? "the previous sign-in under this unproven client did not return — registering anew"
+        : stored.registered_at
+          ? "the dynamic client registration is older than the server's cleanup horizon — registering anew for this login"
+          : "the dynamic client registration carries no timestamp (an earlier build wrote it) — registering anew for this login",
     );
   }
   if (!meta.as.registration_endpoint) {
@@ -157,6 +162,7 @@ export async function ensureClient(meta: Meta, redirectUri: string): Promise<Cli
     client_id: reg.client_id,
     redirect_uri: redirectUri,
     registered_at: now(),
+    sign_in_pending: true,
   };
   saveStore({ client });
   log(`registered OAuth client ${reg.client_id}`);

@@ -5,7 +5,7 @@
 // (shared/ritualcover.ts), each kind its rituals field leaves out silent; a kind the repository's own settings hold on this event's source or
 // tool (hookkinds.ts, by matcher) keeps it silent there — no word twice, none lost. The memory guard stays the repository's hook: a plugin hook's blocking
 // exit was not observed on the carrier. After a compaction the onboarding hook speaks, not this.
-// Local reads only; always exit 0.
+// Local reads, then the session's id to the machine's daemon (sessionname.ts, #12751); always exit 0.
 import { readFileSync } from "node:fs";
 
 import { TURN } from "../delivery/index.ts";
@@ -15,6 +15,7 @@ import { shellNotes } from "../shared/ritenotes.ts";
 import { ritualCover, startWord } from "../shared/ritualcover.ts";
 import { lostWord, TURN_RITE } from "../shared/turnend.ts";
 import { standingRites } from "./hookkinds.ts";
+import { nameSession } from "./sessionname.ts";
 import { lastTurn } from "./turnread.ts";
 
 interface HookInput {
@@ -26,6 +27,7 @@ interface HookInput {
   tool_response?: unknown;
   transcript_path?: unknown;
   stop_hook_active?: unknown;
+  session_id?: unknown;
 }
 
 function hookInput(): HookInput {
@@ -82,8 +84,9 @@ function turnWord(input: HookInput, dir: string): string | null {
   return turn && lostWord(turn) ? wordsIn(TURN, cover?.lang).wake() : null;
 }
 
+let input: HookInput = {};
 try {
-  const input = hookInput();
+  input = hookInput();
   const dir =
     typeof input.cwd === "string" && input.cwd
       ? input.cwd
@@ -106,3 +109,5 @@ try {
   /* a hook never fails the session */
 }
 process.exitCode = 0;
+// After the words: the session's name to the bridge of this Claude Code process (#12751).
+void nameSession(input).catch(() => {});

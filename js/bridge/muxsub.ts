@@ -164,13 +164,3 @@ export function asSeatFrame(f: Frame): { raw: string; frame: Frame } {
   if (f.type === "life_check") Object.assign(rest, { ref: f.ref });
   return { raw: JSON.stringify(rest), frame: rest as Frame };
 }
-
-/** The secret of a seat address: the last segment of /channel/ws/<secret> or /channel/status/<secret>. */
-export function secretOf(url: string): string | null {
-  try {
-    const m = /\/channel\/(?:ws|status)\/([^/?#]+)$/.exec(new URL(url).pathname);
-    return m ? decodeURIComponent(m[1]) : null;
-  } catch {
-    return null;
-  }
-}

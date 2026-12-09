@@ -64,6 +64,7 @@ function diskVersion(): string {
     ...locks,
     ...names.flatMap((n) => [join(root, n), join(root, n, "SKILL.md")]),
     join(root, BRIDGE_SKILL, "scripts", BRIDGE_FILE),
+    join(root, "..", ".claude-plugin", "plugin.json"),
   ]
     .map(modified)
     .join("|");

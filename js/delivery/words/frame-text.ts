@@ -30,7 +30,7 @@ export interface PersonDelivery {
 }
 
 export interface OpenCardFacts {
-  room: number;
+  room: string;
   entry: number;
   key: string;
   standing: string | null;
@@ -41,7 +41,7 @@ export interface OpenCardFacts {
 function openCard(c: OpenCardFacts): string {
   const role = c.karta === null ? null : `role ${c.karta}`;
   const who = c.standing && role ? `${c.standing} (${role})` : (c.standing ?? role ?? "unknown");
-  return `  case #${c.room} [${c.entry}], key ${c.key}: asked by ${who}, since ${c.askedAt}`;
+  return `  case ${c.room} [${c.entry}], key ${c.key}: asked by ${who}, since ${c.askedAt}`;
 }
 
 /**

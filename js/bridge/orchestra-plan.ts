@@ -1,10 +1,10 @@
 // `orchestra step --dry-run` (graph @nks/nks-dev, nodes #8202, #5042; case №4050 [85]): one
 // tact read and judged as the leading tact would — the same demands snapshot, the human's
 // launcher descriptions, the registry — and said row by row: launched with this argv, or
-// refused with this code. Nothing acts: no orca call (a checkout Orca would name at launch is
+// refused with this code. Nothing acts: no Orca launch or checkout call (a checkout it would name is
 // said as such, the cover of a checkout the description maps is read), no cursor, registry
 // or orders cursor written, no stop order. Neither the flag nor the machine's consent is
-// needed: it is the look before switching on.
+// needed: it is the look before switching on. The caller reads Orca's version and schema.
 import { ORCHESTRA, type OrchestraWords } from "../delivery/index.ts";
 import { words } from "../shared/lang.ts";
 import { cloneTarget } from "./orchestra-clone.ts";

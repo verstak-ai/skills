@@ -88,10 +88,11 @@ test("compact hook: one seat for the directory — role, seat, the door and the 
     out,
     `${COMPACTION.en.back("7", "m3.skills", "@tester/work")}${COMPACTION.en.restand("7", "m3.skills", "@tester/work")}\n`,
   );
-  // The hook stays offline; the stand answer brings the human's rules (graph @nks/nks-dev, node #9817).
+  // The hook stays offline; the compaction is confirmed first (context_restored), then the
+  // stand answer brings the human's rules (graph @nks/nks-dev, node #9817).
   assert.match(
     out,
-    /As the first move call verstak_stand\(realm="@tester\/work", karta="#7", name="m3\.skills"\) without take/,
+    /As the first move call verstak_stand\(realm="@tester\/work", context_restored=true\) — .* then verstak_stand\(realm="@tester\/work", karta="#7", name="m3\.skills"\) without take/,
   );
   assert.match(out, /^Verstak: context compacted\. Role #7 in @tester\/work, seat m3\.skills /);
   assert.match(out, /verstak skill.*Recalling/);

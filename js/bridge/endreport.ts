@@ -7,8 +7,8 @@
 // vest (422 event_unknown — before LAB's 0.218.1-15) gets today's event {event, session_id?} once,
 // and that api base keeps it for the process's life. A satellite's end keeps today's event. A 404
 // ws_token_not_current ends nothing; another 403 or 422 is the api's refusal: logged, no repeat.
-import { apiBase } from "../shared/channel.ts";
-import { namedFetch } from "../shared/http.ts";
+import { type ChannelEvent, channelTokenOf, postChannelEvent } from "../shared/api/channel.ts";
+import { apiBase } from "../shared/api/door.ts";
 import { channelSessionOf } from "./channelnamed.ts";
 import { endedOf, ruleOf, type Stop } from "./deadstop.ts";
 import { seatsEnded } from "./muxlifecheck.ts";
@@ -82,7 +82,7 @@ export async function reportEnd(
   event: EndEvent,
   opts: EndOptions = {},
 ): Promise<Reported> {
-  const token = new URL(socketUrl).pathname.split("/channel/ws/")[1];
+  const token = channelTokenOf(socketUrl);
   if (!token)
     return { how: "unknown", why: "no token in the socket address", ended: [], waiting: [] };
   const base = apiBase(socketUrl);
@@ -92,37 +92,31 @@ export async function reportEnd(
   if (!vest && opts.vestOnly)
     return { how: "refused", why: "the api knows no vest", ended: [], waiting: [] };
   const why = opts.by && event === "session_closed" ? `${reason}:${opts.by}` : reason;
-  const body = vest
+  const body: ChannelEvent = vest
     ? { event: "session_ended", ...(session ? { harness_session_id: session } : {}), reason: why }
     : { event, ...(session ? { session_id: session } : {}) };
   const said = vest ? `session_ended ${why}` : event;
-  const r = await post(`${base}/channel/ws/${token}/event`, body, said, session);
+  const at = { base, token };
+  const r = await post(at, body, said, session);
   if (vest && r.how === "refused" && r.rule === UNKNOWN) {
     legacyBases.add(base);
     log(`the api at ${base} knows no session_ended — today's event (${event}) from now on`);
     if (opts.vestOnly) return r;
-    return post(
-      `${base}/channel/ws/${token}/event`,
-      { event, ...(session ? { session_id: session } : {}) },
-      event,
-      session,
-    );
+    return post(at, { event, ...(session ? { session_id: session } : {}) }, event, session);
   }
   return r;
 }
 
 async function post(
-  url: string,
-  body: Record<string, unknown>,
+  at: { base: string; token: string },
+  body: ChannelEvent,
   said: string,
   session: string | null,
 ): Promise<Reported & { rule?: string | null }> {
   let res: Response;
   try {
-    res = await namedFetch(url, {
-      method: "POST",
+    res = await postChannelEvent(at.base, at.token, body, {
       headers: { "content-type": "application/json" },
-      body: JSON.stringify(body),
       signal: AbortSignal.timeout(5000),
     });
   } catch (e) {

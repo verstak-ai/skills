@@ -1,5 +1,5 @@
 // Session-scoped machine inventory (graph @nks/nks-dev, nodes #7495, #6478).
-import { apiBase } from "../shared/channel.ts";
+import { apiBase } from "../shared/api/door.ts";
 import { runIn } from "../shared/scope.ts";
 import { safePlace, type SessionSnapshot } from "../shared/snapshot.ts";
 import { harnessName, notifiedClient } from "./client.ts";

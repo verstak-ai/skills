@@ -5,12 +5,15 @@
 // A satellite has no settings tools (#12111): it knows the account's handle by its own seat
 // address (@handle:name, the hello of its channel), the graph list by the api (realmapi.ts), and
 // reads the rules with the graph tools; a seat without a handle (#11011) reads none, said in the log.
-import { mindSlice } from "../shared/mindslice.ts";
+import { MIND_SLICE } from "../delivery/index.ts";
+import { words } from "../shared/lang.ts";
+import { mindSlice, type MindSliceOptions } from "../shared/mindslice.ts";
+import { scoped } from "../shared/scope.ts";
 import { callTool } from "./call.ts";
 import { hasSettings } from "./capabilities.ts";
 import { CFG } from "./config.ts";
 import { awaitHello } from "./hold.ts";
-import { H } from "./holdstate.ts";
+import { H, holderGeneration } from "./holdstate.ts";
 import { apiRealmList } from "./realmapi.ts";
 import { automaticSeat } from "./seatorigin.ts";
 import { log } from "./streams.ts";
@@ -31,7 +34,9 @@ async function ownHandle(): Promise<string | null> {
   return of(H.door?.address ?? named ?? "");
 }
 
-async function satelliteRules(): Promise<string[]> {
+type Read = (options: MindSliceOptions) => Promise<string>;
+
+async function satelliteRules(read: Read): Promise<string[]> {
   const handle = await ownHandle();
   if (!handle) {
     log("the satellite's seat address has no handle — the human's rules are not read for it");
@@ -45,14 +50,36 @@ async function satelliteRules(): Promise<string[]> {
       structured: { action: "list", realms: api.refs.map((ref) => ({ ref })) },
     };
   };
-  return [await mindSlice(callTool, { handle, list })];
+  return [await read({ handle, list })];
+}
+
+/** The holder generation the rules were last given on (#12076): a repeat stand there reads none. */
+const given = scoped(() => ({ gen: null as string | null }));
+
+/** A restored context (context_restored, #12081): the next stand reads the rules whole again. */
+export const forgetGiven = (): void => void (given.gen = null);
+
+/**
+ * The human's rules for a stand answer. On the holder generation they were already given in, a
+ * second stand (another graph, the same hold) gets one line and no read; after a restored context
+ * the next stand reads them whole — each compaction in a row clears the mark again.
+ * The mark is set only once the rules were read on that same generation; a failed read is said
+ * and leaves no mark — the next stand reads again.
+ */
+async function mindLines(): Promise<string[]> {
+  const W = words(MIND_SLICE);
+  const gen = holderGeneration();
+  if (gen && given.gen === gen) return [W.repeated()];
+  let ok = true;
+  const read: Read = (options) =>
+    mindSlice(callTool, { ...options, onUnread: () => void (ok = false) });
+  const lines = hasSettings() ? [await read({})] : await satelliteRules(read);
+  if (ok && gen && lines.length && holderGeneration() === gen) given.gen = gen;
+  return lines;
 }
 
 export async function standTail(stood: boolean): Promise<string[]> {
   const stale = staleNotice(readLatest(CFG.authDir), CFG.authDir);
   const read = stood && !automaticSeat();
-  return [
-    ...(stale ? [stale] : []),
-    ...(read ? (hasSettings() ? [await mindSlice(callTool)] : await satelliteRules()) : []),
-  ];
+  return [...(stale ? [stale] : []), ...(read ? await mindLines() : [])];
 }

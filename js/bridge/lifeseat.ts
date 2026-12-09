@@ -15,6 +15,14 @@ export function nameWarnedSeat(frame: Frame | null, primary: Place): void {
   if (seat?.standing.name) frame.to_standing = seat.standing.name;
 }
 
+/** A case frame that names no graph takes the graph of the seat whose door it goes to. */
+export function withSeatRealm(full: Frame | null, door: unknown, primary: Place): Frame | null {
+  const seat = [primary, ...extraPlaces()].find((p) => p.door === door);
+  return full?.type === "message" && full.room && !full.realm && seat
+    ? { ...full, realm: seat.standing.realm }
+    : full;
+}
+
 /** routeFrame (places.ts), a life check named by its seat on the way (hold.ts). */
 export function routeNamed(frame: Frame | null, primary: Place): ReturnType<typeof routeFrame> {
   nameWarnedSeat(frame, primary);

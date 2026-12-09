@@ -15,7 +15,9 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { ORCHESTRA, type OrchestraWords } from "../delivery/index.ts";
-import { namedFetch } from "../shared/http.ts";
+import { type Init } from "../shared/api/door.ts";
+import { listRealms } from "../shared/api/graph.ts";
+import { realmInvites, realmRaised } from "../shared/api/orchestra.ts";
 import { words } from "../shared/lang.ts";
 import { seamRunDir } from "../shared/seam-entrance.ts";
 import type { TactInvites } from "./orchestra-demands.ts";
@@ -78,12 +80,11 @@ export function tactStateOf(authDir: string): TactState {
 }
 
 export async function getJson(
-  base: string,
   token: string,
-  path: string,
+  door: (init: Init) => Promise<Response>,
   redirect?: "error",
 ): Promise<unknown> {
-  const res = await namedFetch(`${base}${path}`, {
+  const res = await door({
     headers: {
       authorization: `Bearer ${token}`,
       [ORCHESTRA_SESSION_HEADER]: ORCHESTRA_SESSION_ID,
@@ -110,7 +111,9 @@ export function tactBoundary(
   return resolveBoundary(
     realms,
     () =>
-      token ? getJson(base, token, `/realms?limit=${LIMIT}`) : Promise.reject(new Error("no_key")),
+      token
+        ? getJson(token, (i) => listRealms(base, { limit: LIMIT }, i))
+        : Promise.reject(new Error("no_key")),
     own,
   );
 }
@@ -129,7 +132,7 @@ export function noteNotified(authDir: string, told: { key: string } | TactState[
 export function realmCanon(base: string, token: string): (name: string) => Promise<string | null> {
   let index: Promise<RealmIndex | null> | undefined;
   return async (name) => {
-    index ??= getJson(base, token, `/realms?limit=${LIMIT}`)
+    index ??= getJson(token, (i) => listRealms(base, { limit: LIMIT }, i))
       .then((v) => {
         const listed = itemsOf(v);
         return listed ? realmIndexOf(listed) : null;
@@ -147,10 +150,8 @@ export async function readTape(
   realm: string,
   since: string | null,
 ): Promise<Record<string, unknown>[]> {
-  const q = new URLSearchParams({ limit: String(LIMIT) });
-  if (since) q.set("since", since);
   const tape = itemsOf(
-    await getJson(base, token, `/realms/${encodeURIComponent(realm)}/raised?${q}`),
+    await getJson(token, (i) => realmRaised(base, realm, { limit: LIMIT, since }, i)),
   );
   if (!tape) throw new Error("raised: not a list");
   return tape as Record<string, unknown>[];
@@ -163,20 +164,11 @@ async function readRealm(
   realm: string,
   since: string | null,
 ): Promise<TactRead> {
-  const inviteResponse = await getJson(
-    base,
-    token,
-    `/realms/${encodeURIComponent(realm)}/invites`,
-    "error",
-  );
+  const inviteResponse = await getJson(token, (i) => realmInvites(base, realm, i), "error");
   const invited = itemsOf(inviteResponse);
   if (!invited) throw new Error("invites: not a list");
-  const q = new URLSearchParams({ limit: String(LIMIT) });
-  if (since) q.set("since", since);
-  const raised = (await getJson(
-    base,
-    token,
-    `/realms/${encodeURIComponent(realm)}/raised?${q}`,
+  const raised = (await getJson(token, (i) =>
+    realmRaised(base, realm, { limit: LIMIT, since }, i),
   )) as {
     cursor?: unknown;
   };

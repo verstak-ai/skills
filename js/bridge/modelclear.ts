@@ -2,8 +2,8 @@
 // without model keeps the earlier one (#4032), so the bridge clears it by its own call —
 // PATCH /standings/{id} {"model": null} with the key that opened the seat (api 0.123.0, #5083),
 // the seat's graph in X-NKS-Realm, required by the api (#99).
-import { apiBase } from "../shared/channel.ts";
-import { namedFetch } from "../shared/http.ts";
+import { apiBase } from "../shared/api/door.ts";
+import { patchStanding } from "../shared/api/places.ts";
 import { type Answer } from "./call.ts";
 import { standingIdIn } from "./hold.ts";
 import { H } from "./holdstate.ts";
@@ -37,12 +37,15 @@ export async function clearSeatModel(realm: string): Promise<string | null> {
   };
   if (!id || !url) return fail("no seat id or channel");
   try {
-    const res = await namedFetch(`${apiBase(url)}/standings/${encodeURIComponent(id)}`, {
-      method: "PATCH",
-      headers: { ...headers(), "x-nks-realm": apiRealm(realm) },
-      body: JSON.stringify({ model: null }),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
+    const res = await patchStanding(
+      apiBase(url),
+      id,
+      { model: null },
+      {
+        headers: { ...headers(), "x-nks-realm": apiRealm(realm) },
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      },
+    );
     if (res.ok) return null;
     const body = (await res.text().catch(() => "")).trim().slice(0, 160);
     return fail(body ? `${res.status}: ${body}` : String(res.status));
