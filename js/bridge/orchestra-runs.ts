@@ -17,6 +17,7 @@ import { join } from "node:path";
 
 import { seamRunDir } from "../shared/seam-entrance.ts";
 import { processEnd } from "./orchestra-process-end.ts";
+import { markEnds } from "./orchestra-run-end.ts";
 import type { Run, RunState } from "./orchestra-run-types.ts";
 import { mergeRuns, rememberRuns, runIdentity } from "./orchestra-runs-delta.ts";
 
@@ -136,6 +137,7 @@ export function recordRunClosed(authDir: string, key: string, expected: Run, by?
 }
 
 export function writeRuns(authDir: string, runs: Record<string, Run>): void {
+  markEnds(runs);
   const f = readFile(authDir);
   syncClosed(runs, f.runs);
   writeFile(authDir, { runs: mergeRuns(authDir, runs, f.runs), clones: f.clones });

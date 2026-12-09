@@ -1,4 +1,4 @@
-// The graph list the api serves beside the channel (GET /realms; the form of nks-api 0.130,
+// The graph list the api serves beside the channel (GET /graph/v1/realms; the form of nks-api 0.130,
 // orchestra-tact.ts): rN by short_id and a bare slug by slug, both to @owner_handle/slug.
 // A direct api call outside MCP resolves the graph names it carries by it.
 

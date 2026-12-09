@@ -1,10 +1,10 @@
-// The places area of the api: seats (standings) by their id, and the account's own seats
-// (graph @nks/nks-dev, nodes #12838, #12640). The seat's graph rides X-NKS-Realm in the
+// The places area of the api, /places/v1: seats (standings) by their id, and the account's own
+// seats (graph @nks/nks-dev, nodes #12838, #12640). The seat's graph rides X-NKS-Realm in the
 // caller's headers (#99).
-import { type Answer, ask, type Init, type Listed } from "./door.ts";
+import { type Answer, areaRoot, ask, type Init, type Listed, read, rowOf } from "./door.ts";
 
 const standing = (base: string, id: string): string =>
-  `${base}/standings/${encodeURIComponent(id)}`;
+  `${areaRoot(base, "places")}/standings/${encodeURIComponent(id)}`;
 
 /** A stop order for a seat (#7518): `if_signal_n` lays it only if no newer signal came. */
 export interface StopBody {
@@ -20,7 +20,7 @@ export interface StopAnswer {
   [k: string]: unknown;
 }
 
-/** POST /standings/{id}/stop — the stop order. */
+/** POST /places/v1/standings/{id}/stop — the stop order. */
 export function stopStanding(
   base: string,
   id: string,
@@ -30,9 +30,9 @@ export function stopStanding(
   return ask(`${standing(base, id)}/stop`, "POST", init, body);
 }
 
-/** DELETE /standings/{id} — the revoke. */
-export function revokeStanding(base: string, id: string, init: Init): Promise<Answer<unknown>> {
-  return ask(standing(base, id), "DELETE", init);
+/** DELETE /places/v1/standings/{id} — the revoke; the contract declares no body (2xx, 410 gone). */
+export function revokeStanding(base: string, id: string, init: Init): Promise<Answer<null>> {
+  return read(standing(base, id), "DELETE", init, () => null);
 }
 
 /** The seat's fields a PATCH sets: the model, null clears it (api 0.123.0, #5083). */
@@ -40,14 +40,28 @@ export interface StandingPatch {
   model: string | null;
 }
 
-/** PATCH /standings/{id}. */
+/** The seat as it now stands (the contract's StandingView), the fields the bridge reads. */
+export interface StandingView {
+  id: string;
+  status: string;
+  model: string | null;
+}
+
+/** The PATCH answer: id and status strings, the model a string or none; else null. */
+export function standingViewOf(v: unknown): StandingView | null {
+  const x = rowOf(v);
+  if (typeof x?.id !== "string" || typeof x.status !== "string") return null;
+  return { id: x.id, status: x.status, model: typeof x.model === "string" ? x.model : null };
+}
+
+/** PATCH /places/v1/standings/{id}. */
 export function patchStanding(
   base: string,
   id: string,
   body: StandingPatch,
   init: Init,
-): Promise<Answer<unknown>> {
-  return ask(standing(base, id), "PATCH", init, body);
+): Promise<Answer<StandingView | null>> {
+  return read(standing(base, id), "PATCH", init, standingViewOf, body);
 }
 
 /** One row of the account's seats. */
@@ -55,13 +69,16 @@ export interface MyStanding {
   id?: unknown;
   standing_id?: unknown;
   ended_at?: unknown;
+  /** Why the seat ended, as the api names it (order_expired observed on LAB 09.12). */
+  ended_cause?: unknown;
 }
 
-/** GET /me/standings?standing={id} — the account's seat by its id. */
+/** GET /places/v1/me/standings?standing={id} — the account's seat by its id. */
 export function myStanding(
   base: string,
   id: string,
   init: Init,
 ): Promise<Answer<Listed<MyStanding> | null>> {
-  return ask(`${base}/me/standings?standing=${encodeURIComponent(id)}`, "GET", init);
+  const url = `${areaRoot(base, "places")}/me/standings?standing=${encodeURIComponent(id)}`;
+  return ask(url, "GET", init);
 }

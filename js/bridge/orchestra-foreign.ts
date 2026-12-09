@@ -1,7 +1,7 @@
 // A stop on demand of a seat we raised (graph @nks/nks-dev, nodes #7509, #7518, #5042; case
 // №4050 [90]): a person or another agent orders our seat to stop — not the orchestrator. The
 // seat's own bridge carries the order out; the tact learns it from the account's orders
-// (GET /me/orders, every state, from the daemon's cursor): an order on a live run's seat that
+// (GET /places/v1/me/orders, every state, from the daemon's cursor): an order on a live run's seat that
 // is not the run's own makes it stopping (settleStops ends it when the order closes `stopped`), a
 // carried-out one ends it at once — then closeEnded closes its terminal and its limit slot is
 // free; any other closed outcome keeps it stopping (#7522). The order of a stopping run is read

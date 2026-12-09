@@ -15,9 +15,14 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { ORCHESTRA, type OrchestraWords } from "../delivery/index.ts";
-import { type Init } from "../shared/api/door.ts";
+import { type Answer, type Init } from "../shared/api/door.ts";
 import { listRealms } from "../shared/api/graph.ts";
-import { realmInvites, realmRaised } from "../shared/api/orchestra.ts";
+import {
+  type InviteQueue,
+  type RaisedSignal,
+  realmInvites,
+  realmRaised,
+} from "../shared/api/orchestra.ts";
 import { words } from "../shared/lang.ts";
 import { seamRunDir } from "../shared/seam-entrance.ts";
 import type { TactInvites } from "./orchestra-demands.ts";
@@ -35,8 +40,8 @@ const TIMEOUT_MS = 10_000;
 export interface TactRead {
   realm: string;
   invites: number;
-  inviteResponse: unknown;
-  signals: { cause?: unknown }[];
+  inviteResponse: InviteQueue;
+  signals: RaisedSignal[];
   cursor: string | null;
 }
 
@@ -79,11 +84,12 @@ export function tactStateOf(authDir: string): TactState {
   return readTactState(authDir);
 }
 
-export async function getJson(
+/** One read under the orchestrator identity: the door's answer as its module reads it. */
+export async function getJson<T>(
   token: string,
-  door: (init: Init) => Promise<Response>,
+  door: (init: Init) => Promise<Answer<T>>,
   redirect?: "error",
-): Promise<unknown> {
+): Promise<T> {
   const res = await door({
     headers: {
       authorization: `Bearer ${token}`,
@@ -95,11 +101,6 @@ export async function getJson(
   if (!res.ok) throw new Error(String(res.status));
   return res.json();
 }
-const itemsOf = (v: unknown): unknown[] | null => {
-  if (Array.isArray(v)) return v;
-  const items = (v as { items?: unknown })?.items;
-  return Array.isArray(items) ? items : null;
-};
 
 /** The boundary in full addresses as the api reads its names; the rest named with their codes. */
 export function tactBoundary(
@@ -133,10 +134,7 @@ export function realmCanon(base: string, token: string): (name: string) => Promi
   let index: Promise<RealmIndex | null> | undefined;
   return async (name) => {
     index ??= getJson(token, (i) => listRealms(base, { limit: LIMIT }, i))
-      .then((v) => {
-        const listed = itemsOf(v);
-        return listed ? realmIndexOf(listed) : null;
-      })
+      .then((page) => (page ? realmIndexOf(page.items) : null))
       .catch(() => null);
     const got = await index;
     return got ? canonIn(got, name) : null;
@@ -149,12 +147,10 @@ export async function readTape(
   token: string,
   realm: string,
   since: string | null,
-): Promise<Record<string, unknown>[]> {
-  const tape = itemsOf(
-    await getJson(token, (i) => realmRaised(base, realm, { limit: LIMIT, since }, i)),
-  );
-  if (!tape) throw new Error("raised: not a list");
-  return tape as Record<string, unknown>[];
+): Promise<RaisedSignal[]> {
+  const page = await getJson(token, (i) => realmRaised(base, realm, { limit: LIMIT, since }, i));
+  if (!page) throw new Error("raised: not a list");
+  return page.items;
 }
 
 /** One realm's both reads; any failure throws — the caller refuses the whole tact. */
@@ -165,23 +161,15 @@ async function readRealm(
   since: string | null,
 ): Promise<TactRead> {
   const inviteResponse = await getJson(token, (i) => realmInvites(base, realm, i), "error");
-  const invited = itemsOf(inviteResponse);
-  if (!invited) throw new Error("invites: not a list");
-  const raised = (await getJson(token, (i) =>
-    realmRaised(base, realm, { limit: LIMIT, since }, i),
-  )) as {
-    cursor?: unknown;
-  };
-  const tape = itemsOf(raised);
-  if (!tape) throw new Error("raised: not a list");
-  const cursor =
-    typeof raised.cursor === "string" && raised.cursor ? raised.cursor : (since ?? null);
+  if (!inviteResponse) throw new Error("invites: not a list");
+  const raised = await getJson(token, (i) => realmRaised(base, realm, { limit: LIMIT, since }, i));
+  if (!raised) throw new Error("raised: not a list");
   return {
     realm,
-    invites: invited.length,
+    invites: inviteResponse.items.length,
     inviteResponse,
-    signals: tape as TactRead["signals"],
-    cursor,
+    signals: raised.items,
+    cursor: raised.cursor ?? since ?? null,
   };
 }
 

@@ -6,6 +6,7 @@ import { raiseRows } from "./orchestra-raise.ts";
 import { roleRefusal } from "./orchestra-role.ts";
 import { readRuns, runKey } from "./orchestra-runs.ts";
 import { realmCanon } from "./orchestra-tact.ts";
+import { takeCall } from "./orchestra-take.ts";
 
 export interface OnlyInvite {
   room: string;
@@ -58,6 +59,7 @@ export async function selectedStep(
     realmCanon(base, token),
     async () => null,
     gone,
+    takeCall(base, token),
   );
   const launched = readRuns(authDir)[key];
   return {

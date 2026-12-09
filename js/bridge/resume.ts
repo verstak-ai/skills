@@ -49,6 +49,7 @@ import { recordsFor, type ResumeSelector } from "./resumepick.ts";
 import { resumeWords } from "./resumewords.ts";
 import { seatProof } from "./seatproof.ts";
 import { skillCatchupNotice } from "./skillcatchup.ts";
+import { anotherLaunch } from "./spawned-for.ts";
 import { publishStatus } from "./status.ts";
 import { standingLog } from "./store.ts";
 import { emit, log } from "./streams.ts";
@@ -93,6 +94,7 @@ export async function resumeFromDisk(
   const rec = readHoldRecord(key);
   if (!rec) return null;
   if (holdsKey(key)) return null;
+  if (anotherLaunch(key, rec, { realm, karta }, sessionOfBridge())) return null;
   const led = ledKey();
   if (led && led !== key) return null;
   if (await localSocketAlive(localSocketPathOf(key))) return null;

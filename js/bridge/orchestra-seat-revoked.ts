@@ -21,12 +21,30 @@ function ownEnd(e: CaseEntry, seat: string, legacy: () => boolean): boolean {
   return legacy();
 }
 
+/** The seat ids our own stop orders named, as the rows recorded them sent (#12863); a row of an
+ * earlier build — the seat of its recorded own order. A foreign stop on the row outranks. */
+export const quenchedSeats = (runs: readonly Run[]): Set<string> =>
+  new Set(
+    runs
+      .filter((r) => !r.foreign_stop)
+      .flatMap((r) =>
+        r.sent?.length
+          ? r.sent.map((s) => s.seat)
+          : r.order_id && r.orders?.includes(r.order_id) && r.standing_id
+            ? [r.standing_id]
+            : [],
+      )
+      .filter((s) => !!s),
+  );
+
 export function revokedForRole(
   entries: CaseEntry[],
   role: string,
   own: ReadonlySet<string> = new Set(),
   stopped: ReadonlySet<string> = new Set(),
+  quenchedIds: Iterable<unknown> = [],
 ): { revoked: boolean; unmatched: string[] } {
+  const quenched = new Set(quenchedIds);
   const joins = new Map<string, string>();
   const users = new Map<string, string>();
   for (const e of entries) {
@@ -48,7 +66,9 @@ export function revokedForRole(
     const legacy = (): boolean =>
       !(e.by_user && seatUser && e.by_user !== seatUser) &&
       (e.author_standing_id === seat || (!e.author_standing_id && own.has(seat)));
-    if (!stopped.has(seat) && ownEnd(e, seat, legacy)) continue;
+    // Our own quench of the seat is our end, whatever ended_by/by the api writes (#10052: the
+    // orchestrator's own orders read by person).
+    if (!stopped.has(seat) && (quenched.has(seat) || ownEnd(e, seat, legacy))) continue;
     const authorRole = e.karta_id ?? joins.get(seat);
     if (!authorRole) unmatched.add(seat);
     else if (authorRole === role) revoked = true;
@@ -76,7 +96,7 @@ export async function seatRevoked(
       relevant.filter((r) => r.closed === "client_exited" && !r.foreign_stop).flatMap(seats),
     );
     const stopped = new Set(relevant.filter((r) => !!r.foreign_stop).flatMap(seats));
-    const result = revokedForRole(entries, role, own, stopped);
+    const result = revokedForRole(entries, role, own, stopped, quenchedSeats(relevant));
     // A missing joined entry is not evidence of revocation; report the seat once, never guess.
     for (const seat of result.unmatched) {
       const key = `${room}|${seat}`;

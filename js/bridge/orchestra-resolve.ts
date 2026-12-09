@@ -3,6 +3,7 @@ import { authorOf, listed, sameAccount } from "./orchestra-account.ts";
 import { harnessRefusal } from "./orchestra-harnesses.ts";
 import { inheritCall, platformCall } from "./orchestra-inherit.ts";
 import { type Launcher, type Launchers } from "./orchestra-launchers.ts";
+import { processGone } from "./orchestra-process-end.ts";
 import { homeOf } from "./orchestra-raise-gates.ts";
 import { markHolds } from "./orchestra-reap-absent.ts";
 import { LIVE, type Run } from "./orchestra-runs.ts";
@@ -120,9 +121,11 @@ export function resolveInvite(
   // A role with a home in the description is raised there: the call needs no repository (#10598).
   if (!text(source.repository) && !homeOf(own, String(source.realm), Number(source.karta)))
     return { code: own.clone ? "clone_refused (no_repository)" : "no_checkout" };
-  // A row whose terminal the local Orca calls gone holds no slot (#11685, orchestra-reap-absent.ts).
+  // A row whose terminal the local Orca calls gone holds no slot (#11685, orchestra-reap-absent.ts);
+  // nor does a row whose process has ended, whatever its state (#12863).
   const live = Object.values(runs).filter(
-    (r) => r.launcher === own.launcher && LIVE.includes(r.state) && !markHolds(r),
+    (r) =>
+      r.launcher === own.launcher && LIVE.includes(r.state) && !markHolds(r) && !processGone(r),
   ).length;
   if (live >= own.limit) return { code: "limit_reached" };
   return { own, row: { ...source, launcher: own.launcher, harness, model }, choice };

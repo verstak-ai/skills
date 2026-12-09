@@ -1,5 +1,5 @@
-// The open stop orders read (graph @nks/nks-dev, nodes #7509, #7579): GET <api>/me/orders with
-// the account's key, page by page by next_since, from the cursor kept in the bridge's home.
+// The open stop orders read (graph @nks/nks-dev, nodes #7509, #7579): GET
+// <api>/places/v1/me/orders with the account's key, page by page by next_since, from the cursor kept in the bridge's home.
 import { myOrders } from "../shared/api/orders.ts";
 import { headers, type Order, TIMEOUT_MS } from "./orderack.ts";
 import { readSince, settled, writeSince } from "./orderjournal.ts";

@@ -11,6 +11,7 @@ import { orcaSeesTree } from "./orchestra-orca-seen.ts";
 import { coverRefusal, homeLine, homeOf } from "./orchestra-raise-gates.ts";
 import { orcaLocal } from "./orchestra-reap-absent.ts";
 import { type Run, writeRuns } from "./orchestra-runs.ts";
+import { type Take } from "./orchestra-take.ts";
 import { prepareTree } from "./orchestra-tree.ts";
 import { dropUnlaunched } from "./orchestra-tree-drop.ts";
 
@@ -28,6 +29,7 @@ export async function startRun(
   key: string,
   canon: (name: string) => Promise<string | null>,
   gone?: { gone: boolean },
+  take?: Take,
 ): Promise<string> {
   const run: Run = {
     realm: String(row.realm),
@@ -55,6 +57,14 @@ export async function startRun(
     words(ORCHESTRA).brief(run.realm, run.karta, run.room, run.invite);
   const { exec, dsh } = own.harnesses[run.harness];
   if (!exec && !dsh && prompt.length > BRIEF_MAX) return "brief_too_long";
+  // The call is taken before its tree and launch (#12742): not ours — the row stays refused
+  // with the api's code, no tree; an api without the door — launched as before.
+  const notOurs = (await take?.(run.realm, run.room, run.invite)) ?? null;
+  if (notOurs) {
+    runs[key] = { ...run, state: "refused", why: notOurs };
+    writeRuns(authDir, runs);
+    return notOurs;
+  }
   runs[key] = run;
   let treeWhy: string | null;
   try {

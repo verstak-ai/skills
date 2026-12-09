@@ -78,9 +78,8 @@ async function realmForApi(base: string, token: string, realm: string): Promise<
       { limit: 200 },
       { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(TIMEOUT_MS) },
     );
-    const body = res.ok ? await res.json() : null;
-    const listed = Array.isArray(body) ? body : body?.items;
-    const canon = Array.isArray(listed) ? canonIn(realmIndexOf(listed), t) : null;
+    const page = res.ok ? await res.json() : null;
+    const canon = page ? canonIn(realmIndexOf(page.items), t) : null;
     if (canon) return canon;
   } catch {
     /* the list did not answer: the number below */

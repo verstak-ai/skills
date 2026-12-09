@@ -1,5 +1,5 @@
 // A session archived by a person is that person's «stop» (graph @nks/nks-dev, node #12759): its
-// seats end by the account's hand — DELETE /standings/{id} with the account's key and no
+// seats end by the account's hand — DELETE /places/v1/standings/{id} with the account's key and no
 // X-NKS-Session-Id, the removal the api reads as a person's (the stop trace on the case–role
 // pair is the api's, #12745). No vest goes: the vest's archive kind stays for an archive not by a
 // person. The answer — the seat ids the api ended (2xx, or 410: already gone).

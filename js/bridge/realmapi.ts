@@ -1,5 +1,5 @@
 // The graph list read from the api beside the channel (graph @nks/nks-dev, nodes #12111, #12113):
-// GET <api>/realms with the session's grant, the read the orchestrator already makes
+// GET <api>/graph/v1/realms with the session's grant, the read the orchestrator already makes
 // (orchestra-tact.ts), so a graph name resolves whatever tool groups the MCP session has. The api
 // lies beside the channel, never at the MCP address: this session's socket, else the caller's
 // inbox a satellite read, else the last api kept beside the grant for this server, else the
@@ -9,8 +9,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { envName } from "../delivery/index.ts";
-import { apiBase } from "../shared/api/door.ts";
-import { listRealms } from "../shared/api/graph.ts";
+import { type Answer, apiBase } from "../shared/api/door.ts";
+import { listRealms, type Realm, type RealmsPage } from "../shared/api/graph.ts";
 import { scoped } from "../shared/scope.ts";
 import { CFG } from "./config.ts";
 import { writeOwned } from "./doorfiles.ts";
@@ -95,29 +95,21 @@ function apisOf(): string[] {
 const line = (canon: string, short: number, name: string): string =>
   `    ${canon}  r${short}  ${name} · `;
 
-/** The page's mark of more: `next_cursor` or `cursor`; none — the list ends here. */
-const moreOf = (body: unknown): string | null => {
-  const b = body as { next_cursor?: unknown; cursor?: unknown } | null;
-  const c = b?.next_cursor ?? b?.cursor;
-  return typeof c === "string" && c ? c : null;
-};
-
 /**
  * Every page of the list: a page that says there is more is followed by its cursor until none
- * says so; a failed page after one that promised more leaves the whole list unread. The paging
- * form is not observed on the live api (its 0.130 answer was one `{items}` page): `next_cursor`
- * or `cursor` in the answer, `cursor` in the next query.
+ * says so; a failed page after one that promised more leaves the whole list unread. The page's
+ * form is the graph module's (realmsPageOf).
  */
 async function allItems(
   base: string,
   token: string,
   deadline: AbortSignal,
-): Promise<unknown[] | string> {
-  const items: unknown[] = [];
+): Promise<Realm[] | string> {
+  const items: Realm[] = [];
   let cursor: string | null = null;
   for (let page = 0; page < MAX_PAGES; page++) {
     if (deadline.aborted) return `the list took longer than ${LIST_MS} ms`;
-    const res = await listRealms(
+    const res: Answer<RealmsPage | null> | null = await listRealms(
       base,
       { limit: LIMIT, cursor },
       {
@@ -130,11 +122,10 @@ async function allItems(
     });
     if (!res) return `the list took longer than ${LIST_MS} ms`;
     if (!res.ok) return `HTTP ${res.status}${cursor ? ` on a later page` : ""}`;
-    const body = (await res.json()) as unknown;
-    const got = Array.isArray(body) ? body : (body as { items?: unknown })?.items;
-    if (!Array.isArray(got)) return "the answer is not a list";
-    items.push(...got);
-    cursor = Array.isArray(body) || !got.length ? null : moreOf(body);
+    const got = await res.json();
+    if (!got) return "the answer is not a list";
+    items.push(...got.items);
+    cursor = got.items.length ? got.cursor : null;
     if (!cursor) return items;
   }
   return `more than ${MAX_PAGES} pages`;

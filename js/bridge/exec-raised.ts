@@ -46,20 +46,9 @@ export async function bindExecRaised(
         },
       );
       if (!res.ok) throw new Error("exec_raised_unreadable");
-      const value = await res.json();
-      if (
-        !Array.isArray(value?.items) ||
-        value.items.some((v) => !v || typeof v !== "object" || Array.isArray(v)) ||
-        (value.cursor !== undefined &&
-          value.cursor !== null &&
-          (typeof value.cursor !== "string" || !value.cursor))
-      )
-        throw new Error("exec_raised_invalid");
-      return {
-        realm,
-        items: value.items as Record<string, unknown>[],
-        cursor: value.cursor as string | null | undefined,
-      };
+      const page = await res.json();
+      if (!page) throw new Error("exec_raised_invalid");
+      return { realm, items: page.items, cursor: page.cursor };
     }),
   );
   const runs = readRuns(authDir);

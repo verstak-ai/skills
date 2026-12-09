@@ -1,6 +1,6 @@
 // A satellite's seat the harness named no model for (graph @nks/nks-dev, node #7591): register
 // without model keeps the earlier one (#4032), so the bridge clears it by its own call —
-// PATCH /standings/{id} {"model": null} with the key that opened the seat (api 0.123.0, #5083),
+// PATCH /places/v1/standings/{id} {"model": null} with the key that opened the seat (api 0.123.0, #5083),
 // the seat's graph in X-NKS-Realm, required by the api (#99).
 import { apiBase } from "../shared/api/door.ts";
 import { patchStanding } from "../shared/api/places.ts";

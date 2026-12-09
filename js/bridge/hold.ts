@@ -48,6 +48,7 @@ import {
 import { otherRealm, sameRealm } from "./realms.ts";
 import { batchForWatchdogs, noteRoomKind } from "./roomstack.ts";
 import { heldProof } from "./seatproof.ts";
+import { launchPairOf } from "./spawned-for.ts";
 import { standingLog } from "./store.ts";
 import { log } from "./streams.ts";
 import { type Standing, state } from "./transport.ts";
@@ -299,6 +300,7 @@ export function holdStanding(url: string, statusUrl?: string | null): string {
       client: harnessName(),
       key,
       left: false, // held again: the leave mark is cleared
+      spawned_for: launchPairOf(s),
     });
   const ch = channel();
   if (same && ch) repointExtras(ch);

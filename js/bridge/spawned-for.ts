@@ -1,9 +1,16 @@
 // Per-session launch basis; never read the daemon process's launch environment (#9959).
 import { SPAWNED_FOR_ENV } from "../delivery/index.ts";
 import { envOf, scoped } from "../shared/scope.ts";
-import { mergeSpawn, parseSpawn, type SpawnedFor, spawnJson } from "../shared/spawned-for.ts";
+import {
+  mergeSpawn,
+  parseSpawn,
+  sameSpawn,
+  type SpawnedFor,
+  spawnJson,
+} from "../shared/spawned-for.ts";
 import { CFG } from "./config.ts";
 import { canonRealm } from "./realms.ts";
+import { log } from "./streams.ts";
 
 const S = scoped(() => ({
   target: null as string | null,
@@ -30,6 +37,37 @@ export function launchBasis(a: Record<string, unknown>): SpawnedFor | undefined 
     S.target === target ? S.pair : undefined,
   );
   return pair;
+}
+
+/** This session's launch pair for the seat (graph, role); undefined — not a launch, or a pair
+ * that does not parse (the stand refuses it on its own path). */
+export function launchPairOf(a: { realm?: unknown; karta?: unknown }): SpawnedFor | undefined {
+  try {
+    return launchBasis(a as Record<string, unknown>);
+  } catch {
+    return undefined;
+  }
+}
+
+/** A session raised by a launch never returns from disk a seat stood for another launch
+ * (#12863): the old run's own stop order lands on that seat id, and the new run would stand on
+ * it. A record without a pair (an earlier build) returns only to the session that stood on it. */
+export function anotherLaunch(
+  key: string,
+  rec: { spawned_for?: SpawnedFor; session?: string },
+  seat: { realm: string; karta: string | number },
+  session: string | null,
+): boolean {
+  const pair = launchPairOf(seat);
+  if (!pair) return false;
+  const other = rec.spawned_for
+    ? !sameSpawn(rec.spawned_for, pair)
+    : !session || rec.session !== session;
+  if (other)
+    log(
+      `hold record for ${key} was stood for another launch — not returned: that seat lapses or ends by its own run's order, this launch takes its own (#12863)`,
+    );
+  return other;
 }
 
 export function rememberBasis(a: Record<string, unknown>, pair: SpawnedFor | undefined): void {

@@ -10,10 +10,9 @@
 import { STOP } from "../delivery/index.ts";
 import { apiBase } from "../shared/api/door.ts";
 import { words } from "../shared/lang.ts";
-import { liftCut, noteEndedSeat } from "./endedseats.ts";
+import { noteEndedSeat } from "./endedseats.ts";
 import { broadcast, notify } from "./hold.ts";
 import { type Frame, whenOrdered } from "./holdstate.ts";
-import { boundStop } from "./order-client.ts";
 import {
   answerOutcome,
   type Order,
@@ -24,10 +23,10 @@ import {
 } from "./orderack.ts";
 import { fly } from "./orderflight.ts";
 import { type Read, readOnHello } from "./ordergate.ts";
-import { awaitHalt, confirmsHalts, SILENT } from "./orderhalt.ts";
 import { isTerminal, type OrderEntry, readOrder, writeOrder } from "./orderjournal.ts";
 import { readOpenOrders } from "./orderread.ts";
-import { heardStop, holdsSeat, stopSeatByOrder } from "./stophold.ts";
+import { heardStop, holdsSeat } from "./stophold.ts";
+import { heldSocket, sayStopEnd, stopOf } from "./stopof.ts";
 import { sleep, standingLog } from "./store.ts";
 import { log } from "./streams.ts";
 
@@ -60,44 +59,6 @@ function journalRefused(id: string, outcome: boolean): void {
   log(text);
   broadcast({ kind: "note", text });
   notify("warning", { kind: "note", text });
-}
-
-/**
- * The stop itself and the harness's part of it. Where the harness confirms (the OpenCode
- * plugin), stopped is its executed interrupt and its refusal is failed with its code; where it
- * cannot (the watchdog, pi), the stop is executed once the bridge gave the stop word and let
- * the seat go. A seat beside stops no agent: it goes alone. stopped names which of the three it
- * was: halt_confirmed, word_given, seat_beside.
- */
-async function stopOf(o: Order, entry: OrderEntry, cut: string[]): Promise<OrderEntry> {
-  const confirms = confirmsHalts();
-  const endClient = boundStop(o.standing_id);
-  let seat: "main" | "beside" | null;
-  try {
-    seat = stopSeatByOrder(o.standing_id, o.by ?? "", o.id, o);
-  } catch (e) {
-    log(`stop order ${o.id}: the stop failed — ${(e as Error).message}`);
-    return { ...entry, state: "failed", reason: "stop_failed" };
-  } finally {
-    liftCut(cut); // the stop is given: a seat stood again by its name is heard as usual
-  }
-  if (seat === null) return { ...entry, state: "unknown", reason: "seat_gone_before_stop" };
-  if (seat === "beside") return { ...entry, state: "stopped", reason: "seat_beside" };
-  if (!confirms) return { ...entry, state: "stopped", reason: "word_given" };
-  const phase = await awaitHalt(o.id);
-  const code = await endClient(phase);
-  if (code === null) {
-    const reason = phase?.startsWith("interrupt_confirmed_")
-      ? `client_exited_${phase.slice("interrupt_confirmed_".length)}`
-      : phase === "client_unbound"
-        ? "client_exited"
-        : "halt_confirmed";
-    return { ...entry, state: "stopped", reason };
-  }
-  log(`stop order ${o.id}: the harness's stop — ${code}`);
-  return code === SILENT
-    ? { ...entry, state: "unknown", reason: SILENT }
-    : { ...entry, state: "failed", reason: code };
 }
 
 /** The outcome on disk, then answered; a disk that refused it — answered once, no repeat. */
@@ -145,10 +106,12 @@ async function carry(o: Order, base: string, f: { end: OrderEntry | null }): Pro
   const accepted = kept ? sendAck(base, o.id, "accepted") : null;
   // An api out of reach does not hold the stop longer than the cap…
   if (accepted) await Promise.race([accepted, sleep(ACCEPT_CAP_MS)]);
+  const socket = heldSocket(); // the stop lets the seat go: its token now
   const end = (f.end = await stopOf(o, entry, cut));
   // …but the outcome never overtakes the accepted's answer or its timeout (orderack.ts); an
   // accepted the api takes later, past the outcome, is a harmless 200 idempotent_noop.
   await accepted;
+  await sayStopEnd(socket, end, o.by ?? ""); // before the outcome ends the seat (#12779)
   await finish(end);
 }
 

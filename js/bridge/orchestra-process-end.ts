@@ -1,6 +1,10 @@
 // Classify an observed process end (graph @nks/nks-dev, node #12822).
 import type { Run } from "./orchestra-run-types.ts";
 
+/** The run's process has ended — its end observed, or the client's exit closed the row: it
+ * holds no launcher slot, whatever its state (#12863: rows hung in stopping ate the limit). */
+export const processGone = (r: Run): boolean => !!r.process_end || r.closed === "client_exited";
+
 /** `by` — the daemon closed the client itself (a confirmed close by a stop order, its own
  * reap): the end is a quench of ours, not the client's own exit. */
 export function processEnd(r: Run, at: string, by?: string): NonNullable<Run["process_end"]> {
