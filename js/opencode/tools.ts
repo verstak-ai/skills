@@ -183,6 +183,7 @@ export async function setupTools(
     callThrough,
     modelOf: (s) => models.of(s),
     claiming,
+    resumeDeferred: (slot, root) => keeper.resumeDeferred(slot, root),
     failed: (word) => say(word, "error"),
     stood: (slot) => keeper.stood(slot),
     forgot: (s) => keeper.forget(s),

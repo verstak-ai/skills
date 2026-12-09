@@ -4,8 +4,9 @@
 // or a resubscribe is known by its id (the last 1000 ids of the channel).
 import { type Frame, type Holder, type HoldOptions } from "../shared/channel.ts";
 import { bindScope, currentScope } from "../shared/scope.ts";
-import { sessionOfBridge } from "./holdrecord.ts";
+import { channelSession, sessionOfBridge } from "./holdrecord.ts";
 import { type Lost, type TickEntry } from "./muxtick.ts";
+import { noteMarkSent, noteMarksPending } from "./personmark.ts";
 import { heardStatus } from "./statusheard.ts";
 
 const SEEN_MAX = 1000;
@@ -16,7 +17,14 @@ export interface Sub {
   scope: string;
   /** The server's answer to a tact busy line, kept for the holding session's next reply (#289). */
   heard: (f: Frame) => void;
+
+  /** A tact frame carrying this session's human mark went on the wire (personmark.ts). */
+  markSent: (mark: string) => void;
+  /** A tick refusal under this subscription: the marks sent under it are pending again (personmark.ts). */
+  markPending: (marks: string[], why: string) => void;
   sessionId: () => string | null;
+  /** The harness session the subscribe names (holdrecord.ts channelSession): the end event names it too. */
+  harness: () => string | null;
   o: HoldOptions;
   /** The ref of the subscribe in flight on the current connection. */
   ref: string | null;
@@ -55,11 +63,12 @@ export type SeatScope = string | null | typeof EVERY;
 export interface Early {
   url: string;
   scope: SeatScope;
-  fields: Pick<TickEntry, "status" | "usage">;
+  fields: Pick<TickEntry, "status" | "usage" | "person_said_at" | "person_tracked">;
   lost?: () => void;
 }
 
-const kindOf = (e: Early): string => ("status" in e.fields ? "status" : "usage");
+const kindOf = (e: Early): string =>
+  "status" in e.fields ? "status" : "usage" in e.fields ? "usage" : "person_said_at";
 
 /**
  * Held for hello: a newer line replaces every older one of its kind it covers — one without a
@@ -95,7 +104,10 @@ export function newSub(secret: string, o: HoldOptions): Sub {
     secret,
     scope: currentScope().id,
     heard: bindScope(heardStatus),
+    markSent: bindScope(noteMarkSent),
+    markPending: bindScope((marks: string[], why: string) => noteMarksPending(marks, why)),
     sessionId: bindScope(sessionOfBridge),
+    harness: bindScope(channelSession),
     o,
     ref: null,
     channel: null,

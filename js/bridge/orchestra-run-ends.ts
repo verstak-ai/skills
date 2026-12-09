@@ -6,7 +6,7 @@ import { words } from "../shared/lang.ts";
 import type { OpenOrder } from "./demand-rows.ts";
 import { dshTerminate } from "./orchestra-dsh-proc.ts";
 import { orcaClose } from "./orchestra-orca.ts";
-import { type Held, noHeld } from "./orchestra-reap-held.ts";
+import { type Held, noHeld, sayHeld } from "./orchestra-reap-held.ts";
 import type { Run } from "./orchestra-runs.ts";
 import { RAISE_WINDOW_MS, stopLapsed } from "./orchestra-window.ts";
 
@@ -40,10 +40,8 @@ export async function expireLaunches(
       // The client in the terminal stands a seat through this daemon, or that is not known: the
       // row stays as it was.
       const kept = r.terminal ? await held(r.terminal) : null;
-      if (kept) {
-        said.push(w().leadRow(r.realm, r.room, r.invite, `no_seat, ${kept}`));
-        continue;
-      }
+      sayHeld(said, r, kept, (why) => w().leadRow(r.realm, r.room, r.invite, why), "no_seat");
+      if (kept) continue;
       r.state = "no_seat";
       const closed = !r.terminal
         ? "no_terminal_handle"
@@ -70,10 +68,8 @@ export async function closeEnded(
         continue;
       }
       const kept = await held(r.terminal);
-      if (kept) {
-        said.push(w().leadRow(r.realm, r.room, r.invite, `ended, ${kept}`));
-        continue;
-      }
+      sayHeld(said, r, kept, (why) => w().leadRow(r.realm, r.room, r.invite, why), "ended");
+      if (kept) continue;
       r.closed = await close(r.terminal, r.runtime);
       said.push(w().leadRow(r.realm, r.room, r.invite, `ended, ${r.closed}`));
     }

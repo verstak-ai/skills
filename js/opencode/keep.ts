@@ -51,6 +51,8 @@ export interface KeptSlot {
   leaving?: string;
   /** Seats the bridge's return did not take as of an earlier era (case №954): the child's end names them to the parent. */
   refused?: string[];
+  /** The bridge deferred the return to the session's first turn (an ACP run without a bb thread). */
+  deferred?: boolean;
 }
 
 /**
@@ -94,6 +96,8 @@ export interface Keeper<S extends KeptSlot> {
   resumeLost(entries: LostEntry[], wordFor: (session: string) => string | null): Promise<void>;
   /** A new session got a bridge: return its seat from disk if the previous instance held it. */
   resume(slot: S, root: string, quiet?: boolean, patience?: number): Promise<Resumed>;
+  /** The return the bridge deferred, run at the session's first turn, before a fresh stand. */
+  resumeDeferred(slot: S, root: string): Promise<Resumed>;
   /** A successful stand/connect/register — the session stands: not reaped, watched. */
   stood(slot: S): void;
   /** The session's holding bridge died against the plugin's will: its seat is lost until a return — a failed one is told once again. */
@@ -187,7 +191,13 @@ export function createKeeper<S extends KeptSlot>(doors: KeeperDoors<S>): Keeper<
     }
   }
 
-  async function once(slot: S, root: string, quiet: boolean, final: boolean): Promise<Resumed> {
+  async function once(
+    slot: S,
+    root: string,
+    quiet: boolean,
+    final: boolean,
+    turn = false,
+  ): Promise<Resumed> {
     if (doors.ended(root)) return "none";
     const mark = slot.child ? undefined : marked.get(root);
     try {
@@ -199,9 +209,14 @@ export function createKeeper<S extends KeptSlot>(doors: KeeperDoors<S>): Keeper<
         if (mark) notBack(root, mark, W.noKeyNoDir());
         return "none";
       }
-      const r: any = await slot.bridge.request(method("resume"), selector(slot), {
-        timeoutMs: RESUME_ANSWER_MS,
-      });
+      const r: any = await slot.bridge.request(
+        method("resume"),
+        { ...selector(slot), ...(turn ? { turn: true } : {}) },
+        { timeoutMs: RESUME_ANSWER_MS },
+      );
+      slot.deferred = r?.deferred === true;
+      // Deferred to the first turn: the session is bound, the return waits — no word (bbrun.ts).
+      if (slot.deferred) return "none";
       const elsewhere = Array.isArray(r?.elsewhere) && r.elsewhere.length ? r.elsewhere : null;
       if (slot.child && Array.isArray(r?.refused) && r.refused.length) slot.refused = r.refused;
       if (!r?.resumed && elsewhere && !final) return "elsewhere"; // wait silently for its socket to go
@@ -254,6 +269,7 @@ export function createKeeper<S extends KeptSlot>(doors: KeeperDoors<S>): Keeper<
     const r: any = await slot.bridge.request(method("check"), selector(slot), {
       timeoutMs: RESUME_ANSWER_MS,
     });
+    if (r?.deferred) return void (slot.deferred = true); // the return waits for the first turn
     if (typeof r?.key === "string") slot.key = r.key;
     slot.provisional = r?.provisional === true;
     if (!r?.stuck) stuckTold.delete(root);
@@ -327,6 +343,8 @@ export function createKeeper<S extends KeptSlot>(doors: KeeperDoors<S>): Keeper<
       }
     },
     resume,
+    resumeDeferred: (slot, root) =>
+      slot.deferred ? once(slot, root, false, true, true) : Promise.resolve("none"),
     stood(slot) {
       slot.holding = true;
       slot.stood = true;

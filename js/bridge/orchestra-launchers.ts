@@ -83,7 +83,7 @@ export function parseLauncher(raw: string): Launcher | { code: string; launcher?
     limit: d.limit as number,
     harnesses,
     checkouts,
-    homes,
+    homes: d.homes === undefined ? undefined : homes,
     callers: (callers as string[]).map((h) => h.trim().replace(/^@/, "").toLowerCase()),
     clone,
   };
@@ -116,6 +116,7 @@ export async function readLaunchers(serverUrl: string, token: string): Promise<L
         out.refused.push({ what: l.launcher ?? `#${seq}`, code: l.code });
         continue;
       }
+      l.seq = Number(seq);
       // Host names are case-insensitive: the human writes what the machine shows, in any case.
       if (l.host === null || l.host.toLowerCase() === here) {
         mine.push(l);

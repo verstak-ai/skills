@@ -8,6 +8,7 @@ import { BRIDGE_NAME, SERVER_LOCALE } from "../delivery/index.ts";
 import { lang } from "../shared/lang.ts";
 import { scoped } from "../shared/scope.ts";
 import { VERSION } from "../shared/version.ts";
+import { bbThread } from "./bbrun.ts";
 import { BUILD } from "./build.ts";
 import { harnessName, harnessVersion } from "./client.ts";
 import { CFG } from "./config.ts";
@@ -15,6 +16,7 @@ import { seatField } from "./fields.ts";
 import { H } from "./holdstate.ts";
 import { normKarta, normName } from "./names.ts";
 import { confirmsHalts } from "./orderhalt.ts";
+import { markFor, trackedFor } from "./personmark.ts";
 import { extraIn } from "./places.ts";
 import { otherRealm } from "./realms.ts";
 import { installedSkills } from "./skillwatch.ts";
@@ -123,13 +125,20 @@ export function placeFields(
   model?: string;
   satellite_of?: string;
   locale?: string;
+  person_said_at?: string;
+  person_tracked?: true;
   attrs: Record<string, unknown>;
 } {
   const harness = harnessName();
+  const thread = bbThread();
   const extra = extras.get(placeKey(place)) ?? {};
   const { model, usage, satelliteOf, satelliteOfId } = P;
   const locale = SERVER_LOCALE[lang()];
   return {
+    // The human mark only while the server has not taken it for this seat (personmark.ts).
+    ...(move === "register" ? markFor(place) : {}),
+    // The client reports the human's word: once per seat, until the server took it (personmark.ts).
+    ...(move === "register" ? trackedFor(place) : {}),
     ...(model ? { model } : {}),
     // Seat language (#6080): asked only where the layer names a locale; otherwise the server default decides.
     ...(locale ? { locale } : {}),
@@ -141,6 +150,8 @@ export function placeFields(
       build: { name: BRIDGE_NAME, version: VERSION, stamp: BUILD.split("+")[1] ?? "" },
       skills: installedSkills(place, freshSkills),
       ...(harness ? { harness, harness_version: harnessVersion() } : {}),
+      // The bb thread behind the session: today's carrier, not a contract (bbrun.ts).
+      ...(thread ? { bb_thread_id: thread } : {}),
       ...(satelliteOf ? { satellite_of: satelliteOf } : {}),
       ...(usage ? { usage } : {}),
       // The bridge's own word, over the agent's: no effect known — the key dropped (undefined).

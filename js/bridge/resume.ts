@@ -42,6 +42,7 @@ import { stoppedSince, stopsNow, withSpoolHeld } from "./holdstate.ts";
 import { holdWords } from "./holdwords.ts";
 import { returnToStanding } from "./leave.ts";
 import { THIN_RESUME_ID } from "./lostplaces.ts";
+import { adoptMark } from "./personmark.ts";
 import { type RegisterMove, registerMove } from "./ratelimit.ts";
 import { MAIN_SEAT } from "./registergate.ts";
 import { recordsFor, type ResumeSelector } from "./resumepick.ts";
@@ -95,6 +96,7 @@ export async function resumeFromDisk(
   const led = ledKey();
   if (led && led !== key) return null;
   if (await localSocketAlive(localSocketPathOf(key))) return null;
+  adoptMark(rec);
   const prev = state.standing;
   state.standing = { realm, karta, name };
   const prevCwd = rec.cwd ? noteStandCwd(rec.cwd) : null;

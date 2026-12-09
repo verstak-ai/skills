@@ -15,7 +15,9 @@ import { readDemands } from "./orchestra-demands.ts";
 import { type OrchestraAnswer, type OrchestraServe } from "./orchestra-door.ts";
 import { envAdmitted, orchestraAdmitted, readOrchestraFlag } from "./orchestra-flag.ts";
 import { leadAct } from "./orchestra-lead.ts";
+import { type Notify, tellFailures } from "./orchestra-notify.ts";
 import { parseOnly, selectedStep } from "./orchestra-only.ts";
+import { ownHandle } from "./orchestra-own.ts";
 import { planTact } from "./orchestra-plan.ts";
 import { heldBy, type SeatHolder } from "./orchestra-reap-held.ts";
 import { orchestraStatus } from "./orchestra-status.ts";
@@ -40,6 +42,8 @@ export interface OrchestraNet {
   changed?: () => void;
   /** The daemon's live sessions standing a seat — a launch's client among them is not reaped. */
   seats?: () => SeatHolder[];
+  /** One channel word to a role from a seat of the daemon's sessions (orchestra-notify.ts). */
+  notify?: Notify;
 }
 
 /** Keep the daemon for consented raising OR an owned exec lifecycle; step still checks the flag. */
@@ -120,7 +124,11 @@ export function orchestraServe(authDir: string, net?: OrchestraNet): OrchestraSe
             heldBy(n.seats ?? (() => [])),
           )
         : undefined;
-    return stepTact(authDir, base, token, boundary, gone, act);
+    const own = (): Promise<string | null> =>
+      token ? ownHandle(n.mcp?.() ?? "", token) : Promise.resolve(null);
+    const answer = await stepTact(authDir, base, token, boundary, gone, act, false, own);
+    await tellFailures(authDir, flag, n.notify, n.realms?.() ?? []);
+    return answer;
   };
   return async (op, realms, gone, extra) => {
     const only = extra?.only === undefined ? undefined : parseOnly(extra.only);
@@ -172,6 +180,10 @@ export function orchestraServe(authDir: string, net?: OrchestraNet): OrchestraSe
         realms.length ? realms : boundary,
         boundary,
         only,
+        () => {
+          const token = net?.token();
+          return token ? ownHandle(net?.mcp?.() ?? "", token) : Promise.resolve(null);
+        },
       );
     }
     return orchestraStatus(authDir, net?.realms?.() ?? []);

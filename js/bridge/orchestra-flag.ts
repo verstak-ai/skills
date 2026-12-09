@@ -23,7 +23,11 @@ export interface OrchestraFlag {
   realms: string[];
   /** Given by `on` typed at a terminal; gone with `off`. */
   consent?: { by: "terminal"; at: string };
+  /** The role told of a change of the tact's failed graphs: `<karta>` or `@owner/slug#<karta>`. */
+  notify?: string;
 }
+/** A role to notify as `on --notify` takes it; anything else — refused. */
+export const NOTIFY = /^(?:@[^/\s#]+\/[^/\s#]+#)?\d+$/;
 const flagFile = (authDir: string): string => join(seamRunDir(authDir), "orchestra.json");
 
 /** The flag as it lies next to the grant; null — none lies (a daemon never wrote one). */
@@ -33,6 +37,7 @@ export function readOrchestraFlag(authDir: string): OrchestraFlag | null {
       on?: unknown;
       realms?: unknown;
       consent?: { by?: unknown; at?: unknown } | null;
+      notify?: unknown;
     };
     if (f.on !== true && f.on !== false) return null;
     if (!Array.isArray(f.realms) || f.realms.some((x) => typeof x !== "string")) return null;
@@ -41,7 +46,13 @@ export function readOrchestraFlag(authDir: string): OrchestraFlag | null {
       f.on && c?.by === "terminal" && typeof c.at === "string"
         ? { by: "terminal" as const, at: c.at }
         : undefined;
-    return { on: f.on, realms: f.realms as string[], ...(consent ? { consent } : {}) };
+    const notify = typeof f.notify === "string" && NOTIFY.test(f.notify) ? f.notify : undefined;
+    return {
+      on: f.on,
+      realms: f.realms as string[],
+      ...(consent ? { consent } : {}),
+      ...(notify ? { notify } : {}),
+    };
   } catch {
     return null;
   }
@@ -49,10 +60,11 @@ export function readOrchestraFlag(authDir: string): OrchestraFlag | null {
 
 export function writeOrchestraFlag(authDir: string, flag: OrchestraFlag): void {
   mkdirSync(seamRunDir(authDir), { recursive: true, mode: 0o700 });
-  const { on, realms, consent } = flag;
+  const { on, realms, consent, notify } = flag;
   writeFileSync(
     flagFile(authDir),
-    JSON.stringify({ on, realms, ...(consent ? { consent } : {}) }) + "\n",
+    JSON.stringify({ on, realms, ...(consent ? { consent } : {}), ...(notify ? { notify } : {}) }) +
+      "\n",
     {
       mode: 0o600,
     },

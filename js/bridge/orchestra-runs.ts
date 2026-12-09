@@ -16,6 +16,7 @@ import {
 import { join } from "node:path";
 
 import { seamRunDir } from "../shared/seam-entrance.ts";
+import { processEnd } from "./orchestra-process-end.ts";
 import type { Run, RunState } from "./orchestra-run-types.ts";
 import { mergeRuns, rememberRuns, runIdentity } from "./orchestra-runs-delta.ts";
 
@@ -112,18 +113,24 @@ export const readRuns = (authDir: string): Record<string, Run> =>
 export function syncClosed(runs: Record<string, Run>, latest: Record<string, Run>): void {
   for (const [key, r] of Object.entries(runs)) {
     const stored = latest[key];
-    if (stored?.closed && runIdentity(stored) === runIdentity(r)) r.closed = stored.closed;
+    if (stored && runIdentity(stored) === runIdentity(r)) {
+      if (stored.closed) r.closed = stored.closed;
+      if (stored.process_end) r.process_end = stored.process_end;
+    }
   }
 }
 
-/** Patch only this still-current Run, synchronously against the latest registry, before ack. */
-export function recordRunClosed(authDir: string, key: string, expected: Run): boolean {
+/** Patch only this still-current Run, synchronously against the latest registry, before ack.
+ * `by` — the daemon's own confirmed close (orchestra-process-end.ts). */
+export function recordRunClosed(authDir: string, key: string, expected: Run, by?: string): boolean {
   const f = readFile(authDir);
   const r = f.runs[key];
   if (!r || !LIVE.includes(r.state) || runIdentity(r) !== runIdentity(expected)) return false;
   r.closed = "client_exited";
-  if (r.exec) r.exec.exit = new Date().toISOString();
-  if (r.tree) r.tree.exit = new Date().toISOString();
+  const at = new Date().toISOString();
+  if (r.exec) r.exec.exit = at;
+  if (r.tree) r.tree.exit = at;
+  r.process_end ??= processEnd(r, at, by);
   writeFile(authDir, f);
   return true;
 }

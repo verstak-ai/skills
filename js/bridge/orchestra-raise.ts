@@ -6,7 +6,7 @@ import { execHost } from "./exec-preflight.ts";
 import { cloneFound, cloneTaken, cloneTurn, specOf } from "./orchestra-cloning.ts";
 import { dshCheckout } from "./orchestra-dsh-gate.ts";
 import { dormantShare } from "./orchestra-dsh-reinvite.ts";
-import type { Launchers } from "./orchestra-launchers.ts";
+import type { Launcher, Launchers } from "./orchestra-launchers.ts";
 import { type CheckoutOf, orcaCheckouts, orcaReady } from "./orchestra-orca.ts";
 import { checkoutFor, coverRefusal, homeOf } from "./orchestra-raise-gates.ts";
 import { resolveInvite } from "./orchestra-resolve.ts";
@@ -45,11 +45,23 @@ export async function raiseRows(
       said.push(w().leadRow(realm, room, invite, roleWhy));
       continue;
     }
-    const resolved = resolveInvite(source, ls, runs);
+    // Homes narrow the choice by who reaches the call's repository as the launch would — Orca's
+    // own checkouts included, read only when a description carries homes (#10598).
+    const homes = [...ls.own.values()].some((l) => l.homes !== undefined);
+    if (homes && orca === undefined && [...ls.own.values()].some((l) => l.adapter === "orca"))
+      orca = await orcaCheckouts();
+    const reach = (l: Launcher, repository: string): boolean =>
+      typeof checkoutFor(
+        l,
+        repository,
+        l.adapter === "orca" && typeof orca === "function" ? orca : () => ({ code: "no_checkout" }),
+      ) === "string";
+    const resolved = resolveInvite(source, ls, runs, homes ? reach : undefined);
     if ("code" in resolved) {
       said.push(w().leadRow(realm, room, invite, resolved.code));
       continue;
     }
+    if (resolved.choice) said.push(w().leadRow(realm, room, invite, resolved.choice));
     const { row, own } = resolved;
     const dsh = own.harnesses[String(row.harness).trim()].dsh;
     if (dsh) {

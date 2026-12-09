@@ -46,7 +46,7 @@ export async function selectedStep(
   const runs = readRuns(authDir);
   const key = runKey(String(row.realm), String(row.room), Number(row.invite));
   if (runs[key]) return { ok: false, said: "only_invite_already_run" };
-  const roleWhy = await roleRefusal(base, token, row);
+  const roleWhy = await roleRefusal(base, token, row, Object.values(runs));
   if (roleWhy) return { ok: false, said: roleWhy };
   const ls = await readLaunchers(mcp, token);
   // Only this row reaches raising; no folding, stop, expiry, cleanup, or cursor writes.

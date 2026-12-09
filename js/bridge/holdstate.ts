@@ -9,6 +9,7 @@ import { type ChannelEvent, type Door } from "./door.ts";
 export type Frame = NonNullable<ChannelEvent["frame"]>;
 
 export const H = scoped(() => ({
+  personSaidAt: null as string | null,
   /** session dir the place is taken from (stand cwd), kept in the hold record for cwd resume (resume.ts) */
   standCwd: null as string | null,
   holder: null as Holder | null,

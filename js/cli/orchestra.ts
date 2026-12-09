@@ -4,7 +4,8 @@
 // its cause. `on` needs the machine's consent — the daemon's own environment admits the
 // orchestrator — and extends the named boundary with each `--realm`; `off` clears it;
 // `status` reads what lies, cursors and last outcomes included; `step` reads both queues of
-// every named graph from the daemon's cursor and moves the cursors only when all read;
+// every named graph from the daemon's cursor and moves the cursor of each graph it read — a
+// graph that did not read is named, in status too, and told once to the `on --notify` role;
 // `step --dry-run` judges one tact and acts on nothing (bridge/orchestra-plan.ts).
 import { parseArgs } from "../bridge/config.ts";
 import { isOrchestraOp, orchestraAsk, type OrchestraOp } from "../bridge/orchestra-door.ts";
@@ -46,6 +47,8 @@ export async function runOrchestra(argv: string[]): Promise<void> {
   const models = takeAll(args, "--model");
   const limit = take(args, "--limit");
   const host = take(args, "--host");
+  // `on --notify <karta>`: the role told once per change of the tact's failed graphs.
+  const notify = take(args, "--notify");
   const dry = args.indexOf("--dry-run");
   if (dry >= 0) args.splice(dry, 1);
   const named = args.find((a) => !a.startsWith("--"));
@@ -61,7 +64,7 @@ export async function runOrchestra(argv: string[]): Promise<void> {
     named === "plan" ||
     !isOrchestraOp(named) ||
     (dry >= 0 && named !== "step") ||
-    ((describes || loose) && named !== "on") ||
+    ((describes || loose || notify !== undefined) && named !== "on") ||
     (loose && !describes) ||
     (limit !== undefined && !/^\d+$/.test(limit)) ||
     (onlyCount > 0 &&
@@ -95,6 +98,7 @@ export async function runOrchestra(argv: string[]): Promise<void> {
       ? { launcher: { launcher, models, ...(limit ? { limit: Number(limit) } : {}), host } }
       : {}),
     ...(consent ? { consent } : {}),
+    ...(notify !== undefined ? { notify } : {}),
   };
   const answer = await orchestraAsk(authDir, op, realms, wait, extra);
   if (answer.demands) {

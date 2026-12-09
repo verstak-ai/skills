@@ -55,6 +55,8 @@ export async function foreignStops(
   base: string,
   token: string,
   runs: Record<string, Run>,
+  /** Seats of graphs this tact did not read (#8202): an order naming one holds the cursor. */
+  frozen: Set<string> = new Set(),
 ): Promise<{ said: string[]; fresh: Set<Run> }> {
   const said: string[] = [];
   const fresh = new Set<Run>();
@@ -105,6 +107,10 @@ export async function foreignStops(
       if (!body.items.length) break;
       for (const v of body.items as Record<string, unknown>[]) {
         const seat = String(v.standing_id ?? "");
+        if (frozen.has(seat)) {
+          held ??= since;
+          continue;
+        }
         const run = bySeat.get(seat);
         const id = typeof v.id === "string" ? v.id : "";
         const state = String(v.state);

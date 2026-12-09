@@ -12,6 +12,8 @@ export interface FrameRoutes {
   refused(s: Sub, code: string): void;
   closed(s: Sub, code: number, reason: string): void;
   frame(s: Sub, f: Frame, channel: string): void;
+  /** A tact line of the channel refused (error with channel_id, no ref). */
+  rowRefused(channel: string, f: Frame): void;
   /** A life check of a channel no live subscription holds: the dispatcher answers it itself. */
   life(channel: string, f: Frame): void;
 }
@@ -33,7 +35,10 @@ export function routeFrame(raw: string, r: FrameRoutes): void {
   }
   const channel = typeof f.channel_id === "string" ? f.channel_id : "";
   if (!channel) return log(`dispatcher: a ${String(f.type)} frame without a channel — dropped`);
-  if (f.type === "error") return log(`dispatcher: ${channel} refused a frame: ${String(f.code)}`);
+  if (f.type === "error") {
+    log(`dispatcher: ${channel} refused a frame: ${String(f.code)}`);
+    return r.rowRefused(channel, f);
+  }
   // The answer to a tact's busy line (#2287) has no author and no body: the bridge's, never the
   // agent's turn (#9320) — the tool reply already names the trimming (statuspost.ts).
   const s = r.byChannel.get(channel);

@@ -50,10 +50,12 @@ import { eraOf, HOLD_RECORD_MAX_AGE_MS, holdRecordsWhere } from "./holdrecord.ts
 import { beginHandover, beginSessionHandover, H } from "./holdstate.ts";
 import { foldInto } from "./journal-fold.ts";
 import { openOrchestra, orchestraLeading, orchestraServe } from "./orchestra.ts";
+import { seatNotify } from "./orchestra-notify-seat.ts";
 import { pauseForHandover } from "./pauserecord.ts";
 import { extraPlaces, seatHolders } from "./places.ts";
 import { endDeadRun, endUnreturnedPause } from "./runend.ts";
 import { type BridgeSession, openSession } from "./session.ts";
+import { watchSessions } from "./sessionlive.ts";
 import { sessionSnapshot } from "./snapshot.ts";
 import { rotateJournal } from "./store.ts";
 import { log, setProcessLog } from "./streams.ts";
@@ -144,6 +146,7 @@ export async function daemonMain(argv: string[]): Promise<void> {
   const answering = new Set<Promise<unknown>>();
   /** Death windows of ended sessions by scope (runend.ts endDeadRun): the daemon stays for them. */
   const dying = new Map<Promise<void>, Scope>();
+  watchSessions(engines, attached, bridgePids); // a dying instance's window spares a live session's seat
   let draining = false;
   let counter = 0;
   let lastNotice: string | null = null;
@@ -390,6 +393,7 @@ export async function daemonMain(argv: string[]): Promise<void> {
       },
       token: bearer,
       seats: () => seatHolders(engines, bridgePids, attached),
+      notify: seatNotify(() => engines.values()),
       // The discovered half of the boundary (#8202): realms of live sessions' places plus hold records
       // live by age or departure, spelled as written (rN resolves downstream); a dead record leaves by liveness.
       realms: (): string[] => {

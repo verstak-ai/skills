@@ -3,6 +3,7 @@
 // per connection per interval, only what changed; an empty tact sends nothing. A seat leaving
 // sends its last lines at once, in a frame of their own, before its unsubscribe.
 import { envName } from "../delivery/index.ts";
+import { createMarks } from "./muxmarks.ts";
 
 /** The tact interval is the pulse gap of today (pulse.ts): one seam for both. */
 export const GAP_MS = Number(process.env[envName("PULSE_GAP_MS")]) || 30_000;
@@ -14,6 +15,9 @@ export interface TickEntry {
   pulse?: Record<string, unknown>;
   status?: string;
   usage?: Record<string, unknown>;
+  person_said_at?: string;
+  /** Rides only with a mark (person-said.ts): the seat's client reports the human's word. */
+  person_tracked?: true;
 }
 
 /** What to do with a seat's numbers if they never go in a tact (no dispatcher after all). */
@@ -28,15 +32,28 @@ export interface Ticker {
   drop(channel: string): void;
   /** The channel's waiting lines out of the tact, to the caller (they wait for a new hello). */
   take(channel: string): [TickEntry, Lost][];
+  /**
+   * The server refused a line carrying person_said_at under the subscription `sub` (muxmarks.ts):
+   * the marks sent under it are returned (back to pending, personmark.ts); the seats that went
+   * under it send their busy line and usage again without the mark, under anything newer waiting.
+   * `standing` — the refused line's seat, when the frame named it: that seat only.
+   */
+  markRefused(channel: string, sub?: string, standing?: string): string[];
 }
 
-/** `send` — the frame to the connection; false: not open now, the lines wait for the next tact. */
+/**
+ * `send` — the frame to the connection; false: not open now, the lines wait for the next tact.
+ * `subOf` — the subscription a channel's lines go under now.
+ */
 export function createTicker(
   send: (frame: { type: "tick"; entries: TickEntry[] }) => boolean,
+  subOf: (channel: string) => string | null = () => null,
 ): Ticker {
   const waiting = new Map<string, TickEntry>();
   const losts = new Map<string, () => void>();
   const receipts = new Map<string, (at: number) => void>();
+  /** Sent lines that carried a mark, awaiting their outcome: what a refusal sends again. */
+  const marked = createMarks(subOf);
   let lastAt = 0;
   let timer: ReturnType<typeof setTimeout> | null = null;
   const keyOf = (e: Pick<TickEntry, "channel_id" | "standing_id">): string =>
@@ -44,7 +61,8 @@ export function createTicker(
 
   function schedule(): void {
     if (timer || !waiting.size) return;
-    timer = setTimeout(tact, Math.max(0, lastAt + GAP_MS - Date.now()));
+    // Never longer than one interval: a clock that went back must not hold the tact.
+    timer = setTimeout(tact, Math.min(GAP_MS, Math.max(0, lastAt + GAP_MS - Date.now())));
     timer.unref?.();
   }
 
@@ -62,6 +80,7 @@ export function createTicker(
   const forget = (k: string): void => void (waiting.delete(k), losts.delete(k), receipts.delete(k));
   function confirm(entries: TickEntry[]): void {
     const at = Date.now();
+    for (const e of entries) marked.sent(e, keyOf(e));
     for (const e of entries) {
       const k = keyOf(e);
       const receipt = receipts.get(k);
@@ -97,7 +116,20 @@ export function createTicker(
       const entries = mine.map(([, e]) => e);
       if (send({ type: "tick", entries })) confirm(entries);
     },
-    drop: (channel) => void take(channel),
+    drop(channel) {
+      take(channel);
+      marked.drop(channel);
+    },
     take,
+    markRefused(channel, sub, standing) {
+      const seat =
+        standing === undefined ? undefined : keyOf({ channel_id: channel, standing_id: standing });
+      const { marks, rows } = marked.refused(channel, sub, seat);
+      for (const [key, row] of rows)
+        if (typeof row.status === "string" || row.usage)
+          waiting.set(key, { ...row, ...waiting.get(key) });
+      schedule();
+      return marks;
+    },
   };
 }

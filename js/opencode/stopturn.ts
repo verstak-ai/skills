@@ -15,12 +15,58 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { GLOBAL_PREFIX, PRODUCT } from "../delivery/index.ts";
+import { GLOBAL_PREFIX, method, PRODUCT } from "../delivery/index.ts";
+import type { Bridge } from "../shared/bridge-client.ts";
 import { authDir } from "./bridge-io.ts";
 import { checkpoint } from "./hook-context.ts";
 
 /** The metadata key of a prompt the channel lays (channel.ts). */
 export const CHANNEL_PROMPT = `${PRODUCT}:channel`;
+const observed = new Map<string, string>();
+const pendingPerson = new Map<string, string>();
+
+export function seated(
+  session: string,
+  pulse: (s: string) => void,
+  bridge: () => Bridge | null,
+): void {
+  pulse(session);
+  void Promise.resolve().then(() => flushPersonSaid(session, bridge()));
+}
+
+export async function flushPersonSaid(session: string, bridge: Bridge | null): Promise<void> {
+  const at = pendingPerson.get(session);
+  if (!at || !bridge) return;
+  try {
+    await bridge.request(method("person_said"), { observed_at: at }, { timeoutMs: 1500 });
+    if (pendingPerson.get(session) === at) pendingPerson.delete(session);
+  } catch {
+    // Keep the signal until the next held notification.
+  }
+}
+
+/** Only an ordinary prompt to the root is a local human-input signal. */
+export async function personSaid(
+  p: {
+    sessionID: string;
+    messageID: string;
+    metadata?: Record<string, unknown>;
+    prompt: { text: string };
+  },
+  launch: string,
+  closed: boolean,
+  bridge: Bridge | null,
+  ride: () => void,
+): Promise<void> {
+  ride();
+  const session = String(p.sessionID);
+  const key = `${session}\n${String(p.messageID)}`;
+  const at = observed.get(key) ?? new Date().toISOString();
+  observed.delete(key);
+  if (launch !== p.prompt.text || p.metadata?.[CHANNEL_PROMPT] === true) return;
+  pendingPerson.set(session, at);
+  if (!closed) await flushPersonSaid(session, bridge);
+}
 
 /**
  * A safety cap on a session's remembered channel messages; the oldest goes past it. They go by
@@ -95,6 +141,8 @@ export function persistTurns(session: string): string | null {
  * persistTurns gives it.
  */
 export function admitted(session: string, message: string, metadata: unknown): string | null {
+  observed.set(`${session}\n${message}`, new Date().toISOString());
+  if (observed.size > 1000) observed.delete(observed.keys().next().value as string);
   if ((metadata as Record<string, unknown> | undefined)?.[CHANNEL_PROMPT] !== true) return null;
   const mine = laid().get(session) ?? loaded(session) ?? new Set<string>();
   laid().set(session, mine);

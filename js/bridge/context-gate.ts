@@ -1,5 +1,5 @@
 // Recovery after an observed fill collapse (graph @nks/nks-dev, node #10121).
-import { CONTEXT_GATE, tool } from "../delivery/index.ts";
+import { CONTEXT_GATE, method, tool } from "../delivery/index.ts";
 import { words } from "../shared/lang.ts";
 import { scoped } from "../shared/scope.ts";
 import { readsOnly } from "../shared/toolreads.ts";
@@ -11,6 +11,7 @@ import {
   recoverySeat as seat,
 } from "./context-state.ts";
 import { canonRealm, realmRelation, resolvedRealm } from "./realms.ts";
+import { armRestored } from "./restoredmark.ts";
 import { emit } from "./streams.ts";
 import { toolDeclaresAction } from "./toolsync.ts";
 import type { JsonRpcMessage } from "./types.ts";
@@ -77,6 +78,12 @@ const refusalReason = (): string => {
   return fault ? words(CONTEXT_GATE).storage(fault) : words(CONTEXT_GATE).refused;
 };
 
+export function localContextRestored(msg: JsonRpcMessage): Promise<JsonRpcMessage> | null {
+  if (msg.method !== method("context-restored")) return null;
+  armRestored();
+  return Promise.resolve({ jsonrpc: "2.0", id: msg.id, result: {} });
+}
+
 /** Local confirmation uses known realm aliases and never registers or resolves over the network. */
 export function contextCall(msg: JsonRpcMessage): Promise<JsonRpcMessage> | null {
   if (msg.method !== "tools/call") return null;
@@ -111,6 +118,7 @@ export function contextCall(msg: JsonRpcMessage): Promise<JsonRpcMessage> | null
       } catch (e) {
         return answer(msg, words(CONTEXT_GATE).storage((e as Error).message), true);
       }
+      armRestored();
       return answer(msg, words(CONTEXT_GATE).confirmed);
     })();
   }

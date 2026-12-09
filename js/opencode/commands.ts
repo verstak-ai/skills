@@ -14,6 +14,7 @@ import { words } from "../shared/lang.ts";
 import { skillLock } from "../shared/skilllock.ts";
 import type { Context } from "./plugin.ts";
 import { bridgeRoot } from "./skillread.ts";
+import { CHANNEL_PROMPT } from "./stopturn.ts";
 import { type Say } from "./tools.ts";
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- SDK answers without a schema */
@@ -109,7 +110,7 @@ export async function setupCommands(ctx: Context, say: Say): Promise<CommandsHal
               ...(prompt as any),
               sessionID,
               text: String((prompt as any)?.text ?? ""),
-              metadata: { ...(prompt as any)?.metadata, [key]: nonce },
+              metadata: { ...(prompt as any)?.metadata, [key]: nonce, [CHANNEL_PROMPT]: false },
               delivery,
             } as any);
           } catch (e) {

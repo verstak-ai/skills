@@ -1,12 +1,15 @@
-// The end of an agent's session, reported by one call (graph @nks/nks-dev, nodes #11362, #6593):
-// the server holds the seat, the bridge only says the fact — POST <api>/channel/ws/{token}/event
-// {event, session_id?}; the api ends that session's seats (all the channel's without session_id)
-// and answers 200 {ended:[ids]}: ended[] is the authority. There is no other path: any other
-// answer ends nothing here (api 0.212.0 carries the route on every battle). A 404
-// ws_token_not_current ends nothing; a 403 or 422 is the api's refusal of the event: logged, no
-// repeat.
+// The end of an agent's session, reported by one call (graph @nks/nks-dev, nodes #11362, #6593,
+// #12759, #12730): the server holds the seat, the bridge only says the fact — POST
+// <api>/channel/ws/{token}/event. The local session's end goes as the vest {event:
+// session_ended, harness_session_id?, reason}: the api ends at once only the seats bound to that
+// harness session under reason harness_session_deleted, the others wait for their holder's
+// return; its 200 {ended:[ids], waiting:[ids]} is the authority. An api that does not know the
+// vest (422 event_unknown — before LAB's 0.218.1-15) gets today's event {event, session_id?} once,
+// and that api base keeps it for the process's life. A satellite's end keeps today's event. A 404
+// ws_token_not_current ends nothing; another 403 or 422 is the api's refusal: logged, no repeat.
 import { apiBase } from "../shared/channel.ts";
 import { namedFetch } from "../shared/http.ts";
+import { channelSessionOf } from "./channelnamed.ts";
 import { endedOf, ruleOf, type Stop } from "./deadstop.ts";
 import { seatsEnded } from "./muxlifecheck.ts";
 import { log } from "./streams.ts";
@@ -23,49 +26,129 @@ export const END_EVENTS: readonly EndEvent[] = [
   "subagent_ended",
 ];
 
+/**
+ * The vest's reason for each end of the local session the bridge reports (#12759): the harness's
+ * word — deleted, or archived (by whom: `harness_session_archived:<who>`; the api has no field
+ * for who, the reason carries it), and the thin bridge's input closed without a word. Only
+ * harness_session_deleted ends the seat at once on the api; any other reason is a wait.
+ */
+const REASON: Partial<Record<EndEvent, string>> = {
+  session_deleted: "harness_session_deleted",
+  session_closed: "harness_session_archived",
+  process_died: "bridge_input_closed",
+};
+
 export interface Reported {
   /** refused — the api refused the event itself (403, 422): nothing ended, no repeat. */
   how: Stop | "refused";
   why: string;
   ended: string[];
+  /** The seats the api keeps waiting for their holder's return (the vest, a reason not deleted). */
+  waiting: string[];
+}
+
+export interface EndOptions {
+  /** Today's event, not the vest: a satellite's end. */
+  legacy?: boolean;
+  /** Who archived the session (the harness's word), carried in the reason. */
+  by?: string | null;
+  /** No fallback to today's event: under bb it would end a seat that waits (runend.ts). */
+  vestOnly?: boolean;
 }
 
 const NOT_CURRENT = "ws_token_not_current";
+const UNKNOWN = "event_unknown";
+/** The api bases that refused the vest as unknown: today's event for the process's life. */
+const legacyBases = new Set<string>();
 
-/** The end event by the socket's token. */
+const idsOf = (body: string, key: "waiting"): string[] => {
+  try {
+    const v = (JSON.parse(body) as Record<string, unknown>)?.[key];
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+};
+
+/**
+ * The end event by the socket's token, naming the harness session the channel's dispatcher
+ * subscription named (channelnamed.ts, case №6388): without it the api takes every seat of the
+ * channel, neighbours' too. A harness naming no session has its run named by the bridge
+ * (holdrecord.ts channelSession); only a seat on its own per-seat socket goes without it, as
+ * before: the precondition is that such a channel carries only the seats this bridge opened.
+ */
 export async function reportEnd(
   socketUrl: string,
   event: EndEvent,
-  session: string | null = null,
+  opts: EndOptions = {},
 ): Promise<Reported> {
   const token = new URL(socketUrl).pathname.split("/channel/ws/")[1];
-  if (!token) return { how: "unknown", why: "no token in the socket address", ended: [] };
+  if (!token)
+    return { how: "unknown", why: "no token in the socket address", ended: [], waiting: [] };
+  const base = apiBase(socketUrl);
+  const session = channelSessionOf(token);
+  const reason = opts.legacy ? undefined : REASON[event];
+  const vest = !!reason && !legacyBases.has(base);
+  if (!vest && opts.vestOnly)
+    return { how: "refused", why: "the api knows no vest", ended: [], waiting: [] };
+  const why = opts.by && event === "session_closed" ? `${reason}:${opts.by}` : reason;
+  const body = vest
+    ? { event: "session_ended", ...(session ? { harness_session_id: session } : {}), reason: why }
+    : { event, ...(session ? { session_id: session } : {}) };
+  const said = vest ? `session_ended ${why}` : event;
+  const r = await post(`${base}/channel/ws/${token}/event`, body, said, session);
+  if (vest && r.how === "refused" && r.rule === UNKNOWN) {
+    legacyBases.add(base);
+    log(`the api at ${base} knows no session_ended — today's event (${event}) from now on`);
+    if (opts.vestOnly) return r;
+    return post(
+      `${base}/channel/ws/${token}/event`,
+      { event, ...(session ? { session_id: session } : {}) },
+      event,
+      session,
+    );
+  }
+  return r;
+}
+
+async function post(
+  url: string,
+  body: Record<string, unknown>,
+  said: string,
+  session: string | null,
+): Promise<Reported & { rule?: string | null }> {
   let res: Response;
   try {
-    res = await namedFetch(`${apiBase(socketUrl)}/channel/ws/${token}/event`, {
+    res = await namedFetch(url, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ event, ...(session ? { session_id: session } : {}) }),
+      body: JSON.stringify(body),
       signal: AbortSignal.timeout(5000),
     });
   } catch (e) {
-    return { how: "unknown", why: (e as Error).message, ended: [] };
+    return { how: "unknown", why: (e as Error).message, ended: [], waiting: [] };
   }
-  const body = (await res.text().catch(() => "")).trim();
-  const why = `${res.status} ${body.slice(0, 120)}`;
+  const text = (await res.text().catch(() => "")).trim();
+  const why = `${res.status} ${text.slice(0, 120)}`;
   if (res.ok) {
-    log(`the end (${event}) reported by the socket's token: ${why}`);
-    const ended = endedOf(body);
+    log(`the end (${said}) reported by the socket's token: ${why}`);
+    const ended = endedOf(text);
+    const waiting = idsOf(text, "waiting");
+    if (!ended.length && !waiting.length && session)
+      log(
+        `the end (${said}) selected no seat of harness session ${session} — its seats lapse by liveness`,
+      );
     seatsEnded(ended); // only these are gone: a seat another live channel carries is spared
-    return { how: "stopped", why, ended };
+    return { how: "stopped", why, ended, waiting };
   }
-  const rule = ruleOf(body);
+  const rule = ruleOf(text);
   // Not current: another holder took the token or the seat ended — nothing ended.
-  if (res.status === 404 && rule === NOT_CURRENT) return { how: "moved", why, ended: [] };
+  if (res.status === 404 && rule === NOT_CURRENT)
+    return { how: "moved", why, ended: [], waiting: [] };
   // human_seat_needs_front, event_unknown, session_id_invalid: the event itself is refused.
   if (res.status === 403 || res.status === 422) {
-    log(`the end (${event}) refused by the api (${rule ?? why}) — no repeat`);
-    return { how: "refused", why, ended: [] };
+    log(`the end (${said}) refused by the api (${rule ?? why})`);
+    return { how: "refused", why, ended: [], waiting: [], rule };
   }
-  return { how: "unknown", why, ended: [] };
+  return { how: "unknown", why, ended: [], waiting: [] };
 }

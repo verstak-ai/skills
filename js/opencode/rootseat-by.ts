@@ -21,6 +21,7 @@ export interface SeatDoors {
   provisional?(slot: Slot, session: string): boolean;
   recorded?(slot: Slot, session: string): HeldSeat | null;
   claiming?(session: string): boolean;
+  resumeDeferred?(slot: Slot, session: string): Promise<unknown>;
   awaitReady(slot: Slot): Promise<void>;
   callThrough(
     slot: Slot,
@@ -110,6 +111,8 @@ export async function seatBy(
     try {
       await d.awaitReady(slot);
       if (slot.resume) await slot.resume;
+      // A return the bridge deferred to the first turn runs now, before a fresh stand (bbrun.ts).
+      if (slot.deferred && d.resumeDeferred) await d.resumeDeferred(slot, root);
       if (cancelled()) return { cancelled: true };
       const provisional = () => d.provisional?.(slot, root) === true;
       if (slot.holding && !d.claiming?.(root))

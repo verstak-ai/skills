@@ -2,8 +2,10 @@
 // case №4050): fold the raised tape into the registry, read the complete demands snapshot, settle
 // closed stops (our own and someone else's stop on demand of our seat — orchestra-foreign.ts),
 // extinguish empty compositions of our own launches, raise what the human's
-// launcher descriptions answer. An incomplete snapshot acts on nothing; without the machine's
-// consent nothing is raised or extinguished.
+// launcher descriptions answer. A graph the tact or the snapshot did not read is held alone —
+// no call of it raised, no stop of it ordered — and the fully read graphs are led (#8202); an
+// error of no graph acts on nothing; without the machine's consent nothing is raised or
+// extinguished.
 import { ORCHESTRA, type OrchestraWords } from "../delivery/index.ts";
 import { words } from "../shared/lang.ts";
 import type { OpenOrder } from "./demand-rows.ts";
@@ -18,6 +20,8 @@ import { markAbsent } from "./orchestra-reap-absent.ts";
 import { type Held, noHeld } from "./orchestra-reap-held.ts";
 import { roleRefusal } from "./orchestra-role.ts";
 import { readRuns, syncClosed, writeRuns } from "./orchestra-runs.ts";
+import { withoutRealms } from "./orchestra-runs-delta.ts";
+import type { TactFailure } from "./orchestra-scope.ts";
 import { readTape, realmCanon, type TactAct, type TactRead } from "./orchestra-tact.ts";
 import { cleanupEndedTrees } from "./orchestra-tree-clean.ts";
 
@@ -33,33 +37,58 @@ export function leadAct(
 ): TactAct {
   // Without consent the tape is not folded, so its cursors hold: the signals of our own
   // launches wait for the consent's return instead of being lost (#7514, #8202).
-  return async (reads, boundary, gone, invited) =>
-    admitted
-      ? { said: await lead(reads, boundary, gone, invited) }
-      : { said: [w().leadNotAdmitted()], hold: true };
+  return async (reads, boundary, gone, invited, failed) => {
+    if (!admitted) return { said: [w().leadNotAdmitted()], hold: true };
+    const unled: TactFailure[] = [];
+    return { said: await lead(reads, boundary, unled, failed ?? [], gone, invited), held: unled };
+  };
   async function lead(
     reads: TactRead[],
     boundary: string[],
+    unled: TactFailure[],
+    failed: string[],
     gone?: { gone: boolean },
     invited?: TactInvites,
   ): Promise<string[]> {
     // The leading half's start: the terminal-absent check starts nothing 10 s past it.
     const begun = Date.now();
-    const runs = readRuns(authDir);
-    for (const r of reads) foldTape(r.realm, r.signals as Record<string, unknown>[], runs);
+    const disk = readRuns(authDir);
+    let runs = disk;
+    const fold = (skip: Set<string>): void => {
+      for (const r of reads)
+        if (!skip.has(r.realm)) foldTape(r.realm, r.signals as Record<string, unknown>[], runs);
+    };
     const said: string[] = [];
     try {
       const owned: OpenOrder[] = [];
-      const demands = await readDemands(base, token, boundary, boundary, undefined, owned, invited);
-      if (!demands.complete) {
+      const read = reads.map((r) => r.realm);
+      const demands = await readDemands(base, token, read, read, undefined, owned, invited);
+      // A graph's own error holds that graph alone (#8202); an error of no graph — the orders,
+      // the connection, the snapshot — or no graph left whole leaves nothing to lead.
+      for (const e of demands.errors)
+        if (e.realm) unled.push({ realm: e.realm, code: `${e.source}:${e.code}` });
+      const unread = new Set([...failed, ...unled.map((h) => h.realm)]);
+      if (demands.errors.some((e) => !e.realm) || unled.length === read.length) {
+        fold(unread);
         said.push(
           w().leadIncomplete(demands.errors.map((e) => `${e.source}:${e.code}`).join(", ")),
         );
         return said;
       }
+      // A graph not read is frozen for the whole tact: its rows are out of sight of every step
+      // below — no expiry, stop, reap, close, cleanup or continuation — and lie as they lay.
+      runs = withoutRealms(authDir, disk, unread);
+      fold(unread);
+      const frozen = Object.entries(disk).filter(([, r]) => unread.has(r.realm));
+      const led = boundary.filter((r) => !unread.has(r));
+      demands.start = demands.start.filter((row) => !unread.has(String(row.realm)));
       // An order put between the open-orders read above and this one is absent from `owned`:
       // the run it marks stopping now waits for the next tact's read (review of №4050 [105]).
-      const foreign = await foreignStops(authDir, base, token, runs);
+      // An order naming a frozen seat is read again next tact, not consumed.
+      const frozenSeats = new Set(
+        frozen.map(([, r]) => r.standing_id).filter((s): s is string => !!s),
+      );
+      const foreign = await foreignStops(authDir, base, token, runs, frozenSeats);
       said.push(...foreign.said);
       said.push(...(await expireLaunches(runs, gone, undefined, undefined, held)));
       said.push(...settleStops(runs, owned, foreign.fresh));
@@ -94,17 +123,24 @@ export function leadAct(
       for (const r of launchers.refused)
         said.push(w().leadDescription(r.what, r.code, r.nodes?.join(", ")));
       const canon = realmCanon(base, token);
-      said.push(
-        ...(await raiseRows(
-          authDir,
-          demands.start,
-          launchers,
-          runs,
-          canon,
-          (row) => roleRefusal(base, token, row),
-          gone,
-        )),
-      );
+      // A frozen graph's live rows still hold their launchers' limit slots: in sight while
+      // raising (never written — out of this view's delta), out of sight again after it.
+      for (const [key, r] of frozen) runs[key] ??= r;
+      try {
+        said.push(
+          ...(await raiseRows(
+            authDir,
+            demands.start,
+            launchers,
+            runs,
+            canon,
+            (row) => roleRefusal(base, token, row, Object.values(runs)),
+            gone,
+          )),
+        );
+      } finally {
+        for (const [key, r] of frozen) if (runs[key] === r) delete runs[key];
+      }
       // The dormant rows take their turn after the new calls: a word in the case wakes the
       // continuation, a closed case or a passed window ends the sleep (#10995).
       said.push(
@@ -117,7 +153,7 @@ export function leadAct(
           gone,
           undefined,
           undefined,
-          boundary,
+          led,
         )),
       );
       writeRuns(authDir, runs);

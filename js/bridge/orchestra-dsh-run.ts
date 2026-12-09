@@ -55,6 +55,7 @@ export async function launchDsh(
           idle_due: run.idle_due,
           treeExit: run.tree?.exit,
           closed: run.closed,
+          process_end: run.process_end,
         }
       : undefined;
   const fail = (why: string, state: Run["state"] = "refused", snapshot = true): string => {
@@ -74,6 +75,7 @@ export async function launchDsh(
       run.n = slept.n;
       run.idle_due = slept.idle_due;
       run.closed = slept.closed ?? run.closed;
+      run.process_end = slept.process_end ?? run.process_end;
       if (run.tree) run.tree.exit = slept.treeExit ?? run.tree.exit;
       writeRuns(authDir, runs);
       return why;
@@ -105,6 +107,7 @@ export async function launchDsh(
     // so expireLaunches and the no-join stop judge the continuation by its own age.
     if (run.tree) run.tree.exit = undefined;
     delete run.closed;
+    delete run.process_end;
     run.at = new Date().toISOString();
     delete run.stop_outcome;
     delete run.order_id;

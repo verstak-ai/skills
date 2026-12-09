@@ -16,7 +16,9 @@ export function resolveInvite(
   source: Row,
   ls: Launchers,
   runs: Record<string, Run>,
-): { row: Row; own: Launcher } | { code: string } {
+  /** Whether a description reaches a repository as its launch would (checkoutFor). */
+  reach?: (l: Launcher, repository: string) => boolean,
+): { row: Row; own: Launcher; choice?: string } | { code: string } {
   const caller = authorOf(source);
   if (!caller) return { code: "caller_unknown" };
   // callers first, by any basis the author has; own after it — an incomparable own refuses
@@ -26,6 +28,7 @@ export function resolveInvite(
   const notAllowed = self == null ? "caller_unknown" : "caller_not_allowed";
   const launcher = text(source.launcher);
   let own: Launcher | undefined;
+  let choice: string | undefined;
   if (!missing(source.launcher)) {
     own = launcher ? ls.own.get(launcher) : undefined;
     if (!own) {
@@ -44,7 +47,7 @@ export function resolveInvite(
       return {
         code: local.length || self == null ? notAllowed : "launcher_missing",
       };
-    const candidates = admitted.filter((l) => {
+    let candidates = admitted.filter((l) => {
       const harnesses = missing(source.harness)
         ? Object.keys(l.harnesses)
         : [text(source.harness) ?? ""];
@@ -56,6 +59,18 @@ export function resolveInvite(
           (missing(source.model) || l.harnesses[h].models.includes(text(source.model) ?? "")),
       );
     });
+    // A description fits the role when it has a home for it or reaches the call's repository
+    // the way the launch would (checkoutFor, Orca's checkouts included) — a home of an unrelated
+    // role never blocks a launch the description can make (#10598).
+    if (candidates.some((l) => l.homes !== undefined)) {
+      const repository = text(source.repository);
+      candidates = candidates.filter(
+        (l) =>
+          homeOf(l, String(source.realm), Number(source.karta)) ||
+          (repository && (reach ? reach(l, repository) : !!l.checkouts[repository])),
+      );
+      if (!candidates.length) return { code: "launcher_missing" };
+    }
     // A single description can still explain an explicit invalid offer precisely; never replace it.
     if (!candidates.length && admitted.length === 1) own = admitted[0];
     else if (!candidates.length) {
@@ -72,8 +87,15 @@ export function resolveInvite(
                 ? "model_not_offered"
                 : "launcher_missing",
       };
-    } else if (candidates.length > 1) return { code: "launcher_ambiguous" };
-    else own = candidates[0];
+    } else {
+      candidates.sort((a, b) => {
+        if (a.seq !== undefined || b.seq !== undefined) return (b.seq ?? -1) - (a.seq ?? -1);
+        return (Date.parse(b.recordedAt ?? "") || 0) - (Date.parse(a.recordedAt ?? "") || 0);
+      });
+      own = candidates[0];
+      if (candidates.length > 1)
+        choice = `launcher ${own.launcher} selected: newest description${own.seq === undefined ? "" : ` #${own.seq}`}`;
+    }
   }
   const harnesses = Object.keys(own.harnesses).filter((h) => fits(own, h));
   if (missing(source.harness) && harnesses.length !== 1)
@@ -96,5 +118,5 @@ export function resolveInvite(
     (r) => r.launcher === own.launcher && LIVE.includes(r.state) && !markHolds(r),
   ).length;
   if (live >= own.limit) return { code: "limit_reached" };
-  return { own, row: { ...source, launcher: own.launcher, harness, model } };
+  return { own, row: { ...source, launcher: own.launcher, harness, model }, choice };
 }

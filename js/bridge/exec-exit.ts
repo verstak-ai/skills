@@ -8,7 +8,9 @@ import { bindExecRaised } from "./exec-raised.ts";
 import { goDormant } from "./orchestra-dsh-dormant.ts";
 import { endDshUnseated, observeDsh } from "./orchestra-dsh-proc.ts";
 import { foreignStops } from "./orchestra-foreign.ts";
+import { processEnd } from "./orchestra-process-end.ts";
 import { LIVE, readRuns, type Run, runIdentity, writeRuns } from "./orchestra-runs.ts";
+import { opencodeSleepable } from "./orchestra-sleepable.ts";
 import { cleanupEndedTrees } from "./orchestra-tree-clean.ts";
 
 export const exitClientId = (r: Run): string =>
@@ -42,9 +44,11 @@ export async function observeExec(
     if (!(r.exec?.exit || r.tree?.exit) && (r.dsh ? await observeDsh(r) : await execExited(r))) {
       const latest = readRuns(authDir)[key];
       if (!latest || runIdentity(latest) !== identity) continue;
-      if (r.exec) r.exec.exit = new Date().toISOString();
-      if (r.tree) r.tree.exit = new Date().toISOString();
+      const at = new Date().toISOString();
+      if (r.exec) r.exec.exit = at;
+      if (r.tree) r.tree.exit = at;
       r.closed = "client_exited";
+      r.process_end ??= processEnd(r, at);
       writeRuns(authDir, runs);
     }
   }
@@ -108,6 +112,10 @@ async function finishExits(
       await goDormant(base, token, r, boundary);
       writeRuns(authDir, runs);
       await cleanupEndedTrees(authDir, runs);
+      continue;
+    }
+    if (opencodeSleepable(r) && (await goDormant(base, token, r, boundary))) {
+      writeRuns(authDir, runs);
       continue;
     }
     // A failed, expired or refused order after the exact terminal exited (Orca may refuse closing

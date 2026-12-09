@@ -63,17 +63,45 @@ export async function terminalOf(pid: number): Promise<TerminalRead> {
   return { terminal: found ? found.slice(KEY.length) : null };
 }
 
-/** Whether a live seat stands in this terminal, by the daemon's own sessions; one holder not
- * read makes the answer unknown unless another is seen holding it. */
+/** Whether a live seat stands in this terminal, by the daemon's own sessions — every seat of
+ * every holder seen in it, the terminal and the way out (case №6388); one holder not read makes
+ * the answer unknown unless another is seen holding it. */
 export const heldBy =
   (holders: () => SeatHolder[], terminalOfPid = terminalOf): Held =>
   async (terminal) => {
     let unknown: string | null = null;
+    const seats = new Set<string>();
     for (const h of holders()) {
       if (!h.seats.length) continue;
       const read = await terminalOfPid(h.pid);
       if ("refused" in read) unknown ??= read.refused;
-      else if (read.terminal === terminal) return `client_holds_seat ${h.seats[0]!}`;
+      else if (read.terminal === terminal) for (const s of h.seats) seats.add(s);
     }
+    if (seats.size)
+      // Sorted: the word is the set of holders, not the order the daemon lists them in.
+      return `client_holds_seat ${[...seats].sort().join(", ")} in terminal ${terminal} — to free it: revoke or stop that seat (the bridge's \`stop <seat>\`), or close the terminal`;
     return unknown ? `client_hold_unknown (${unknown})` : null;
   };
+
+/** What a tact last said of each run's kept terminal: a word goes once per change (case №6388). */
+const told = new Map<string, string>();
+
+/**
+ * The row of a run whose terminal a live seat holder keeps — the run's own seat named — said
+ * only when it differs from what the last tact said of this run; `kept` null — the run is free
+ * again, a later hold is said anew.
+ */
+export function sayHeld(
+  said: string[],
+  r: { realm: string; room: string; invite: number; standing_id?: string },
+  kept: string | null,
+  row: (why: string) => string,
+  cause: string,
+): void {
+  const key = `${r.realm}|${r.room}|${r.invite}`;
+  if (!kept) return void told.delete(key);
+  const line = row(`${cause}, ${kept}; the run's seat ${r.standing_id ?? "none"}`);
+  if (told.get(key) === line) return;
+  told.set(key, line);
+  said.push(line);
+}

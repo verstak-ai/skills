@@ -46,6 +46,8 @@ export interface CaseEntry {
   to_karta_node_id: string | null;
   in_reply_to: number | null;
   author_standing_id: string | null;
+  author_karta_node_id: string | null;
+  author_user_id: string | null;
   author: string | null;
   key: string | null;
   verdict: string | null;
@@ -53,6 +55,20 @@ export interface CaseEntry {
   aborted: boolean;
   /** The left's own reason, from payload (revoked, expired, unheard). */
   reason: string | null;
+  /** The left seat's role and the account that ended it, from payload karta.id and by.user. */
+  karta_id: string | null;
+  by_user: string | null;
+  /** The seat whose session revoked it, from payload by.id: absent — no seat's session did. */
+  by_standing: string | null;
+  /** The seat the left seat was raised next to, from payload satellite_of: absent — none. */
+  satellite_of: string | null;
+  /** Who ended the seat (nks-api f55a8162, #4949): self — by its socket's token (a stop, a
+   * harness event, the bridge's life check), person — a human or the front; absent — the platform. */
+  ended_by: string | null;
+  /** The seat's end reason: gone, silent, session_ended; absent — none of its own. */
+  ended_reason: string | null;
+  /** The harness event that ended it (process_died, session_closed…), only for an end by event. */
+  harness_event: string | null;
   /** A platform invite's cause and the seat whose end opened it, from payload (ownerless). */
   cause: string | null;
   gone_standing: string | null;
@@ -61,6 +77,9 @@ export interface CaseEntry {
 const text = (v: unknown): string | null => (typeof v === "string" && v ? v : null);
 const number = (v: unknown): number | null =>
   typeof v === "number" && Number.isSafeInteger(v) && v > 0 ? v : null;
+const record = (v: unknown): Record<string, unknown> =>
+  v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+const field = (v: unknown, k: string): string | null => text(record(v)[k]);
 
 function entryOf(v: unknown): CaseEntry {
   if (!v || typeof v !== "object" || Array.isArray(v)) throw new Error("invalid_entry");
@@ -68,14 +87,7 @@ function entryOf(v: unknown): CaseEntry {
   const n = number(e.id);
   const kind = text(e.kind);
   if (!n || !kind) throw new Error("invalid_entry");
-  const payload = e.payload;
-  const line =
-    e.line && typeof e.line === "object" && !Array.isArray(e.line)
-      ? (e.line as Record<string, unknown>)
-      : {};
-  const p = (
-    payload && typeof payload === "object" && !Array.isArray(payload) ? payload : {}
-  ) as Record<string, unknown>;
+  const p = record(e.payload);
   return {
     n,
     kind,
@@ -83,12 +95,22 @@ function entryOf(v: unknown): CaseEntry {
     to_karta_node_id: text(e.to_karta_node_id),
     in_reply_to: number(e.in_reply_to),
     author_standing_id: text(e.author_standing_id),
+    author_karta_node_id: text(e.author_karta_node_id),
+    author_user_id: text(e.author_user_id),
     author: text(e.author),
-    key: text(line.key),
-    verdict: text(line.verdict),
+    key: field(e.line, "key"),
+    verdict: field(e.line, "verdict"),
     body_pending: e.body_pending === true,
     aborted: e.aborted === true,
     reason: text(p.reason),
+    karta_id: field(p.karta, "id"),
+    by_user: field(p.by, "user"),
+    by_standing: field(p.by, "id"),
+    // Only the shape LAB writes — a non-empty id string; any other shape counts as absent.
+    satellite_of: text(p.satellite_of),
+    ended_by: text(p.ended_by),
+    ended_reason: text(p.ended_reason),
+    harness_event: text(p.harness_event),
     cause: text(p.cause),
     gone_standing: text(p.gone_standing),
   };

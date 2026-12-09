@@ -2,12 +2,14 @@
 // case №677): the channel ends by its dead socket's own token — the end event (endreport.ts)
 // ends every seat the channel carries, main and beside, except those another live channel holds,
 // and only while {token} is still current: the check and the end in one transaction, so a holder
-// who took the name in the window keeps it. Its 200 lists the seats really ended. A run with no
+// who took the name in the window keeps it. Its 200 lists the seats really ended; the vest's
+// reason bridge_input_closed leaves them waiting on the api for the holder (#12730). A run with no
 // socket of its main seat closes by the board's check and a revoke by name.
 import { revokeOwnPlaces } from "./caseexit.ts";
 import { dropConfirmed, seatKeyOf, stillOwn } from "./deadseat.ts";
 import { reportEnd } from "./endreport.ts";
 import { dropOwnHoldRecord } from "./holdrecord.ts";
+import { noteEnded } from "./prevrole.ts";
 import { log } from "./streams.ts";
 import { type Standing } from "./transport.ts";
 
@@ -41,12 +43,31 @@ export function endedOf(body: string): string[] {
 }
 
 /** The board's check and a revoke by name, the seats beside first (revokeOwnPlaces). */
-async function closeByBoard(places: Standing[], status: string | null, say: () => void) {
+async function closeByBoard(
+  places: Standing[],
+  status: string | null,
+  say: () => void,
+  mainKey: string | null,
+) {
   const own: Standing[] = [];
   for (const s of places) if (await stillOwn(s, status)) own.push(s);
   if (!own.length) return;
   say();
-  dropConfirmed(own, (await revokeOwnPlaces(own)).revoked);
+  const left = dropConfirmed(own, (await revokeOwnPlaces(own)).revoked);
+  markMain(
+    own.filter((s) => !left.includes(s)),
+    mainKey,
+  );
+}
+
+/**
+ * The session's main seat — by its own hold identity, never the first seat left — ended by this
+ * window: its role waits for the same session (prevrole.ts). Reclaimed or held elsewhere, it is
+ * not among the ended: no mark.
+ */
+function markMain(ended: Standing[], mainKey: string | null): void {
+  const main = mainKey ? ended.find((s) => seatKeyOf(s) === mainKey) : undefined;
+  if (main) noteEnded(main, "process_died");
 }
 
 /**
@@ -60,6 +81,7 @@ export function settleStopped(
   ids: Map<string, string | null>,
   ended: string[],
   why: string,
+  waiting: string[] = [],
 ): Standing[] {
   const idOf = (s: Standing): string | null => ids.get(seatKeyOf(s)) ?? null;
   const unclaimed = ended.filter((id) => !places.some((s) => idOf(s) === id));
@@ -72,7 +94,9 @@ export function settleStopped(
       log(`${key} ended by its dead socket's token (${why})`);
       dropOwnHoldRecord(key, socket);
       done.push(s);
-    } else if (id || unclaimed.length === 0)
+    } else if (id && waiting.includes(id))
+      log(`${key}: waits on the api for its holder's return (#12730) — its hold record kept`);
+    else if (id || unclaimed.length === 0)
       log(
         `${key}: not among the stop's ended seats — another live channel holds it; its hold record untouched`,
       );
@@ -104,14 +128,15 @@ export async function closeDeadSeats(
   main: { seat: Standing; socket: string } | null,
   status: string | null,
   ids: Map<string, string | null>,
+  mainKey: string | null = null,
 ): Promise<void> {
   const say = (): void =>
     log(`the agent's session ended without an announced absence — closing its seats (#7493)`);
-  if (!main) return closeByBoard(places, status, say);
-  const { how, why, ended } = await reportEnd(main.socket, "process_died");
+  if (!main) return closeByBoard(places, status, say, mainKey);
+  const { how, why, ended, waiting } = await reportEnd(main.socket, "process_died");
   if (how === "stopped") {
     say();
-    settleStopped(places, main.socket, ids, ended, why);
+    markMain(settleStopped(places, main.socket, ids, ended, why, waiting), mainKey);
     return;
   }
   if (how === "moved") return settleMoved(places, main.seat, main.socket);
