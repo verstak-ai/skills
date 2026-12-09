@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.11.0](https://github.com/verstak-ai/skills/compare/v4.10.0...v4.11.0) (2026-12-09)
+
+
+### Features
+
+* the bridge core synced to the sibling's 8.23.0 — session_ended and named sessions, OpenCode continuation, an incomplete orchestrator tact leads the other graphs; the corpus takes Red before code, woven with two exemplars, a kriya's sides among live phenomena, the Architect rung by the asker's holon ([#481](https://github.com/verstak-ai/skills/issues/481)) ([051c1d6](https://github.com/verstak-ai/skills/commit/051c1d64f1a3d6f70f7f4af7483c7f83f2032a41))
+
 ## [4.10.0](https://github.com/verstak-ai/skills/compare/v4.9.1...v4.10.0) (2026-12-05)
 
 
