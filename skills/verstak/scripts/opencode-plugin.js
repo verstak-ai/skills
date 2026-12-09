@@ -221,7 +221,7 @@ var QUESTION_SCOPE = "repo";
 var SPAWNED_FOR_ENV = envName("SPAWNED_FOR");
 
 // js/delivery/version.ts
-var VERSION = "4.12.0";
+var VERSION = "4.13.0";
 var BUILD_MARK = "verstak-build";
 
 // js/delivery/words/asks.ts
@@ -279,8 +279,8 @@ function personCard(f, head2) {
   );
   if (!d.fronts.length && !d.malformed) fronts.push("taken by no front");
   if (d.malformed) fronts.push(`malformed fronts: ${d.malformed}`);
-  const read = !d.read || d.read === "unknown" ? "unknown" : d.read;
-  return [head2, who, ...lastAct, ...fronts, `read: ${read}`].join("; ");
+  const read2 = !d.read || d.read === "unknown" ? "unknown" : d.read;
+  return [head2, who, ...lastAct, ...fronts, `read: ${read2}`].join("; ");
 }
 function clockNotice(kind2, f) {
   const unknown = "unknown";
@@ -970,6 +970,9 @@ function namedFetch(input, init = {}) {
 }
 
 // js/shared/api/door.ts
+function areaRoot(base, area) {
+  return `${base}/${area}/v1`;
+}
 function apiBase(socketUrl) {
   return httpOrigin(socketUrl) + "/api";
 }
@@ -1780,7 +1783,7 @@ var cardRepeatText = (frame) => {
   if (frame.repeat !== true) return "";
   return words(FRAME_TEXT).cardRepeat(repeatNumber(frame.repeat_n));
 };
-var orNull = (v, read) => v === null || v === void 0 ? null : read(v) ?? void 0;
+var orNull = (v, read2) => v === null || v === void 0 ? null : read2(v) ?? void 0;
 function card(value) {
   const c = rec(value);
   const r = rec(c.room);
@@ -3307,17 +3310,17 @@ function takeLostMarker(authDir2, home) {
     return null;
   }
   const mine = tagOf(home);
-  const read = [];
+  const read2 = [];
   for (const f of files) {
     const tag = tagIn(f);
     if (tag !== null && tag !== mine) continue;
     if (otherLive(f, join8(authDir2, f))) continue;
     const lost = readOwn(join8(authDir2, f), tag, home);
-    if (lost) read.push({ tagged: tag !== null, lost });
+    if (lost) read2.push({ tagged: tag !== null, lost });
   }
   const eraOf2 = (e, lost) => e.stoodAt ?? (Date.parse(lost.at) || 0);
   const best = /* @__PURE__ */ new Map();
-  for (const { tagged, lost } of read) {
+  for (const { tagged, lost } of read2) {
     const stale = !(Date.now() - Date.parse(lost.at ?? "") < LEGACY_MS);
     for (const e of lost.entries ?? []) {
       if (!e?.session || e.moved && stale) continue;
@@ -3869,16 +3872,16 @@ function createArchive(ctx, d) {
       const k = known.get(session);
       if (k) return k === true ? void 0 : k;
       if (stopArchived(session)) return;
-      const read = ctx.session.get({ sessionID: session }).then(
+      const read2 = ctx.session.get({ sessionID: session }).then(
         (info) => {
-          if (known.get(session) !== read) return;
+          if (known.get(session) !== read2) return;
           known.set(session, true);
           if (archivedIn(info) && !stopArchived(session)) note2(session);
         },
-        () => void (known.get(session) === read && known.delete(session))
+        () => void (known.get(session) === read2 && known.delete(session))
       );
-      known.set(session, read);
-      return read;
+      known.set(session, read2);
+      return read2;
     },
     /** The directory a root seats in; an archived or reading session has none (rootseat.ts). */
     async directoryOf(session) {
@@ -3922,7 +3925,7 @@ function secretOf(url) {
     return null;
   }
 }
-var muxUrlOf = (socketUrl) => `${apiBase(socketUrl).replace(/^http/, "ws")}/channel/mux`;
+var muxUrlOf = (socketUrl) => `${areaRoot(apiBase(socketUrl), "places").replace(/^http/, "ws")}/channel/mux`;
 
 // js/shared/server-choice.ts
 import { readFileSync as readFileSync10 } from "node:fs";
@@ -5759,9 +5762,6 @@ ${mark}`);
   return null;
 }
 
-// js/bridge/holdwords.ts
-var holdWords = () => words(HOLD);
-
 // js/bridge/client.ts
 var clientInfo = () => state2.initParams?.clientInfo;
 function harnessName() {
@@ -5816,12 +5816,6 @@ function dropAllExtras(reason2, forget2, own = false, ended2 = false) {
   if (forget2) state2.places = [];
 }
 
-// js/bridge/away.ts
-var A = scoped(() => ({ away: false }));
-
-// js/bridge/bbrun.ts
-var T3 = scoped(() => ({ turned: false }));
-
 // js/bridge/refusal.ts
 function refusalOf(reply) {
   const r = reply?.result?._meta?.[serverProtocol.refusal];
@@ -5854,7 +5848,7 @@ var M = scoped(() => ({
   handed: /* @__PURE__ */ new Map(),
   refused: /* @__PURE__ */ new Set()
 }));
-var T4 = scoped(() => ({ handed: /* @__PURE__ */ new Set(), taken: /* @__PURE__ */ new Set(), refused: false }));
+var T3 = scoped(() => ({ handed: /* @__PURE__ */ new Set(), taken: /* @__PURE__ */ new Set(), refused: false }));
 
 // js/bridge/muxsub.ts
 var EVERY = /* @__PURE__ */ Symbol("every seat");
@@ -6012,6 +6006,15 @@ onFellBack(
     if (!st.ok) log(`busy line held for the dispatcher not posted: ${st.body}`);
   })
 );
+
+// js/bridge/holdwords.ts
+var holdWords = () => words(HOLD);
+
+// js/bridge/away.ts
+var A = scoped(() => ({ away: false }));
+
+// js/bridge/bbrun.ts
+var T4 = scoped(() => ({ turned: false }));
 
 // js/bridge/orderjournal.ts
 var KEEP_MS2 = 24 * 36e5;
@@ -10075,7 +10078,7 @@ function createCompaction(doors3) {
   const W6 = () => words(COMPACTION);
   const pending3 = /* @__PURE__ */ new Map();
   const seated2 = (s) => doors3.closed(s) ? null : doors3.placeOf(s);
-  const read = (s) => {
+  const read2 = (s) => {
     let rules;
     try {
       rules = doors3.slice(s);
@@ -10093,7 +10096,7 @@ function createCompaction(doors3) {
       const p = seated2(s);
       if (!p) return;
       req.system.push({ type: "text", text: W6().keep(p.karta, p.name, p.realm) });
-      if (!pending3.has(s)) pending3.set(s, { rules: read(s) });
+      if (!pending3.has(s)) pending3.set(s, { rules: read2(s) });
     },
     /** The "context" hook: the first eligible request after a compaction carries the complete word. */
     async tell(req) {
@@ -10105,7 +10108,7 @@ function createCompaction(doors3) {
         return;
       }
       if (!doors3.placeOf(s)) return;
-      if (generation.rules === void 0) generation.rules = read(s);
+      if (generation.rules === void 0) generation.rules = read2(s);
       const rules = generation.rules;
       let text4;
       try {
