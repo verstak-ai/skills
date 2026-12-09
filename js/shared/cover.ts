@@ -18,6 +18,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { COVER, ROOT_SEAT } from "../delivery/index.ts";
+import { bindingDataToMap, readDirectBinding } from "./binding.ts";
 import { coverBlock, foreignBlock, frontMatter, stamped } from "./coverblock.ts";
 import { graphOfSlot } from "./graphslot.ts";
 import { words } from "./lang.ts";
@@ -39,6 +40,8 @@ export interface CoverForm {
 
 /** A delivery's cover: the file, its root key, the flat forms by language, another delivery's stamp. */
 export interface CoverKeys {
+  readonly bindingFile?: string;
+  readonly noMigrate?: boolean;
   readonly file: string;
   readonly root: string;
   readonly forms: Readonly<Record<string, CoverForm>>;
@@ -143,6 +146,13 @@ export function seatOfPairs(pairs: Map<string, string>, cover: CoverKeys = COVER
 
 /** The cover of a directory. */
 export function readCover(dir: string, cover: CoverKeys = COVER): Cover {
+  if (cover.bindingFile) {
+    const bound = readDirectBinding(dir, cover);
+    if (bound) {
+      const file = bound.source === "file" ? cover.bindingFile : cover.file;
+      return seatOfBlock(bound.raw ?? bindingDataToMap(bound.data), { ...cover, file });
+    }
+  }
   let text: string;
   try {
     text = readFileSync(join(dir, cover.file), "utf8");

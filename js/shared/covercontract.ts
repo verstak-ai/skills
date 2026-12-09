@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { CONTRACT_SUPPORT, CONTRACT_WORDS, COVER } from "../delivery/index.ts";
+import { readDirectBinding } from "./binding.ts";
 import { type CoverKeys, formOf, stampOf } from "./cover.ts";
 import { coverBlock, frontMatter, repeatedKeys } from "./coverblock.ts";
 import { type Lang, wordsIn } from "./lang.ts";
@@ -49,8 +50,9 @@ export function contractWarning(c: CoverContract, lang?: Lang): string | null {
 }
 
 export function repoContractWarning(dir: string, lang?: Lang): string | null {
+  if (readDirectBinding(dir)) return null;
   const root = repoRoot(dir);
-  if (!root) return null;
+  if (!root || readDirectBinding(root)) return null;
   try {
     return contractWarning(contractOf(readFileSync(join(root, COVER.file), "utf8")), lang);
   } catch {

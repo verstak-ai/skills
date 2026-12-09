@@ -3,13 +3,9 @@
 // start word (the delivery's start ritual, #9341) and the memory guard's message (their samples: skills/verstak/references/
 // align-hooks.md, held byte for byte by js/tests/prepare.test.mjs), and what is left to the model.
 import type { Lang } from "../lang.ts";
+import { type PrepareAddr, RITUAL_START } from "./ritualstart.ts";
 
-/** The cover's addresses the start hook names; the graph always. */
-export interface PrepareAddr {
-  graph: string;
-  holon?: string;
-  role?: string;
-}
+export type { PrepareAddr };
 
 /** What is left to the model, by the answer item's key. */
 export type PrepareLeft =
@@ -49,27 +45,25 @@ export interface PrepareWords {
   head: (kind: "done" | "kept" | "left") => string;
 }
 
-// A ritual the repository holds as its own while the delivery carries it: taking it off is the
-// transition to align contract 11 (graph @nks/nks-dev, nodes #9341, #9319); branches of other
+// A ritual the repository holds as its own while the delivery carries it: taking it off is align's
+// transition, on the person's word (graph @nks/nks-dev, nodes #9341, #9319); branches of other
 // kinds in the same script stay.
 const RITE = (what: string): string =>
-  `the repository's own ${what} in .claude/settings.json — the delivery carries the rituals and keeps silent beside its own: take it off once the delivery's replacement is verified, never by the contract's number, and in a script with branches of other kinds only this one's branch (align, Step 4, the transition)`;
+  `the repository's own ${what} in .claude/settings.json — the delivery carries the rituals and keeps silent beside its own: take it off on the person's word once the delivery's replacement is verified, and in a script with branches of other kinds only this one's branch (align, Step 4, the transition)`;
 
 export const PREPARE: Readonly<Record<Lang, PrepareWords>> = {
   en: {
     usage: () =>
-      "usage: prepare [--dir <repo>] [--graph rN] [--holon N] [--agent-role N] [--contract N] [--stamp YYYY-MM-DD] [--case N] [--json]\n",
+      "usage: prepare [--dir <folder>] [--graph <@handle/slug|rN>] [--holon N] [--agent-role N] [--mode repo|stealth|registry] [--ensure] [--name <name>] [--mute-onboard|--unmute-onboard] [--global] [--json]\n",
     badArg: (flag, value) => `${flag}: "${value}" is not the right form; see prepare --help`,
-    notRepo: (dir) => `${dir} is not a git repository: nothing to prepare, nothing written`,
+    notRepo: (dir) => `${dir} is not an existing directory: nothing to prepare, nothing written`,
     foreign: (file) =>
       `${file} carries another delivery's cover: switching deliveries is the person's call, nothing written`,
     unparsed: (file) => `${file} does not parse: nothing written`,
     reality: (caseNo) =>
       `# Reality — what a claim is checked against\n\nCarriers not yet established${caseNo ? `; alignment case #${caseNo}` : ""}. Until they are, behavioural claims are not accepted.\n`,
-    start: ({ graph, holon, role }) =>
-      `Load the verstak skill (/verstak) and run its Start section before anything else. Cover: graph ${graph}${holon ? `, holon #${holon}` : ""}${role ? `, role #${role}` : ""}.`,
-    guard: (graph, section = "Persistence") =>
-      `BLOCKED: local agent memory is forbidden entirely, not by category (AGENTS.md${section ? `, ${section}` : ""}). Route the fact: repo conventions / code facts → AGENTS.md; project state, this repo's servers and dated duties → the project graph ${graph}; a user-scoped fact no project owns → personal mind through the minding method of the verstak skill. This dir stays frozen: nothing is written here.`,
+    start: (a) => RITUAL_START.en.start(a),
+    guard: (g, sec, l) => RITUAL_START.en.guard(g, sec, l),
     left: (item, keys) =>
       ({
         "cover.repeat": `the key ${keys} stands twice in the front matter of AGENTS.md; strict YAML refuses it and AGENTS.md is untouched: keep one value and run prepare again`,
@@ -91,7 +85,7 @@ export const PREPARE: Readonly<Record<Lang, PrepareWords>> = {
         "hook.push": RITE("push hook"),
         "hook.merge": RITE("merge hook"),
         "opencode.rituals":
-          "the repository's own rituals plugin in .opencode/plugins — the delivery carries the rituals and keeps silent beside it: take it off once the delivery's replacement is verified, never by the contract's number, and if it carries branches of other kinds (a merge gate and the like) take off only start, push, merge and the memory guard and keep the rest in a file whose name lacks \"ritual\" (align, Step 4, the transition)",
+          "the repository's own rituals plugin in .opencode/plugins — the delivery carries the rituals and keeps silent beside it: take it off on the person's word once the delivery's replacement is verified, and if it carries branches of other kinds (a merge gate and the like) take off only start, push, merge and the memory guard and keep the rest in a file whose name lacks \"ritual\" (align, Step 4, the transition)",
       })[item],
     unread: (item, hook) =>
       item === "hook.guard"

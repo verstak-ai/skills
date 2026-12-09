@@ -1,51 +1,74 @@
-// `prepare`: the repository made ready for the agent in one call, without a model (graph
-// @nks/nks-dev, node #9319; the cover's form — #9316). The cover, the stubs and the guard are
-// written where they are missing, never over what stands; a repeat changes nothing. The holon
-// and the role the cover lacks are read from the graph by origin when the bridge has a key
-// (preparegraph.ts, #9325); without one — no network, as before.
-// The answer names what was done, what already stood and what is left to the model; the exit code
-// says the same: 0 — nothing left, 3 — something left, 1 — refused and nothing written, 2 — usage.
-import { COVER, PREPARE, type PrepareLeft } from "../delivery/index.ts";
-import { coverBlock, type CoverData, ritualsOf } from "../shared/coverblock.ts";
+// `prepare`: attach any workspace folder (git with origin, git without origin, non-git folder,
+// or subfolder under an attached parent -> subholon) via COVER.bindingFile or home registry, without
+// touching AGENTS.md, CLAUDE.md, REALITY.md, or repo-local harness settings (graph @nks/nks-dev,
+// nodes #12877, #12884, #12885). Also toggles per-folder or global onboarding invite opt-out.
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { COVER, LANGS, PREPARE, type PrepareLeft } from "../delivery/index.ts";
+import { bindingDataToMap } from "../shared/binding.ts";
+import { coverBlock, ritualsOf } from "../shared/coverblock.ts";
 import { repoContractWarning } from "../shared/covercontract.ts";
+import { setOnboardMuted } from "../shared/folderreg.ts";
 import { setLang, words } from "../shared/lang.ts";
 import {
-  checkOpencode,
-  coverText,
-  repoRoot,
-  repositoryOf,
-  writeAgents,
-  writeClaude,
-  writeReality,
+  deriveFolderTitle,
+  detectExistingMode,
+  inspectGeometry,
+  isExistingDir,
+  mergeBinding,
+  persistBinding,
+  type PrepareMode,
 } from "./preparefiles.ts";
 import { fromGraph } from "./preparegraph.ts";
-import { type Outcome, prepareHooks } from "./preparehooks.ts";
-import { prepareQuestionPolicy } from "./preparequestions.ts";
+import { type Outcome } from "./preparehooks.ts";
+import { checkOpencode, foreignCoverRefusal, reportLegacyClaudeHooks } from "./preparelegacy.ts";
 
 const FORMS: Record<string, RegExp> = {
   "--dir": /./,
-  "--graph": /^r\d+$/,
+  "--graph": /^(?:r\d+|@[\w.-]+\/[\w.-]*\w)$/,
   "--holon": /^\d+$/,
   "--agent-role": /^\d+$/,
+  "--mode": /^(?:repo|stealth|registry)$/,
+  "--name": /./,
   "--contract": /^\d+$/,
   "--stamp": /^\d{4}-\d{2}-\d{2}$/,
   "--case": /^\d+$/,
-  "--lang": /^(en|ru)$/,
+  "--lang": new RegExp(`^(${LANGS.join("|")})$`),
 };
 
-type Args = { json: boolean; help: boolean; flags: Record<string, string> };
+type Args = {
+  json: boolean;
+  help: boolean;
+  ensure: boolean;
+  mute: "mute" | "unmute" | null;
+  global: boolean;
+  exclude: boolean;
+  flags: Record<string, string>;
+};
 
-/** The flags and their values; a wrong form or an unknown flag — the words why. */
 function parse(argv: string[]): Args | { bad: string } {
-  const a: Args = { json: false, help: false, flags: {} };
+  const a: Args = {
+    json: false,
+    help: false,
+    ensure: false,
+    mute: null,
+    global: false,
+    exclude: false,
+    flags: {},
+  };
   for (let i = 0; i < argv.length; i++) {
     const f = argv[i] as string;
     if (f === "--json") a.json = true;
     else if (f === "--help" || f === "-h") a.help = true;
+    else if (f === "--ensure") a.ensure = true;
+    else if (f === "--mute-onboard") a.mute = "mute";
+    else if (f === "--unmute-onboard") a.mute = "unmute";
+    else if (f === "--global") a.global = true;
+    else if (f === "--exclude" || f === "--stealth") a.exclude = true;
     else {
       const v = argv[++i] ?? "";
-      const form = FORMS[f];
-      if (!form || !form.test(v)) return { bad: f };
+      if (!FORMS[f]?.test(v)) return { bad: f };
       a.flags[f] = v;
     }
   }
@@ -82,66 +105,121 @@ export async function runPrepare(argv: string[]): Promise<void> {
   if (a.help) return void process.stdout.write(W.usage());
   const f = a.flags;
   const dir = f["--dir"] ?? process.cwd();
-  const root = repoRoot(dir);
-  if (!root) return say(json, 1, { refused: W.notRepo(dir) });
-  const warning = repoContractWarning(root);
+  if (!isExistingDir(dir)) return say(json, 1, { refused: W.notRepo(dir) });
 
-  const given: CoverData = {
-    graph: f["--graph"],
-    holon: f["--holon"],
-    agent_role: f["--agent-role"],
-    contract: f["--contract"],
-    stamp: f["--contract"] ? (f["--stamp"] ?? new Date().toISOString().slice(0, 10)) : f["--stamp"],
-  };
-  let cover = coverText(root, given);
-  if ("why" in cover) return say(json, 1, { refused: cover.why });
-  // Addresses the cover lacks, from the graph by origin (#9325): none found — the model's way.
-  const repository = repositoryOf(root);
-  const { graph, holon, agent_role } = cover.data;
-  const derived =
-    graph && repository && (!holon || !agent_role) && !cover.repeated.length
-      ? await fromGraph(String(graph), repository, holon ? String(holon) : undefined)
-      : {};
-  setLang(lang >= 0 ? argv[lang + 1] : undefined); // the server's config set its own language
-  W = words(PREPARE);
-  if (derived.holon || derived.agent_role) {
-    cover = coverText(root, { ...given, ...derived, ...(agent_role ? { agent_role } : {}) });
-    if ("why" in cover) return say(json, 1, { refused: cover.why });
+  if (a.mute) {
+    const muted = a.mute === "mute";
+    setOnboardMuted(a.global ? null : dir, muted);
+    return say(json, 0, {
+      dir,
+      muted,
+      global: a.global,
+      done: [muted ? "onboard.muted" : "onboard.unmuted"],
+      kept: [],
+      left: [],
+    });
   }
 
+  const foreign = foreignCoverRefusal(dir);
+  if (foreign) return say(json, 1, { refused: foreign });
+
+  const geom = inspectGeometry(dir);
+  const rootOrDir = geom.gitTop ?? geom.dir;
+  const warning = repoContractWarning(rootOrDir);
+  if (
+    warning &&
+    !f["--graph"] &&
+    !f["--contract"] &&
+    !existsSync(join(rootOrDir, COVER.bindingFile))
+  ) {
+    const out: Outcome = { done: [], kept: [COVER.file], left: [] };
+    let legacyBlock: Map<string, string> | null = null;
+    try {
+      legacyBlock = coverBlock(readFileSync(join(rootOrDir, COVER.file), "utf8"), COVER.root);
+    } catch {}
+    const legacyCover = Object.fromEntries(legacyBlock ?? []);
+    reportLegacyClaudeHooks(rootOrDir, ritualsOf(legacyBlock ?? new Map()).on, out);
+    checkOpencode(rootOrDir, out);
+    const listed = (ks?: string[]) => ks?.map((k) => `'${k}'`).join(", ");
+    const left = out.left.map((item: PrepareLeft) => ({
+      item,
+      why: out.named?.[item]
+        ? W.unread(item, out.named[item])
+        : W.left(item, listed(item === "cover.rituals" ? out.rituals : out.repeated)),
+    }));
+    return say(json, left.length ? 3 : 0, {
+      repo: rootOrDir,
+      dir: geom.dir,
+      warnings: [warning],
+      cover: legacyCover,
+      done: out.done,
+      kept: out.kept,
+      left,
+    });
+  }
+  const mode: PrepareMode =
+    (f["--mode"] as PrepareMode | undefined) ?? (a.exclude ? "stealth" : detectExistingMode(geom));
+  const initial = mergeBinding(
+    geom.dir,
+    {
+      graph: f["--graph"] ?? geom.parentGraph,
+      ...(geom.repository ? { repository: geom.repository } : {}),
+      ...(geom.subpath ? { subpath: geom.subpath } : {}),
+      holon: f["--holon"],
+      agent_role: f["--agent-role"],
+    },
+    mode,
+  );
+
+  const needLookup =
+    !!initial.graph &&
+    (!initial.holon || !initial.agent_role) &&
+    (!!geom.repository || !!geom.subpath || a.ensure);
+  const derived = needLookup
+    ? await fromGraph({
+        graph: String(initial.graph),
+        repository: geom.repository,
+        subpath: geom.subpath,
+        holon: initial.holon,
+        parentHolon: geom.parentHolon,
+        parentRole: geom.parentRole,
+        ensure: a.ensure,
+        title: f["--name"] ?? deriveFolderTitle(geom.dir),
+      })
+    : {};
+  setLang(lang >= 0 ? argv[lang + 1] : undefined);
+  W = words(PREPARE);
+
+  const finalData = mergeBinding(
+    geom.dir,
+    {
+      ...initial,
+      ...derived,
+      ...(initial.agent_role ? { agent_role: initial.agent_role } : {}),
+    },
+    mode,
+  );
   const out: Outcome = { done: [], kept: [], left: [] };
-  const d = cover.data;
-  const addr = d.graph
-    ? {
-        graph: String(d.graph),
-        ...(d.holon ? { holon: String(d.holon) } : {}),
-        ...(d.agent_role ? { role: String(d.agent_role) } : {}),
-      }
-    : null;
-  const { on } = ritualsOf(coverBlock(cover.text, COVER.root));
-  const policyError = prepareQuestionPolicy(root, false);
-  if (policyError) return say(json, 1, { refused: policyError });
-  const unparsed = prepareHooks(root, addr, out, on, !!warning, cover.text);
-  if (unparsed) return say(json, 1, { refused: W.unparsed(unparsed) });
-  const policyWriteError = prepareQuestionPolicy(root);
-  if (policyWriteError) return say(json, 1, { refused: policyWriteError });
-  writeAgents(cover, out);
-  writeReality(root, f["--case"], out);
-  writeClaude(root, out);
-  checkOpencode(root, out);
+  persistBinding(geom, finalData, mode, out);
+  reportLegacyClaudeHooks(geom.gitTop ?? geom.dir, ritualsOf(bindingDataToMap(finalData)).on, out);
+  checkOpencode(geom.gitTop ?? geom.dir, out);
 
   const listed = (ks?: string[]) => ks?.map((k) => `'${k}'`).join(", ");
-  const left = out.left.map((item: PrepareLeft) => {
-    const hook = out.named?.[item];
-    const keys = listed(item === "cover.rituals" ? out.rituals : out.repeated);
-    return { item, why: hook ? W.unread(item, hook) : W.left(item, keys) };
-  });
+  const left = out.left.map((item: PrepareLeft) => ({
+    item,
+    why: out.named?.[item]
+      ? W.unread(item, out.named[item])
+      : W.left(item, listed(item === "cover.rituals" ? out.rituals : out.repeated)),
+  }));
   say(json, left.length ? 3 : 0, {
-    repo: root,
-    repository,
+    repo: geom.gitTop ?? geom.dir,
+    dir: geom.dir,
+    mode,
+    repository: geom.repository,
+    ...(geom.subpath ? { subpath: geom.subpath } : {}),
     derived,
-    cover: d,
     ...(warning ? { warnings: [warning] } : {}),
+    cover: finalData,
     done: out.done,
     kept: out.kept,
     left,

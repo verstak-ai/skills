@@ -5,6 +5,7 @@
 import { realpathSync } from "node:fs";
 
 import { COVER, ROOT_SEAT } from "../delivery/index.ts";
+import { readDirectBinding } from "./binding.ts";
 import { type Cover, readCover } from "./cover.ts";
 import { words } from "./lang.ts";
 import { repoRoot } from "./reposigns.ts";
@@ -26,9 +27,10 @@ function atRepoRoot(where: string): boolean {
 
 /** Whether the directory is a repository's root is asked before any defect: else — main's reading. */
 export function coverIn(where: string): Found {
-  const align = atRepoRoot(where);
+  const align = atRepoRoot(where) || !!readDirectBinding(where);
   const cover = readCover(where);
-  if (cover === null) return align ? { why: words(ROOT_SEAT).noFile(COVER.file), align } : null;
+  if (cover === null)
+    return align ? { why: words(ROOT_SEAT).noFile(COVER.bindingFile), align } : null;
   if ("foreign" in cover) return null;
   return "why" in cover ? { why: cover.why, align } : cover;
 }

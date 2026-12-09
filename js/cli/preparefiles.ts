@@ -1,144 +1,195 @@
-// The files of `prepare` (graph @nks/nks-dev, node #9319): the cover written by the one writer
-// (shared/coverblock.ts, form #9316), the stubs the bootstrap leaves where nothing stands — the
-// reality file, the pointer for Claude Code — and the repository's address from origin. A file
-// that already stands is never rewritten beyond the cover block.
+// File and git helpers for `prepare` (graph @nks/nks-dev, nodes #12877, #12884, #12885):
+// writes the workspace binding (COVER.bindingFile or home registry), manages .git/info/exclude
+// for stealth work repositories, and derives project titles without touching AGENTS.md or settings.
 import { spawnSync } from "node:child_process";
-import {
-  existsSync,
-  lstatSync,
-  readFileSync,
-  readlinkSync,
-  symlinkSync,
-  writeFileSync,
-} from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
-import { COVER, PREPARE } from "../delivery/index.ts";
-import { hasCover, stampOf } from "../shared/cover.ts";
+import { COVER } from "../delivery/index.ts";
 import {
-  coverBlock,
-  type CoverData,
-  FIELDS,
-  repeatedKeys,
-  ritualsOf,
-} from "../shared/coverblock.ts";
-import { writeCover } from "../shared/coverwrite.ts";
-import { words } from "../shared/lang.ts";
-import { ownRitualsPlugin } from "../shared/ritualcover.ts";
+  BINDING_FIELDS,
+  bindingDataToMap,
+  findBindingUpward,
+  type FolderBindingData,
+  readDirectBinding,
+  renderBindingYaml,
+  writeBindingFile,
+} from "../shared/binding.ts";
+import { ritualsOf } from "../shared/coverblock.ts";
+import { originRepository } from "../shared/covermigrate.ts";
+import { canonFolder, writeRegistryBinding } from "../shared/folderreg.ts";
 import { type Outcome } from "./preparehooks.ts";
+
+export type PrepareMode = "repo" | "stealth" | "registry";
 
 const git = (dir: string, ...args: string[]): string | null => {
   const r = spawnSync("git", ["-C", dir, ...args], { encoding: "utf8", windowsHide: true });
   return r.status === 0 ? r.stdout.trim() : null;
 };
 
-/** The top of the work tree holding dir; null — no repository. */
+export function isExistingDir(dir: string): boolean {
+  try {
+    return statSync(dir).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
 export const repoRoot = (dir: string): string | null => git(dir, "rev-parse", "--show-toplevel");
+export const repositoryOf = (root: string): string | null => originRepository(root);
 
-/** origin as host/owner/repo, without the scheme, the user, the port and ".git"; none — null. */
-export function repositoryOf(root: string): string | null {
-  const url = git(root, "remote", "get-url", "origin");
-  if (!url) return null;
-  const scp = /^[^/:]+@([^/:]+):(.+)$/.exec(url);
-  const path = scp
-    ? `${scp[1]}/${scp[2]}`
-    : url
-        .replace(/^[a-z][\w+.-]*:\/\//i, "")
-        .replace(/^[^/@]+@/, "")
-        .replace(/:\d+\//, "/");
-  return path.replace(/\.git$/, "").replace(/\/+$/, "") || null;
+export function deriveFolderTitle(dir: string): string {
+  for (const name of ["README.md", COVER.file]) {
+    const file = join(dir, name);
+    if (!existsSync(file)) continue;
+    try {
+      const head = /^#\s+(.+)$/m
+        .exec(readFileSync(file, "utf8"))?.[1]
+        ?.replace(/[`*_~]/g, "")
+        .trim();
+      if (head) return head.slice(0, 48);
+    } catch {}
+  }
+  return basename(resolve(dir)) || "project";
 }
 
-type CoverText = {
-  file: string;
-  before: string | null;
-  text: string;
-  data: CoverData;
-  repeated: string[];
-};
-
-/**
- * The cover's text as it will stand, the data in it — or the refusal, nothing written. A key named
- * twice before or after the write keeps the file as it stands; a doubled field of the block is no
- * address (#9314).
- */
-export function coverText(root: string, given: CoverData): CoverText | { why: string } {
-  const W = words(PREPARE);
-  const file = join(root, COVER.file);
-  const before = existsSync(file) ? readFileSync(file, "utf8") : null;
-  if (before !== null && stampOf(before) === "foreign") return { why: W.foreign(COVER.file) };
-  const had = before === null ? null : coverBlock(before, COVER.root);
-  const twice = before === null ? [] : repeatedKeys(before);
-  const data: CoverData = {};
-  for (const k of FIELDS) {
-    const v = given[k] ?? (twice.includes(`${COVER.root}.${k}`) ? undefined : had?.get(k));
-    if (v !== undefined && v !== "") data[k] = v;
-  }
-  const text = writeCover(before, COVER.root, data);
-  const repeated = [...new Set([...twice, ...repeatedKeys(text)])];
-  if (repeated.length) return { file, before, text: before ?? text, data, repeated };
-  const read = coverBlock(text, COVER.root);
-  if (!read || FIELDS.some((k) => (read.get(k) ?? "") !== String(data[k] ?? "")))
-    return { why: W.unparsed(COVER.file) };
-  return { file, before, text, data, repeated };
+export interface FolderGeometry {
+  dir: string;
+  gitTop: string | null;
+  atGitRoot: boolean;
+  repository: string | null;
+  subpath?: string;
+  parentGraph?: string;
+  parentHolon?: string;
+  parentRole?: string;
 }
 
-/**
- * The cover written; what is missing in it, a ritual it names that the delivery has not, a flat
- * cover beside it, a key twice — to the model.
- */
-export function writeAgents(c: CoverText, out: Outcome): void {
-  if (c.repeated.length) {
-    out.left.push("cover.repeat");
-    out.repeated = c.repeated;
-  } else if (c.text === c.before) out.kept.push(COVER.file);
-  else {
-    writeFileSync(c.file, c.text);
-    out.done.push(COVER.file);
+export function inspectGeometry(dir: string): FolderGeometry {
+  const abs = canonFolder(dir);
+  const rawGit = repoRoot(abs);
+  const gitTop = rawGit ? canonFolder(rawGit) : null;
+  const atGitRoot = gitTop !== null && gitTop === abs;
+  const repository = gitTop ? repositoryOf(gitTop) : null;
+  const up = dirname(abs);
+  const parent = up !== abs ? findBindingUpward(up, { ...COVER, noMigrate: true }) : null;
+  const within = parent && (!gitTop || canonFolder(parent.dir).startsWith(gitTop)) ? parent : null;
+  // Always measure subpath from gitTop inside a git repo so nested subfolders never collide.
+  const relFrom = !atGitRoot && gitTop ? gitTop : within ? canonFolder(within.dir) : null;
+  const subpath = relFrom ? relative(relFrom, abs).split(sep).join("/") : undefined;
+  return {
+    dir: abs,
+    gitTop,
+    atGitRoot,
+    repository,
+    ...(subpath ? { subpath } : {}),
+    ...(within?.data.graph ? { parentGraph: within.data.graph } : {}),
+    ...(within?.data.holon ? { parentHolon: within.data.holon } : {}),
+    ...(within?.data.agent_role ? { parentRole: within.data.agent_role } : {}),
+  };
+}
+
+export function isGitExcluded(
+  dir: string,
+  gitTop: string,
+  bindingFile = COVER.bindingFile,
+): boolean {
+  const common = git(dir, "rev-parse", "--git-common-dir") ?? git(dir, "rev-parse", "--git-dir");
+  if (!common) return false;
+  const excludePath = join(isAbsolute(common) ? common : resolve(dir, common), "info", "exclude");
+  if (!existsSync(excludePath)) return false;
+  const relDir = relative(canonFolder(gitTop), canonFolder(dir)).split(sep).join("/");
+  const entry = relDir ? `/${relDir}/${bindingFile}` : `/${bindingFile}`;
+  const lines = readFileSync(excludePath, "utf8")
+    .split(/\r?\n/)
+    .map((l) => l.trim());
+  return lines.includes(entry) || lines.includes(bindingFile);
+}
+
+export function detectExistingMode(geom: FolderGeometry): PrepareMode {
+  const prev = readDirectBinding(geom.dir, { ...COVER, noMigrate: true });
+  if (prev?.source === "registry") return "registry";
+  if (geom.gitTop && isGitExcluded(geom.dir, geom.gitTop, COVER.bindingFile)) return "stealth";
+  return "repo";
+}
+
+export function ensureGitExclude(
+  dir: string,
+  gitTop: string,
+  bindingFile = COVER.bindingFile,
+): boolean {
+  if (isGitExcluded(dir, gitTop, bindingFile)) return false;
+  const common = git(dir, "rev-parse", "--git-common-dir") ?? git(dir, "rev-parse", "--git-dir");
+  if (!common) return false;
+  const infoDir = join(isAbsolute(common) ? common : resolve(dir, common), "info");
+  const excludePath = join(infoDir, "exclude");
+  const relDir = relative(canonFolder(gitTop), canonFolder(dir)).split(sep).join("/");
+  const entry = relDir ? `/${relDir}/${bindingFile}` : `/${bindingFile}`;
+  mkdirSync(infoDir, { recursive: true });
+  const existing = existsSync(excludePath) ? readFileSync(excludePath, "utf8") : "";
+  writeFileSync(
+    excludePath,
+    `${existing}${existing && !existing.endsWith("\n") ? "\n" : ""}${entry}\n`,
+  );
+  return true;
+}
+
+export function mergeBinding(
+  dir: string,
+  given: FolderBindingData,
+  mode: PrepareMode = "repo",
+): FolderBindingData {
+  const prev =
+    readDirectBinding(dir, mode === "registry" ? { ...COVER, noMigrate: true } : COVER)?.data ?? {};
+  const merged: FolderBindingData = {};
+  for (const k of BINDING_FIELDS) {
+    const val = given[k] ?? prev[k];
+    if (val !== undefined && (k === "rituals" || val !== "")) merged[k] = String(val);
   }
-  for (const k of ["graph", "holon", "agent_role", "contract"] as const)
-    if (c.data[k] === undefined) out.left.push(`cover.${k}` as const);
-  if (c.repeated.length) return;
-  const { unknown } = ritualsOf(coverBlock(c.text, COVER.root));
+  return merged;
+}
+
+export function persistBinding(
+  geom: FolderGeometry,
+  data: FolderBindingData,
+  mode: PrepareMode,
+  out: Outcome,
+): void {
+  const label = mode === "registry" ? COVER.registryFile : COVER.bindingFile;
+  const prev = readDirectBinding(
+    geom.dir,
+    mode === "registry" ? { ...COVER, noMigrate: true } : COVER,
+  );
+  const nextText = renderBindingYaml(data);
+  if (mode === "registry") {
+    const existingFile = join(geom.dir, COVER.bindingFile);
+    const hadShadowFile = existsSync(existingFile);
+    if (hadShadowFile) {
+      try {
+        unlinkSync(existingFile);
+      } catch {}
+    }
+    if (!hadShadowFile && prev?.source === "registry" && renderBindingYaml(prev.data) === nextText)
+      out.kept.push(label);
+    else {
+      writeRegistryBinding(geom.dir, data);
+      out.done.push(label);
+    }
+  } else {
+    const file = join(geom.dir, COVER.bindingFile);
+    if (existsSync(file) && readFileSync(file, "utf8") === nextText)
+      out.kept.push(COVER.bindingFile);
+    else {
+      writeBindingFile(geom.dir, data, COVER.bindingFile);
+      out.done.push(COVER.bindingFile);
+    }
+    if (mode === "stealth" && geom.gitTop)
+      ensureGitExclude(geom.dir, geom.gitTop, COVER.bindingFile);
+  }
+  for (const k of ["graph", "holon", "agent_role"] as const)
+    if (!data[k]) out.left.push(`cover.${k}`);
+  const { unknown } = ritualsOf(bindingDataToMap(data));
   if (unknown.length) {
     out.left.push("cover.rituals");
     out.rituals = unknown;
   }
-  if (c.before !== null && !coverBlock(c.before, COVER.root) && hasCover(c.before))
-    out.left.push("cover.flat");
-}
-
-/** The reality stub where no file stands; the bare stub learns the case once it is named. */
-export function writeReality(root: string, caseNo: string | undefined, out: Outcome): void {
-  const file = join(root, "REALITY.md");
-  const stub = words(PREPARE).reality(caseNo);
-  const had = existsSync(file) ? readFileSync(file, "utf8") : null;
-  if (had !== null && (had === stub || !caseNo || had !== words(PREPARE).reality()))
-    return void out.kept.push("REALITY.md");
-  writeFileSync(file, stub);
-  out.done.push("REALITY.md");
-}
-
-/** CLAUDE.md: a link to the cover file where links work, else the one-line import. */
-export function writeClaude(root: string, out: Outcome): void {
-  const file = join(root, "CLAUDE.md");
-  const st = lstatSync(file, { throwIfNoEntry: false });
-  if (st?.isSymbolicLink()) {
-    out[readlinkSync(file) === COVER.file ? "kept" : "left"].push("CLAUDE.md");
-    return;
-  }
-  if (st) {
-    const lines = readFileSync(file, "utf8").split(/\r?\n/);
-    out[lines.includes(`@${COVER.file}`) ? "kept" : "left"].push("CLAUDE.md");
-    return;
-  }
-  const links = process.platform !== "win32" && git(root, "config", "core.symlinks") !== "false";
-  if (links) symlinkSync(COVER.file, file);
-  else writeFileSync(file, `@${COVER.file}\n`);
-  out.done.push("CLAUDE.md");
-}
-
-/** A rituals plugin of the repository's own: the delivery carries them, named for the transition. */
-export function checkOpencode(root: string, out: Outcome): void {
-  if (ownRitualsPlugin(root)) out.left.push("opencode.rituals");
 }

@@ -5,16 +5,19 @@
 // A satellite has no settings tools (#12111): it knows the account's handle by its own seat
 // address (@handle:name, the hello of its channel), the graph list by the api (realmapi.ts), and
 // reads the rules with the graph tools; a seat without a handle (#11011) reads none, said in the log.
-import { MIND_SLICE } from "../delivery/index.ts";
+import { COVER, MIND_SLICE } from "../delivery/index.ts";
+import { findBindingUpward } from "../shared/binding.ts";
 import { words } from "../shared/lang.ts";
 import { mindSlice, type MindSliceOptions } from "../shared/mindslice.ts";
-import { scoped } from "../shared/scope.ts";
+import { scoped, sessionCwd } from "../shared/scope.ts";
+import { forgetStandardsCache, standardsSlice } from "../shared/standardslice.ts";
 import { callTool } from "./call.ts";
 import { hasSettings } from "./capabilities.ts";
 import { CFG } from "./config.ts";
 import { awaitHello } from "./hold.ts";
 import { H, holderGeneration } from "./holdstate.ts";
 import { apiRealmList } from "./realmapi.ts";
+import { canonRealm } from "./realms.ts";
 import { automaticSeat } from "./seatorigin.ts";
 import { log } from "./streams.ts";
 import { state } from "./transport.ts";
@@ -54,10 +57,19 @@ async function satelliteRules(read: Read): Promise<string[]> {
 }
 
 /** The holder generation the rules were last given on (#12076): a repeat stand there reads none. */
-const given = scoped(() => ({ gen: null as string | null }));
+const given = scoped(() => ({
+  gen: null as string | null,
+  standardsGen: null as string | null,
+  standardsRealms: new Set<string>(),
+}));
 
 /** A restored context (context_restored, #12081): the next stand reads the rules whole again. */
-export const forgetGiven = (): void => void (given.gen = null);
+export const forgetGiven = (): void => {
+  given.gen = null;
+  given.standardsGen = null;
+  given.standardsRealms.clear();
+  forgetStandardsCache();
+};
 
 /**
  * The human's rules for a stand answer. On the holder generation they were already given in, a
@@ -78,8 +90,25 @@ async function mindLines(): Promise<string[]> {
   return lines;
 }
 
-export async function standTail(stood: boolean): Promise<string[]> {
+export async function standTail(stood: boolean, realm = ""): Promise<string[]> {
   const stale = staleNotice(readLatest(CFG.authDir), CFG.authDir);
   const read = stood && !automaticSeat();
-  return [...(stale ? [stale] : []), ...(read ? await mindLines() : [])];
+  const cwd = sessionCwd();
+  const bound = cwd ? findBindingUpward(cwd, { ...COVER, noMigrate: true }, CFG.authDir) : null;
+  const gen = holderGeneration();
+  if (gen !== given.standardsGen) {
+    given.standardsGen = gen;
+    given.standardsRealms.clear();
+  }
+  const rKey = canonRealm(realm) || realm;
+  let standards: string | null = null;
+  if (read && realm && bound?.data.graph && !given.standardsRealms.has(rKey)) {
+    standards = await standardsSlice(callTool, realm);
+    if (gen && holderGeneration() === gen) given.standardsRealms.add(rKey);
+  }
+  return [
+    ...(stale ? [stale] : []),
+    ...(standards ? [standards] : []),
+    ...(read ? await mindLines() : []),
+  ];
 }

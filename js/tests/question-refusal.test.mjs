@@ -38,11 +38,20 @@ const DENY = () => ({
  * it a repository, `agents` its AGENTS.md, `settings` its .claude/settings.json, `plugin` the
  * OpenCode rituals plugin align once wrote.
  */
-function run({ git = true, agents, settings, plugin = false, sub = "", inputCwd = true } = {}) {
+function run({
+  git = true,
+  agents,
+  settings,
+  plugin = false,
+  binding,
+  sub = "",
+  inputCwd = true,
+} = {}) {
   const root = mkdtempSync(join(tmpdir(), "verstak-question-"));
   try {
     if (git) mkdirSync(join(root, ".git"));
     if (agents !== undefined) writeFileSync(join(root, "AGENTS.md"), agents);
+    if (binding !== undefined) writeFileSync(join(root, ".verstak.yaml"), binding);
     if (settings !== undefined) {
       mkdirSync(join(root, ".claude"));
       writeFileSync(join(root, ".claude/settings.json"), JSON.stringify(settings));
@@ -80,6 +89,7 @@ const OUR_STAMP = "# x\n\n*(verstak align: contract `9`, stamped `2026-10-30` �
 const OLD_STAMP = "# x\n\n*(verstakify: contract `5` — re-run when …)*\n";
 const THEIR_STAMP = "# x\n\n*(other suite: contract `41`, stamped `2026-10-30`)*\n";
 const THEIR_BLOCK = COVER.replace("verstak:", "neighbour:");
+const BINDING = "graph: r7\nholon: 12\nagent_role: 34\n";
 
 /** Under our cover: the hook refuses. */
 const OURS = [
@@ -96,6 +106,10 @@ const OURS = [
   { agents: FLAT },
   { agents: FLAT + OUR_STAMP.slice("# x\n".length) },
   { agents: FLAT, settings: START, plugin: true },
+  { binding: BINDING },
+  { binding: BINDING, git: false, sub: "src" },
+  { binding: BINDING, agents: THEIR_STAMP },
+  { git: false, agents: COVER },
 ];
 /** Not under our cover: no refusal, no verstak word. Our stamp line alone marks nothing. */
 const NOT_OURS = [
@@ -117,7 +131,6 @@ const NOT_OURS = [
   { settings: START, plugin: true },
   { agents: THEIR_BLOCK, settings: START },
   { agents: THEIR_STAMP.replace("# x", FLAT.trimEnd()), settings: START },
-  { git: false, agents: COVER },
 ];
 
 test("hooks.json: one PreToolUse entry on the exact name AskUserQuestion", () => {
@@ -175,6 +188,6 @@ test("the template's AGENTS.md line names both tools and the case ask card", () 
   assert.match(line, /plugin/);
 });
 
-test("align targets contract 16, which carries the refusal; 11 stays the lowest", () => {
+test("the support boundary: 11 stays the lowest, 16 the last contract align wrote", () => {
   assert.deepEqual(CONTRACT_SUPPORT, { minimum: 11, target: 16 });
 });

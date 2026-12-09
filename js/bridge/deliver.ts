@@ -53,6 +53,7 @@ import { isPersonSaidCall, runPersonSaid } from "./person-said.ts";
 import { settleMark } from "./personmark.ts";
 import { noteLocaleEcho, withPlaceFields } from "./placefields.ts";
 import { isPulseCall, runPulse } from "./pulse.ts";
+import { observeRealityReply, refuseRealityWrite } from "./reality-gate.ts";
 import { localRealm, localRealmList } from "./realmask.ts";
 import { refusalOf } from "./refusal.ts";
 import { isRead } from "./repeat.ts";
@@ -303,6 +304,7 @@ async function deliverOne(msg: JsonRpcMessage): Promise<void> {
         return;
       }
       if (await refuseContext(msg)) return;
+      if (await refuseRealityWrite(msg)) return;
       await sayHoldEnd(msg); // the vest before the token dies with the seat (#12779)
       expectOwnRevoke(msg); // close 4001 may outrun the reply: the bridge must know it revoked
       if (
@@ -338,6 +340,7 @@ async function deliverOne(msg: JsonRpcMessage): Promise<void> {
       if (held && msg.params?.name === tool("channel") && msg.params.arguments)
         noteLocaleEcho(msg.params.arguments, replyText(held), structuredOf(held));
       if (held) {
+        observeRealityReply(msg, held);
         if (state.standing && isUnattributed(held)) {
           // The binding this session trusted is gone on the server's side — a
           // silent turnover, a platform that lost it, a header nobody honoured.

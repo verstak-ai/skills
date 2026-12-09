@@ -9,9 +9,11 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { COVER, LANGS, PREPARE, RITES, SECTIONS } from "../delivery/index.ts";
+import { COVER, LANGS, RITES, RITUAL_START, SECTIONS } from "../delivery/index.ts";
+import { bindingDataToMap, findBindingUpward } from "./binding.ts";
 import { type CoverKeys, stampOf } from "./cover.ts";
 import { coverBlock, type Ritual, ritualsOf } from "./coverblock.ts";
+import { migrateLegacyCover } from "./covermigrate.ts";
 import { type Lang, wordsIn } from "./lang.ts";
 import { repoRoot } from "./reposigns.ts";
 
@@ -60,9 +62,51 @@ export function sectionsOf(text: string): Sections {
   return out;
 }
 
-/** The addresses of the cover of the repository holding dir; none, foreign or no graph — null. */
-export function ritualCover(dir: string, cover: CoverKeys = COVER): RitualCover | null {
-  const root = repoRoot(dir);
+/** Nearest binding between dir and ceiling (repo root when inside git, else stopping before $HOME). */
+function boundInScope(dir: string, ceiling: string | null, cover: CoverKeys, authDir?: string) {
+  if (ceiling) migrateLegacyCover(ceiling, cover);
+  return findBindingUpward(dir, cover, authDir, ceiling);
+}
+
+/** The addresses of the cover of the folder or repository holding dir; none, foreign or no graph — null. */
+export function ritualCover(
+  dir: string,
+  cover: CoverKeys = COVER,
+  authDir?: string,
+): RitualCover | null {
+  const gitTop = repoRoot(dir);
+  if (cover.bindingFile) {
+    const bound = boundInScope(dir, gitTop, cover, authDir);
+    if (bound) {
+      const graph = bound.data.graph;
+      if (!graph) return null;
+      const holon = bound.data.holon || undefined;
+      const role = bound.data.agent_role || undefined;
+      let md = "";
+      try {
+        md = readFileSync(join(bound.dir, cover.file), "utf8");
+      } catch {
+        if (gitTop && gitTop !== bound.dir) {
+          try {
+            md = readFileSync(join(gitTop, cover.file), "utf8");
+          } catch {}
+        }
+      }
+      const lang = md ? bodyLang(md) : undefined;
+      const { on } = ritualsOf(bindingDataToMap(bound.data));
+      const sections = md ? sectionsOf(md) : {};
+      return {
+        root: bound.dir,
+        graph,
+        ...(holon ? { holon } : {}),
+        ...(role ? { role } : {}),
+        lang,
+        on,
+        sections,
+      };
+    }
+  }
+  const root = gitTop;
   if (!root) return null;
   let text: string;
   try {
@@ -99,7 +143,7 @@ export function mergeHeads(s: Sections, trunk: boolean): (string | undefined)[] 
 export function startWord(c: RitualCover): string {
   const { graph, holon, role, lang } = c;
   return holon && role
-    ? wordsIn(PREPARE, lang).start({ graph, holon, role })
+    ? wordsIn(RITUAL_START, lang).start({ graph, holon, role })
     : wordsIn(RITES, lang).early(graph);
 }
 

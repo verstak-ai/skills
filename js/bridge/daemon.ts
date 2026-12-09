@@ -38,7 +38,6 @@ import {
 } from "../shared/seam-host.ts";
 import { compareVersions } from "../shared/semver.ts";
 import { VERSION, versionIn } from "../shared/version.ts";
-import { handleAgyHook } from "./agy-hook-host.ts";
 import { BUILD } from "./build.ts";
 import { parseArgs } from "./config.ts";
 import { idleWatch } from "./daemon-idle.ts";
@@ -49,13 +48,13 @@ import { handoffsSettled } from "./handoff.ts";
 import { eraOf, HOLD_RECORD_MAX_AGE_MS, holdRecordsWhere } from "./holdrecord.ts";
 import { beginHandover, beginSessionHandover, H } from "./holdstate.ts";
 import { foldInto } from "./journal-fold.ts";
+import { handleDaemonHook } from "./lifecycle-hook-host.ts";
 import { openOrchestra, orchestraLeading, orchestraServe } from "./orchestra.ts";
 import { seatNotify } from "./orchestra-notify-seat.ts";
 import { pauseForHandover } from "./pauserecord.ts";
 import { extraPlaces, seatHolders } from "./places.ts";
 import { endDeadRun, endUnreturnedPause } from "./runend.ts";
 import { type BridgeSession, openSession } from "./session.ts";
-import { handleSessionHook } from "./session-hook-host.ts";
 import { watchSessions } from "./sessionlive.ts";
 import { sessionSnapshot } from "./snapshot.ts";
 import { rotateJournal } from "./store.ts";
@@ -252,10 +251,7 @@ export async function daemonMain(argv: string[]): Promise<void> {
         ),
       ),
     }),
-    hook: (req) =>
-      req.harness === "claude-code"
-        ? handleSessionHook(engines, (id) => attached.has(id), req)
-        : handleAgyHook(engines, req),
+    hook: (req) => handleDaemonHook(engines, (id) => attached.has(id), authDir, req),
     draining: () => draining,
     // A pause asked during handover becomes a harness pause (suspend.ts), not a refusal.
     answerDraining(id, msg) {

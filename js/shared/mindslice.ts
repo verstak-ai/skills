@@ -4,7 +4,7 @@
 // Name and one line per rule, the body by number (#9819); every word carries the mark
 // "personal": a rule is cited only in a case it describes, never in briefs, the project's graph
 // or commits — the owner's word on #9818; the words themselves live in MIND_SLICE.
-import { LANGS, MIND_ROW, MIND_SLICE, tool } from "../delivery/index.ts";
+import { LANGS, MIND_ROW, MIND_SLICE, STANDARDS_SLICE, tool } from "../delivery/index.ts";
 import { words } from "./lang.ts";
 import { scoped } from "./scope.ts";
 
@@ -154,13 +154,15 @@ export async function mindSlice(call: MindCall, options: MindSliceOptions = {}):
   }
 }
 
-/** The slice block a stand answer carries — from its mark to the end; none — null. */
+/** The slice block(s) a stand answer carries — from the first slice mark to the end; none — null. */
 export function sliceIn(text: string): string | null {
+  let best = -1;
   for (const lang of LANGS) {
-    const mark = MIND_SLICE[lang].mark();
-    if (text.startsWith(mark)) return text;
-    const at = text.indexOf(`\n${mark}`);
-    if (at >= 0) return text.slice(at + 1);
+    for (const mark of [STANDARDS_SLICE[lang].mark(), MIND_SLICE[lang].mark()]) {
+      if (text.startsWith(mark)) return text;
+      const at = text.indexOf(`\n${mark}`);
+      if (at >= 0 && (best < 0 || at < best)) best = at;
+    }
   }
-  return null;
+  return best >= 0 ? text.slice(best + 1) : null;
 }

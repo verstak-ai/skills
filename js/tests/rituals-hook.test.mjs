@@ -20,7 +20,7 @@ const FOREIGN = new RegExp("\\p{Script=Cyrillic}|is" + "kron", "iu");
 const FULL = PREPARE.en.start({ graph: "r7", holon: "12", role: "34" });
 const switched = (rituals) => COVER.replace("  stamp:", `  rituals:${rituals}\n  stamp:`);
 
-test("hooks.json: the rituals entry on start (not compact), after Bash and on Stop", () => {
+test("hooks.json: the rituals entry on start (not compact), on writes, after Bash and on Stop", () => {
   assert.deepEqual(
     ritesOf("SessionStart").map((e) => e.matcher),
     ["startup|resume|clear"],
@@ -30,7 +30,11 @@ test("hooks.json: the rituals entry on start (not compact), after Bash and on St
     ["Bash"],
   );
   assert.equal(ritesOf("Stop").length, 1);
-  assert.equal(ritesOf("PreToolUse").length, 0, "the memory guard stays the repository's hook");
+  // The memory guard rides the delivery on writes, by the binding; AskUserQuestion has its own entry.
+  assert.deepEqual(
+    ritesOf("PreToolUse").map((e) => e.matcher),
+    ["Write|Edit|MultiEdit|NotebookEdit"],
+  );
 });
 
 test("the words are the samples' text: align-hooks.md and align-harness-surfaces.md", () => {
@@ -64,7 +68,7 @@ test("claude code: the start word by the cover, none after a compaction or witho
   assert.equal(said.additionalContext, FULL);
   assert.equal(start(dir, "resume")?.additionalContext, FULL);
   assert.equal(start(dir, "compact"), null);
-  assert.equal(start(repo({ agents: "# no cover\n" })), null);
+  assert.ok(!start(repo({ agents: "# no cover\n" }))?.additionalContext);
 });
 
 test("claude code: a cover naming only the graph — the early word", () => {

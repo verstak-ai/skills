@@ -6,7 +6,11 @@
 // sibling delivery names its own keys, and they are not listed here.
 
 export const COVER = {
-  /** The cover file in the session's directory. */
+  /** The working folder's binding to graph, holon and steward role (graph @nks/nks-dev, node #12877). */
+  bindingFile: ".verstak.yaml",
+  /** The local registry of bindings and muted onboarding invitations in the bridge's home. */
+  registryFile: "folders.json",
+  /** The former cover file in the session's directory — read only for its one-time translation (#12884). */
   file: "AGENTS.md",
   /** The delivery's root key of the cover in the front matter. */
   root: "verstak",

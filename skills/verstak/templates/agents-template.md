@@ -1,15 +1,7 @@
----
-verstak:
-  graph: <rN of the graph, from verstak_realm(action="list")>
-  holon: <seq of the focus holon>
-  agent_role: <seq of the agent role, the holon's steward>
-  contract: <N>
-  stamp: <YYYY-MM-DD>
----
 # `<project-name>`
 `<one line: what this project is and whom it serves>`
 
-<!-- The cover's form and fill: `methods/align.md`, Step 7, `Cover`. Judgment slots live in `Project`; an unresolved one reads `open`, its question a message in the holon's alignment case. -->
+<!-- Written only on the person's word (`methods/align.md`); the addresses live in `.verstak.yaml`, never here (Step 7, `Binding`). Judgment slots live in `Project`; an unresolved one reads `open`, its question a message in the holon's alignment case. -->
 
 ## Project
 - **Nature**: `<production / research / sandbox / one-off / library; if not production — what is relaxed and why>`
@@ -21,13 +13,13 @@ verstak:
 - **Feedback reflection**: `<yes — default / no>`
 - **Workflow-suite interop**: `<full / prose-only / none>`
 
-**Load the `verstak` skill first, every session, before any action**, and do the door's `Start` with the addresses above. Code work follows its `methods/code-work.md`. This file holds only this repository's own facts; a line contradicting the method → the door, `Start`, `Alignment`.
+**Load the `verstak` skill first, every session, before any action**, and do the door's `Start` with the addresses of `.verstak.yaml`. Code work follows its `methods/code-work.md`. This file holds only this repository's own facts; a line contradicting the method → the door, `Start`, `Alignment`.
 
 **Refused tools:** `AskUserQuestion` (Claude Code) and `question` (OpenCode) — the blocking question tool (why, and how to ask instead: `methods/collaborate.md`, `Asking the user`): ask in words someone answering now, and a question that outlives the turn as an `ask` card in the case. Held, not by this line alone, by `<the layers as they stand, by condition: whatever the harness — .claude/settings.json permissions.deny and the question policy in .opencode/opencode.json or .jsonc; where the Claude Code plugin is loaded — the verstak plugin's hook; where the delivered OpenCode plugin is loaded — its refusal of question>`.
 
 ## Persistence
 - State lives in the repo or the graph. The harness's built-in memory is forbidden entirely; what a finished piece leaves behind — scratch, worktrees, caches, cases you no longer owe a move — is cleaned up with it (`methods/code-work.md`, `Cleanup`). Only committed files and the project graph configure agents.
-- The memory directory is frozen by the `PreToolUse` memory guard (exit 2) — Claude Code: `.claude/settings.json`, OpenCode: the delivery; a harness without a hook surface carries none; `<the spec-write hook: .claude/settings.json; else drop>`; add beside other suites' entries. A cover whose `rituals:` leaves out `guard` turns it off; a guard already in `.claude/settings.json` stays until taken off by hand. The start, push and merge rituals are the delivery's, by the cover. Where a fact goes: the door, `Routes`, Keep.
+- The memory directory is frozen by the delivery's memory guard, by the binding (the Claude Code plugin's `PreToolUse` hook on writes, the OpenCode plugin); a harness without a hook surface carries none; `<the spec-write hook: .claude/settings.json; else drop>`; add beside other suites' entries. A binding whose `rituals:` leaves out `guard` turns it off; a guard already in `.claude/settings.json` stays until taken off by hand. The start, push and merge rituals are the delivery's, by the binding. Where a fact goes: the door, `Routes`, Keep.
 
 ## Where things live
 | Concern | Home |

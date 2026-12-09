@@ -204,11 +204,11 @@ async function setup(ctx: Context): Promise<() => Promise<void>> {
   const rulesOf = (s: string, strict = false): Promise<string> | null => {
     if (!half.satellite(s)) {
       const bridge = half.bridgeOf(s);
-      return bridge ? sliceBy(bridge, { strict }) : null;
+      return bridge ? sliceBy(bridge, { strict, dir: archive.directoryOf(s) }) : null;
     }
     return rootOf(s).then((root) => {
       const bridge = root !== s ? half.bridgeOf(root) : null;
-      if (bridge) return sliceBy(bridge, { strict });
+      if (bridge) return sliceBy(bridge, { strict, dir: archive.directoryOf(s) });
       say(W.satelliteNoSlice(s), "info");
       return "";
     });

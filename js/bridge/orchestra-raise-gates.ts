@@ -1,7 +1,7 @@
 // Author/offer/limit and checkout-cover gates shared by execution and dry planning (#9968).
 import { existsSync, statSync } from "node:fs";
 
-import { SPAWN_LINE } from "../delivery/index.ts";
+import { COVER, SPAWN_LINE } from "../delivery/index.ts";
 import { readCover } from "../shared/cover.ts";
 import type { Launcher } from "./orchestra-launchers.ts";
 import type { CheckoutOf } from "./orchestra-orca.ts";
@@ -43,7 +43,7 @@ export async function coverRefusal(
   canon: (name: string) => Promise<string | null>,
   home = false,
 ): Promise<string | null> {
-  const c = readCover(worktree);
+  const c = readCover(worktree, { ...COVER, noMigrate: true });
   if (!c || "why" in c || "foreign" in c) return "checkout_uncovered";
   if (!home && Number(c.karta) !== karta) return "checkout_other_seat";
   const graph = /^r\d+$/i.test(c.realm) ? await canon(c.realm) : c.realm;

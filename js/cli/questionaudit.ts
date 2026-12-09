@@ -1,4 +1,7 @@
-// Three independent questionnaire guard layers, for aligned repos (#10397).
+// Plugin-level questionnaire guard auditor for attached workspaces (#10397, #11719, #12883):
+// verifies that the Claude Code plugin manifest and the OpenCode plugin exclude blocking
+// questionnaire tools whenever a workspace is attached via COVER.bindingFile, without requiring
+// repo-local .claude/settings.json, .opencode/opencode.json, or AGENTS.md boilerplate.
 import { copyFileSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -8,7 +11,7 @@ import { envName, PLUGIN_COPY_FILE, PLUGIN_FILE, QUESTIONS } from "../delivery/i
 import { words } from "../shared/lang.ts";
 import { ritualCover } from "../shared/ritualcover.ts";
 import { PLUGIN_KEY_RE } from "./installnames.ts";
-import { hasQuestionDeny, object, questionConfig } from "./preparequestions.ts";
+import { object } from "./preparequestions.ts";
 import { probeScope } from "./ritualprobe.ts";
 import type { Verdict } from "./rituals.ts";
 
@@ -21,8 +24,6 @@ function json(path: string): Record<string, unknown> | null {
   }
 }
 
-/** The hooks of this delivery's plugin as Claude Code installed it: from an ordinary shell
- * CLAUDE_PLUGIN_ROOT is unset and the home bridge copy has no plugin tree above it. */
 function installed(root: string): string | null {
   const reg = json(join(homedir(), ".claude", "plugins", "installed_plugins.json"))?.plugins;
   if (!object(reg)) return null;
@@ -71,26 +72,14 @@ export async function auditQuestions(root: string): Promise<Verdict[]> {
   const W = words(QUESTIONS);
   const rows: Verdict[] = [];
   const row = (layer: string, file: string, pass: boolean, error: string): void => {
-    const basis = layer === "question.plugin" ? W.pluginBasis() : W.fileBasis();
-    rows.push({ layer, basis, file, hole: !pass, ...(pass ? {} : { error }) });
+    rows.push({
+      layer,
+      basis: W.pluginBasis(),
+      file,
+      hole: !pass,
+      ...(pass ? {} : { error }),
+    });
   };
-  const text = readFileSync(join(root, "AGENTS.md"), "utf8");
-  row(
-    "question.instructions",
-    join(root, "AGENTS.md"),
-    /question/.test(text) && /AskUserQuestion/.test(text) && /\bask\b/.test(text),
-    W.instructions(),
-  );
-  const cc = join(root, ".claude/settings.json");
-  const permissions = json(cc)?.permissions;
-  const denied =
-    object(permissions) &&
-    Array.isArray(permissions.deny) &&
-    permissions.deny.includes("AskUserQuestion");
-  const oc = questionConfig(root);
-  const blocked = !oc.error && hasQuestionDeny(oc.cfg?.policies);
-  row("question.project", cc, !!denied, W.claudeProject());
-  row("question.project", oc.path, blocked, oc.error ?? W.manual(oc.path, "missing"));
   const path = manifest(root);
   const hooks = path ? json(path)?.hooks : null;
   const entries = object(hooks) ? hooks.PreToolUse : null;
@@ -105,7 +94,7 @@ export async function auditQuestions(root: string): Promise<Verdict[]> {
           (h) =>
             object(h) &&
             typeof h.command === "string" &&
-            /permissionDecision:'deny'/.test(h.command),
+            (/rituals\.mjs/.test(h.command) || /permissionDecision:'deny'/.test(h.command)),
         ),
     );
   row("question.plugin", path ?? W.claudeFile(), hook, W.claudePlugin());
@@ -122,12 +111,10 @@ export async function auditQuestions(root: string): Promise<Verdict[]> {
     const keys = ["HOME", envName("BRIDGE_AUTH_DIR"), envName("BRIDGE_PATH"), envName("ROOT_SEAT")];
     const before = keys.map((k) => process.env[k]);
     try {
-      // The plugin under audit must never connect using the invoking agent's home or grant.
       for (const [i, value] of [foreign, foreign, join(foreign, "absent.mjs"), "0"].entries()) {
         const key = keys[i];
         if (key) process.env[key] = value;
       }
-      // Audit the standalone bundle without its package's adjacent bridge.
       const isolatedPlugin = join(foreign, PLUGIN_FILE);
       copyFileSync(file, isolatedPlugin);
       const q = (await probeScope(isolatedPlugin, root, foreign)).questions;

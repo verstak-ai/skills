@@ -22,7 +22,8 @@ export const refusedWord = (text: string): string => W().notSeated(W().refused(o
 export const lateWord = (ms: number): string => W().notSeated(W().late(Math.round(ms / 100) / 10));
 
 /** The cover names no seat: align the repository, the seating repeats by itself. */
-export const realignWord = (why: string): string => W().realign(why, COVER.file);
+export const realignWord = (why: string): string =>
+  W().realign(why, COVER.bindingFile || COVER.file);
 
 /** The word of a seat taken or held: own by the cover, or another the model must know of. */
 export function heldWord(
@@ -42,6 +43,6 @@ export function heldWord(
     r.place,
     karta,
     r.realm ?? realm,
-    COVER.file,
+    COVER.bindingFile || COVER.file,
   );
 }

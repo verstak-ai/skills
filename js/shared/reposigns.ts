@@ -15,15 +15,19 @@
 import { readFileSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
-import { COVER, REPO_SIGNS } from "../delivery/index.ts";
+import { COVER } from "../delivery/patterns/cover.ts";
+import { REPO_SIGNS } from "../delivery/patterns/reposigns.ts";
+import { findBindingUpward } from "./binding.ts";
 import { type CoverKeys, hasCover, stampOf } from "./cover.ts";
 import { coverBlock } from "./coverblock.ts";
+import { migrateLegacyCover } from "./covermigrate.ts";
+import { isOnboardMuted } from "./folderreg.ts";
 
 export type RepoVerdict = "invite" | "aligned" | "partial" | "outside" | "foreign";
 
 /** The harness asking: the ones the bootstrap writes a start hook for; dsh, whose start the
- * delivery's plugin carries (#11071), and null — any other — need none. */
-export type HookHarness = "claude-code" | "opencode" | "dsh" | null;
+ * delivery's plugin carries (#11071), antigravity, and null — any other — need none. */
+export type HookHarness = "claude-code" | "opencode" | "dsh" | "antigravity" | null;
 
 export interface RepoSigns {
   root: string | null;
@@ -87,15 +91,39 @@ function startHook(settings: string | null, mark: RegExp): boolean {
   }
 }
 
-/** The signs of the repository holding dir, and what they call for in the given harness. */
+function scopedBinding(dir: string, ceiling: string | null, cover: CoverKeys, authDir?: string) {
+  if (!cover.bindingFile) return null;
+  if (ceiling) migrateLegacyCover(ceiling, cover);
+  return findBindingUpward(dir, cover, authDir, ceiling);
+}
+
+/** The signs of the folder or repository holding dir, and what they call for in the given harness. */
 export function repoSigns(
   dir: string,
   harness: HookHarness,
   keys: SignKeys = REPO_SIGNS,
   cover: CoverKeys = COVER,
+  authDir?: string,
 ): RepoSigns {
   const root = repoRoot(dir);
   const hooks = { "claude-code": false, opencode: false };
+  const bound = scopedBinding(dir, root, cover, authDir);
+  if (bound) {
+    const base = root ?? bound.dir;
+    const hooked = {
+      "claude-code": startHook(text(join(base, keys.settings)), keys.startMark),
+      opencode: exists(join(base, keys.rituals)),
+    };
+    const hasGraph = !!bound.data.graph;
+    const full = hasGraph && !!bound.data.holon && !!bound.data.agent_role;
+    return {
+      root: base,
+      cover: hasGraph,
+      stamp: full,
+      hooks: hooked,
+      verdict: full ? "aligned" : hasGraph ? "partial" : root ? "invite" : "outside",
+    };
+  }
   if (root === null) return { root, cover: false, stamp: false, hooks, verdict: "outside" };
   const agents = text(join(root, cover.file));
   const stamped = agents === null ? null : stampOf(agents, cover);
@@ -109,18 +137,23 @@ export function repoSigns(
   };
   const hooked = signs.hooks["claude-code"] || signs.hooks.opencode;
   const any = signs.cover || signs.stamp || hooked;
-  // The delivery carries the start ritual where the block names the graph, holon and role (#9319).
   const block = agents === null ? null : coverBlock(agents, cover.root);
   const carried = !!block?.get("graph") && !!block.get("holon") && !!block.get("agent_role");
   const complete =
     signs.cover &&
     signs.stamp &&
-    (harness === null || harness === "dsh" || carried || signs.hooks[harness]);
+    (harness === null ||
+      harness === "dsh" ||
+      harness === "antigravity" ||
+      carried ||
+      signs.hooks[harness]);
   const verdict =
     stamped === "foreign" && !hooked
       ? "foreign"
       : !any
-        ? "invite"
+        ? cover.bindingFile && isOnboardMuted(dir, authDir)
+          ? "outside"
+          : "invite"
         : complete
           ? "aligned"
           : "partial";

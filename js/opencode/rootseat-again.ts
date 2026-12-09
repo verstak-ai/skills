@@ -17,14 +17,17 @@ import { coverIn } from "../shared/coverin.ts";
 
 export { coverIn, type Found } from "../shared/coverin.ts";
 
-/** The cover file's signature; no file — "". */
+/** The cover files' signature; no file — "". */
 export function stamp(where: string): string {
-  try {
-    const st = statSync(join(where, COVER.file));
-    return `${st.mtimeMs}:${st.size}:${st.ino}`;
-  } catch {
-    return "";
-  }
+  const statOne = (name: string): string => {
+    try {
+      const st = statSync(join(where, name));
+      return `${st.mtimeMs}:${st.size}:${st.ino}`;
+    } catch {
+      return "";
+    }
+  };
+  return `${statOne(COVER.bindingFile)}|${statOne(COVER.file)}`;
 }
 
 /** What a waiting root does now: say the new reason, seat in the directory it waited in, or nothing. */
