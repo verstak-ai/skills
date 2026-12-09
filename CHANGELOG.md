@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.12.0](https://github.com/verstak-ai/skills/compare/v4.11.0...v4.12.0) (2026-12-09)
+
+
+### Features
+
+* the bridge core synced to the sibling's 8.24.0 — process ends, archive as stop, api area modules behind check-api-paths, compaction confirmed first; the corpus takes the role asked of a setter, the lead's word over an overload split, branch -D by the merge sign, review trees outside the repo ([#483](https://github.com/verstak-ai/skills/issues/483)) ([b06cfdc](https://github.com/verstak-ai/skills/commit/b06cfdc13c1cac4c1a4270e8e809ba3be577e4a5))
+
 ## [4.11.0](https://github.com/verstak-ai/skills/compare/v4.10.0...v4.11.0) (2026-12-09)
 
 

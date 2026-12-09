@@ -1,5 +1,5 @@
 // js/cli/rituals-hook.ts
-import { readFileSync as readFileSync9 } from "node:fs";
+import { readFileSync as readFileSync10 } from "node:fs";
 
 // js/delivery/config.ts
 import { readFileSync } from "node:fs";
@@ -21,6 +21,7 @@ var envName = (suffix) => `${ENV_PREFIX}${suffix}`;
 var BRIDGE_NAME = `${PRODUCT}-bridge`;
 var HOME_DIR = `.${BRIDGE_NAME}`;
 var HOME_BRIDGE_FILE = `${BRIDGE_NAME}.mjs`;
+var RUNTIME_PREFIX = PRODUCT;
 var GLOBAL_PREFIX = `__${PRODUCT}`;
 var BRIDGE_FILE = `${BRIDGE_NAME}.mjs`;
 var PLUGIN_COPY_FILE = `${PRODUCT}.js`;
@@ -115,7 +116,8 @@ var CONTEXT_GATE = {
     confirmed: "The reread is confirmed for this seat and this recovery generation; writes are allowed again.",
     field: "Confirm explicitly that the verstak skill and the role's methods were reread after a context collapse. Only on the seat you already hold; local to the bridge — no register, no new seat.",
     alias: (given, canon) => `Confirmation not accepted: the bridge did not link the address "${given}" to its seat's graph (${canon}) without reading the graph list, and the gate reads no list. The write was not sent. Repeat with the full address: ${tool("stand")}(realm="${canon}", context_restored=true).`,
-    storage: (why) => `The context recovery mark could not be saved or read: ${why}. The write was not sent; reads stay available. A storage failure does not confirm the reread.`
+    storage: (why) => `The context recovery mark could not be saved or read: ${why}. The write was not sent; reads stay available. A storage failure does not confirm the reread.`,
+    extra: (keys) => `Confirmation refused: extra parameters ${keys}. Remove them and retry; update status in a separate call.`
   }
 };
 
@@ -189,6 +191,9 @@ var SECTIONS = {
 // js/delivery/spawned-for.ts
 var SPAWNED_FOR_ENV = envName("SPAWNED_FOR");
 
+// js/delivery/version.ts
+var VERSION = "4.12.0";
+
 // js/delivery/words/take.ts
 var TAKE = {
   en: {
@@ -200,7 +205,7 @@ var TAKE = {
 function openCard(c) {
   const role = c.karta === null ? null : `role ${c.karta}`;
   const who = c.standing && role ? `${c.standing} (${role})` : c.standing ?? role ?? "unknown";
-  return `  case #${c.room} [${c.entry}], key ${c.key}: asked by ${who}, since ${c.askedAt}`;
+  return `  case ${c.room} [${c.entry}], key ${c.key}: asked by ${who}, since ${c.askedAt}`;
 }
 function personCard(f, head2) {
   const role = f.karta === null ? "" : ` (role #${f.karta})`;
@@ -619,6 +624,10 @@ import { homedir as homedir2 } from "node:os";
 import { join as join2, resolve } from "node:path";
 var defaultAuthDir = () => join2(homedir2(), HOME_DIR);
 var authDirFromEnv = () => envOf(envName("BRIDGE_AUTH_DIR"))?.trim() || defaultAuthDir();
+var shortSocketDir = () => join2(
+  "/tmp",
+  `${RUNTIME_PREFIX}-${typeof process.getuid === "function" ? process.getuid() : "u"}`
+);
 var HOLD_RECORD_MAX_AGE_MS = 6 * 60 * 60 * 1e3;
 
 // js/shared/lang.ts
@@ -943,10 +952,10 @@ var SPEAKING = /* @__PURE__ */ new Map([
   [tool("case"), /* @__PURE__ */ new Set(["ask", "say", "answer", "talk", "line"])],
   [tool("channel"), /* @__PURE__ */ new Set(["send"])]
 ]);
-function speaks(name, input) {
+function speaks(name, input2) {
   if (typeof name !== "string") return false;
   const is = (t) => name === t || name.endsWith(`__${t}`);
-  const i = input;
+  const i = input2;
   if (is(tool("stand"))) return i?.status != null;
   for (const [t, acts] of SPEAKING)
     if (is(t)) return typeof i?.action === "string" && acts.has(i.action);
@@ -1049,8 +1058,151 @@ function standingRites(root, target) {
   return new Set(kinds.filter((k) => files.some((s) => knownOf(root, s, k, target).length > 0)));
 }
 
+// js/cli/sessionname.ts
+import { execFileSync as execFileSync2 } from "node:child_process";
+import { homedir as homedir3 } from "node:os";
+import { join as join10 } from "node:path";
+
+// js/shared/seam-entrance.ts
+import { createHash, randomBytes } from "node:crypto";
+import { linkSync, mkdirSync, readFileSync as readFileSync8, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { dirname as dirname2, join as join9, resolve as resolve4 } from "node:path";
+var seamKey = (authDir) => createHash("sha256").update(resolve4(authDir)).digest("hex").slice(0, 16);
+var seamRunDir = (authDir) => join9(resolve4(authDir), "run");
+var SUN_PATH_MAX = 103;
+function pipeNonce(authDir, create = true) {
+  const run = seamRunDir(authDir);
+  const file = join9(run, "pipe");
+  if (!create) return readFileSync8(file, "utf8").trim();
+  mkdirSync(run, { recursive: true, mode: 448 });
+  const tmp = `${file}.${process.pid}-${randomBytes(6).toString("hex")}`;
+  try {
+    writeFileSync(tmp, randomBytes(16).toString("hex"), { mode: 384 });
+    linkSync(tmp, file);
+  } catch {
+  } finally {
+    try {
+      unlinkSync(tmp);
+    } catch {
+    }
+  }
+  for (let i = 0; i < 50; i++) {
+    const word2 = readFileSync8(file, "utf8").trim();
+    if (word2) return word2;
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+  }
+  throw new Error(`${file} stays empty — the pipe name is unknown`);
+}
+function seamSocketPath(authDir, create = true) {
+  const key = seamKey(authDir);
+  if (process.platform === "win32")
+    return `\\\\.\\pipe\\${RUNTIME_PREFIX}-daemon-${key}-${pipeNonce(authDir, create)}`;
+  const inRun = join9(seamRunDir(authDir), "daemon.sock");
+  if (Buffer.byteLength(inRun) <= SUN_PATH_MAX) return inRun;
+  return join9(shortSocketDir(), `daemon-${key}.sock`);
+}
+
+// js/shared/seam-hook-client.ts
+import { connect } from "node:net";
+
+// js/shared/seam.ts
+var SEAM_PROTOCOL = 1;
+var REPLAY_ID_PREFIX = `${ID_PREFIX}thin-replay-`;
+var DAEMON_ENV = envName("BRIDGE_DAEMON");
+var NO_DAEMON_ENV = envName("BRIDGE_NO_DAEMON");
+var TOKEN_ENV = envName("BRIDGE_TOKEN");
+var HARNESS_SESSION_ENV = envName("HARNESS_SESSION");
+
+// js/shared/seam-hook-client.ts
+function sendHook(socketPath, cwd, build, req, timeoutMs) {
+  return new Promise((resolve5) => {
+    let done = false;
+    const finish = (v) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      so.destroy();
+      resolve5(v);
+    };
+    const timer = setTimeout(() => finish(null), timeoutMs);
+    timer.unref?.();
+    const so = connect(socketPath);
+    let buf = "";
+    so.setEncoding("utf8");
+    so.on("error", () => finish(null));
+    so.on("close", () => finish(null));
+    so.on("connect", () => {
+      const hello = {
+        t: "hello",
+        seam: SEAM_PROTOCOL,
+        product: PRODUCT,
+        build,
+        path: process.argv[1] ?? "",
+        argv: [],
+        env: {},
+        cwd,
+        pid: process.pid,
+        probe: true,
+        hook: req
+      };
+      so.write(JSON.stringify(hello) + "\n");
+    });
+    so.on("data", (chunk) => {
+      buf += chunk;
+      const nl = buf.indexOf("\n");
+      if (nl < 0) return;
+      try {
+        const f = JSON.parse(buf.slice(0, nl).trim());
+        finish(f?.t === "welcome" && f.hook ? f.hook : null);
+      } catch {
+        finish(null);
+      }
+    });
+  });
+}
+
+// js/cli/sessionname.ts
+var TIMEOUT_MS = Number(process.env[envName("SESSION_HOOK_TIMEOUT_MS")]) || 500;
+var DEPTH = 4;
+function ancestors() {
+  const out = [];
+  let pid = process.ppid;
+  while (pid > 1 && out.length < DEPTH) {
+    out.push(pid);
+    try {
+      pid = Number(
+        execFileSync2("ps", ["-o", "ppid=", "-p", String(pid)], {
+          encoding: "utf8",
+          windowsHide: true
+        })
+      );
+    } catch {
+      break;
+    }
+  }
+  return out;
+}
+async function nameSession(input2) {
+  const id = typeof input2.session_id === "string" ? input2.session_id.trim() : "";
+  if (!id) return;
+  const authDir = process.env[envName("BRIDGE_AUTH_DIR")] || join10(homedir3(), HOME_DIR);
+  const cwd = typeof input2.cwd === "string" && input2.cwd ? input2.cwd : process.cwd();
+  await sendHook(
+    seamSocketPath(authDir),
+    cwd,
+    `v${VERSION}+session-hook`,
+    {
+      harness: "claude-code",
+      event: String(input2.hook_event_name ?? ""),
+      session_id: id,
+      ancestors: ancestors()
+    },
+    TIMEOUT_MS
+  ).catch(() => null);
+}
+
 // js/cli/turnread.ts
-import { readFileSync as readFileSync8 } from "node:fs";
+import { readFileSync as readFileSync9 } from "node:fs";
 
 // js/shared/hints.ts
 var flat = (s) => s.replace(/\s+/g, "");
@@ -1095,7 +1247,8 @@ var LINE = `(?:${LANGS.map(countLine).join("|")})`;
 var QUIET2 = new RegExp(`^(?:${LANGS.flatMap(head).join("|")})?(?:${LINE})+$`);
 function compact(lang2) {
   const T = FRAME_TEXT[lang2];
-  const caseHead = esc2(flat2(ROOM[lang2].case(HEAD2))).replace(HEAD2, "[^«»():;]+") + "(?:«[^»]*»)?";
+  const realm = String.raw`(?:\(realm="(?:[^"\\]|\\.)*"\))?`;
+  const caseHead = esc2(flat2(ROOM[lang2].case(HEAD2))).replace(HEAD2, "[^«»():;]+") + realm + "(?:«[^»]*»)?";
   const count = esc2(flat2(T.count(HEAD2, N, 0))).replace(HEAD2, caseHead).replace(NUM, String.raw`\d+`);
   const gone = esc2(flat2(T.supersededLines(N))).replace(NUM, String.raw`\d+`);
   const history = eitherQuote(esc2(flat2(T.inFull(T.caseHistory(ARGS, N)))), String(N)).replace(ARGS, "[^()]*").replace(NUM, String.raw`-?\d+`);
@@ -1127,7 +1280,11 @@ var CARDS = new RegExp(
       [null, null]
     ];
     const card = askers.map(
-      ([standing, karta]) => esc2(flat2(T.openCard({ room: N, entry: N, key: ARGS, standing, karta, askedAt: ARGS }))).replace(NUM, String.raw`\d+`).replaceAll(ARGS, ".+?")
+      ([standing, karta]) => esc2(
+        flat2(
+          T.openCard({ room: `№${N}${HEAD2}`, entry: N, key: ARGS, standing, karta, askedAt: ARGS })
+        )
+      ).replace(NUM, String.raw`\d+`).replace(HEAD2, String.raw`(?:\(realm="(?:[^"\\]|\\.)*"\))?`).replaceAll(ARGS, ".+?")
     );
     const malformed = esc2(flat2(T.cardsMalformed(N))).replace(NUM, String.raw`\d+`);
     return [`(?:${count.join("|")})(?:${card.join("|")})*(?:${malformed})?`];
@@ -1199,7 +1356,7 @@ var ended = (e) => {
 function lastTurn(path) {
   let entries;
   try {
-    entries = readFileSync8(path, "utf8").split("\n").filter((l) => l.trim()).map((l) => {
+    entries = readFileSync9(path, "utf8").split("\n").filter((l) => l.trim()).map((l) => {
       try {
         return JSON.parse(l);
       } catch {
@@ -1234,7 +1391,7 @@ function lastTurn(path) {
 // js/cli/rituals-hook.ts
 function hookInput() {
   try {
-    if (!process.stdin.isTTY) return JSON.parse(readFileSync9(0, "utf8")) ?? {};
+    if (!process.stdin.isTTY) return JSON.parse(readFileSync10(0, "utf8")) ?? {};
   } catch {
   }
   return {};
@@ -1246,34 +1403,35 @@ function printed(r) {
   return { output: `${String(o.stdout ?? "")}
 ${String(o.stderr ?? "")}`, exit };
 }
-function riteWords(input, dir) {
+function riteWords(input2, dir) {
   const cover = ritualCover(dir);
-  const event = input.hook_event_name;
+  const event = input2.hook_event_name;
   if (event === "SessionStart") {
-    const source = typeof input.source === "string" ? input.source : "startup";
+    const source = typeof input2.source === "string" ? input2.source : "startup";
     if (source === "compact") return [];
     const warning = repoContractWarning(dir, cover?.lang);
     const start = cover?.on.has("start") && !standingRites(cover.root, source).has("hook.start") ? startWord(cover) : null;
     return [warning, start].filter((s) => !!s);
   }
   if (!cover) return [];
-  if (event !== "PostToolUse" || input.tool_name !== "Bash") return [];
+  if (event !== "PostToolUse" || input2.tool_name !== "Bash") return [];
   const own = standingRites(cover.root, "Bash");
   const call = {
-    command: String(input.tool_input?.command ?? ""),
-    ...printed(input.tool_response)
+    command: String(input2.tool_input?.command ?? ""),
+    ...printed(input2.tool_response)
   };
   return shellNotes(cover, call, dir, (kind) => own.has(`hook.${kind}`));
 }
-function turnWord(input, dir) {
-  if (input.stop_hook_active === true || typeof input.transcript_path !== "string") return null;
+function turnWord(input2, dir) {
+  if (input2.stop_hook_active === true || typeof input2.transcript_path !== "string") return null;
   const cover = ritualCover(dir);
   if (cover && !cover.on.has(TURN_RITE)) return null;
-  const turn = lastTurn(input.transcript_path);
+  const turn = lastTurn(input2.transcript_path);
   return turn && lostWord(turn) ? wordsIn(TURN, cover?.lang).wake() : null;
 }
+var input = {};
 try {
-  const input = hookInput();
+  input = hookInput();
   const dir = typeof input.cwd === "string" && input.cwd ? input.cwd : process.env.CLAUDE_PROJECT_DIR || process.cwd();
   const word2 = input.hook_event_name === "Stop" ? turnWord(input, dir) : null;
   if (word2) {
@@ -1294,3 +1452,5 @@ try {
 } catch {
 }
 process.exitCode = 0;
+void nameSession(input).catch(() => {
+});
