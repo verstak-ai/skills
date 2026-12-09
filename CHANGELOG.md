@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.13.0](https://github.com/verstak-ai/skills/compare/v4.12.0...v4.13.0) (2026-12-09)
+
+
+### Features
+
+* the bridge core synced to the sibling's 8.25.0 — api doors on /&lt;area&gt;/v1 (api &gt;=0.219.0), a call taken before launch, the word held to the end of holding ([#485](https://github.com/verstak-ai/skills/issues/485)) ([27ec9ef](https://github.com/verstak-ai/skills/commit/27ec9ef434a3198b6a3f0099b0f651502d6e5a81))
+
 ## [4.12.0](https://github.com/verstak-ai/skills/compare/v4.11.0...v4.12.0) (2026-12-09)
 
 
