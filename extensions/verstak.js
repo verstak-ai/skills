@@ -134,7 +134,7 @@ var LAUNCH_LINE = new RegExp(
 var SPAWNED_FOR_ENV = envName("SPAWNED_FOR");
 
 // js/delivery/version.ts
-var VERSION = "4.12.0";
+var VERSION = "4.13.0";
 var BUILD_MARK = "verstak-build";
 
 // js/delivery/words/asks.ts
@@ -192,8 +192,8 @@ function personCard(f, head) {
   );
   if (!d.fronts.length && !d.malformed) fronts.push("taken by no front");
   if (d.malformed) fronts.push(`malformed fronts: ${d.malformed}`);
-  const read = !d.read || d.read === "unknown" ? "unknown" : d.read;
-  return [head, who, ...lastAct, ...fronts, `read: ${read}`].join("; ");
+  const read2 = !d.read || d.read === "unknown" ? "unknown" : d.read;
+  return [head, who, ...lastAct, ...fronts, `read: ${read2}`].join("; ");
 }
 function clockNotice(kind2, f) {
   const unknown = "unknown";
@@ -641,6 +641,9 @@ function namedFetch(input, init = {}) {
 }
 
 // js/shared/api/door.ts
+function areaRoot(base, area) {
+  return `${base}/${area}/v1`;
+}
 function apiBase(socketUrl) {
   return httpOrigin(socketUrl) + "/api";
 }
@@ -657,7 +660,7 @@ function secretOf(url) {
     return null;
   }
 }
-var muxUrlOf = (socketUrl) => `${apiBase(socketUrl).replace(/^http/, "ws")}/channel/mux`;
+var muxUrlOf = (socketUrl) => `${areaRoot(apiBase(socketUrl), "places").replace(/^http/, "ws")}/channel/mux`;
 
 // js/shared/channel.ts
 var SILENT_FLOOR_MS = Number(process.env[envName("CHANNEL_SILENT_FLOOR_MS")]) || 6e4;
@@ -2136,7 +2139,7 @@ var cardRepeatText = (frame) => {
   if (frame.repeat !== true) return "";
   return words(FRAME_TEXT).cardRepeat(repeatNumber(frame.repeat_n));
 };
-var orNull = (v, read) => v === null || v === void 0 ? null : read(v) ?? void 0;
+var orNull = (v, read2) => v === null || v === void 0 ? null : read2(v) ?? void 0;
 function card(value) {
   const c = rec(value);
   const r = rec(c.room);
@@ -3606,9 +3609,6 @@ ${mark}`);
   return null;
 }
 
-// js/bridge/holdwords.ts
-var holdWords = () => words(HOLD);
-
 // js/shared/clients.ts
 var OPENCODE_CLIENT = CLIENTS.opencode;
 var PI_CLIENT = CLIENTS.pi;
@@ -3669,12 +3669,6 @@ function dropAllExtras(reason, forget, own = false, ended = false) {
   if (forget) state2.places = [];
 }
 
-// js/bridge/away.ts
-var A = scoped(() => ({ away: false }));
-
-// js/bridge/bbrun.ts
-var T3 = scoped(() => ({ turned: false }));
-
 // js/bridge/caseexit.ts
 var LEAVE_CAP_MS = Number(process.env[envName("CASE_LEAVE_MS")]) || 1500;
 var joined = scoped(() => /* @__PURE__ */ new Map());
@@ -3690,7 +3684,7 @@ var M = scoped(() => ({
   handed: /* @__PURE__ */ new Map(),
   refused: /* @__PURE__ */ new Set()
 }));
-var T4 = scoped(() => ({ handed: /* @__PURE__ */ new Set(), taken: /* @__PURE__ */ new Set(), refused: false }));
+var T3 = scoped(() => ({ handed: /* @__PURE__ */ new Set(), taken: /* @__PURE__ */ new Set(), refused: false }));
 
 // js/bridge/muxsub.ts
 var EVERY = /* @__PURE__ */ Symbol("every seat");
@@ -3848,6 +3842,15 @@ onFellBack(
     if (!st.ok) log(`busy line held for the dispatcher not posted: ${st.body}`);
   })
 );
+
+// js/bridge/holdwords.ts
+var holdWords = () => words(HOLD);
+
+// js/bridge/away.ts
+var A = scoped(() => ({ away: false }));
+
+// js/bridge/bbrun.ts
+var T4 = scoped(() => ({ turned: false }));
 
 // js/bridge/orderjournal.ts
 var KEEP_MS2 = 24 * 36e5;

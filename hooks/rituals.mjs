@@ -192,7 +192,7 @@ var SECTIONS = {
 var SPAWNED_FOR_ENV = envName("SPAWNED_FOR");
 
 // js/delivery/version.ts
-var VERSION = "4.12.0";
+var VERSION = "4.13.0";
 
 // js/delivery/words/take.ts
 var TAKE = {
