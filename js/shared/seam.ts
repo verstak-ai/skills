@@ -96,7 +96,20 @@ export interface SeamHookRef {
   gen: string;
 }
 
-export interface SeamHookRequest {
+/**
+ * A Claude Code hook naming its session (#12751): the session id from the hook's input and the
+ * pids above the hook process — the Claude Code process among them is the parent of its bridge.
+ */
+export interface SeamSessionHookRequest {
+  harness: "claude-code";
+  event: string;
+  session_id: string;
+  ancestors: number[];
+}
+
+export type SeamHookRequest = SeamAgyHookRequest | SeamSessionHookRequest;
+
+export interface SeamAgyHookRequest {
   harness: "antigravity";
   event: "PreInvocation" | "PostInvocation" | "Stop";
   conversation_id: string;
@@ -111,6 +124,8 @@ export interface SeamHookRequest {
 export interface SeamHookResponse {
   /** True when the daemon matched conversation_id to a live harness session. */
   bound: boolean;
+  /** A session hook: how many bridges of that harness process took the session id. */
+  named?: number;
   /** True when the usage snapshot was taken by the bound session. */
   usage_pushed?: boolean;
   /** Present when the bound session was stopped by an order or the owner. */

@@ -1,5 +1,8 @@
 // Read-only local demands (graph @nks/nks-dev, nodes #9957, #9958, #8202).
-import { namedFetch } from "../shared/http.ts";
+import { type Init } from "../shared/api/door.ts";
+import { listRealms } from "../shared/api/graph.ts";
+import { realmInvites } from "../shared/api/orchestra.ts";
+import { myOrders } from "../shared/api/orders.ts";
 import { object, type OpenOrder, openOrder, startRow, stopRow } from "./demand-rows.ts";
 import { ORCHESTRA_SESSION_HEADER, ORCHESTRA_SESSION_ID } from "./orchestra-session.ts";
 import { canonIn, realmIndexOf } from "./realmindex.ts";
@@ -23,12 +26,11 @@ export interface TactInvites {
   responses: { realm: string; body: unknown }[];
 }
 async function get(
-  base: string,
   token: string,
-  path: string,
+  door: (init: Init) => Promise<Response>,
   control = false,
 ): Promise<Record<string, unknown>> {
-  const r = await namedFetch(`${base}${path}`, {
+  const r = await door({
     headers: {
       authorization: `Bearer ${token}`,
       ...(!control ? { [ORCHESTRA_SESSION_HEADER]: ORCHESTRA_SESSION_ID } : {}),
@@ -94,7 +96,9 @@ export async function readDemands(
       return result;
     }
     try {
-      const index = realmIndexOf(items(await get(base, token, `/realms?limit=${LIMIT}`)));
+      const index = realmIndexOf(
+        items(await get(token, (i) => listRealms(base, { limit: LIMIT }, i))),
+      );
       canonicalBoundary = boundary.map((r) =>
         /^r\d+$/i.test(r.trim()) ? (canonIn(index, r) ?? r) : r,
       );
@@ -131,7 +135,7 @@ export async function readDemands(
     try {
       const body = invited
         ? object(invited.responses.find((r) => r.realm === realm)?.body)
-        : await get(base, token, `/realms/${encodeURIComponent(realm)}/invites`);
+        : await get(token, (i) => realmInvites(base, realm, i));
       // This door returns the complete list, not a cursor tape (#4951).
       const rows = items(body).map((v) => startRow(v, realm));
       result.start.push(...rows);
@@ -143,8 +147,8 @@ export async function readDemands(
   try {
     for (let n = 0; n < MAX_PAGES; n++) {
       if (gone?.gone) throw new Error("caller_gone");
-      const q = `open=true&limit=${LIMIT}${since ? `&since=${since}` : ""}`;
-      const body = await get(base, token, `/me/orders?${q}`, true);
+      const q = { open: true as const, limit: LIMIT, ...(since ? { since } : {}) };
+      const body = await get(token, (i) => myOrders(base, q, i), true);
       const rows = items(body);
       if (!rows.length) return result;
       const projected = rows.map((v) => stopRow(v, inside)).filter((v) => v !== null);

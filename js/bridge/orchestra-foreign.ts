@@ -11,7 +11,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { ORCHESTRA, type OrchestraWords } from "../delivery/index.ts";
-import { namedFetch } from "../shared/http.ts";
+import { myOrders } from "../shared/api/orders.ts";
 import { words } from "../shared/lang.ts";
 import { seamRunDir } from "../shared/seam-entrance.ts";
 import { stopLapsed } from "./orchestra-quench.ts";
@@ -96,13 +96,17 @@ export async function foreignStops(
   let held: number | undefined;
   try {
     for (let n = 0; n < MAX_PAGES; n++) {
-      const res = await namedFetch(`${base}/me/orders?limit=${LIMIT}&since=${since}`, {
-        headers: { authorization: `Bearer ${token}` },
-        redirect: "error",
-        signal: AbortSignal.timeout(10_000),
-      });
+      const res = await myOrders(
+        base,
+        { limit: LIMIT, since },
+        {
+          headers: { authorization: `Bearer ${token}` },
+          redirect: "error",
+          signal: AbortSignal.timeout(10_000),
+        },
+      );
       if (!res.ok) throw new Error(`http_${res.status}`);
-      const body = (await res.json()) as { items?: unknown; next_since?: unknown };
+      const body = await res.json();
       if (!Array.isArray(body.items)) throw new Error("invalid_items");
       if (!body.items.length) break;
       for (const v of body.items as Record<string, unknown>[]) {

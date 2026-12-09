@@ -29,7 +29,7 @@ What an agent learns about its own tools — a method that led astray, a descrip
 
 ## Before writing: which version you hold
 
-An installed copy can lag the maintained one by several releases, and stale text reads as authoritatively as current. Check the installed delivery's version by **align** before reporting a method instruction as wrong, and put the version on the report's first line.
+An installed copy can lag the maintained one by several releases, and stale text reads as authoritatively as current. Check the installed delivery's version by **align** before reporting a method instruction as wrong, and put the version in the write's `reasoning`, beside the rest of the provenance, not in the body.
 
 ## Before writing: has it already been said
 

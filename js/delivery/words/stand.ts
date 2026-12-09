@@ -4,6 +4,8 @@ import type { Lang } from "../lang.ts";
 import { tool } from "../protocol.ts";
 
 export interface StandWords {
+  badAction: () => string;
+  badRole: () => string;
   needRealmKarta: (tail: string) => string;
   badCwd: (cwd: string, relative: boolean) => string;
   badName: (asked: string, fault: string, max: number) => string;
@@ -56,6 +58,8 @@ const left = (window: number, waited: number): number => Math.ceil((window - wai
 
 export const STAND: Readonly<Record<Lang, StandWords>> = {
   en: {
+    badAction: () => "Refused: stand has no action values; omit the action parameter.",
+    badRole: () => "Refused: specify karta as a role number, #N or N, not a role name.",
     needRealmKarta: (tail) =>
       `Refused (bridge): ${tool("stand")} needs realm and karta — the graph and the role from AGENTS.md or the launch line.` +
       tail,

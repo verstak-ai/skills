@@ -1,7 +1,7 @@
 // Observing the exact exec client is independent of automatic raising (#9256).
 import { createHash } from "node:crypto";
 
-import { namedFetch } from "../shared/http.ts";
+import { stopStanding } from "../shared/api/places.ts";
 import { execExited } from "./exec-client-exit.ts";
 import { execBound, importAttempt } from "./exec-launch.ts";
 import { bindExecRaised } from "./exec-raised.ts";
@@ -9,6 +9,7 @@ import { goDormant } from "./orchestra-dsh-dormant.ts";
 import { endDshUnseated, observeDsh } from "./orchestra-dsh-proc.ts";
 import { foreignStops } from "./orchestra-foreign.ts";
 import { processEnd } from "./orchestra-process-end.ts";
+import type { SeatHolder } from "./orchestra-reap-held.ts";
 import { LIVE, readRuns, type Run, runIdentity, writeRuns } from "./orchestra-runs.ts";
 import { opencodeSleepable } from "./orchestra-sleepable.ts";
 import { cleanupEndedTrees } from "./orchestra-tree-clean.ts";
@@ -28,6 +29,7 @@ export async function observeExec(
   base: string,
   token: string | null,
   boundary?: string[],
+  holders?: () => SeatHolder[],
 ): Promise<void> {
   let runs = readRuns(authDir);
   for (const [key, r] of Object.entries(runs)) {
@@ -41,7 +43,10 @@ export async function observeExec(
     }
     writeRuns(authDir, runs);
     const identity = runIdentity(r);
-    if (!(r.exec?.exit || r.tree?.exit) && (r.dsh ? await observeDsh(r) : await execExited(r))) {
+    if (
+      !(r.exec?.exit || r.tree?.exit) &&
+      (r.dsh ? await observeDsh(r, holders) : await execExited(r))
+    ) {
       const latest = readRuns(authDir)[key];
       if (!latest || runIdentity(latest) !== identity) continue;
       const at = new Date().toISOString();
@@ -141,17 +146,20 @@ async function finishExits(
       if (!latest || runIdentity(latest) !== before) continue;
       const seat = r.standing_id;
       const stop = (reason_code: string) =>
-        namedFetch(`${base}/standings/${encodeURIComponent(seat)}/stop`, {
-          method: "POST",
-          redirect: "error",
-          headers: {
-            authorization: `Bearer ${token}`,
-            "x-nks-realm": r.realm,
-            "content-type": "application/json",
+        stopStanding(
+          base,
+          seat,
+          { reason_code, client_id: exitClientId(r) },
+          {
+            redirect: "error",
+            headers: {
+              authorization: `Bearer ${token}`,
+              "x-nks-realm": r.realm,
+              "content-type": "application/json",
+            },
+            signal: AbortSignal.timeout(10_000),
           },
-          body: JSON.stringify({ reason_code, client_id: exitClientId(r) }),
-          signal: AbortSignal.timeout(10_000),
-        });
+        );
       let res = await stop("client_exited");
       let body = (await res.json().catch(() => ({}))) as StopAnswer;
       // An API without the client_exited reason refuses it before it looks at the seat (#9969).

@@ -8,7 +8,7 @@
 // executes them, with or without the orchestrator's flag (#7513). Wired into hold.ts at load
 // (session.ts).
 import { STOP } from "../delivery/index.ts";
-import { apiBase } from "../shared/channel.ts";
+import { apiBase } from "../shared/api/door.ts";
 import { words } from "../shared/lang.ts";
 import { liftCut, noteEndedSeat } from "./endedseats.ts";
 import { broadcast, notify } from "./hold.ts";

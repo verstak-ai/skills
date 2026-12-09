@@ -2,8 +2,8 @@ import { randomBytes } from "node:crypto";
 
 import { envName } from "../../delivery/index.ts";
 import { CFG } from "../config.ts";
-import { AuthPending, errorCode, errorMessage } from "../errors.ts";
-import { b64url, grantLog, loadStore, sha256, sleep } from "../store.ts";
+import { AuthPending, errorCode, errorMessage, TokenError } from "../errors.ts";
+import { b64url, grantLog, loadStore, saveStore, sha256, sleep } from "../store.ts";
 import { debug, log } from "../streams.ts";
 import { type Meta, type Tokens } from "../types.ts";
 import {
@@ -349,6 +349,12 @@ function runFlow(
   // minted under goes into the record, so whichever bridge catches the
   // redirect exchanges the code under that same client.
   const key = login.authorize_url.slice(linkPrefix(login.callback_port).length);
+  const answered = () => {
+    const record = readAuthLock();
+    const client = loadStore().client;
+    if (record?.state === login.state && client && client.client_id === record.client_id)
+      saveStore({ client: { ...client, sign_in_pending: false } });
+  };
   cb.serveLogin(key, async () => {
     if (flow) clicked.add(flow);
     const client = await ensureClient(meta, redirectUri);
@@ -410,6 +416,7 @@ function runFlow(
         grantLog("authorization complete (another device)");
         return;
       }
+      answered();
       device.stop();
       const record = readAuthLock();
       const clientId =
@@ -432,6 +439,21 @@ function runFlow(
       cb.report(null);
     } catch (e) {
       const message = errorMessage(e);
+      if (message.startsWith("authorization refused:")) answered();
+      const record = readAuthLock();
+      const clientId = record?.state === login.state ? record.client_id : undefined;
+      const refused =
+        (e instanceof TokenError && [400, 401, 403].includes(e.status)) ||
+        message.startsWith("authorization refused:");
+      if (
+        refused &&
+        /invalid_client|unknown[\s_-]+client(?:[\s_-]*id)?/i.test(message) &&
+        clientId &&
+        loadStore().client?.client_id === clientId
+      ) {
+        saveStore({ client: null });
+        grantLog("server rejected the client — registration dropped");
+      }
       cb.report(message); // the human is still on that tab, waiting to be told
       log(`authorization flow failed: ${message}`);
       // Declined, or refused by the server: this login is closed. The next call

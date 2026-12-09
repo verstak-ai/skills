@@ -9,7 +9,7 @@ import { CFG, parseArgs, setConfig } from "../bridge/config.ts";
 import { keyOf } from "../bridge/holdrecord.ts";
 import { type Config } from "../bridge/types.ts";
 import { envName, STOP_CLI, type StopCliWords } from "../delivery/index.ts";
-import { apiBase } from "../shared/channel.ts";
+import { apiBase } from "../shared/api/door.ts";
 import { setLang, words } from "../shared/lang.ts";
 import { type PlaceSnapshot, type SessionSnapshot } from "../shared/snapshot.ts";
 import { defaultAuthDir, holdFilePathOf } from "../shared/standings.ts";
@@ -30,27 +30,32 @@ interface Seat {
   session: SessionSnapshot;
 }
 
-/** The seat the target names: a session id (its primary seat) or a seat name or address. */
+/** The seat the target names: a session id (its primary seat), seat id, name or address. */
 function pick(
   sessions: SessionSnapshot[],
   target: string,
   realm: string | undefined,
 ): Seat | string {
-  const session = sessions.find((s) => s.local_id === target);
+  const matching = sessions.filter((s) => s.local_id === target || s.harness_session === target);
   const full = /^@[^:]+:/.test(target);
   const name = target.replace(/^@[^:]+:/, "");
-  const found: Seat[] = session
-    ? session.places
-        .filter((p) => p.primary || session.places.length === 1)
-        .map((place) => ({ place, session }))
+  const found: Seat[] = matching.length
+    ? matching.flatMap((session) =>
+        session.places
+          .filter((p) => p.primary || session.places.length === 1)
+          .map((place) => ({ place, session })),
+      )
     : sessions.flatMap((s) =>
-        s.places.filter((p) => p.name === name).map((place) => ({ place, session: s })),
+        s.places
+          .filter((p) => p.name === name || p.standing_id === target)
+          .map((place) => ({ place, session: s })),
       );
   const inRealm = found.filter(
     ({ place: p }) => !realm || p.realm === realm || p.realm.endsWith(`/${realm}`),
   );
   // A full address names the owner too: a seat of the same name under another handle is not it.
-  const seats = full && !session ? inRealm.filter(({ place: p }) => p.address === target) : inRealm;
+  const seats =
+    full && !matching.length ? inRealm.filter(({ place: p }) => p.address === target) : inRealm;
   if (!seats.length && inRealm.length) {
     const known = inRealm.map(({ place: p }) => p.address).filter((x): x is string => !!x);
     return known.length ? sw().otherOwner(target, known.join(", ")) : sw().noOwner(target);

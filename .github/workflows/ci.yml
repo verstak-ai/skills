@@ -60,6 +60,7 @@ jobs:
         with:
           node-version-file: .nvmrc
       - run: make check-core
+      - run: make check-api-paths
 
   js:
     name: verstak-bridge builds and behaves

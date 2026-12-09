@@ -2,7 +2,7 @@
 // with the key of the account that opened the seat (the read — orderread.ts). An answer the
 // api has not taken is repeated from the journal (orderjournal.ts) until it is taken.
 import { envName } from "../delivery/index.ts";
-import { namedFetch } from "../shared/http.ts";
+import { ackOrder } from "../shared/api/orders.ts";
 import { scoped } from "../shared/scope.ts";
 import {
   ANSWER_WINDOW_MS,
@@ -62,16 +62,12 @@ export async function sendAck(
   reason?: string,
 ): Promise<"taken" | "later"> {
   try {
-    const res = await namedFetch(`${base}/me/orders/${encodeURIComponent(id)}/ack`, {
-      method: "POST",
-      headers: headers(),
-      body: JSON.stringify({
-        state,
-        ...(reason ? { reason_code: reason } : {}),
-        client_id: `${id}-${state}`,
-      }),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
+    const res = await ackOrder(
+      base,
+      id,
+      { state, ...(reason ? { reason_code: reason } : {}), client_id: `${id}-${state}` },
+      { headers: headers(), signal: AbortSignal.timeout(TIMEOUT_MS) },
+    );
     const body = await res.text().catch(() => "");
     if (res.ok) return "taken";
     if ([404, 409, 422].includes(res.status)) {

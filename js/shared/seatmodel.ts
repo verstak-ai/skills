@@ -9,7 +9,8 @@ import { takingArgs } from "./busyargs.ts";
  * call's graph (`heldRealms` — the graphs of its seats, SeatRealms) and nothing but the busy-only
  * arguments is set; otherwise the stand takes the seat and names the model. The bridge compares
  * graphs in their canonical form, which the harness does not know: two spellings count as two
- * graphs here, so at worst a busy line takes the held seat again, with the harness's model.
+ * graphs here. A status without a role on a bridge that already holds a seat is left to
+ * the bridge to resolve, since the harness cannot distinguish an alias from another graph.
  */
 export function withHarnessModel(
   args: Record<string, unknown>,
@@ -19,7 +20,7 @@ export function withHarnessModel(
   if (!args.satellite_of) return args;
   const { model: _said, ...own } = args;
   const realm = typeof own.realm === "string" ? own.realm.trim() : "";
-  const holds = !!realm && heldRealms.includes(realm);
+  const holds = !!realm && (heldRealms.includes(realm) || (heldRealms.length > 0 && !own.karta));
   const busy = holds && typeof own.status === "string" && takingArgs(own).length === 0;
   return model && !busy ? { ...own, model } : own;
 }

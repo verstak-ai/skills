@@ -46,6 +46,9 @@ export interface Run {
   /** A dsh process the bridge started itself (#10777): its pid, its event file, what it said. */
   dsh?: {
     pid: number;
+    /** The process's birth time from ps (#12752): with the pid it names the process; a pid
+     * born at another time is not ours. Absent on rows written before it. */
+    born?: string;
     events: string;
     /** This run's model overlay: its path in the command line proves the pid ours. */
     model?: string;
@@ -55,6 +58,9 @@ export interface Run {
     /** Observed exit: its code, or "unknown" when not proven ours after a restart. */
     exit?: string;
     terminated?: string;
+    /** Why the stop left the process alive: it serves another live session, or that was not
+     * read (#12817) — the session alone stopped; tried again each observation. */
+    spared?: string;
   };
   realm: string;
   /** Original invite author, retained for the same caller gate on a continuation. */

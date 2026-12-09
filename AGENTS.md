@@ -20,7 +20,7 @@ The `verstak` skill — one door and its methods, `align` among them, which boot
 - **Cost of breakage**: a wrong instruction (e.g. a tool the surface dropped) silently degrades every agent that loads the skill; keeping the corpus in sync with the tool surface is the core maintenance obligation
 - **Consumers**: agents in other repos that load the installed skill every session; they learn of breakage only as method drift, never a crash; the bridge's failures land on a human whose browser login went nowhere
 - **Stack**: Markdown skill corpus (one door, methods, references, templates) packed into verstak.skill; the bridge in TypeScript under js/ (the sibling core + our delivery layer), built by esbuild into dependency-free files; Node + bash for build and gate; Claude Code plugin marketplace versioned by release-please
-- **Gate**: make check (validate + check-bundles + check-surface + check-core + lint + format-check + typecheck + check-js + test); CI runs the same targets
+- **Gate**: make check (validate + check-bundles + check-surface + check-core + check-api-paths + lint + format-check + typecheck + check-js + test); CI runs the same targets
 - **Layout**: code map: docs/STRUCTURE.md (no component READMEs: anything under skills/verstak/ ships in the bundle); traps: graph nodes on #844
 - **Feedback reflection**: yes — default
 - **Workflow-suite interop**: none
@@ -97,6 +97,7 @@ Edit the source under `skills/verstak/` directly — no unzip dance.
 | Bundle ↔ source | `make check-bundles` |
 | Corpus ↔ surface snapshot (offline): tool names, enum values, argument names in one-line `verstak_TOOL(…)` calls — not which action takes which argument, nor value shapes | `make check-surface` |
 | Core boundary and pin | `make check-core` (no delivery name in the core; the core equals `js/core.lock`) |
+| Api addresses only in the area modules | `make check-api-paths` (an api path outside `js/shared/api/` fails) |
 | Sync the core from the sibling | `scripts/sync-core.sh SIBLING_REPO_DIR REF` |
 | Dev build of the shipped JS | `make build-js` (→ `dist/dev/`, ignored) |
 | Release build onto the committed paths | `make build-release` (the release job's; `make check-js` checks the release mark and embedded versions against `js/delivery/version.ts`) |

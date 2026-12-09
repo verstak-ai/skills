@@ -59,7 +59,7 @@ Before saying "works", or switching a mode or ending a question on a claim about
 `<the layering plus a "component → README" table, by the READMEs existing (this run writes none); a file map of the top-level directories, one line each, until the first touch of a component moves it into that README; path aliases; where Layout forbids a README beside shipped outputs: one line pointing to the non-shipped map file, or the map here while it is a few lines>`
 
 ## Code conventions
-- Graph references in code: `(graph <graph name>, node #N)`. `<where they don't belong: readers without graph access>`
+- Graph references in code: `<yes — (graph <graph name>, node #N), for a rejected option too | no — by the owner's word: the meaning lives in the graph, the code carries no references>`. `<where they don't belong: readers without graph access>`
 - `<naming / imports / banned patterns + why — only what the linter doesn't enforce>`
 - **Test discipline**: `<unit | +integration | +e2e; coverage threshold for production>`; `<affected modules/direct compositions and content-based result reuse — or "not yet", with the batch closing it or the principal-granted exception and scope in Local overrides>` (`methods/code-work.md`, `Tests and CI`).
 - `<secrets: untracked and ignored, rotated if ever committed; never git add -A>`
@@ -76,7 +76,7 @@ Before saying "works", or switching a mode or ending a question on a claim about
 - PR body: one or two lines and the case number. No co-author trailer unless asked.
 - One branch and one PR per batch, in its own worktree `.worktrees/<branch>` (ignored by git and by every gate tool that walks the disk); review by the batch's tier (`methods/code-work.md`, `Branch and worktree`, `Cold review`). An abandoned tree — branch merged or deleted on the forge, copy clean — is removed by any agent of the repo; uncommitted or unmerged work is named to its holder. The orchestrator's tree `.worktrees/orchestra-<id>` is never abandoned and never yours (`methods/code-work.md`, `Branch and worktree`).
 - The gate is one call: `<gate command>`; CI calls the same, on `<its triggers from the CI yaml: the batch's PR and trunk>`. Pre-commit runs `<linter + formatter + type check>` on staged files.
-- Forge CLI `<gh / fj / glab>`. **Done**: `<merge flow; how you learn it merged>`.
+- Forge CLI `<gh / fj / glab>`. **Done**: `<merge flow; how you learn it merged — e.g. a PR into main, gh pr checks <n> --watch green; before it, gh pr view <n> --json mergeable,mergeStateStatus: on CONFLICTING the checks answer with an empty success, which is not green — pull main in first>`.
 - Never `--no-verify`, `--force`, `--no-gpg-sign`, `git reset --hard` without explicit instruction.
 
 ## Role file tails

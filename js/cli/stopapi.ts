@@ -9,7 +9,9 @@ import { canonIn, realmIndexOf } from "../bridge/realmindex.ts";
 import { apiRealm, OWN_REALM } from "../bridge/realms.ts";
 import { loadStore } from "../bridge/store.ts";
 import { STOP_CLI, type StopCliWords } from "../delivery/index.ts";
-import { namedFetch } from "../shared/http.ts";
+import { type Init } from "../shared/api/door.ts";
+import { listRealms } from "../shared/api/graph.ts";
+import { revokeStanding, stopStanding } from "../shared/api/places.ts";
 import { words } from "../shared/lang.ts";
 import { type PlaceSnapshot } from "../shared/snapshot.ts";
 
@@ -45,20 +47,17 @@ export async function keyFor(server: string): Promise<{ token: string } | { why:
 }
 
 async function ask(
-  url: string,
-  method: string,
+  door: (init: Init) => Promise<Response>,
   realm: string,
   token: string,
-  body?: unknown,
+  json: boolean,
 ): Promise<{ status: number; text: string }> {
-  const res = await namedFetch(url, {
-    method,
+  const res = await door({
     headers: {
       authorization: `Bearer ${token}`,
       "x-nks-realm": realm,
-      ...(body ? { "content-type": "application/json" } : {}),
+      ...(json ? { "content-type": "application/json" } : {}),
     },
-    ...(body ? { body: JSON.stringify(body) } : {}),
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
   return { status: res.status, text: (await res.text().catch(() => "")).slice(0, 300) };
@@ -74,11 +73,12 @@ async function realmForApi(base: string, token: string, realm: string): Promise<
   const t = realm.trim();
   if (!t || t.startsWith("@") || t === OWN_REALM) return t;
   try {
-    const res = await namedFetch(`${base}/realms?limit=200`, {
-      headers: { authorization: `Bearer ${token}` },
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
-    const body = res.ok ? ((await res.json()) as { items?: unknown }) : null;
+    const res = await listRealms(
+      base,
+      { limit: 200 },
+      { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(TIMEOUT_MS) },
+    );
+    const body = res.ok ? await res.json() : null;
     const listed = Array.isArray(body) ? body : body?.items;
     const canon = Array.isArray(listed) ? canonIn(realmIndexOf(listed), t) : null;
     if (canon) return canon;
@@ -91,14 +91,11 @@ async function realmForApi(base: string, token: string, realm: string): Promise<
 /** The order (or the revoke) and its outcome in words; true — the seat goes. */
 export async function stopSeat(p: PlaceSnapshot, id: string, base: string, token: string) {
   const seat = `${p.name} (${p.realm})`;
-  const at = `${base}/standings/${encodeURIComponent(id)}`;
   try {
     const realm = await realmForApi(base, token, p.realm);
     if (realm === null) return { ok: false, said: sw().unnamedGraph(seat, p.realm) };
-    const order = await ask(`${at}/stop`, "POST", realm, token, {
-      reason_code: "person_request",
-      client_id: `stop-${randomUUID()}`,
-    });
+    const stop = { reason_code: "person_request", client_id: `stop-${randomUUID()}` };
+    const order = await ask((i) => stopStanding(base, id, stop, i), realm, token, true);
     if (order.status >= 200 && order.status < 300) {
       let orderId = "";
       try {
@@ -114,7 +111,7 @@ export async function stopSeat(p: PlaceSnapshot, id: string, base: string, token
       return { ok: false, said: sw().signIn(CFG.serverUrl, `401 ${order.text}`) };
     if (order.status !== 404)
       return { ok: false, said: sw().refused(seat, "stop", order.status, order.text) };
-    const revoke = await ask(at, "DELETE", realm, token);
+    const revoke = await ask((i) => revokeStanding(base, id, i), realm, token, false);
     if (revoke.status >= 200 && revoke.status < 300) return { ok: true, said: sw().revoked(seat) };
     if (revoke.status === 410) return { ok: true, said: sw().gone(seat) };
     return { ok: false, said: sw().refused(seat, "revoke", revoke.status, revoke.text) };

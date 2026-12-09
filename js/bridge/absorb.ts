@@ -2,7 +2,7 @@
 // revoke/close (graph @nks/nks-dev, nodes #4233, #5033, #5012). The socket secret is
 // cut out, holding goes to hold.ts; an own revoke releases the seat quietly.
 import { ABSORB, tool } from "../delivery/index.ts";
-import { statusUrl as deriveStatusUrl } from "../shared/channel.ts";
+import { STATUS_RE, statusUrl as deriveStatusUrl } from "../shared/api/channel.ts";
 import { words } from "../shared/lang.ts";
 import { seatField, structuredOf } from "./fields.ts";
 import {
@@ -29,7 +29,6 @@ import { type JsonRpcMessage } from "./types.ts";
 
 const SOCKET_RE =
   /wss:\/\/[^\s"'`<>)\]]+|ws:\/\/(?:127\.0\.0\.1|\[?::1\]?|localhost)(?::\d+)?\/[^\s"'`<>)\]]+/;
-const STATUS_RE = /https?:\/\/[^\s"'`<>)\]]+\/channel\/status\/[^\s"'`<>)\]]+/;
 const trim = (s: string): string => s.replace(/[.,;:!?»"')\]]+$/, "");
 
 /**

@@ -15,6 +15,10 @@ export interface Client {
   redirect_uri?: string;
   /** when this dynamic registration was made (server-corrected clock) */
   registered_at?: number;
+  /** A sign-in page was issued and has not returned to the callback. */
+  sign_in_pending?: boolean;
+  /** A token exchange succeeded under this registration. */
+  proven?: boolean;
 }
 
 export interface AsMetadata {

@@ -7,8 +7,8 @@
 // at the server, so a register answered with another model than the wanted one — sent before the
 // tick, landing after the PATCH — owes one more PATCH, after any in flight (the re-queue variant):
 // the bridge's record is what the server last confirmed, never an assumption.
-import { apiBase } from "../shared/channel.ts";
-import { namedFetch } from "../shared/http.ts";
+import { apiBase } from "../shared/api/door.ts";
+import { patchStanding } from "../shared/api/places.ts";
 import { scoped } from "../shared/scope.ts";
 import { heldPlaces, standingIdIn } from "./hold.ts";
 import { H } from "./holdstate.ts";
@@ -37,12 +37,15 @@ const seatOf = (id: string): Seat => {
 
 async function patch(id: string, url: string, realm: string, model: string): Promise<boolean> {
   try {
-    const res = await namedFetch(`${apiBase(url)}/standings/${encodeURIComponent(id)}`, {
-      method: "PATCH",
-      headers: { ...headers(), "x-nks-realm": apiRealm(realm) },
-      body: JSON.stringify({ model }),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
+    const res = await patchStanding(
+      apiBase(url),
+      id,
+      { model },
+      {
+        headers: { ...headers(), "x-nks-realm": apiRealm(realm) },
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      },
+    );
     if (!res.ok) log(`seat model ${model} not set: ${res.status}`);
     return res.ok;
   } catch (e) {

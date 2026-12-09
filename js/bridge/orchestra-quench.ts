@@ -9,7 +9,7 @@
 import { createHash } from "node:crypto";
 
 import { ORCHESTRA, type OrchestraWords } from "../delivery/index.ts";
-import { namedFetch } from "../shared/http.ts";
+import { type StopAnswer, stopStanding } from "../shared/api/places.ts";
 import { words } from "../shared/lang.ts";
 import { signalRun } from "./orchestra-dsh-reinvite.ts";
 import type { Run } from "./orchestra-runs.ts";
@@ -67,22 +67,25 @@ export function foldTape(realm: string, tape: Signal[], runs: Record<string, Run
 }
 
 async function order(base: string, token: string, r: Run, key: string) {
-  const res = await namedFetch(`${base}/standings/${encodeURIComponent(r.standing_id!)}/stop`, {
-    method: "POST",
-    headers: {
-      authorization: `Bearer ${token}`,
-      "x-nks-realm": r.realm,
-      "content-type": "application/json",
-    },
-    body: JSON.stringify({
+  const res = await stopStanding(
+    base,
+    r.standing_id!,
+    {
       reason_code: "composition_empty",
       client_id: `orchestra-${createHash("sha256").update(key).digest("hex").slice(0, 32)}`,
       // The idle_due's n: the server lays the order only if no newer signal came (#7518).
       ...(r.idle_due && r.n !== undefined ? { if_signal_n: r.n } : {}),
-    }),
-    signal: AbortSignal.timeout(TIMEOUT_MS),
-  });
-  const body = (await res.json().catch(() => ({}))) as { id?: unknown };
+    },
+    {
+      headers: {
+        authorization: `Bearer ${token}`,
+        "x-nks-realm": r.realm,
+        "content-type": "application/json",
+      },
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    },
+  );
+  const body: StopAnswer = await res.json().catch(() => ({}));
   return { status: res.status, id: typeof body.id === "string" ? body.id : "" };
 }
 

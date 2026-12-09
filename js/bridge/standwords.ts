@@ -1,9 +1,39 @@
 // Words of the stand tool's answer in the session language (graph @nks/nks-dev, node #6080).
-import { BOARD_HEADER, LANGS, STAND, STAND_MISS, type StandWords } from "../delivery/index.ts";
+import {
+  BOARD_HEADER,
+  LANGS,
+  STAND,
+  STAND_MISS,
+  type StandWords,
+  tool,
+} from "../delivery/index.ts";
 import { words } from "../shared/lang.ts";
+import { normKarta } from "../shared/seat.ts";
 import type { StatusMiss } from "./status.ts";
+import type { JsonRpcMessage } from "./types.ts";
 
 export const sw = (): StandWords => words(STAND);
+export const isStandCall = (msg: JsonRpcMessage): boolean =>
+  msg?.method === "tools/call" && msg?.params?.name === tool("stand");
+export function badStandAction(msg: JsonRpcMessage): JsonRpcMessage | null {
+  const args = msg.params?.arguments ?? {};
+  const role = normKarta(args.karta);
+  const text = Object.hasOwn(args, "action")
+    ? sw().badAction()
+    : role && !/^\d+$/.test(role) && !["agent", "me", "realm-owner"].includes(role)
+      ? sw().badRole()
+      : "";
+  return text
+    ? { jsonrpc: "2.0", id: msg.id, result: { isError: true, content: [{ type: "text", text }] } }
+    : null;
+}
+export function guardStand(
+  msg: JsonRpcMessage,
+  run: () => Promise<JsonRpcMessage>,
+): Promise<JsonRpcMessage> {
+  const bad = badStandAction(msg);
+  return bad ? Promise.resolve(bad) : run();
+}
 
 /** The board header in the session language, then in the layer's other languages. */
 export function boardHeaders(): [string, string] {

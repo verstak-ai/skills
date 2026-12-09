@@ -1,7 +1,7 @@
 // Lifetime of service root seats: cancellation keeps only an in-flight bridge until revoke.
 import { readFileSync } from "node:fs";
 
-import { LOGGERS, PLUGIN, ROOT_SEAT, SPAWNED_FOR, tool } from "../delivery/index.ts";
+import { LOGGERS, PLUGIN, RETURN_GATE, ROOT_SEAT, SPAWNED_FOR, tool } from "../delivery/index.ts";
 import { words } from "../shared/lang.ts";
 import { holdFilePathOf } from "../shared/standings.ts";
 import { readsOnly } from "../shared/toolreads.ts";
@@ -21,6 +21,7 @@ interface Doors extends Pick<
   "slotFor" | "awaitReady" | "callThrough" | "modelOf" | "resumeDeferred"
 > {
   stopped(): boolean;
+  closed?(session: string): boolean;
   slots: Map<string, Slot>;
   authDir(): string;
   forgot(session: string): void;
@@ -118,8 +119,12 @@ export function createSeatLife(d: Doors) {
   return {
     /** With the call's `name`: a launcher's archived run only reads (#11657). */
     guard(s: string, service = false, name?: string, args: Record<string, unknown> = {}) {
-      if (d.stopped() || deleted.has(s) || (service && cancelled(s)))
+      if (deleted.has(s) || (d.stopped() && d.closed?.(s)))
         throw new Error(words(ROOT_SEAT).cancelled());
+      // Instance teardown is an absence, not the session's stop (graph @nks/nks-dev, node #12860).
+      // The retired instance cannot know the daemon's queue position: retry after one second.
+      if (d.stopped()) throw new Error(words(RETURN_GATE).returning(1));
+      if (service && cancelled(s)) throw new Error(words(ROOT_SEAT).cancelled());
       if (name !== undefined && readers.has(s) && !readsOnly(name, args, true))
         throw new Error(words(ROOT_SEAT).archivedReads());
     },

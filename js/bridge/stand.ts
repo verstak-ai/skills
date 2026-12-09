@@ -79,7 +79,7 @@ import { isDirectory } from "./standcwd.ts";
 import { besideHoldsMain, ledIn, refusedWord, releasePrior } from "./standmoves.ts";
 import { standTail } from "./standtail.ts";
 import { connectInMove, heldAddress, registerRefused, stopGuard } from "./standundo.ts";
-import { boardHeaders, needRealmKarta, sw } from "./standwords.ts";
+import { boardHeaders, guardStand, needRealmKarta, sw } from "./standwords.ts";
 import { busyLine, publishStatus, standStatusOnly, TAKE_PATH, TURNED_GUIDANCE } from "./status.ts";
 import { state } from "./transport.ts";
 import { type JsonRpcMessage } from "./types.ts";
@@ -90,15 +90,16 @@ const R = scoped(() => ({ again: false }));
 /** The name of the seat the bridge leads — for the one-standing-per-bridge refusal. */
 const ledName = (): string => state.standing?.name ?? "";
 
-export { isDirectory } from "./standcwd.ts";
-export { STAND_TOOL_NAME, standTool } from "./standtool.ts";
-
-export const isStandCall = (msg: JsonRpcMessage): boolean =>
-  msg?.method === "tools/call" && msg?.params?.name === tool("stand");
+export { isDirectory, STAND_TOOL_NAME, standTool } from "./standtool.ts";
+export { isStandCall } from "./standwords.ts";
 
 /** Every answer of the stand call passes the stop guard (standundo.ts, #7439). */
 export const runStand = (msg: JsonRpcMessage): Promise<JsonRpcMessage> =>
-  stopGuard(msg, async () => standOnce(await previousRole(msg, provisional.takesProvisional(msg))));
+  guardStand(msg, () =>
+    stopGuard(msg, async () =>
+      standOnce(await previousRole(msg, provisional.takesProvisional(msg))),
+    ),
+  );
 
 async function standOnce(msg: JsonRpcMessage): Promise<JsonRpcMessage> {
   const basis = launchBasis(msg.params?.arguments ?? {});

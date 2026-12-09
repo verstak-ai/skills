@@ -1,6 +1,7 @@
 // One in-memory offer resolution for actual and dry tacts (#5042, #10096).
 import { authorOf, listed, sameAccount } from "./orchestra-account.ts";
 import { harnessRefusal } from "./orchestra-harnesses.ts";
+import { inheritCall, platformCall } from "./orchestra-inherit.ts";
 import { type Launcher, type Launchers } from "./orchestra-launchers.ts";
 import { homeOf } from "./orchestra-raise-gates.ts";
 import { markHolds } from "./orchestra-reap-absent.ts";
@@ -19,6 +20,12 @@ export function resolveInvite(
   /** Whether a description reaches a repository as its launch would (checkoutFor). */
   reach?: (l: Launcher, repository: string) => boolean,
 ): { row: Row; own: Launcher; choice?: string } | { code: string } {
+  // The platform's call after a seat's end: our ended run's admission or nothing (#12741).
+  if (platformCall(source)) {
+    const inherited = inheritCall(source, runs);
+    if ("code" in inherited) return inherited;
+    source = inherited.row;
+  }
   const caller = authorOf(source);
   if (!caller) return { code: "caller_unknown" };
   // callers first, by any basis the author has; own after it — an incomparable own refuses

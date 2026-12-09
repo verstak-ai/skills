@@ -1,5 +1,5 @@
 // Three independent questionnaire guard layers, for aligned repos (#10397).
-import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -23,22 +23,39 @@ function json(path: string): Record<string, unknown> | null {
 
 /** The hooks of this delivery's plugin as Claude Code installed it: from an ordinary shell
  * CLAUDE_PLUGIN_ROOT is unset and the home bridge copy has no plugin tree above it. */
-function installed(): string | null {
+function installed(root: string): string | null {
   const reg = json(join(homedir(), ".claude", "plugins", "installed_plugins.json"))?.plugins;
   if (!object(reg)) return null;
+  const canonical = (p: string): string => {
+    try {
+      return realpathSync(p);
+    } catch {
+      return p;
+    }
+  };
+  const candidates: { path: string; rank: number }[] = [];
   for (const [key, installs] of Object.entries(reg))
     if (PLUGIN_KEY_RE.test(key) && Array.isArray(installs))
       for (const i of installs) {
-        const at = object(i) && typeof i.installPath === "string" ? i.installPath : "";
-        if (at && existsSync(join(at, "hooks/hooks.json"))) return join(at, "hooks/hooks.json");
+        if (!object(i) || typeof i.installPath !== "string") continue;
+        const rank =
+          i.scope === "user"
+            ? 1
+            : (i.scope === "project" || i.scope === "local") &&
+                typeof i.projectPath === "string" &&
+                canonical(i.projectPath) === canonical(root)
+              ? 2
+              : 0;
+        const path = join(i.installPath, "hooks/hooks.json");
+        if (rank && existsSync(path)) candidates.push({ path, rank });
       }
-  return null;
+  return candidates.sort((a, b) => b.rank - a.rank)[0]?.path ?? null;
 }
 
-function manifest(): string | null {
+function manifest(root: string): string | null {
   if (process.env.CLAUDE_PLUGIN_ROOT)
     return join(process.env.CLAUDE_PLUGIN_ROOT, "hooks/hooks.json");
-  const reg = installed();
+  const reg = installed(root);
   if (reg) return reg;
   for (let dir = dirname(SELF); ;) {
     const path = join(dir, "hooks/hooks.json");
@@ -74,7 +91,7 @@ export async function auditQuestions(root: string): Promise<Verdict[]> {
   const blocked = !oc.error && hasQuestionDeny(oc.cfg?.policies);
   row("question.project", cc, !!denied, W.claudeProject());
   row("question.project", oc.path, blocked, oc.error ?? W.manual(oc.path, "missing"));
-  const path = manifest();
+  const path = manifest(root);
   const hooks = path ? json(path)?.hooks : null;
   const entries = object(hooks) ? hooks.PreToolUse : null;
   const hook =

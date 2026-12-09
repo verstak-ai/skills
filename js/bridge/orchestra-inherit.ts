@@ -1,0 +1,50 @@
+// The platform's own call after a seat's end inherits the admission of our ended run (graph
+// @nks/nks-dev, node #12741): an invite with no author is raised only when the registry holds an
+// ended row of the same role in the same case — raised by an admitted call, not stopped by
+// another hand. Launcher, harness and model, and the author the caller gate reads, come from that
+// row; without one the platform's call raises nobody. A new call's own rule (#5042) is untouched.
+import type { Run } from "./orchestra-run-types.ts";
+
+type Row = Record<string, unknown>;
+
+/** A stop by a hand other than ours: a foreign order on the seat, the run ended by it. */
+const stoppedElsewhere = (r: Run): boolean =>
+  !!r.foreign_stop || /_elsewhere$/.test(r.why ?? "") || r.why === "seat_revoked";
+
+/** The platform's call: no author at all, neither address nor account id. */
+export const platformCall = (source: Row): boolean => !source.author && !source.author_user_id;
+
+/** The call with the inherited row's admission, or why there is none. */
+export function inheritCall(
+  source: Row,
+  runs: Record<string, Run>,
+): { row: Row } | { code: string } {
+  const room = String(source.room).toLowerCase();
+  const same = Object.values(runs)
+    .filter(
+      (r) =>
+        r.state === "ended" &&
+        r.realm === source.realm &&
+        r.room.toLowerCase() === room &&
+        r.karta === Number(source.karta),
+    )
+    .sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+  const heir = same[0];
+  if (!heir) return { code: "caller_unknown (platform_call, no_own_run)" };
+  if (stoppedElsewhere(heir))
+    return { code: "caller_unknown (platform_call, own_run_stopped_elsewhere)" };
+  // The row's author passes the caller gate again: a description no longer naming it refuses.
+  if (!heir.author && !heir.author_user_id)
+    return { code: "caller_unknown (platform_call, own_run_without_author)" };
+  return {
+    row: {
+      ...source,
+      launcher: heir.launcher,
+      harness: heir.harness,
+      model: heir.model,
+      repository: source.repository ?? heir.repository,
+      author: heir.author ?? null,
+      ...(heir.author_user_id ? { author_user_id: heir.author_user_id } : {}),
+    },
+  };
+}

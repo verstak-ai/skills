@@ -1,5 +1,5 @@
 // Flat NodeView read, observed on API 0.185.4; only adhikarin is executable (#5042).
-import { namedFetch } from "../shared/http.ts";
+import { readNode } from "../shared/api/graph.ts";
 import type { Run } from "./orchestra-runs.ts";
 import { seatRevoked } from "./orchestra-seat-revoked.ts";
 import { ORCHESTRA_SESSION_HEADER, ORCHESTRA_SESSION_ID } from "./orchestra-session.ts";
@@ -14,7 +14,7 @@ export async function roleRefusal(
   if (!Number.isSafeInteger(seq) || Number(seq) <= 0 || typeof row.realm !== "string")
     return "role_unverified";
   try {
-    const res = await namedFetch(`${base}/nodes/${seq}`, {
+    const res = await readNode(base, Number(seq), {
       headers: {
         authorization: `Bearer ${token}`,
         "x-nks-realm": row.realm,
@@ -24,12 +24,7 @@ export async function roleRefusal(
       signal: AbortSignal.timeout(10_000),
     });
     if (!res.ok) return "role_unreadable";
-    const node = (await res.json()) as {
-      seq?: unknown;
-      node_type?: unknown;
-      is_active?: unknown;
-      manifested_as?: unknown;
-    };
+    const node = await res.json();
     if (!node || node.seq !== seq) return "role_unverified";
     if (node.node_type !== "karta") return "role_not_karta";
     if (node.is_active !== true) return "role_inactive";

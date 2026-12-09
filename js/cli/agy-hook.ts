@@ -1,11 +1,10 @@
 // Antigravity (agy) lifecycle hook — standalone small bundle (graph @nks/nks-dev, node #11537).
 // Registered in agy-plugin/hooks.json on fail-open events only: PreInvocation, PostInvocation, Stop.
 // Never talks to the network, never spawns a daemon, never blocks a turn: absent daemon -> exit 0.
-import { connect } from "node:net";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-import { envName, HOME_DIR, PRODUCT } from "../delivery/index.ts";
+import { envName, HOME_DIR } from "../delivery/index.ts";
 import {
   advanceTranscript,
   agyCursorDir,
@@ -14,8 +13,9 @@ import {
   writeAgyCursor,
 } from "../shared/agy-cursor.ts";
 import { usageParamsOf } from "../shared/agy-transcript.ts";
-import { SEAM_PROTOCOL, type SeamHookRequest, type SeamHookResponse } from "../shared/seam.ts";
+import { type SeamHookRequest, type SeamHookResponse } from "../shared/seam.ts";
 import { seamSocketPath } from "../shared/seam-entrance.ts";
+import { sendHook } from "../shared/seam-hook-client.ts";
 import { VERSION } from "../shared/version.ts";
 
 type AgyEvent = "PreInvocation" | "PostInvocation" | "Stop";
@@ -42,56 +42,12 @@ const resolveEvent = (arg: string | undefined, input: HookInput): AgyEvent => {
     : "PostInvocation";
 };
 
-function sendToDaemon(
+const sendToDaemon = (
   socketPath: string,
   cwd: string,
   req: SeamHookRequest,
-): Promise<SeamHookResponse | null> {
-  return new Promise((resolve) => {
-    let done = false;
-    const finish = (v: SeamHookResponse | null): void => {
-      if (done) return;
-      done = true;
-      clearTimeout(timer);
-      so.destroy();
-      resolve(v);
-    };
-    const timer = setTimeout(() => finish(null), SOCKET_TIMEOUT_MS);
-    timer.unref?.();
-    const so = connect(socketPath);
-    let buf = "";
-    so.setEncoding("utf8");
-    so.on("error", () => finish(null));
-    so.on("close", () => finish(null));
-    so.on("connect", () => {
-      const hello = {
-        t: "hello",
-        seam: SEAM_PROTOCOL,
-        product: PRODUCT,
-        build: HOOK_BUILD,
-        path: process.argv[1] ?? "",
-        argv: [],
-        env: {},
-        cwd,
-        pid: process.pid,
-        probe: true,
-        hook: req,
-      };
-      so.write(JSON.stringify(hello) + "\n");
-    });
-    so.on("data", (chunk: string) => {
-      buf += chunk;
-      const nl = buf.indexOf("\n");
-      if (nl < 0) return;
-      try {
-        const f = JSON.parse(buf.slice(0, nl).trim()) as { t?: string; hook?: SeamHookResponse };
-        finish(f?.t === "welcome" && f.hook ? f.hook : null);
-      } catch {
-        finish(null);
-      }
-    });
-  });
-}
+): Promise<SeamHookResponse | null> =>
+  sendHook(socketPath, cwd, HOOK_BUILD, req, SOCKET_TIMEOUT_MS);
 
 async function readStdin(): Promise<HookInput> {
   const chunks: Buffer[] = [];

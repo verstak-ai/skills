@@ -8,6 +8,7 @@ import {
   tool,
 } from "../delivery/index.ts";
 import { words } from "../shared/lang.ts";
+export { isDirectory } from "./standcwd.ts";
 
 export const STAND_TOOL_NAME = tool("stand");
 

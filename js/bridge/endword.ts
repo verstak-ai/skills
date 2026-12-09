@@ -9,6 +9,7 @@ import { dropConfirmed, seatKeyOf } from "./deadseat.ts";
 import { settleMoved, settleStopped } from "./deadstop.ts";
 import { type EndEvent, reportEnd } from "./endreport.ts";
 import { normKarta } from "./names.ts";
+import { endByPerson } from "./personstop.ts";
 import { canonRealm } from "./realms.ts";
 import { log } from "./streams.ts";
 import { type Standing } from "./transport.ts";
@@ -34,6 +35,17 @@ export async function endOnWord(
   const none: Revokes = { failed: [], revoked: [], probably: [] };
   if (!places.length) return { end: none, left: [] };
   const [main] = places;
+  // Archived by a person: the seats end by the account's hand, no vest (#12759). A seat the
+  // removal did not end waits for the death window, which repeats the end.
+  if (socket && event === "session_closed" && by === "person") {
+    const ended = await endByPerson(places, socket, ids);
+    log(`the agent's session archived by a person — its seats end by the account's hand`);
+    const done = settleStopped(places, socket, ids, ended, "removed by the account's hand");
+    return {
+      end: { ...none, revoked: done.map(keyOf) },
+      left: places.filter((s) => !done.includes(s)),
+    };
+  }
   if (socket) {
     const { how, why, ended, waiting } = await reportEnd(socket, event, { by });
     if (how === "stopped") {

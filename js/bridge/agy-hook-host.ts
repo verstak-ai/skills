@@ -4,7 +4,12 @@
 // evicted or superseded holders, dropped sessions, and new holders of the same name never cross-bind.
 import { isAntigravityClient } from "../shared/clients.ts";
 import { runIn } from "../shared/scope.ts";
-import { type SeamHookRef, type SeamHookRequest, type SeamHookResponse } from "../shared/seam.ts";
+import {
+  type SeamAgyHookRequest,
+  type SeamHookRef,
+  type SeamHookRequest,
+  type SeamHookResponse,
+} from "../shared/seam.ts";
 import { harnessName } from "./client.ts";
 import { currentHolderGen, H } from "./holdstate.ts";
 import { confirmHookStop, hookStoppedRef, markHookHalts, takeHookStop } from "./orderhalt.ts";
@@ -31,7 +36,7 @@ function seatHolderOf(
 
 function findSession(
   engines: Map<string, BridgeSession>,
-  req: SeamHookRequest,
+  req: SeamAgyHookRequest,
 ): BridgeSession | null {
   if (!Array.isArray(req.standing_refs) || !req.standing_refs.length) return null;
   for (const raw of req.standing_refs) {

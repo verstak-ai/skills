@@ -1,5 +1,6 @@
 // Server-owned snapshot, never a local count or clock (graph @nks/nks-dev, #10167); since
 // wire 0.181.0 it names up to five oldest cards in `items` (#11419).
+import { caseRealm } from "../delivery/case-label.ts";
 import { FRAME_TEXT } from "../delivery/index.ts";
 import type { Frame } from "./channel.ts";
 import { clockNoticeFrame, number, rec, text, timestamp } from "./clock-notices.ts";
@@ -99,7 +100,7 @@ export const openCardsText = (frame: Frame): string => {
   for (const c of cards?.items ?? [])
     lines.push(
       T.openCard({
-        room: c.room.number,
+        room: caseRealm(`№${c.room.number}`, c.room.realm),
         entry: c.entry_id,
         key: c.key,
         standing: c.asker.standing,

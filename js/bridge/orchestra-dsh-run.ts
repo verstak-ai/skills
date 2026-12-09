@@ -16,7 +16,14 @@ import {
   sharedGitDir,
   writeModelPatch,
 } from "./orchestra-dsh.ts";
-import { children, dshEvents, dshExit, dshTerminate, exits } from "./orchestra-dsh-proc.ts";
+import {
+  birthOf,
+  children,
+  dshEvents,
+  dshExit,
+  dshTerminate,
+  exits,
+} from "./orchestra-dsh-proc.ts";
 import { type Run, writeRuns } from "./orchestra-runs.ts";
 import { rememberRuns } from "./orchestra-runs-delta.ts";
 import { dropUnlaunched } from "./orchestra-tree-drop.ts";
@@ -158,8 +165,11 @@ export async function launchDsh(
     exits.set(started, code !== null ? String(code) : `${signal}`);
   });
   child.unref();
+  // The process is named by pid and birth time (#12752): a later end is recognised by both.
+  const born = await birthOf(started);
   run.dsh = {
     pid: started,
+    ...(born ? { born } : {}),
     events: files.events,
     model: files.model,
     ...(session ? { session } : {}),

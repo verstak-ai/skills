@@ -1,10 +1,10 @@
-.PHONY: build validate check-bundles check-surface surface surface-asset check test hooks deps check-core lint format format-check typecheck build-js build-release check-js check-frozen pack-opencode
+.PHONY: build validate check-bundles check-surface surface surface-asset check test hooks deps check-core check-api-paths lint format format-check typecheck build-js build-release check-js check-frozen pack-opencode
 
 # Run the full CI gate locally: frontmatter contract + bundle sync + surface lint
 # + the JS ladder (core boundary → lint → format → types → shipped outputs are a
 # release build → the behavioural suites). Needs `make deps` once per clone.
 # check-frozen joins once the first release has shipped the frozen outputs.
-check: validate check-bundles check-surface check-core lint format-check typecheck check-js test
+check: validate check-bundles check-surface check-core check-api-paths lint format-check typecheck check-js test
 
 # The dev toolchain for js/ — typescript, esbuild, eslint, prettier, and the pi and
 # OpenCode types the core is checked against. Nothing here ships: the outputs under
@@ -31,6 +31,11 @@ check-surface:
 check-core:
 	@node scripts/check-core.mjs
 	@node scripts/check-core-lock.mjs
+
+# An api door's address lives only in the area modules of js/shared/api (offline, pure
+# Node): a path of the api anywhere else in the shipped code fails.
+check-api-paths:
+	@node scripts/check-api-paths.mjs
 
 # --- the JS ladder, over js/ (the single source of every shipped executable) ---
 lint:

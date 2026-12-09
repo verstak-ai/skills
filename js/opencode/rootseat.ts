@@ -132,9 +132,8 @@ export function createRootSeats(d: RootSeatDoors): RootSeats {
     stop() {
       stopped = true;
       again.clear();
-      for (const [s, t] of seatings)
+      for (const t of seatings.values())
         if (!t.done) {
-          d.cancel(s);
           t.abort.abort();
         }
     },

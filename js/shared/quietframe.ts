@@ -41,7 +41,9 @@ const QUIET = new RegExp(`^(?:${LANGS.flatMap(head).join("|")})?(?:${LINE})+$`);
 
 function compact(lang: (typeof LANGS)[number]): string {
   const T = FRAME_TEXT[lang];
-  const caseHead = esc(flat(ROOM[lang].case(HEAD))).replace(HEAD, "[^«»():;]+") + "(?:«[^»]*»)?";
+  const realm = String.raw`(?:\(realm="(?:[^"\\]|\\.)*"\))?`;
+  const caseHead =
+    esc(flat(ROOM[lang].case(HEAD))).replace(HEAD, "[^«»():;]+") + realm + "(?:«[^»]*»)?";
   const count = esc(flat(T.count(HEAD, N, 0)))
     .replace(HEAD, caseHead)
     .replace(NUM, String.raw`\d+`);
@@ -82,8 +84,13 @@ const CARDS = new RegExp(
       [null, null],
     ];
     const card = askers.map(([standing, karta]) =>
-      esc(flat(T.openCard({ room: N, entry: N, key: ARGS, standing, karta, askedAt: ARGS })))
+      esc(
+        flat(
+          T.openCard({ room: `№${N}${HEAD}`, entry: N, key: ARGS, standing, karta, askedAt: ARGS }),
+        ),
+      )
         .replace(NUM, String.raw`\d+`)
+        .replace(HEAD, String.raw`(?:\(realm="(?:[^"\\]|\\.)*"\))?`)
         .replaceAll(ARGS, ".+?"),
     );
     const malformed = esc(flat(T.cardsMalformed(N))).replace(NUM, String.raw`\d+`);
