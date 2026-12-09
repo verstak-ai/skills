@@ -220,7 +220,7 @@ var QUESTION_SCOPE = "repo";
 var SPAWNED_FOR_ENV = envName("SPAWNED_FOR");
 
 // js/delivery/version.ts
-var VERSION = "4.10.0";
+var VERSION = "4.11.0";
 var BUILD_MARK = "verstak-build";
 
 // js/delivery/words/asks.ts
@@ -738,7 +738,8 @@ var RESUME = {
     busyRestored: (kept4) => `; busy line restored: ${kept4}`,
     busyNotRestored: (body) => `; busy line not restored: ${body}`,
     busyForeign: () => "; the former busy line is not restored — say your own",
-    fromDisk: (pending3, busy) => `the seat returned from disk after the bridge restarted — the socket reopened at the same address (frames waiting — ${pending3})${busy}`
+    fromDisk: (pending3, busy) => `the seat returned from disk after the bridge restarted — the socket reopened at the same address (frames waiting — ${pending3})${busy}`,
+    seatless: () => "an ACP run without a bb thread has made no turn yet — no seat is returned until its first turn"
   }
 };
 
@@ -1803,13 +1804,13 @@ function openCards(value) {
 var openCardsText = (frame) => {
   const value = frame.my_open_cards;
   const cards = openCards(value);
-  const T3 = words(FRAME_TEXT);
+  const T5 = words(FRAME_TEXT);
   const lines = [
-    T3.openCards(cards?.count ?? null, cards?.oldest_at ?? null, value !== void 0 && !cards)
+    T5.openCards(cards?.count ?? null, cards?.oldest_at ?? null, value !== void 0 && !cards)
   ];
   for (const c of cards?.items ?? [])
     lines.push(
-      T3.openCard({
+      T5.openCard({
         room: c.room.number,
         entry: c.entry_id,
         key: c.key,
@@ -1818,7 +1819,7 @@ var openCardsText = (frame) => {
         askedAt: c.asked_at
       })
     );
-  if (cards?.malformed_items) lines.push(T3.cardsMalformed(cards.malformed_items));
+  if (cards?.malformed_items) lines.push(T5.cardsMalformed(cards.malformed_items));
   return lines.join("\n");
 };
 var cardsIn = (frames) => frames.length ? openCardsText(frames[frames.length - 1]) : "";
@@ -2901,9 +2902,9 @@ async function signal(client, current) {
   }
   const until = Date.now() + 5e3;
   while (Date.now() < until) {
-    const observed = stamp(pid);
-    if (observed === null || typeof observed === "string" && observed !== born) return true;
-    if (observed === void 0) return false;
+    const observed2 = stamp(pid);
+    if (observed2 === null || typeof observed2 === "string" && observed2 !== born) return true;
+    if (observed2 === void 0) return false;
     if (!current()) return false;
     await new Promise((r) => setTimeout(r, 50));
   }
@@ -3133,19 +3134,19 @@ async function listTools(b) {
 function textOf2(result) {
   return resultToContent(result).map((c) => c.type === "text" ? c.text : "[image]").join("\n");
 }
-async function applyList(state2, list, askedAt, reload) {
-  if (state2.askedAt > askedAt) return "older";
-  const was = { listed: state2.listed, askedAt: state2.askedAt, source: state2.source };
-  Object.assign(state2, { askedAt, source: words(OPENCODE).fromServer() });
-  if (JSON.stringify(list) === JSON.stringify(state2.listed)) {
+async function applyList(state3, list, askedAt, reload) {
+  if (state3.askedAt > askedAt) return "older";
+  const was = { listed: state3.listed, askedAt: state3.askedAt, source: state3.source };
+  Object.assign(state3, { askedAt, source: words(OPENCODE).fromServer() });
+  if (JSON.stringify(list) === JSON.stringify(state3.listed)) {
     writeCache(list, askedAt);
     return "same";
   }
-  state2.listed = list;
+  state3.listed = list;
   try {
     await reload();
   } catch (e) {
-    if (state2.askedAt === askedAt && state2.listed === list) Object.assign(state2, was);
+    if (state3.askedAt === askedAt && state3.listed === list) Object.assign(state3, was);
     throw e;
   }
   writeCache(list, askedAt);
@@ -3477,13 +3478,13 @@ function createTwins(ctx, home, d) {
 
 // js/opencode/sameclient.ts
 function seatsOfClient(id, pid) {
-  const seated = /* @__PURE__ */ new Map();
+  const seated2 = /* @__PURE__ */ new Map();
   for (const t of registry())
     for (const s of t.holders()) {
       const slot2 = t.holds(s);
-      if (slot2 && !slot2.child && slot2.place) seated.set(s, slot2.place.name);
+      if (slot2 && !slot2.child && slot2.place) seated2.set(s, slot2.place.name);
     }
-  return [...seated].filter(([s]) => s !== id && clientOf(s)?.pid === pid).map(([, name]) => name);
+  return [...seated2].filter(([s]) => s !== id && clientOf(s)?.pid === pid).map(([, name]) => name);
 }
 
 // js/opencode/skillread.ts
@@ -4538,6 +4539,15 @@ var S2 = scoped(() => ({ answered: /* @__PURE__ */ new Set() }));
 
 // js/bridge/holdrecord.ts
 import { mkdirSync as mkdirSync6, readdirSync as readdirSync5, readFileSync as readFileSync13, unlinkSync as unlinkSync5, writeFileSync as writeFileSync7 } from "node:fs";
+
+// js/shared/seam.ts
+var REPLAY_ID_PREFIX = `${ID_PREFIX}thin-replay-`;
+var DAEMON_ENV = envName("BRIDGE_DAEMON");
+var NO_DAEMON_ENV = envName("BRIDGE_NO_DAEMON");
+var TOKEN_ENV = envName("BRIDGE_TOKEN");
+var HARNESS_SESSION_ENV = envName("HARNESS_SESSION");
+
+// js/bridge/holdrecord.ts
 var holdFilePathFor = (key) => holdFilePathOf(CFG.authDir, key);
 function keyOf(realm, karta, name) {
   return `${name || "_"}--${karta}--${realm}`.replace(/[^A-Za-z0-9._-]+/g, "_").slice(0, 120);
@@ -4549,7 +4559,8 @@ function formerKeysIn(rec4, key = "") {
 }
 var S3 = scoped(() => /* @__PURE__ */ new Map());
 var H = scoped(() => ({ session: null }));
-var sessionOfBridge = () => H.session;
+var sessionOfBridge = () => H.session ?? (envOf(HARNESS_SESSION_ENV)?.trim() || null);
+var STARTED = Date.now().toString(36);
 var B = scoped(() => /* @__PURE__ */ new Map());
 var baseOnDisk = (key) => {
   try {
@@ -4648,6 +4659,7 @@ var ENV_KEY = "env";
 
 // js/bridge/holdstate.ts
 var H2 = scoped(() => ({
+  personSaidAt: null,
   /** session dir the place is taken from (stand cwd), kept in the hold record for cwd resume (resume.ts) */
   standCwd: null,
   holder: null,
@@ -4840,6 +4852,81 @@ function repeatable(msg) {
 }
 function ownPlaceEnd(msg, name, action) {
   return name === tool("channel") && (action === "revoke" || action === "close") && String(msg.id ?? "").startsWith(OWN_CALL_PREFIX);
+}
+
+// js/bridge/restoredmark.ts
+var state = scoped(() => ({ pending: 0, serial: 0, active: null }));
+async function withRestoredCarrier(run, request) {
+  let serial = 0;
+  let sent = false;
+  let release2;
+  const deadline = Date.now() + CFG.timeoutMs;
+  while (state.active) {
+    const remaining = deadline - Date.now();
+    if (remaining <= 0)
+      throw new UpstreamError(
+        "restored context carrier timed out",
+        "network",
+        null,
+        UpstreamError.NOT_SENT
+      );
+    let timer;
+    try {
+      await Promise.race([
+        state.active,
+        new Promise((_, reject) => {
+          timer = setTimeout(
+            () => reject(
+              new UpstreamError(
+                "restored context carrier timed out",
+                "network",
+                null,
+                UpstreamError.NOT_SENT
+              )
+            ),
+            remaining
+          );
+        })
+      ]);
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+  if (state.pending) {
+    serial = state.pending;
+    state.active = new Promise((resolve10) => {
+      release2 = resolve10;
+    });
+  }
+  try {
+    const carrier = {
+      carry() {
+        sent = !!serial;
+        return !!serial;
+      },
+      answer(message) {
+        if (sent && request.id !== void 0 && message.id === request.id && (message.result !== void 0 || message.error !== void 0) && state.pending === serial)
+          state.pending = 0;
+      }
+    };
+    for (; ; ) {
+      try {
+        await run(carrier);
+        break;
+      } catch (e) {
+        if (!(serial && !sent && e instanceof DownError && e.outcome === UpstreamError.NOT_SENT))
+          throw e;
+        const remaining = deadline - Date.now();
+        if (remaining <= e.waitMs) throw e;
+        await new Promise((resolve10) => setTimeout(resolve10, Math.max(1, e.waitMs)));
+      }
+    }
+  } finally {
+    if (serial) {
+      state.active = null;
+      release2?.();
+    }
+  }
 }
 
 // js/bridge/gatestay.ts
@@ -5198,7 +5285,7 @@ function unnamedSeatRefusal(msg) {
 }
 
 // js/bridge/transport.ts
-var state = scoped(() => ({
+var state2 = scoped(() => ({
   sessionId: null,
   confirmedSession: null,
   // survives a failed reopen
@@ -5239,21 +5326,21 @@ function noteSessionChange(oldId, newId) {
     hearLater(words(SESSION_CHANGE).changed(oldId.slice(-8), newId?.slice(-8) ?? "?"));
 }
 async function throughReturn(knock, opens = false) {
-  const back = !opens && !!state.sessionId && state.returned === state.sessionId;
+  const back = !opens && !!state2.sessionId && state2.returned === state2.sessionId;
   const got = await throughGate(CFG.serverUrl, knock, back ? "tail" : "return");
-  state.returned = state.sessionId === state.goneSession ? null : state.sessionId;
+  state2.returned = state2.sessionId === state2.goneSession ? null : state2.sessionId;
   return got;
 }
 function letGo(why) {
-  const id = state.sessionId;
-  state.sessionId = null;
-  state.sessionToken = null;
-  state.returned = null;
-  if (!id || id === state.goneSession) return Promise.resolve();
-  return closeSession({ id, token: bearer(), protocolVersion: state.protocolVersion }, why);
+  const id = state2.sessionId;
+  state2.sessionId = null;
+  state2.sessionToken = null;
+  state2.returned = null;
+  if (!id || id === state2.goneSession) return Promise.resolve();
+  return closeSession({ id, token: bearer(), protocolVersion: state2.protocolVersion }, why);
 }
 function standingHeader() {
-  const s = state.standing;
+  const s = state2.standing;
   if (!s?.realm || s.karta == null || !s.name) return null;
   const h = `${s.realm} ${s.karta} ${s.name}`;
   if (!/^[\x21-\x7e]+ [\x21-\x7e]+ [\x21-\x7e]+$/.test(h)) return null;
@@ -5295,24 +5382,28 @@ var seatLeftJudgedBy = (judge) => {
 };
 var post2 = (msg, heard) => withCapabilities(msg, heard, postOnce);
 async function postOnce(msg, heard, caps) {
+  await withRestoredCarrier((carrier) => postOnceInner(msg, heard, caps, carrier), msg);
+}
+async function postOnceInner(msg, heard, caps, carrier) {
   let answered2 = false;
   let boundByHeader = null;
   let answerSession = null;
   const noteBinding = (answer) => {
     if (!boundByHeader || !boundByHandshake(answer)) return;
-    if (standingHeader() !== boundByHeader || state.places.length > 0) return;
+    if (standingHeader() !== boundByHeader || state2.places.length > 0) return;
     if (seatLeft()) return;
-    if (!answerSession || state.sessionId !== answerSession) return;
-    state.standingSession = state.sessionId;
+    if (!answerSession || state2.sessionId !== answerSession) return;
+    state2.standingSession = state2.sessionId;
     log(
-      `standing bound by the handshake header (${state.standing?.name ?? "unnamed"}) — no register replay`
+      `standing bound by the handshake header (${state2.standing?.name ?? "unnamed"}) — no register replay`
     );
   };
   const onMessage = (m) => {
+    carrier.answer(m);
     if (msg.method && msg.id !== void 0 && m.id === msg.id) answered2 = true;
-    if (answerSession && answerSession === state.sessionId && msg.id !== void 0 && m.id === msg.id && (msg.method !== "initialize" || !!m.result && !m.error)) {
-      noteSessionChange(state.confirmedSession, answerSession);
-      state.confirmedSession = answerSession;
+    if (answerSession && answerSession === state2.sessionId && msg.id !== void 0 && m.id === msg.id && (msg.method !== "initialize" || !!m.result && !m.error)) {
+      noteSessionChange(state2.confirmedSession, answerSession);
+      state2.confirmedSession = answerSession;
     }
     if (boundByHeader && msg.id !== void 0 && m.id === msg.id) noteBinding(m);
     if (isListChanged(m)) heardListChanged(msg, emit);
@@ -5343,23 +5434,25 @@ async function postOnce(msg, heard, caps) {
   const gate = admit();
   if (gate.refused) throw new DownError(null, UpstreamError.NOT_SENT, false, gate.waitMs);
   const isInit = msg?.method === "initialize";
-  if (isInit && state.sessionId) {
-    log(`initialize under a held session id (${state.sessionId}) — sent without it`);
+  if (isInit && state2.sessionId) {
+    log(`initialize under a held session id (${state2.sessionId}) — sent without it`);
     void letGo("the harness re-initialized");
   }
-  const sentSession = state.sessionId;
+  const sentSession = state2.sessionId;
   if (sentSession) headers2["mcp-session-id"] = sentSession;
-  if (state.protocolVersion) headers2["mcp-protocol-version"] = state.protocolVersion;
+  if (state2.protocolVersion) headers2["mcp-protocol-version"] = state2.protocolVersion;
   boundByHeader = isInit ? standingHeader() : null;
   if (boundByHeader) headers2["x-nks-standing"] = boundByHeader;
   if (caps) headers2[CAPABILITIES_HEADER] = caps;
   const sent = isInit ? { ...msg, params: withHintsAsked(withFieldsAsked(msg.params)) } : msg;
-  const send2 = () => namedFetch(CFG.serverUrl, {
-    method: "POST",
-    headers: headers2,
-    body: JSON.stringify(sent),
-    signal: AbortSignal.timeout(CFG.timeoutMs)
-  });
+  const send2 = () => {
+    return namedFetch(CFG.serverUrl, {
+      method: "POST",
+      headers: carrier.carry() ? { ...headers2, "x-context-restored": "1" } : headers2,
+      body: JSON.stringify(sent),
+      signal: AbortSignal.timeout(CFG.timeoutMs)
+    });
+  };
   let res;
   try {
     res = await send2().catch((e) => {
@@ -5407,24 +5500,24 @@ async function postOnce(msg, heard, caps) {
   }
   if (res.status === 404 && sentSession) {
     res.body?.cancel?.();
-    state.goneSession = sentSession;
-    if (state.returned === sentSession) state.returned = null;
+    state2.goneSession = sentSession;
+    if (state2.returned === sentSession) state2.returned = null;
     throw new UpstreamError("session expired upstream", "session", null, UpstreamError.NOT_SENT);
   }
   const sid = res.headers.get("mcp-session-id");
-  if (sid && (isInit || sentSession === state.sessionId)) {
-    if (sid !== state.sessionId && !isInit) {
+  if (sid && (isInit || sentSession === state2.sessionId)) {
+    if (sid !== state2.sessionId && !isInit) {
       log(
-        `upstream replaced the session mid-call (${state.sessionId} -> ${sid}) — this call may have gone unattributed`
+        `upstream replaced the session mid-call (${state2.sessionId} -> ${sid}) — this call may have gone unattributed`
       );
     }
-    if (sid !== state.sessionId) {
+    if (sid !== state2.sessionId) {
       noteOpened(sid);
     }
-    state.sessionId = sid;
-    state.sessionToken = token;
+    state2.sessionId = sid;
+    state2.sessionToken = token;
   }
-  answerSession = sid ?? sentSession ?? state.sessionId;
+  answerSession = sid ?? sentSession ?? state2.sessionId;
   if (res.status === 202 || res.status === 204) {
     requireAnswer();
     return;
@@ -5476,13 +5569,13 @@ async function reinitialize() {
   if (reinit.inFlight) return reinit.inFlight;
   reinit.inFlight = (async () => {
     try {
-      if (!state.initParams) throw new UpstreamError("session lost before initialize", "session");
+      if (!state2.initParams) throw new UpstreamError("session lost before initialize", "session");
       log("upstream session lost — re-initializing transparently");
       void letGo("re-initialize");
-      const id = `${ID_PREFIX}bridge-reinit-${++state.reinitCounter}`;
+      const id = `${ID_PREFIX}bridge-reinit-${++state2.reinitCounter}`;
       let result = null;
       await throughReturn(
-        () => post2({ jsonrpc: "2.0", id, method: "initialize", params: state.initParams }, (m) => {
+        () => post2({ jsonrpc: "2.0", id, method: "initialize", params: state2.initParams }, (m) => {
           if (m.id === id) result = m;
         }),
         true
@@ -5494,11 +5587,11 @@ async function reinitialize() {
           "session"
         );
       }
-      if (got.result?.protocolVersion) state.protocolVersion = got.result.protocolVersion;
+      if (got.result?.protocolVersion) state2.protocolVersion = got.result.protocolVersion;
       if (got.result) saveServerCache({ init: got.result });
       await post2({ jsonrpc: "2.0", method: "notifications/initialized" }, () => {
       });
-      log(`session re-established (${state.sessionId || "no session id"})`);
+      log(`session re-established (${state2.sessionId || "no session id"})`);
       for (const hook of reinitHooks) void hook();
     } finally {
       reinit.inFlight = null;
@@ -5641,7 +5734,7 @@ ${mark}`);
 var holdWords = () => words(HOLD);
 
 // js/bridge/client.ts
-var clientInfo = () => state.initParams?.clientInfo;
+var clientInfo = () => state2.initParams?.clientInfo;
 function harnessName() {
   const info = clientInfo();
   return typeof info?.name === "string" ? info.name : "";
@@ -5682,7 +5775,7 @@ function dropExtra(key, reason2, forget2, as, ended2 = false) {
   p.door.close();
   if (forget2) {
     dropHoldRecord(key);
-    state.places = state.places.filter((s) => keyOfPlace(s) !== key);
+    state2.places = state2.places.filter((s) => keyOfPlace(s) !== key);
   }
   standingLog(`released ${key}: ${reason2}${forget2 ? " (record dropped)" : ""}`);
   if (!handoverReason())
@@ -5691,11 +5784,14 @@ function dropExtra(key, reason2, forget2, as, ended2 = false) {
 function dropAllExtras(reason2, forget2, own = false, ended2 = false) {
   for (const k of [...extras.keys()])
     dropExtra(k, reason2, forget2, own || ended2 ? "own" : void 0, ended2);
-  if (forget2) state.places = [];
+  if (forget2) state2.places = [];
 }
 
 // js/bridge/away.ts
 var A = scoped(() => ({ away: false }));
+
+// js/bridge/bbrun.ts
+var T3 = scoped(() => ({ turned: false }));
 
 // js/bridge/refusal.ts
 function refusalOf(reply) {
@@ -5724,9 +5820,19 @@ var muxUrlOf = (socketUrl) => `${apiBase(socketUrl).replace(/^http/, "ws")}/chan
 // js/bridge/muxtick.ts
 var GAP_MS = Number(process.env[envName("PULSE_GAP_MS")]) || 3e4;
 
+// js/bridge/personmark.ts
+var M = scoped(() => ({
+  /** Marks the server took per seat, newest last (a refusal arriving later withdraws one). */
+  accepted: /* @__PURE__ */ new Map(),
+  /** Marks queued for the tact, not on the wire yet: memory only, never written as accepted. */
+  handed: /* @__PURE__ */ new Map(),
+  refused: /* @__PURE__ */ new Set()
+}));
+var T4 = scoped(() => ({ handed: /* @__PURE__ */ new Set(), taken: /* @__PURE__ */ new Set(), refused: false }));
+
 // js/bridge/muxsub.ts
 var EVERY = /* @__PURE__ */ Symbol("every seat");
-var kindOf2 = (e) => "status" in e.fields ? "status" : "usage";
+var kindOf2 = (e) => "status" in e.fields ? "status" : "usage" in e.fields ? "usage" : "person_said_at";
 function holdEarly(s, e) {
   const covered = (x) => kindOf2(x) === kindOf2(e) && (typeof e.scope !== "string" || x.scope === e.scope);
   s.early = s.early.filter((x) => !covered(x)).concat(e);
@@ -6186,12 +6292,6 @@ var RELEASES_URL = process.env[envName("BRIDGE_RELEASES_URL")]?.trim() || `https
 var RELEASES_PAGE_URL = process.env[envName("BRIDGE_RELEASES_PAGE_URL")]?.trim() || (process.env[envName("BRIDGE_RELEASES_URL")]?.trim() ? null : `https://github.com/${SKILL_SET}/releases/latest`);
 var TAG_TTL_MS = 60 * 60 * 1e3;
 
-// js/shared/seam.ts
-var REPLAY_ID_PREFIX = `${ID_PREFIX}thin-replay-`;
-var DAEMON_ENV = envName("BRIDGE_DAEMON");
-var NO_DAEMON_ENV = envName("BRIDGE_NO_DAEMON");
-var TOKEN_ENV = envName("BRIDGE_TOKEN");
-
 // js/bridge/skillrefresh.ts
 var S13 = scoped(() => ({ refreshing: null }));
 
@@ -6276,7 +6376,7 @@ async function yieldPlace(key, url, code2) {
     await own;
     if (H2.currentUrl !== url) return;
   }
-  const s = state.standing;
+  const s = state2.standing;
   const beside = B2.beside;
   if (await takenBySession(key, url)) {
     if (ledKey() !== key) return;
@@ -6290,7 +6390,7 @@ async function yieldPlace(key, url, code2) {
   const base = baseOf2(s.realm, s.karta, name);
   announceEvicted(code2, holdWords().evictedBeside(code2, name, base));
   F.failed = null;
-  await besideAndSay(key, s, name, base, beside, [...state.places]);
+  await besideAndSay(key, s, name, base, beside, [...state2.places]);
 }
 async function besideAndSay(key, s, name, base, beside, extras3, once2 = false) {
   const r = await standBeside(key, s, name, beside, once2);
@@ -6330,7 +6430,7 @@ whenEvicted((key, url, code2) => {
 
 // js/bridge/standing.ts
 var seatLeft2 = () => {
-  const s = state.standing;
+  const s = state2.standing;
   return !!s && isParked(s.realm, s.karta, s.name ?? "");
 };
 seatLeftJudgedBy(seatLeft2);
@@ -6428,7 +6528,7 @@ function letGo2(holder, keepFor, reason2, statusUrl2 = null) {
 
 // js/bridge/hold.ts
 function keyFor() {
-  const s = state.standing;
+  const s = state2.standing;
   return s ? keyOf(s.realm, s.karta, s.name ?? "") : ENV_KEY;
 }
 var ledKey = () => H2.currentKey;
@@ -6437,7 +6537,7 @@ var doors = () => [
   ...extraPlaces().map((p) => p.door)
 ];
 function isOwn(realm, karta, name) {
-  const s = state.standing;
+  const s = state2.standing;
   if (!H2.currentKey) return false;
   if (extraOf(realm, karta, name)) return true;
   return !!s && (s.realm === realm || sameRealm(s.realm, realm)) && String(s.karta) === String(karta) && (s.name ?? "") === name && H2.currentKey === keyFor();
@@ -6777,7 +6877,7 @@ function createKeeper(doors3) {
       await sleep(STEP_MS2);
     }
   }
-  async function once2(slot2, root, quiet3, final) {
+  async function once2(slot2, root, quiet3, final, turn2 = false) {
     if (doors3.ended(root)) return "none";
     const mark = slot2.child ? void 0 : marked3.get(root);
     try {
@@ -6789,9 +6889,13 @@ function createKeeper(doors3) {
         if (mark) notBack(root, mark, W6.noKeyNoDir());
         return "none";
       }
-      const r = await slot2.bridge.request(method("resume"), selector(slot2), {
-        timeoutMs: RESUME_ANSWER_MS
-      });
+      const r = await slot2.bridge.request(
+        method("resume"),
+        { ...selector(slot2), ...turn2 ? { turn: true } : {} },
+        { timeoutMs: RESUME_ANSWER_MS }
+      );
+      slot2.deferred = r?.deferred === true;
+      if (slot2.deferred) return "none";
       const elsewhere2 = Array.isArray(r?.elsewhere) && r.elsewhere.length ? r.elsewhere : null;
       if (slot2.child && Array.isArray(r?.refused) && r.refused.length) slot2.refused = r.refused;
       if (!r?.resumed && elsewhere2 && !final) return "elsewhere";
@@ -6837,6 +6941,7 @@ function createKeeper(doors3) {
     const r = await slot2.bridge.request(method("check"), selector(slot2), {
       timeoutMs: RESUME_ANSWER_MS
     });
+    if (r?.deferred) return void (slot2.deferred = true);
     if (typeof r?.key === "string") slot2.key = r.key;
     slot2.provisional = r?.provisional === true;
     if (!r?.stuck) stuckTold.delete(root);
@@ -6902,6 +7007,7 @@ function createKeeper(doors3) {
       }
     },
     resume,
+    resumeDeferred: (slot2, root) => slot2.deferred ? once2(slot2, root, false, true, true) : Promise.resolve("none"),
     stood(slot2) {
       slot2.holding = true;
       slot2.stood = true;
@@ -7183,6 +7289,7 @@ async function seatBy(d, root, realm, karta) {
     try {
       await d.awaitReady(slot2);
       if (slot2.resume) await slot2.resume;
+      if (slot2.deferred && d.resumeDeferred) await d.resumeDeferred(slot2, root);
       if (cancelled()) return { cancelled: true };
       const provisional = () => d.provisional?.(slot2, root) === true;
       if (slot2.holding && !d.claiming?.(root))
@@ -7510,6 +7617,232 @@ var channelEnds = (dir, say) => createEnds(
   (id, message) => say(W4().endUnlifted(id, message), "warning")
 );
 
+// js/opencode/stopturn.ts
+import { createHash as createHash8 } from "node:crypto";
+import { mkdirSync as mkdirSync11, readFileSync as readFileSync20, unlinkSync as unlinkSync11, writeFileSync as writeFileSync12 } from "node:fs";
+import { join as join15 } from "node:path";
+
+// js/opencode/hook-context.ts
+var record = (x) => typeof x === "object" && x !== null;
+function checkpoint(m) {
+  if (!record(m.metadata) || typeof m.metadata.keepID !== "string") return null;
+  if (!Array.isArray(m.content) || m.content.length !== 1) return null;
+  const part = m.content[0];
+  return record(part) && part.type === "text" && typeof part.text === "string" && part.text.startsWith("<conversation-checkpoint>\n") && part.text.endsWith("</conversation-checkpoint>") ? m.metadata.keepID : null;
+}
+function createHookContext(closed) {
+  const pending3 = /* @__PURE__ */ new Map();
+  const riding = /* @__PURE__ */ new Map();
+  const generations = /* @__PURE__ */ new Map();
+  const forgotten = /* @__PURE__ */ new Set();
+  const preparedIDs = /* @__PURE__ */ new Map();
+  const aliases2 = /* @__PURE__ */ new Map();
+  let stopped = false;
+  const clear = (s) => {
+    pending3.delete(s);
+    riding.delete(s);
+    preparedIDs.delete(s);
+    aliases2.delete(s);
+    generations.delete(s);
+  };
+  const allowed = (s) => !stopped && !forgotten.has(s) && !closed(s);
+  return {
+    sweep() {
+      for (const s of preparedIDs.keys()) if (closed(s)) clear(s);
+    },
+    prepare(s, message) {
+      if (allowed(s)) {
+        const ids2 = preparedIDs.get(s) ?? /* @__PURE__ */ new Set();
+        ids2.add(message);
+        preparedIDs.set(s, ids2);
+      } else clear(s);
+      const generation = generations.get(s) ?? {};
+      if (allowed(s)) generations.set(s, generation);
+      const current = () => {
+        if (!allowed(s)) {
+          clear(s);
+          return false;
+        }
+        return generations.get(s) === generation;
+      };
+      return {
+        put(text4) {
+          if (!text4 || !current()) return;
+          const byMessage = pending3.get(s) ?? /* @__PURE__ */ new Map();
+          byMessage.set(message, [...byMessage.get(message) ?? [], text4]);
+          pending3.set(s, byMessage);
+        },
+        ride() {
+          if (!current()) return;
+          const ids2 = riding.get(s) ?? /* @__PURE__ */ new Set();
+          ids2.add(message);
+          riding.set(s, ids2);
+        }
+      };
+    },
+    compact(s) {
+      if (!allowed(s)) {
+        clear(s);
+        return;
+      }
+      aliases2.set(s, /* @__PURE__ */ new Set([...pending3.get(s)?.keys() ?? [], ...riding.get(s) ?? []]));
+    },
+    failed(s) {
+      aliases2.delete(s);
+      generations.delete(s);
+    },
+    take(s, messages) {
+      const result = { words: [], ride: false };
+      if (!allowed(s)) {
+        clear(s);
+        return result;
+      }
+      const ids2 = /* @__PURE__ */ new Set();
+      for (const m of messages) {
+        if (m.role !== "user" || typeof m.id !== "string") continue;
+        ids2.add(m.id);
+        const alias = !preparedIDs.get(s)?.has(m.id) ? checkpoint(m) : null;
+        if (alias && aliases2.get(s)?.has(alias)) ids2.add(alias);
+      }
+      const queued = pending3.get(s);
+      const riders = riding.get(s);
+      for (const id of ids2) {
+        result.words.push(...queued?.get(id) ?? []);
+        queued?.delete(id);
+        if (riders?.delete(id)) result.ride = true;
+        aliases2.get(s)?.delete(id);
+      }
+      if (!queued?.size) pending3.delete(s);
+      if (!riders?.size) riding.delete(s);
+      return result;
+    },
+    forget(s) {
+      forgotten.add(s);
+      clear(s);
+    },
+    moved(s) {
+      clear(s);
+    },
+    stop() {
+      stopped = true;
+      pending3.clear();
+      riding.clear();
+      preparedIDs.clear();
+      aliases2.clear();
+      generations.clear();
+    }
+  };
+}
+
+// js/opencode/stopturn.ts
+var CHANNEL_PROMPT = `${PRODUCT}:channel`;
+var observed = /* @__PURE__ */ new Map();
+var pendingPerson = /* @__PURE__ */ new Map();
+function seated(session, pulse, bridge) {
+  pulse(session);
+  void Promise.resolve().then(() => flushPersonSaid(session, bridge()));
+}
+async function flushPersonSaid(session, bridge) {
+  const at3 = pendingPerson.get(session);
+  if (!at3 || !bridge) return;
+  try {
+    await bridge.request(method("person_said"), { observed_at: at3 }, { timeoutMs: 1500 });
+    if (pendingPerson.get(session) === at3) pendingPerson.delete(session);
+  } catch {
+  }
+}
+async function personSaid(p, launch, closed, bridge, ride) {
+  ride();
+  const session = String(p.sessionID);
+  const key = `${session}
+${String(p.messageID)}`;
+  const at3 = observed.get(key) ?? (/* @__PURE__ */ new Date()).toISOString();
+  observed.delete(key);
+  if (launch !== p.prompt.text || p.metadata?.[CHANNEL_PROMPT] === true) return;
+  pendingPerson.set(session, at3);
+  if (!closed) await flushPersonSaid(session, bridge);
+}
+var KEPT3 = 1e3;
+var laid = () => globalThis[`${GLOBAL_PREFIX}ChannelTurnsBySession`] ??= /* @__PURE__ */ new Map();
+var running = () => globalThis[`${GLOBAL_PREFIX}ChannelTurnsRunning`] ??= /* @__PURE__ */ new Map();
+var idsOf = (m) => [m.id, checkpoint(m)].filter((x) => typeof x === "string");
+var fileOf3 = (session) => join15(
+  authDir(),
+  `opencode-stopped-input.${createHash8("sha256").update(session).digest("hex").slice(0, 16)}.json`
+);
+function loaded(session) {
+  try {
+    const r = JSON.parse(readFileSync20(fileOf3(session), "utf8"));
+    if (r.session !== session || !Array.isArray(r.ids)) return void 0;
+    const ids2 = new Set(r.ids.filter((x) => typeof x === "string"));
+    laid().set(session, ids2);
+    return ids2;
+  } catch {
+    return void 0;
+  }
+}
+function persistTurns(session) {
+  const mine = laid().get(session);
+  if (!mine?.size) return null;
+  try {
+    mkdirSync11(authDir(), { recursive: true, mode: 448 });
+    writeFileSync12(fileOf3(session), JSON.stringify({ session, ids: [...mine] }), { mode: 384 });
+    return null;
+  } catch (e) {
+    return e.message;
+  }
+}
+function admitted(session, message, metadata) {
+  observed.set(`${session}
+${message}`, (/* @__PURE__ */ new Date()).toISOString());
+  if (observed.size > 1e3) observed.delete(observed.keys().next().value);
+  if (metadata?.[CHANNEL_PROMPT] !== true) return null;
+  const mine = laid().get(session) ?? loaded(session) ?? /* @__PURE__ */ new Set();
+  laid().set(session, mine);
+  mine.add(message);
+  for (const old of mine) if (mine.size > KEPT3) mine.delete(old);
+  return persistTurns(session);
+}
+function channelTurn(session, messages) {
+  const last = [...messages ?? []].reverse().find((m) => m?.role === "user");
+  const mine = laid().get(session) ?? loaded(session);
+  return !!last && !!mine && idsOf(last).some((id) => mine.has(id));
+}
+function turnStarted(session, messages) {
+  const last = [...messages ?? []].reverse().find((m) => m?.role === "user");
+  const mine = laid().get(session);
+  if (!last || !mine) return;
+  for (const id of idsOf(last))
+    if (mine.has(id)) running().set(session, (running().get(session) ?? /* @__PURE__ */ new Set()).add(id));
+}
+var ENDS = /* @__PURE__ */ new Set([
+  "session.execution.succeeded",
+  "session.idle",
+  "session.execution.failed",
+  "session.execution.interrupted"
+]);
+function turnEnded(ev, halted) {
+  const e = ev;
+  const s = e?.data?.sessionID;
+  if (typeof s !== "string" || !ENDS.has(e?.type)) return null;
+  const ran2 = running().get(s);
+  running().delete(s);
+  if (!ran2?.size || halted(s)) return null;
+  const mine = laid().get(s);
+  for (const id of ran2) mine?.delete(id);
+  if (mine?.size) return persistTurns(s);
+  forgetTurns(s);
+  return null;
+}
+function forgetTurns(session) {
+  laid().delete(session);
+  running().delete(session);
+  try {
+    unlinkSync11(fileOf3(session));
+  } catch {
+  }
+}
+
 // js/opencode/leaddoors.ts
 var END_MS = 5e3;
 function leadDoors(ctx, say, flush, end, slots, closed = () => false) {
@@ -7558,10 +7891,11 @@ function teller(ctx, say, closed = () => false) {
     }
     if (closed(sessionID)) return say(W4().noLiveAncestor(text4), "warning");
     text4 = markFrame(text4);
+    const metadata = { [CHANNEL_PROMPT]: true };
     try {
       if (typeof s.synthetic === "function")
-        await s.synthetic({ sessionID, text: text4, delivery, resume: wake2 });
-      else await s.prompt({ sessionID, text: text4, delivery, resume: wake2 });
+        await s.synthetic({ sessionID, text: text4, delivery, resume: wake2, metadata });
+      else await s.prompt({ sessionID, text: text4, delivery, resume: wake2, metadata });
       say(W4().tellDone(sessionID), "info");
     } catch (e) {
       say(W4().tellFailed(sessionID, e.message), "error");
@@ -8032,6 +8366,7 @@ function createMoves(ctx, say) {
 }
 
 // js/opencode/putdown.ts
+var endWord = (event) => event === "session_closed" ? { event, kind: "archived", by: "person" } : { event, kind: "deleted" };
 var SAY_MS = { end: 8e3, away: 1e3 };
 function unrevoked(got) {
   if (got?.ended && !got.failed?.length) return null;
@@ -8040,11 +8375,11 @@ function unrevoked(got) {
 var unconfirmed = (got) => got?.ended && got.probably?.length ? got.probably.join(", ") : null;
 async function putDown(slot2, word2, event = "session_deleted") {
   if (word2 && !slot2.child) {
-    const seated = slot2.holding || !!slot2.key;
-    const got = await slot2.bridge.request(method(word2), word2 === "end" ? { event } : {}, {
+    const seated2 = slot2.holding || !!slot2.key;
+    const got = await slot2.bridge.request(method(word2), word2 === "end" ? endWord(event) : {}, {
       timeoutMs: SAY_MS[word2],
       service: true
-    }).catch((e) => seated ? { ended: false, word: e.message } : null);
+    }).catch((e) => seated2 ? { ended: false, word: e.message } : null);
     const left = word2 === "end" && got ? unrevoked(got) : null;
     const maybe = word2 === "end" ? unconfirmed(got) : null;
     if (left) process.stderr.write(`[${PRODUCT}/warning] ${words(OPENCODE).endUnrevoked(left)}
@@ -8197,7 +8532,7 @@ function createRelist(d) {
 }
 
 // js/opencode/rootseat-tools.ts
-import { readFileSync as readFileSync20 } from "node:fs";
+import { readFileSync as readFileSync21 } from "node:fs";
 var explicitHeld = (slot2) => ({
   logger: LOGGERS.channel,
   data: { kind: "held", key: slot2.key, automatic: false }
@@ -8212,7 +8547,7 @@ function createSeatLife(d) {
   const recorded3 = (slot2, session) => {
     if (!slot2.key) return null;
     try {
-      const rec4 = JSON.parse(readFileSync20(holdFilePathOf(d.authDir(), slot2.key), "utf8"));
+      const rec4 = JSON.parse(readFileSync21(holdFilePathOf(d.authDir(), slot2.key), "utf8"));
       return rec4.session === session && rec4.key === slot2.key && typeof rec4.realm === "string" && typeof rec4.name === "string" ? { name: rec4.name, karta: String(rec4.karta), realm: rec4.realm } : null;
     } catch {
       return null;
@@ -8404,6 +8739,7 @@ function createSeatLife(d) {
             },
             modelOf: d.modelOf,
             claiming: d.claiming,
+            resumeDeferred: d.resumeDeferred,
             cancelled,
             provisional: (slot2) => slot2.provisional === true,
             recorded: recorded3
@@ -8570,7 +8906,7 @@ var statusTool = (text4) => ({
     return { content: text4() };
   }
 });
-function statusLines(path, builds, login, state2, sessions, spare) {
+function statusLines(path, builds, login, state3, sessions, spare) {
   const W6 = words(OPENCODE);
   return [
     W6.statusBridge(path),
@@ -8578,8 +8914,8 @@ function statusLines(path, builds, login, state2, sessions, spare) {
     login.pending ? W6.statusLoginPending(
       login.url ? W6.openInBrowser(login.url) : W6.finishInBrowser(),
       elsewhere(login.device)
-    ) : state2.serverSeen ? W6.statusLoginDone() : W6.statusLoginWaiting(),
-    W6.statusTools(state2.listed.length, state2.source),
+    ) : state3.serverSeen ? W6.statusLoginDone() : W6.statusLoginWaiting(),
+    W6.statusTools(state3.listed.length, state3.source),
     W6.statusBridges(sessions + spare, sessions)
   ].join("\n");
 }
@@ -8705,6 +9041,7 @@ async function setupTools(ctx, say, onChannel, rootOf, flushUsage2 = async () =>
     callThrough,
     modelOf: (s) => models.of(s),
     claiming,
+    resumeDeferred: (slot2, root) => keeper.resumeDeferred(slot2, root),
     failed: (word2) => say(word2, "error"),
     stood: (slot2) => keeper.stood(slot2),
     forgot: (s) => keeper.forget(s),
@@ -8764,9 +9101,9 @@ async function setupTools(ctx, say, onChannel, rootOf, flushUsage2 = async () =>
   const reap = startReaper(
     slots,
     { get: () => spare, set: (s) => spare = s },
-    () => state2.serverSeen
+    () => state3.serverSeen
   );
-  const state2 = {
+  const state3 = {
     listed: readCache() ?? [],
     source: W6.fromCache(),
     askedAt: 0,
@@ -8774,11 +9111,11 @@ async function setupTools(ctx, say, onChannel, rootOf, flushUsage2 = async () =>
     serverSeen: false
   };
   const [reload, live2] = [() => ctx.tool.reload(), () => !stopped];
-  const relists = createRelist({ slots, spare: () => spare, rootOf, state: state2, reload, say, live: live2 });
-  const statusText = () => statusLines(path, builds, login, state2, slots.size, spare ? 1 : 0);
+  const relists = createRelist({ slots, spare: () => spare, rootOf, state: state3, reload, say, live: live2 });
+  const statusText = () => statusLines(path, builds, login, state3, slots.size, spare ? 1 : 0);
   await ctx.tool.transform((editor) => {
     editor.add(statusTool(statusText));
-    for (const t of state2.listed) {
+    for (const t of state3.listed) {
       const name = String(t.name);
       const asks = declaresAction(t.inputSchema);
       editor.add({
@@ -8879,15 +9216,15 @@ async function setupTools(ctx, say, onChannel, rootOf, flushUsage2 = async () =>
       leads.called(sessionID, name, args, slot2.place);
     return out2;
   }
-  const cold = !state2.listed.length;
-  if (!cold) say(W6.cached(state2.listed.length), "info");
+  const cold = !state3.listed.length;
+  if (!cold) say(W6.cached(state3.listed.length), "info");
   let missed = false;
   const firstListed = listInBackground({
     spawn: spawn2,
     shake,
     spare: { get: () => spare, set: (s) => spare = s },
     stopped: () => stopped,
-    state: state2,
+    state: state3,
     landed: relists.landed,
     say,
     missed: () => missed = true
@@ -8939,7 +9276,7 @@ async function setupTools(ctx, say, onChannel, rootOf, flushUsage2 = async () =>
       keeper.forget(child);
       if (!(slot2.satelliteOf && leads.heard(child, "stopped", slot2.place))) forget2(child);
     },
-    listed: firstListed.then(() => listedKind(state2.serverSeen, state2.listed)),
+    listed: firstListed.then(() => listedKind(state3.serverSeen, state3.listed)),
     async stop() {
       stopped = true;
       reap();
@@ -9140,203 +9477,6 @@ function handRiders(ps, put, note2) {
     p.held = preview.held;
     p.cuts = preview.cuts;
     note2(p, out2.keys);
-  }
-}
-
-// js/opencode/stopturn.ts
-import { createHash as createHash8 } from "node:crypto";
-import { mkdirSync as mkdirSync11, readFileSync as readFileSync21, unlinkSync as unlinkSync11, writeFileSync as writeFileSync12 } from "node:fs";
-import { join as join15 } from "node:path";
-
-// js/opencode/hook-context.ts
-var record = (x) => typeof x === "object" && x !== null;
-function checkpoint(m) {
-  if (!record(m.metadata) || typeof m.metadata.keepID !== "string") return null;
-  if (!Array.isArray(m.content) || m.content.length !== 1) return null;
-  const part = m.content[0];
-  return record(part) && part.type === "text" && typeof part.text === "string" && part.text.startsWith("<conversation-checkpoint>\n") && part.text.endsWith("</conversation-checkpoint>") ? m.metadata.keepID : null;
-}
-function createHookContext(closed) {
-  const pending3 = /* @__PURE__ */ new Map();
-  const riding = /* @__PURE__ */ new Map();
-  const generations = /* @__PURE__ */ new Map();
-  const forgotten = /* @__PURE__ */ new Set();
-  const preparedIDs = /* @__PURE__ */ new Map();
-  const aliases2 = /* @__PURE__ */ new Map();
-  let stopped = false;
-  const clear = (s) => {
-    pending3.delete(s);
-    riding.delete(s);
-    preparedIDs.delete(s);
-    aliases2.delete(s);
-    generations.delete(s);
-  };
-  const allowed = (s) => !stopped && !forgotten.has(s) && !closed(s);
-  return {
-    sweep() {
-      for (const s of preparedIDs.keys()) if (closed(s)) clear(s);
-    },
-    prepare(s, message) {
-      if (allowed(s)) {
-        const ids2 = preparedIDs.get(s) ?? /* @__PURE__ */ new Set();
-        ids2.add(message);
-        preparedIDs.set(s, ids2);
-      } else clear(s);
-      const generation = generations.get(s) ?? {};
-      if (allowed(s)) generations.set(s, generation);
-      const current = () => {
-        if (!allowed(s)) {
-          clear(s);
-          return false;
-        }
-        return generations.get(s) === generation;
-      };
-      return {
-        put(text4) {
-          if (!text4 || !current()) return;
-          const byMessage = pending3.get(s) ?? /* @__PURE__ */ new Map();
-          byMessage.set(message, [...byMessage.get(message) ?? [], text4]);
-          pending3.set(s, byMessage);
-        },
-        ride() {
-          if (!current()) return;
-          const ids2 = riding.get(s) ?? /* @__PURE__ */ new Set();
-          ids2.add(message);
-          riding.set(s, ids2);
-        }
-      };
-    },
-    compact(s) {
-      if (!allowed(s)) {
-        clear(s);
-        return;
-      }
-      aliases2.set(s, /* @__PURE__ */ new Set([...pending3.get(s)?.keys() ?? [], ...riding.get(s) ?? []]));
-    },
-    failed(s) {
-      aliases2.delete(s);
-      generations.delete(s);
-    },
-    take(s, messages) {
-      const result = { words: [], ride: false };
-      if (!allowed(s)) {
-        clear(s);
-        return result;
-      }
-      const ids2 = /* @__PURE__ */ new Set();
-      for (const m of messages) {
-        if (m.role !== "user" || typeof m.id !== "string") continue;
-        ids2.add(m.id);
-        const alias = !preparedIDs.get(s)?.has(m.id) ? checkpoint(m) : null;
-        if (alias && aliases2.get(s)?.has(alias)) ids2.add(alias);
-      }
-      const queued = pending3.get(s);
-      const riders = riding.get(s);
-      for (const id of ids2) {
-        result.words.push(...queued?.get(id) ?? []);
-        queued?.delete(id);
-        if (riders?.delete(id)) result.ride = true;
-        aliases2.get(s)?.delete(id);
-      }
-      if (!queued?.size) pending3.delete(s);
-      if (!riders?.size) riding.delete(s);
-      return result;
-    },
-    forget(s) {
-      forgotten.add(s);
-      clear(s);
-    },
-    moved(s) {
-      clear(s);
-    },
-    stop() {
-      stopped = true;
-      pending3.clear();
-      riding.clear();
-      preparedIDs.clear();
-      aliases2.clear();
-      generations.clear();
-    }
-  };
-}
-
-// js/opencode/stopturn.ts
-var CHANNEL_PROMPT = `${PRODUCT}:channel`;
-var KEPT3 = 1e3;
-var laid = () => globalThis[`${GLOBAL_PREFIX}ChannelTurnsBySession`] ??= /* @__PURE__ */ new Map();
-var running = () => globalThis[`${GLOBAL_PREFIX}ChannelTurnsRunning`] ??= /* @__PURE__ */ new Map();
-var idsOf = (m) => [m.id, checkpoint(m)].filter((x) => typeof x === "string");
-var fileOf3 = (session) => join15(
-  authDir(),
-  `opencode-stopped-input.${createHash8("sha256").update(session).digest("hex").slice(0, 16)}.json`
-);
-function loaded(session) {
-  try {
-    const r = JSON.parse(readFileSync21(fileOf3(session), "utf8"));
-    if (r.session !== session || !Array.isArray(r.ids)) return void 0;
-    const ids2 = new Set(r.ids.filter((x) => typeof x === "string"));
-    laid().set(session, ids2);
-    return ids2;
-  } catch {
-    return void 0;
-  }
-}
-function persistTurns(session) {
-  const mine = laid().get(session);
-  if (!mine?.size) return null;
-  try {
-    mkdirSync11(authDir(), { recursive: true, mode: 448 });
-    writeFileSync12(fileOf3(session), JSON.stringify({ session, ids: [...mine] }), { mode: 384 });
-    return null;
-  } catch (e) {
-    return e.message;
-  }
-}
-function admitted(session, message, metadata) {
-  if (metadata?.[CHANNEL_PROMPT] !== true) return null;
-  const mine = laid().get(session) ?? loaded(session) ?? /* @__PURE__ */ new Set();
-  laid().set(session, mine);
-  mine.add(message);
-  for (const old of mine) if (mine.size > KEPT3) mine.delete(old);
-  return persistTurns(session);
-}
-function channelTurn(session, messages) {
-  const last = [...messages ?? []].reverse().find((m) => m?.role === "user");
-  const mine = laid().get(session) ?? loaded(session);
-  return !!last && !!mine && idsOf(last).some((id) => mine.has(id));
-}
-function turnStarted(session, messages) {
-  const last = [...messages ?? []].reverse().find((m) => m?.role === "user");
-  const mine = laid().get(session);
-  if (!last || !mine) return;
-  for (const id of idsOf(last))
-    if (mine.has(id)) running().set(session, (running().get(session) ?? /* @__PURE__ */ new Set()).add(id));
-}
-var ENDS = /* @__PURE__ */ new Set([
-  "session.execution.succeeded",
-  "session.idle",
-  "session.execution.failed",
-  "session.execution.interrupted"
-]);
-function turnEnded(ev, halted) {
-  const e = ev;
-  const s = e?.data?.sessionID;
-  if (typeof s !== "string" || !ENDS.has(e?.type)) return null;
-  const ran2 = running().get(s);
-  running().delete(s);
-  if (!ran2?.size || halted(s)) return null;
-  const mine = laid().get(s);
-  for (const id of ran2) mine?.delete(id);
-  if (mine?.size) return persistTurns(s);
-  forgetTurns(s);
-  return null;
-}
-function forgetTurns(session) {
-  laid().delete(session);
-  running().delete(session);
-  try {
-    unlinkSync11(fileOf3(session));
-  } catch {
   }
 }
 
@@ -9852,11 +9992,11 @@ async function listSkills(ctx) {
   return skillCommands(Array.isArray(res) ? res : res?.data ?? []);
 }
 async function setupCommands(ctx, say) {
-  const state2 = { commands: await listSkills(ctx) };
+  const state3 = { commands: await listSkills(ctx) };
   const key = `${PRODUCT}:command`;
   const pending3 = /* @__PURE__ */ new Map();
   await ctx.command.transform((editor) => {
-    for (const { id, description } of state2.commands) {
+    for (const { id, description } of state3.commands) {
       editor.add({
         name: id,
         description,
@@ -9871,7 +10011,7 @@ async function setupCommands(ctx, say) {
               ...prompt,
               sessionID,
               text: String(prompt?.text ?? ""),
-              metadata: { ...prompt?.metadata, [key]: nonce },
+              metadata: { ...prompt?.metadata, [key]: nonce, [CHANNEL_PROMPT]: false },
               delivery
             });
           } catch (e) {
@@ -9882,7 +10022,7 @@ async function setupCommands(ctx, say) {
       });
     }
   });
-  if (state2.commands.length) say(words(OPENCODE).commandsCount(state2.commands.length), "info");
+  if (state3.commands.length) say(words(OPENCODE).commandsCount(state3.commands.length), "info");
   return {
     word(session, metadata) {
       const nonce = metadata?.[key];
@@ -9898,8 +10038,8 @@ async function setupCommands(ctx, say) {
     stop: () => pending3.clear(),
     async refresh() {
       const next = await listSkills(ctx);
-      const same2 = next.length === state2.commands.length && next.every((c, i) => c.id === state2.commands[i]?.id);
-      state2.commands = next;
+      const same2 = next.length === state3.commands.length && next.every((c, i) => c.id === state3.commands[i]?.id);
+      state3.commands = next;
       if (!same2) await ctx.command.reload();
     }
   };
@@ -9910,7 +10050,7 @@ var FAILED = "session.compaction.failed";
 function createCompaction(doors3) {
   const W6 = () => words(COMPACTION);
   const pending3 = /* @__PURE__ */ new Map();
-  const seated = (s) => doors3.closed(s) ? null : doors3.placeOf(s);
+  const seated2 = (s) => doors3.closed(s) ? null : doors3.placeOf(s);
   const read = (s) => {
     let rules;
     try {
@@ -9926,7 +10066,7 @@ function createCompaction(doors3) {
     /** The "compaction" hook: what the summary must keep; the session waits for its word. */
     instruct(req) {
       const s = String(req.sessionID);
-      const p = seated(s);
+      const p = seated2(s);
       if (!p) return;
       req.system.push({ type: "text", text: W6().keep(p.karta, p.name, p.realm) });
       if (!pending3.has(s)) pending3.set(s, { rules: read(s) });
@@ -10125,6 +10265,10 @@ async function guardMcpEntries(ctx, say, up) {
 
 // js/opencode/mindslice.ts
 var SLICE_MS = 1e4;
+async function armCompaction(bridge) {
+  await bridge?.request(method("context-restored"), {}, { timeoutMs: 1e4, service: true }).catch(() => {
+  });
+}
 function sliceBy(bridge, options = {}) {
   return mindSlice(
     async (name, args) => {
@@ -11659,26 +11803,26 @@ var N2 = 1234567;
 var NUM = new RegExp(String(N2), "g");
 var eitherQuote = (pattern, value) => pattern.replaceAll(`="${value}"`, `="?${value}"?`);
 function countLine(lang2) {
-  const T3 = FRAME_TEXT[lang2];
-  const call = eitherQuote(esc4(flat2(T3.caseHistory(ARGS, N2))), String(N2)).replace(ARGS, `[^()]*`).replace(NUM, String.raw`-?\d+`);
-  const cases = `(?:${call}(?:;${call})*|${esc4(flat2(T3.myCases()))})`;
-  const count = esc4(flat2(T3.count(HEAD2, N2, 0))).replace(HEAD2, ".+?").replace(NUM, String.raw`\d+`);
-  return `${count}[^()]*?${esc4(flat2(T3.noneYours()))}${esc4(flat2(T3.inFull(ARGS))).replace(ARGS, cases)}\\.`;
+  const T5 = FRAME_TEXT[lang2];
+  const call = eitherQuote(esc4(flat2(T5.caseHistory(ARGS, N2))), String(N2)).replace(ARGS, `[^()]*`).replace(NUM, String.raw`-?\d+`);
+  const cases = `(?:${call}(?:;${call})*|${esc4(flat2(T5.myCases()))})`;
+  const count = esc4(flat2(T5.count(HEAD2, N2, 0))).replace(HEAD2, ".+?").replace(NUM, String.raw`\d+`);
+  return `${count}[^()]*?${esc4(flat2(T5.noneYours()))}${esc4(flat2(T5.inFull(ARGS))).replace(ARGS, cases)}\\.`;
 }
 var head = (lang2) => [false, true].flatMap((legacy) => [STALE[lang2].head(1, 1, legacy), STALE[lang2].head(2, 1, legacy)]).map((h) => esc4(flat2(h)).replace(/\d+/g, String.raw`\d+`));
 var LINE2 = `(?:${LANGS.map(countLine).join("|")})`;
 var QUIET2 = new RegExp(`^(?:${LANGS.flatMap(head).join("|")})?(?:${LINE2})+$`);
 function compact2(lang2) {
-  const T3 = FRAME_TEXT[lang2];
+  const T5 = FRAME_TEXT[lang2];
   const caseHead2 = esc4(flat2(ROOM[lang2].case(HEAD2))).replace(HEAD2, "[^«»():;]+") + "(?:«[^»]*»)?";
-  const count = esc4(flat2(T3.count(HEAD2, N2, 0))).replace(HEAD2, caseHead2).replace(NUM, String.raw`\d+`);
-  const gone = esc4(flat2(T3.supersededLines(N2))).replace(NUM, String.raw`\d+`);
-  const history = eitherQuote(esc4(flat2(T3.inFull(T3.caseHistory(ARGS, N2)))), String(N2)).replace(ARGS, "[^()]*").replace(NUM, String.raw`-?\d+`);
+  const count = esc4(flat2(T5.count(HEAD2, N2, 0))).replace(HEAD2, caseHead2).replace(NUM, String.raw`\d+`);
+  const gone = esc4(flat2(T5.supersededLines(N2))).replace(NUM, String.raw`\d+`);
+  const history = eitherQuote(esc4(flat2(T5.inFull(T5.caseHistory(ARGS, N2)))), String(N2)).replace(ARGS, "[^()]*").replace(NUM, String.raw`-?\d+`);
   const template = ["N", "S"].reduce(
     (p, v) => eitherQuote(p, v),
-    esc4(flat2(T3.inFull(T3.caseHistory('realm=R, action="history", room="N"', "S"))))
+    esc4(flat2(T5.inFull(T5.caseHistory('realm=R, action="history", room="N"', "S"))))
   );
-  const fallback = esc4(flat2(T3.inFull("")));
+  const fallback = esc4(flat2(T5.inFull("")));
   const cursor = String.raw`·realm="(?:[^"\\]|\\.)*",since=\d+`;
   const line = `${count}(?:${gone})?`;
   return `(?:${line}(?:${cursor})?;(?:${history}|${fallback})\\.|(?:${line}(?:${cursor})?){2,}(?:${template}|${fallback})\\.)`;
@@ -11688,12 +11832,12 @@ var COMPACT = new RegExp(
 );
 var CARDS = new RegExp(
   `(?:${LANGS.flatMap((lang2) => {
-    const T3 = FRAME_TEXT[lang2];
+    const T5 = FRAME_TEXT[lang2];
     const count = [false, true].flatMap((legacy) => [
-      esc4(flat2(T3.openCards(null, null, false, legacy))),
-      esc4(flat2(T3.openCards(null, null, true, legacy))),
-      esc4(flat2(T3.openCards(N2, null, false, legacy))).replace(NUM, String.raw`\d+`),
-      esc4(flat2(T3.openCards(N2, ARGS, false, legacy))).replace(NUM, String.raw`\d+`).replace(ARGS, String.raw`[0-9T:.+Z-]+`)
+      esc4(flat2(T5.openCards(null, null, false, legacy))),
+      esc4(flat2(T5.openCards(null, null, true, legacy))),
+      esc4(flat2(T5.openCards(N2, null, false, legacy))).replace(NUM, String.raw`\d+`),
+      esc4(flat2(T5.openCards(N2, ARGS, false, legacy))).replace(NUM, String.raw`\d+`).replace(ARGS, String.raw`[0-9T:.+Z-]+`)
     ]);
     const askers = [
       [ARGS, N2],
@@ -11702,9 +11846,9 @@ var CARDS = new RegExp(
       [null, null]
     ];
     const card2 = askers.map(
-      ([standing, karta]) => esc4(flat2(T3.openCard({ room: N2, entry: N2, key: ARGS, standing, karta, askedAt: ARGS }))).replace(NUM, String.raw`\d+`).replaceAll(ARGS, ".+?")
+      ([standing, karta]) => esc4(flat2(T5.openCard({ room: N2, entry: N2, key: ARGS, standing, karta, askedAt: ARGS }))).replace(NUM, String.raw`\d+`).replaceAll(ARGS, ".+?")
     );
-    const malformed = esc4(flat2(T3.cardsMalformed(N2))).replace(NUM, String.raw`\d+`);
+    const malformed = esc4(flat2(T5.cardsMalformed(N2))).replace(NUM, String.raw`\d+`);
     return [`(?:${count.join("|")})(?:${card2.join("|")})*(?:${malformed})?`];
   }).join("|")})$`
 );
@@ -12058,7 +12202,7 @@ async function setup(ctx) {
     onChannel(s, p, c);
     const kind2 = p?.data?.kind;
     if (s && (kind2 === "held" || kind2 === "attached" || kind2 === "resumed" || p?.data?.frame?.type === "hello"))
-      pulse.seated(s);
+      seated(s, pulse.seated, () => half.bridgeOf(s));
   };
   let listed = (_up) => {
   };
@@ -12143,23 +12287,23 @@ async function setup(ctx) {
       const sid = String(p.sessionID);
       const unkept = admitted(sid, String(p.messageID), p.metadata);
       if (unkept) say(W6.haltUnwritten(sid, unkept), "warning");
-      const prepared = hookContext.prepare(sid, String(p.messageID));
-      prepared.put(commands.word(sid, p.metadata));
+      const ready = hookContext.prepare(sid, String(p.messageID));
+      ready.put(commands.word(sid, p.metadata));
       turns.prompt(sid, p.prompt.text);
       const root = await rootOf(sid) === sid;
       try {
-        const launchText = await spawnStarts.prompt(sid, p.prompt.text, String(p.messageID));
-        const word2 = await half.launch(sid, launchText);
-        prepared.put(word2);
+        const launch = await spawnStarts.prompt(sid, p.prompt.text, String(p.messageID));
+        const word2 = await half.launch(sid, launch);
+        ready.put(word2);
         const rite = root && !closed(sid) ? await rites.word(sid) : null;
-        prepared.put(rite);
+        ready.put(rite);
         const start = root ? await spawnStarts.start(sid, () => started(sid)) : [];
         spawnStarts.guard(sid);
-        for (const w of start) prepared.put(w);
-        prepared.put(spawnStarts.taken(sid));
-        if (start.length && createdHere.has(sid)) prepared.put(await (rulesOf(sid) ?? null));
+        for (const w of start) ready.put(w);
+        ready.put(spawnStarts.taken(sid));
+        if (start.length && createdHere.has(sid)) ready.put(await (rulesOf(sid) ?? null));
         spawnStarts.guard(sid);
-        if (root) prepared.ride();
+        if (root) await personSaid(p, launch, closed(sid), half.bridgeOf(sid), ready.ride);
       } catch (e) {
         spawnStarts.failed(sid);
         await spawnStarts.cleanup(sid, () => half.releaseSeat(sid));
@@ -12181,10 +12325,11 @@ async function setup(ctx) {
     for (const hook of ["context", "compaction"])
       await ctx.session.hook(hook, async (req) => {
         const sid = String(req.sessionID);
-        if (stops2.halted(sid) && channelTurn(sid, req.messages)) throw new Error(W6.haltedTurn(sid));
+        if (stops2.halted(sid) && channelTurn(sid, req.messages)) throw Error(W6.haltedTurn(sid));
         if (hook === "context" && !stops2.halted(sid)) turnStarted(sid, req.messages);
         annotate(req, (s) => half.leadOf(s));
         if (hook === "compaction") {
+          await armCompaction(half.bridgeOf(sid));
           hookContext.compact(sid);
           compaction.instruct(req);
         } else await compaction.tell(req);
