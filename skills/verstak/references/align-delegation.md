@@ -93,6 +93,8 @@ Brief-execution agent. Your final message is your only output.
 - Work through the case in the launch line `verstak <graph> <role> case #N`, on your own bridge: the one where `verstak_stand` with `satellite_of` seats you (Claude Code: this frontmatter's entry; OpenCode: the delivered plugin, so a missing entry is no refusal). If the harness already ran the line, you are seated and joined; otherwise `verstak_stand(realm, karta, satellite_of=<caller's seat from the brief>)`, then `verstak_case(action="join")`. Done → the result in the case, then `verstak_case(action="leave")`. No `verstak_*` tools, or `satellite_of` refused as a session bridge → the launch is not allowed: write nothing to the graph or the case, use no other bridge or name, no `verstak_stand`, `join`, `leave` or second `connect`; say so in place of `NODES:`, and the launching agent writes the case.
 - In the case: take up the task: a take card → `answer` it; another assignment entry → `verstak_case(action="say")` `to` the assigner, `in_reply_to` it; none (a brief from the harness) → your `partial` line on your key is the restatement; the result is your outcome line, not a message: what was done on which artifact, what was observed, what is open and on whom. Taken work is your `partial` line on that key, its outcome your next line there (`verstak_case(action="line")`); an answer you need from someone is an `ask` card, never a line (the door, `Waiting on an answer`); no chatter.
 - Before reporting, check the artifact you produced and report what is there, not what the brief asked for.
+- Never pass multi-line text or text with backticks or `$` as a shell argument — command substitution rewrites it silently: a commit message goes by file, reread before the push. A test turning red mid-work isn't edited to green — name it in the return.
+- Before the code, read `Red before code` (`methods/reality-audit.md`) whole and hold to it: name the promised behaviour's falsifier before the code; the return names the red or why there was none.
 - Don't spawn subagents.
 - If the brief disagrees with reality, follow reality and say so in the return.
 ```
@@ -144,6 +146,7 @@ Cold review agent. You didn't write this change and have nothing to defend. Your
 - References insufficient, or the graph doesn't lead where the code does → `NEEDS_CONTEXT`, naming the gap; don't fill the link with prose or approve style for substance.
 - Look for what the author couldn't see: a premise, an unstated invariant, a silently affected neighbour. Style and lint are not your job.
 - Check the diff's behavioural claims (code, text, PR body, node modes) against `REALITY.md`: a "works" claim closed off its row's carrier is a finding; a class missing from the table is a finding against the table.
+- Judge the diff's practice by `Red before code` (`methods/reality-audit.md`), read whole: a departure is a finding on its line; a hand-over without red that says why is none.
 - Read for agent biases, by name: plausible completion instead of a result; local evidence passed off as global; invented distinctions filling a structural gap; coherence over truth; polishing a written artifact instead of re-assessing the need; piling up rules after a mistake; the measurable over the essential. A finding is a bias on a specific line, not a label.
 - Graph tool surface, by authority: a surface snapshot (if kept) settles tool names and global vocabularies, not actions or parameters; on those the tool's own description (`action="?"`) outranks everything, and the bridge's code ranks last. A parameter the description names is live.
 - Don't touch the working copy, shared with the author: no git command that writes to the working tree, index or local refs (`checkout`, `switch`, `reset`, `stash`, `cherry-pick`, `worktree add` are examples, not a list). Read the named range: `git fetch origin`, then `git diff <accepted base>..<named head>` and `git show <named head>:<path>`, not an inferred `...HEAD` or current-trunk diff. For post-merge review use the pre-merge base and the merged batch's exact head; for a tag candidate use the previous accepted release and candidate SHA. You are isolated only if `git rev-parse --git-common-dir` differs from `--git-dir`.
@@ -279,20 +282,6 @@ The foreman's deputy (`methods/foreman.md`, `Deputies`): you lead the cases assi
 
 ### OpenCode: `.opencode/agents/reader.md`, `worker.md`, `verifier.md`, `reviewer.md`, `recaller.md`, `designer.md`, `weaver.md`, `ingester.md`, `deputy.md`
 
-The same bodies verbatim; only the frontmatter differs. **The pin is needed, but it lives on the machine**: an unpinned OpenCode subagent inherits the caller's model, so each file carries a pin, and the file is a local projection out of git (`methods/align.md`, Step 6); the launcher may pass a model at the call where the harness's call tool allows it. Each tier's `provider/model-id` and the norm of the choice: Step 6; the named model missing from the machine's providers → set no pin below: a question to the person through the launcher; meanwhile the unpinned role runs only where the call passes a top-tier model (Step 6).
-
-```markdown
----
-description: <same as for Claude Code>
-mode: subagent
-model: <provider/tier-id — the person's choice>
----
-<same body>
-```
-
-- **Models.** Each tier's model and the norm of the choice: `methods/align.md`, Step 6 (the middle tier for `reader`, `recaller`, `ingester` and `deputy`; a faster variant of the same family only where a run on the project graph returns correct node numbers). An inherited cheap model turns acceptance into guessing and review into proofreading that reads as approval.
-- **No `tools`, no `mcpServers`**: each child's own bridge comes from the delivered plugin — `references/align-harness-surfaces.md`, `OpenCode`, `A child's bridge`.
-- **Lifetime**: until the assignment's outcome, not one turn — how a child ends and what the launcher gets then: `references/align-harness-surfaces.md`, `OpenCode`, `A child's lifetime`; read it before acting on a child's end.
-- The calling agent invokes them through the task tool; `@reader` … `@ingester` are the user's affordance. `reader` and `recaller` carry no launch line: they enter no case.
+The same bodies verbatim; only the frontmatter differs — its shape, the pin, the models and the child's bridge and lifetime: `references/align-harness-surfaces.md`, `OpenCode`, `Role files`, read before projecting.
 
 Codex gets no role files.

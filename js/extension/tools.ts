@@ -115,6 +115,8 @@ export function setupBridge(pi: ExtensionAPI, onChannel: ChannelEventSink): void
   const seats = createSeatRealms();
   /** The bridge came up as a satellite (`--satellite`) — for a launch line with the launcher's seat. */
   let satellite = false;
+  /** pi's id of the session the bridge serves (session_start); null — pi named none. */
+  let sessionId: string | null = null;
 
   async function raise(args: string[] = []): Promise<void> {
     // Before the search: a delivery bridge newer than the home one is updated, aloud — before raising.
@@ -125,7 +127,11 @@ export function setupBridge(pi: ExtensionAPI, onChannel: ChannelEventSink): void
       return;
     }
 
-    const env = await hostEnv();
+    // The session this bridge serves, named to it (#12751): its subscribe and end carry pi's id.
+    const env = {
+      ...(await hostEnv()),
+      ...(sessionId ? { [envName("HARNESS_SESSION")]: sessionId } : {}),
+    };
     const b = new Bridge(
       found.path,
       (line) => notify(P.bridgeLine(line), "info"),
@@ -347,6 +353,8 @@ export function setupBridge(pi: ExtensionAPI, onChannel: ChannelEventSink): void
     prompted = false;
     heldName = null;
     seats.clear();
+    const id: unknown = ctx.sessionManager?.getSessionId?.();
+    sessionId = typeof id === "string" && id.trim() ? id.trim() : null;
 
     const work = raiseLoud();
     raising = work;

@@ -11,6 +11,16 @@ export type PutDown = "end" | "away";
 /** How the session ended, for the end event (#11362): deleted, or archived — closed (#11476). */
 export type EndEvent = "session_deleted" | "session_closed";
 
+/**
+ * The end word's kind (#12028, #12823): deleted, or archived and by whom — the human's archive
+ * in the harness is the only archive that ends a session here (the stop order's own archive is
+ * no end, archive.ts); the bridge carries it into the vest's reason.
+ */
+const endWord = (event: EndEvent): Record<string, string> =>
+  event === "session_closed"
+    ? { event, kind: "archived", by: "person" }
+    : { event, kind: "deleted" };
+
 /** `end` waits for the revokes of the main seat and those beside; `away` is a mark only. */
 const SAY_MS: Record<PutDown, number> = { end: 8_000, away: 1_000 };
 
@@ -43,7 +53,7 @@ export async function putDown(
     // Without a seat known here an unanswered `end` says nothing: there may be none to revoke.
     const seated = slot.holding || !!slot.key;
     const got = await slot.bridge
-      .request(method(word), word === "end" ? { event } : {}, {
+      .request(method(word), word === "end" ? endWord(event) : {}, {
         timeoutMs: SAY_MS[word],
         service: true,
       })

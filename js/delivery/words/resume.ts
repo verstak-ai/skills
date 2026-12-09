@@ -46,6 +46,8 @@ export interface ResumeWords {
   busyNotRestored: (body: string) => string;
   busyForeign: () => string;
   fromDisk: (pending: number, busy: string) => string;
+  /** An OpenCode ACP run without a bb thread, before its first turn: it takes no seat. */
+  seatless: () => string;
 }
 
 const via = tool("stand");
@@ -108,5 +110,7 @@ export const RESUME: Readonly<Record<Lang, ResumeWords>> = {
     busyForeign: () => "; the former busy line is not restored — say your own",
     fromDisk: (pending, busy) =>
       `the seat returned from disk after the bridge restarted — the socket reopened at the same address (frames waiting — ${pending})${busy}`,
+    seatless: () =>
+      "an ACP run without a bb thread has made no turn yet — no seat is returned until its first turn",
   },
 };

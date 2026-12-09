@@ -37,6 +37,8 @@ export interface OrchestraExtra {
   launcher?: unknown;
   consent?: boolean;
   only?: unknown;
+  /** `on --notify <karta>`: the role told once per change of the tact's failed graphs. */
+  notify?: unknown;
 }
 
 /**
@@ -65,6 +67,7 @@ export async function listenOrchestraDoor(authDir: string, serve: OrchestraServe
         launcher?: unknown;
         consent?: unknown;
         only?: unknown;
+        notify?: unknown;
       } = {};
       try {
         msg = JSON.parse(line) as typeof msg;
@@ -89,6 +92,7 @@ export async function listenOrchestraDoor(authDir: string, serve: OrchestraServe
         launcher: msg.launcher,
         consent: msg.consent === true,
         only: msg.only,
+        notify: msg.notify,
       })
         .then((a) => socket.end(JSON.stringify(a) + "\n"))
         .catch((e: Error) =>

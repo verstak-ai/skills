@@ -5,7 +5,8 @@
 import { mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-import { scoped } from "../shared/scope.ts";
+import { currentScope, envOf, scoped } from "../shared/scope.ts";
+import { HARNESS_SESSION_ENV } from "../shared/seam.ts";
 import { baseFilePathOf, HOLD_RECORD_MAX_AGE_MS, holdFilePathOf } from "../shared/standings.ts";
 import { CFG } from "./config.ts";
 import { writeOwned } from "./doorfiles.ts";
@@ -26,6 +27,13 @@ export interface HoldRecord {
   statusUrl: string | null;
   /** busy text published from this place; returns with it */
   status?: string;
+  person_said_at?: string;
+  /** the last human mark the server accepted for this seat (personmark.ts): an unchanged one is not sent again */
+  person_said_accepted?: string;
+  /** the last human mark the server refused (personmark.ts): never sent again, by a successor neither */
+  person_said_refused?: string;
+  /** the server took person_tracked=true for this seat (personmark.ts): not sent again, by a successor neither */
+  person_tracked?: boolean;
   /** harness session dir the place was taken from (stand cwd): a restarted bridge finds its place by it (#5140) */
   cwd?: string;
   /** harness whose bridge took the place (handshake clientInfo.name): a cwd resume does not cross harnesses */
@@ -77,12 +85,30 @@ export function noteStoodAt(key: string, at: number | undefined): void {
   if (typeof at === "number") S.set(key, at);
 }
 
-/** The harness session of this bridge, named by the plugin in its resume and check methods (resume.ts). */
+/**
+ * The harness session of this bridge, named by the plugin in its resume and check methods
+ * (resume.ts), by dsh's root seating in its stand call (standdelivery.ts), or by the harness that raised
+ * the bridge for one session in its environment (pi's session_start, #12751).
+ */
 const H = scoped(() => ({ session: null as string | null }));
 export function noteHarnessSession(id: string | undefined): void {
   if (id) H.session = id;
 }
-export const sessionOfBridge = (): string | null => H.session;
+export const sessionOfBridge = (): string | null =>
+  H.session ?? (envOf(HARNESS_SESSION_ENV)?.trim() || null);
+const STARTED = Date.now().toString(36);
+/**
+ * The harness session this bridge names to the platform for its seats: in the dispatcher's
+ * subscribe and in the end event, which ends only that session's seats (case №6388). One place.
+ * A harness that names none (Claude Code without hooks, plain stdio) — the bridge names its run
+ * itself: the daemon session's id, a full bridge's process; so every seat is bound to a session.
+ */
+export const channelSession = (): string => {
+  const named = sessionOfBridge();
+  if (named && named.length <= 128) return named;
+  const s = currentScope();
+  return s.origin ? s.id : `p${process.pid}-${STARTED}`;
+};
 
 function onDisk(key: string): HoldRecord | null {
   try {
@@ -163,6 +189,14 @@ export function writeHoldRecord(
         base: B.get(key) ?? rec.base ?? was?.base ?? baseOnDisk(key) ?? undefined,
         stoodAt: S.get(key) ?? rec.stoodAt ?? was?.stoodAt,
         formerKey: rec.formerKey ?? was?.formerKey,
+        person_said_at:
+          rec.person_said_at ?? (was?.url === rec.url ? was.person_said_at : undefined),
+        person_said_accepted:
+          rec.person_said_accepted ?? (was?.url === rec.url ? was.person_said_accepted : undefined),
+        person_said_refused:
+          rec.person_said_refused ?? (was?.url === rec.url ? was.person_said_refused : undefined),
+        person_tracked:
+          rec.person_tracked ?? (was?.url === rec.url ? was.person_tracked : undefined),
         server: CFG.serverUrl,
         at,
       }) + "\n",

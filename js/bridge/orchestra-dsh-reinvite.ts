@@ -6,6 +6,7 @@
 // the share went to someone else, and the call ends instead of sleeping again.
 import { type CaseEntry, readCaseHistory } from "./orchestra-case-read.ts";
 import { type Run, runKey } from "./orchestra-runs.ts";
+import { seatRevoked } from "./orchestra-seat-revoked.ts";
 
 type Row = Record<string, unknown>;
 
@@ -43,11 +44,12 @@ export const SHARE_CLAIMED = "dormant_share_claimed";
  * the call's open ownerless invite, else the pair it had. Claimed by another seat — the code
  * the call ends with; the read's refusal rides out as thrown.
  */
-export async function pairFor(
-  base: string,
-  token: string,
-  r: Run,
-): Promise<typeof SHARE_CLAIMED | null> {
+export async function pairFor(base: string, token: string, r: Run): Promise<string | null> {
+  const revoked = await seatRevoked(base, token, r.room, r.invite, r.dormant?.karta ?? undefined, [
+    r,
+  ]);
+  if (revoked && revoked !== "seat_revoked") throw new Error(revoked);
+  if (revoked) return revoked;
   const { entries } = await readCaseHistory(base, token, r.room, Math.max(0, r.invite - 1));
   const own = ownInvite(entries, callSeats(r));
   if (own && "claimed" in own) return SHARE_CLAIMED;

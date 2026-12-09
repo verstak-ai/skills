@@ -16,7 +16,10 @@ import { asSatellite, heldPlace, type Place, standsBy } from "./satellite.ts";
 import type { Slot } from "./slot.ts";
 import { seatClaim } from "./twins.ts";
 
-interface Doors extends Pick<SeatDoors, "slotFor" | "awaitReady" | "callThrough" | "modelOf"> {
+interface Doors extends Pick<
+  SeatDoors,
+  "slotFor" | "awaitReady" | "callThrough" | "modelOf" | "resumeDeferred"
+> {
   stopped(): boolean;
   slots: Map<string, Slot>;
   authDir(): string;
@@ -308,6 +311,7 @@ export function createSeatLife(d: Doors) {
             },
             modelOf: d.modelOf,
             claiming: d.claiming,
+            resumeDeferred: d.resumeDeferred,
             cancelled,
             provisional: (slot) => slot.provisional === true,
             recorded,

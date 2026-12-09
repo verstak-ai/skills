@@ -8,11 +8,13 @@ export interface RealmIndex {
   bySlug: Map<string, string[]>;
 }
 
-/** The index of the list's items; an item without short_id, slug or owner_handle is skipped. */
+/** The index of the list's items; an item that is no object or lacks slug or owner_handle is skipped. */
 export function realmIndexOf(listed: unknown[]): RealmIndex {
   const byShort = new Map<number, string>();
   const bySlug = new Map<string, string[]>();
   for (const it of listed) {
+    // A malformed item (null, a string) is skipped like an incomplete one, never thrown on.
+    if (!it || typeof it !== "object") continue;
     const x = it as { short_id?: unknown; slug?: unknown; owner_handle?: unknown };
     if (typeof x.slug !== "string" || typeof x.owner_handle !== "string") continue;
     const canon = `@${x.owner_handle}/${x.slug}`;
@@ -29,4 +31,15 @@ export function canonIn(index: RealmIndex, name: string): string | null {
   if (n) return index.byShort.get(Number(n[1])) ?? null;
   const hits = index.bySlug.get(t) ?? [];
   return hits.length === 1 ? hits[0] : null;
+}
+
+/** As the api reads a name: @owner/slug as is, rN by its short_id, a bare slug — only the own
+ * account's graph of that slug (own: the handle without "@"); none, or no own handle — null. */
+export function ownCanonIn(index: RealmIndex, name: string, own: string | null): string | null {
+  const t = name.trim();
+  if (/^@[^/\s]+\/[^/\s]+$/.test(t)) return t;
+  if (/^r\d+$/i.test(t)) return canonIn(index, t);
+  if (!own) return null;
+  const mine = `@${own.replace(/^@/, "")}/${t}`.toLowerCase();
+  return (index.bySlug.get(t) ?? []).find((c) => c.toLowerCase() === mine) ?? null;
 }

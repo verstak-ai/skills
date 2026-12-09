@@ -1,5 +1,5 @@
 // A satellite's end (graph @nks/nks-dev, nodes #11362, #6593): reported by the one end call by its
-// socket's token (endreport.ts); the seats its ended[] names are ended, the rest are another
+// socket's token (endreport.ts) — today's event, not the vest: its seat goes at once; the seats its ended[] names are ended, the rest are another
 // holder's and stay. The revoke by name is only for a satellite with no socket of its own; a
 // refusal (403, 422), a token not current or any other answer revoke nothing.
 import { type SeatKey } from "../shared/seat.ts";
@@ -27,7 +27,7 @@ export async function endSatellite(
   const none: Revokes = { failed: [], revoked: [], probably: [] };
   if (!places.length) return none;
   if (!socket) return revokeSatellitePlaces(places);
-  const r = await reportEnd(socket, event);
+  const r = await reportEnd(socket, event, { legacy: true });
   if (r.how === "moved") {
     log(`the satellite's token is not current — another holder took it or it ended; not revoked`);
     return none;

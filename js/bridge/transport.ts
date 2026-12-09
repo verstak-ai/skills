@@ -20,6 +20,7 @@ import { boundByHandshake } from "./handshake.ts";
 import { withHintsAsked } from "./hints.ts";
 import { loginPublished } from "./oauth/flow.ts";
 import { repeatable } from "./repeat.ts";
+import { withRestoredCarrier } from "./restoredmark.ts";
 import { throughGate } from "./returngate.ts";
 import { closeSession, noteOpened } from "./sessionclose.ts";
 import { hearLater } from "./statusheard.ts";
@@ -186,6 +187,14 @@ async function postOnce(
   heard: (m: JsonRpcMessage) => void,
   caps: string | null,
 ): Promise<void> {
+  await withRestoredCarrier((carrier) => postOnceInner(msg, heard, caps, carrier), msg);
+}
+async function postOnceInner(
+  msg: JsonRpcMessage,
+  heard: (m: JsonRpcMessage) => void,
+  caps: string | null,
+  carrier: { carry: () => boolean; answer: (message: JsonRpcMessage) => void },
+): Promise<void> {
   let answered = false;
   // The standing header this initialize is sent with (null — no initialize, or no standing
   // to bind), and the session as the answer's own id leaves it.
@@ -207,6 +216,7 @@ async function postOnce(
     );
   };
   const onMessage = (m: JsonRpcMessage): void => {
+    carrier.answer(m);
     if (msg.method && msg.id !== undefined && m.id === msg.id) answered = true;
     if (
       answerSession &&
@@ -273,13 +283,14 @@ async function postOnce(
   // The bridge asks for reply fields and takes hints on every session open, re-opens too
   // (shared/fields.ts, hints.ts).
   const sent = isInit ? { ...msg, params: withHintsAsked(withFieldsAsked(msg.params)) } : msg;
-  const send = (): Promise<Response> =>
-    namedFetch(CFG.serverUrl, {
+  const send = (): Promise<Response> => {
+    return namedFetch(CFG.serverUrl, {
       method: "POST",
-      headers,
+      headers: carrier.carry() ? { ...headers, "x-context-restored": "1" } : headers,
       body: JSON.stringify(sent),
       signal: AbortSignal.timeout(CFG.timeoutMs),
     });
+  };
   let res: Response;
   try {
     // The connection closed under the request before the reply (a pooled keep-alive

@@ -14,6 +14,8 @@ export interface HarnessOffer {
 }
 export interface Launcher {
   launcher: string;
+  seq?: number;
+  recordedAt?: string;
   /** Absent — legacy offers answer any machine; exec requires an explicit matching host. */
   host: string | null;
   /** "orca" — Orca raises opencode; "bridge" — the bridge raises dsh itself, no Orca (#10096). */

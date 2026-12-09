@@ -11,6 +11,14 @@ export function rememberRuns(authDir: string, runs: Runs, existingOnly = false):
   return runs;
 }
 
+/** The registry without the rows of frozen graphs, a delta of its own (#8202): what acts on it
+ * never sees those rows, and its writes leave them as they lie on disk. */
+export function withoutRealms(authDir: string, runs: Runs, frozen: Set<string>): Runs {
+  if (!frozen.size) return runs;
+  const view = Object.fromEntries(Object.entries(runs).filter(([, r]) => !frozen.has(r.realm)));
+  return rememberRuns(authDir, view);
+}
+
 /** A replacement launch at the same key must never inherit another client's close. */
 export const runIdentity = (r: Run): string =>
   JSON.stringify([
@@ -92,6 +100,7 @@ export function mergeRuns(authDir: string, runs: Runs, latest: Runs): Runs {
       runIdentity({ ...after, standing_id: undefined }) === runIdentity(before);
     if (!firstSeat && runIdentity(after) !== runIdentity(before)) {
       delete row.closed;
+      delete row.process_end;
       if (row.exec) delete row.exec.exit;
       if (row.tree) {
         row.tree = { ...row.tree };

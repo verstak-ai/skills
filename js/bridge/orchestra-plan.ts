@@ -19,7 +19,7 @@ import { checkoutFor, coverRefusal, homeOf } from "./orchestra-raise-gates.ts";
 import { resolveInvite } from "./orchestra-resolve.ts";
 import { roleRefusal } from "./orchestra-role.ts";
 import { readClones, readRuns, runKey } from "./orchestra-runs.ts";
-import { realmCanon } from "./orchestra-tact.ts";
+import { realmCanon, stepTact, tactBoundary } from "./orchestra-tact.ts";
 
 const w = (): OrchestraWords => words(ORCHESTRA);
 const ORCA = "orca";
@@ -32,16 +32,47 @@ export async function planTact(
   requested: string[],
   boundary: string[],
   only?: OnlyInvite,
+  own?: () => Promise<string | null>,
 ): Promise<OrchestraAnswer> {
   if (!base || !token) return { ok: false, said: w().stepNoApi() };
   if (!requested.length) return { ok: true, said: w().stepEmpty() };
+  // A selected call is judged on exactly what its execution reads (orchestra-only.ts): the named
+  // graph's snapshot under the same boundary check — no other graph is read or can refuse it.
+  if (only) return planResolved(authDir, base, token, mcpUrl, requested, boundary, only);
+  return stepTact(
+    authDir,
+    base,
+    token,
+    boundary,
+    undefined,
+    async (reads, canonical, _gone, _invited, failed) => {
+      // The names as the api reads them (#8200); a graph the tact already named failed is
+      // left out here, the rest are judged (#8202).
+      const named = await tactBoundary(base, token, requested, own);
+      const unnamed = named.failed.find((f) => !failed?.includes(f.realm));
+      if (unnamed)
+        return { said: [w().stepUnresolvedRealm(unnamed.realm, unnamed.code)], hold: true };
+      const read = new Set(reads.map((r) => r.realm));
+      const realms = named.realms.filter((r) => read.has(r) || !canonical.includes(r));
+      const result = await planResolved(authDir, base, token, mcpUrl, realms, canonical, only);
+      return { said: [result.said], hold: !result.ok };
+    },
+    true,
+    own,
+  );
+}
+
+async function planResolved(
+  authDir: string,
+  base: string,
+  token: string,
+  mcpUrl: string,
+  realms: string[],
+  boundary: string[],
+  only?: OnlyInvite,
+): Promise<OrchestraAnswer> {
+  if (!realms.length) return { ok: true, said: w().plan("") };
   const canon = realmCanon(base, token);
-  const realms: string[] = [];
-  for (const r of requested) {
-    const c = /^r\d+$/i.test(r.trim()) ? await canon(r) : r;
-    if (!c) return { ok: false, said: w().stepUnresolvedRealm(r, "not in the realm list") };
-    realms.push(c);
-  }
   const demands = await readDemands(base, token, realms, boundary);
   if (!demands.complete)
     return {
@@ -72,16 +103,25 @@ export async function planTact(
       say(w().planAlready(had.state));
       continue;
     }
-    const roleWhy = await roleRefusal(base, token, row);
+    const roleWhy = await roleRefusal(base, token, row, Object.values(runs));
     if (roleWhy) {
       say(w().planRefuse(roleWhy));
       continue;
     }
-    const resolved = resolveInvite(row, ls, runs);
+    // Orca is not asked in a dry run: an Orca description is judged able to name the checkout.
+    const resolved = resolveInvite(
+      row,
+      ls,
+      runs,
+      (l, repo) =>
+        l.adapter === "orca" ||
+        typeof checkoutFor(l, repo, () => ({ code: "no_checkout" })) === "string",
+    );
     if ("code" in resolved) {
       say(w().planRefuse(resolved.code));
       continue;
     }
+    if (resolved.choice) say(resolved.choice);
     row = resolved.row;
     const own = resolved.own;
     const repository = String(row.repository ?? "").trim();

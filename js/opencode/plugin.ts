@@ -1,6 +1,5 @@
-// The delivery's door into an OpenCode 2 session — ONE plugin, three halves
-// (graph @nks/nks-dev, node #4266; OpenCode's shape — node #4283: the server holds many
-// sessions, and each root session has its own bridge, hence its own standing).
+// OpenCode 2 door (graph @nks/nks-dev, #4266, #4283): the server holds many sessions,
+// each root with its own bridge and standing.
 //
 //   • tools    — a bridge child process per root session (and per child session that
 //                stood by its own call, node #5154), each server tool under its own name (tools.ts);
@@ -30,7 +29,7 @@ import { teller } from "./leaddoors.ts";
 import { channelEnds } from "./leadends.ts";
 import { leadsOf } from "./leadframes.ts";
 import { guardMcpEntries } from "./mcp-entries.ts";
-import { sliceBy } from "./mindslice.ts";
+import { armCompaction, sliceBy } from "./mindslice.ts";
 import { annotate } from "./notice.ts";
 import { createOnboardStart } from "./onboardstart.ts";
 import { createPulseFeed } from "./pulse.ts";
@@ -44,7 +43,7 @@ import { startWords, watchCover } from "./rootseat-start.ts";
 import { createRoots } from "./sessionroots.ts";
 import { setupSkillReads } from "./skillread.ts";
 import { createSpawnStarts } from "./spawned-for.ts";
-import { admitted, channelTurn, forgetTurns, turnEnded, turnStarted } from "./stopturn.ts";
+import * as st from "./stopturn.ts";
 import { type Say, setupTools } from "./tools.ts";
 import { createTurnEnds } from "./turnend.ts";
 import { createTwins, sweepAll } from "./twins.ts";
@@ -138,7 +137,7 @@ async function setup(ctx: Context): Promise<() => Promise<void>> {
         kind === "resumed" ||
         p?.data?.frame?.type === "hello")
     )
-      pulse.seated(s);
+      st.seated(s, pulse.seated, () => half.bridgeOf(s));
   };
   // The parallel MCP entries go only once this plugin's bridge answered (#11646).
   let listed = (_up: Promise<Listed>): void => {};
@@ -231,27 +230,27 @@ async function setup(ctx: Context): Promise<() => Promise<void>> {
     await ctx.session.hook("prompt", async (p) => {
       const sid = String(p.sessionID);
       // A channel prompt, by its metadata, kept in memory and on disk (stopturn.ts).
-      const unkept = admitted(sid, String(p.messageID), p.metadata);
+      const unkept = st.admitted(sid, String(p.messageID), p.metadata);
       if (unkept) say(W.haltUnwritten(sid, unkept), "warning");
-      const prepared = hookContext.prepare(sid, String(p.messageID));
-      prepared.put(commands.word(sid, p.metadata));
+      const ready = hookContext.prepare(sid, String(p.messageID));
+      ready.put(commands.word(sid, p.metadata));
       turns.prompt(sid, p.prompt.text);
       const root = (await rootOf(sid)) === sid;
       try {
-        const launchText = await spawnStarts.prompt(sid, p.prompt.text, String(p.messageID));
-        const word = await half.launch(sid, launchText);
-        prepared.put(word);
+        const launch = await spawnStarts.prompt(sid, p.prompt.text, String(p.messageID));
+        const word = await half.launch(sid, launch);
+        ready.put(word);
         const rite = root && !closed(sid) ? await rites.word(sid) : null;
-        prepared.put(rite);
+        ready.put(rite);
         const start = root ? await spawnStarts.start(sid, () => started(sid)) : [];
         spawnStarts.guard(sid);
-        for (const w of start) prepared.put(w);
+        for (const w of start) ready.put(w);
         // Raised for an invite: the case it was taken for, by the delivery, not the brief (#10043).
-        prepared.put(spawnStarts.taken(sid));
+        ready.put(spawnStarts.taken(sid));
         // A service seating's stand was not read by the model; its rules go beside it.
-        if (start.length && createdHere.has(sid)) prepared.put(await (rulesOf(sid) ?? null));
+        if (start.length && createdHere.has(sid)) ready.put(await (rulesOf(sid) ?? null));
         spawnStarts.guard(sid);
-        if (root) prepared.ride();
+        if (root) await st.personSaid(p, launch, closed(sid), half.bridgeOf(sid), ready.ride);
       } catch (e) {
         spawnStarts.failed(sid);
         await spawnStarts.cleanup(sid, () => half.releaseSeat(sid));
@@ -279,10 +278,11 @@ async function setup(ctx: Context): Promise<() => Promise<void>> {
         const sid = String(req.sessionID);
         // A channel word queued before the stop opens no turn of the stopped session, nor the
         // compaction it would trigger before its turn's request (stopturn.ts).
-        if (stops.halted(sid) && channelTurn(sid, req.messages)) throw new Error(W.haltedTurn(sid));
-        if (hook === "context" && !stops.halted(sid)) turnStarted(sid, req.messages);
+        if (stops.halted(sid) && st.channelTurn(sid, req.messages)) throw Error(W.haltedTurn(sid));
+        if (hook === "context" && !stops.halted(sid)) st.turnStarted(sid, req.messages);
         annotate(req, (s) => half.leadOf(s));
         if (hook === "compaction") {
+          await armCompaction(half.bridgeOf(sid));
           hookContext.compact(sid);
           compaction.instruct(req);
         } else await compaction.tell(req);
@@ -357,7 +357,7 @@ async function setup(ctx: Context): Promise<() => Promise<void>> {
       x.forget(id);
     for (const x of [onboard, rites]) x.forget(id);
     for (const m of [roots, seen, createdHere, parents]) m.delete(id);
-    forgetTurns(id);
+    st.forgetTurns(id);
     ch?.gone(id);
     void usage.flush(id).finally(() => {
       if (!still()) return;
@@ -377,7 +377,7 @@ async function setup(ctx: Context): Promise<() => Promise<void>> {
         pulse.onEvent(ev);
         compaction.onEvent(ev);
         turns.onEvent(ev);
-        const unkept = turnEnded(ev, (s) => stops.halted(s)); // a live turn's channel message is used (stopturn.ts)
+        const unkept = st.turnEnded(ev, (s) => stops.halted(s)); // a live turn's channel message is used (stopturn.ts)
         if (id && unkept) say(W.haltUnwritten(id, unkept), "warning");
         archive.onEvent(ev); // archived — ended, out of the archive — live again (archive.ts)
         switch (ev?.type) {

@@ -47,7 +47,7 @@ export function boundStop(standing: string): (code: string | null) => Promise<st
     if (expectedClient === null) return "client_unbound";
     const outcome = await orcaCloseObserved(r.terminal, r.runtime, current, expectedClient);
     if (outcome !== null) return outcome;
-    if (!recordRunClosed(CFG.authDir, key, r)) return "stop_superseded";
+    if (!recordRunClosed(CFG.authDir, key, r, "order")) return "stop_superseded";
     return current() ? null : "stop_superseded";
   };
 }

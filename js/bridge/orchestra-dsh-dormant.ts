@@ -6,6 +6,7 @@
 // own stop at the exit is not touched: the sleep arms only where the run would end anyway.
 import { ORCHESTRA } from "../delivery/index.ts";
 import { words } from "../shared/lang.ts";
+import { continueOpenCode } from "./exec-continue.ts";
 import { type CaseEntry, readCaseHistory, readCaseStatus } from "./orchestra-case-read.ts";
 import { hasOpenShare } from "./orchestra-case-share.ts";
 import {
@@ -22,8 +23,10 @@ import { homeLine } from "./orchestra-raise-gates.ts";
 import { resolveInvite } from "./orchestra-resolve.ts";
 import { roleRefusal } from "./orchestra-role.ts";
 import { readRuns, type Run, runIdentity } from "./orchestra-runs.ts";
+import { sessionSleepable } from "./orchestra-sleepable.ts";
 import { DORMANT_WINDOW_MS } from "./orchestra-window.ts";
 
+export { dshSleepable } from "./orchestra-sleepable.ts";
 const w = () => words(ORCHESTRA);
 
 /** The status word of a foreign stop's end: an open order was merely ordered, a closed one
@@ -39,16 +42,12 @@ export const readErrorWhy = (e: unknown): string =>
     ? "dormant_read_error:api_defect_standing_required"
     : "dormant_read_error";
 
-/** A dsh exit that can sleep: final completed, exit 0, a session to continue. */
-export const dshSleepable = (r: Run): boolean =>
-  r.dsh?.final === "completed" && r.dsh.exit === "0" && !!r.dsh.session;
-
 /**
  * Arm the sleep on a run whose end was already decided: the case must still be open, and the
  * journal is read whole once — the cursor takes its last number, the wake keeps the seat ids
  * (the row's own and every earlier one), the invite entry's role uuid and the seat's own asks.
- * True — the row sleeps; false — the end stands as it was decided. A failed read keeps the
- * end: nothing is slept on a guess. A graph outside the daemon's present `boundary` is not read
+ * True — the row sleeps; false — the end stands as it was decided. A failed read decides
+ * nothing: the row sleeps with the share pending and the tact reads again. A graph outside the daemon's present `boundary` is not read
  * at all: its call ends as it was decided.
  */
 export async function goDormant(
@@ -57,18 +56,20 @@ export async function goDormant(
   r: Run,
   boundary?: string[],
 ): Promise<boolean> {
-  if (!dshSleepable(r) || r.tree?.state !== "ready") return false;
+  if (!sessionSleepable(r) || r.tree?.state !== "ready") return false;
   if (boundary && !boundary.includes(r.realm)) return false;
   // A foreign stop, once read, is sticky (#10995 review 5): no sleep arms under it — the
   // row's end stands whatever the case says.
   if (r.foreign_stop) return false;
   const seats = callSeats(r);
   const sleepOnError = (e: unknown): boolean => {
-    // A transient refusal names neither open nor closed: only a definitive closed|abandoned
-    // may end the run. The row sleeps on the invite floor with the error named, the tree
+    // A transient refusal names neither open nor closed: only a definitive closed|abandoned,
+    // or a confirmed read without an open share, may end the run — for an OpenCode run too,
+    // whose exit stop waits on this answer (PR #999 review). The row sleeps on the invite floor with the error named, the tree
     // stays, the tact retries the read — and the window counts this sleep like any other.
     // The wake caches are left unset: the tact establishes them from the invite itself
     // before its first judgement (#10995 review 2).
+    const exitFrom = !r.dsh && r.state !== "ended" ? r.state : undefined;
     r.state = "dormant";
     r.why = readErrorWhy(e);
     r.dormant = {
@@ -76,6 +77,7 @@ export async function goDormant(
       cursor: Math.max(r.invite, r.dormant?.cursor ?? 0),
       seats,
       share_pending: true,
+      ...(exitFrom ? { exit_from: exitFrom } : {}),
     };
     return true;
   };
@@ -172,7 +174,7 @@ export async function dormantFromEnds(
   boundary?: string[],
 ): Promise<void> {
   for (const r of Object.values(runs))
-    if (r.state === "ended" && !r.foreign_stop && r.tree?.state === "ready")
+    if (r.dsh && r.state === "ended" && !r.foreign_stop && r.tree?.state === "ready")
       await goDormant(base, token, r, boundary);
 }
 
@@ -246,10 +248,11 @@ export async function stepDormant(
   now = Date.now(),
   launch: typeof launchDsh = launchDsh,
   boundary?: string[],
+  oc: (r: Run, wake: number) => Promise<string> = continueOpenCode,
 ): Promise<string[]> {
   const out: string[] = [];
   for (const [key, r] of Object.entries(runs)) {
-    if (r.state !== "dormant" || !r.dsh || !r.dormant) continue;
+    if (r.state !== "dormant" || (!r.dsh && r.harness !== "opencode") || !r.dormant) continue;
     if (boundary && !boundary.includes(r.realm)) continue;
     if (gone?.gone) break;
     // The sticky foreign stop ends the sleep before anything else: no read, no wake, no
@@ -280,8 +283,13 @@ export async function stepDormant(
         const history = await readCaseHistory(base, token, r.room);
         const karta = history.entries.find((e) => e.n === r.invite)?.to_karta_node_id;
         if (!hasOpenShare(history.entries, sleep.seats ?? [], karta ?? sleep.karta)) {
-          r.state = "ended";
           r.why = "dormant_no_open_share";
+          // An OpenCode run slept before its exit stop goes back to it: the confirmed read
+          // permits the stop the failed one could not (PR #999 review).
+          if (sleep.exit_from) {
+            r.state = sleep.exit_from;
+            delete r.dormant;
+          } else r.state = "ended";
           out.push(w().leadRow(r.realm, r.room, r.invite, r.why));
           continue;
         }
@@ -327,6 +335,24 @@ export async function stepDormant(
     }
     const verdict = judge(entries, sleep.cursor ?? 0, r);
     if ("wake" in verdict) {
+      // OpenCode (#12835, #12845): while its server lives, its plugin carries the word — the
+      // sleep stands; a server gone raises the same session anew (exec-continue.ts). A tree run
+      // without exec keeps the word until the window.
+      if (!r.dsh) {
+        if (!r.exec) continue;
+        const latest = readRuns(authDir)[key];
+        if (
+          gone?.gone ||
+          !latest ||
+          latest.state !== "dormant" ||
+          runIdentity(latest) !== runIdentity(r)
+        )
+          continue;
+        const why = await oc(r, verdict.wake.n);
+        if (why.startsWith("server_")) continue;
+        out.push(w().leadRow(r.realm, r.room, r.invite, `dormant_woken_${verdict.wake.n}, ${why}`));
+        continue;
+      }
       // The reads above awaited: the row may have moved under them — another writer ended it,
       // re-armed it, or the caller left. Nothing launches and the cursor stands where it lay
       // (#10995 review 2).
@@ -380,7 +406,7 @@ export async function stepDormant(
         out.push(w().leadRow(r.realm, r.room, r.invite, claimed));
         continue;
       }
-      const roleWhy = await roleRefusal(base, token, { ...r });
+      const roleWhy = await roleRefusal(base, token, { ...r }, [r]);
       const afterRole = readRuns(authDir)[key];
       if (
         gone?.gone ||

@@ -30,7 +30,7 @@ export interface OrchestraWords {
   step: (parts: string) => string;
   /** One graph of the tact: invitations, signals and their causes (the api's words for causes). */
   tactRealm: (realm: string, invites: number, signals: number, causes: string) => string;
-  /** Why the tact is refused: a graph did not read; no cursor moved, no orders went out. */
+  /** A graph of the tact did not resolve, read or lead: its cursor did not move, no stop of it went out; the others are led. */
   stepReadError: (realm: string, why: string) => string;
   /** A live seat's short form does not resolve through the realm list — the boundary is incomplete, the tact refused. */
   stepUnresolvedRealm: (realm: string, why: string) => string;
@@ -40,6 +40,14 @@ export interface OrchestraWords {
   stepGone: () => string;
   /** The status line of a graph's last tact: outcome, cursor and when. */
   tactOut: (realm: string, invites: number, signals: number, cursor: string, at: string) => string;
+  /** The status line of a graph the last tact did not read or lead: the code and the tact's time. */
+  tactFailed: (realm: string, code: string, at: string) => string;
+  /** The word to the --notify role: failed — the graphs with their codes joined by ", "; empty — every graph reads again. */
+  notice: (failed: string) => string;
+  /** on --notify: the role is named neither by number nor as @owner/slug#number — the flag is not moved. */
+  onNotifyInvalid: (value: string) => string;
+  /** The status line of a word to the --notify role that did not go out. */
+  noticeUnsent: (target: string, why: string) => string;
   /** The status line of a repository's clone: cloning (running in the daemon's background), cloned or failed with its reason, and since when. */
   cloneOut: (repository: string, state: string, why: string, at: string) => string;
   /** lines — the tact's leading outcomes (raising and extinguishing) joined by "; ". */
@@ -102,7 +110,8 @@ export const ORCHESTRA: Readonly<Record<Lang, OrchestraWords>> = {
   en: {
     usage: () =>
       "usage: orchestra <on|off|status|step [--dry-run]|demands> [--realm <graph>]… [--auth-dir <dir>] [--lang en]\n" +
-      "       orchestra on --launcher <name> [--model <id>]… [--limit N] [--host <machine>] — describes the launcher in mind unless one lies there\n",
+      "       orchestra on --launcher <name> [--model <id>]… [--limit N] [--host <machine>] — describes the launcher in mind unless one lies there\n" +
+      "       orchestra on --notify <karta|@handle/graph#karta> — the role told once per change of an incomplete tact\n",
     noDaemon: () =>
       "the machine daemon is not running — the orchestrator lives by the daemon and its local entrance; raise a bridge (any harness session raises the daemon) and retry",
     doorSilent: () =>
@@ -127,7 +136,7 @@ export const ORCHESTRA: Readonly<Record<Lang, OrchestraWords>> = {
     tactRealm: (realm, invites, signals, causes) =>
       `${realm}: invites ${invites}, signals ${signals}${causes ? ` (${causes})` : ""}`,
     stepReadError: (realm, why) =>
-      `the tact is refused whole: ${realm} did not read (${why}) — no cursor moved, no stop order went out`,
+      `graph ${realm} did not read (${why}) — its cursor did not move, no stop of it went out; the other graphs are led as usual`,
     stepUnresolvedRealm: (realm, why) =>
       `the tact is refused: ${realm} — a live place's graph is named by its short form and the realm list does not resolve it (${why}); the boundary is incomplete, no cursor moved`,
     stepNoApi: () =>
@@ -136,6 +145,15 @@ export const ORCHESTRA: Readonly<Record<Lang, OrchestraWords>> = {
       "the tact commits nothing: the caller left before its end — the refusal has already been spoken, no cursor moved",
     tactOut: (realm, invites, signals, cursor, at) =>
       `${realm}: invites ${invites}, signals ${signals}, cursor ${cursor || "—"} (${at})`,
+    tactFailed: (realm, code, at) => `graph ${realm} not read: ${code} (${at})`,
+    notice: (failed) =>
+      failed
+        ? `the machine's orchestrator: the tact is incomplete — not read: ${failed}; their cursors hold, no stop of them goes out, the other graphs are led (orchestra status)`
+        : "the machine's orchestrator: the tact is whole again — every graph of the boundary reads",
+    onNotifyInvalid: (value) =>
+      `--notify ${value} is not taken: name the role by its karta number or the full graph address and number, @handle/graph#number; the flag is not moved`,
+    noticeUnsent: (target, why) =>
+      `the word to role ${target} did not go out (${why}) — tried again next tact`,
     cloneOut: (repository, state, why, at) =>
       `clone of ${repository}: ${state}${why ? ` (${why})` : ""} (${at})`,
     lead: (lines) => `leading: ${lines}`,

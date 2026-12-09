@@ -21,7 +21,7 @@ import {
   refuseUnbound,
 } from "./claimdelivery.ts";
 import { CFG } from "./config.ts";
-import { contextCall, refuseContext } from "./context-gate.ts";
+import { contextCall, localContextRestored, refuseContext } from "./context-gate.ts";
 import { deafRefusal } from "./deaf.ts";
 // The window's ladder (downwindow.ts) begins with the call's own retry pauses: unsent calls
 // always, answer-lost ones only when they are reads (graph @nks/nks-dev, node #4664) — a
@@ -48,15 +48,19 @@ import { annotateToolList } from "./moment.ts";
 import { narrowToolList, outsideSetRefusal } from "./narrow.ts";
 import { localHalted } from "./orderhalt.ts";
 import { ownerRefusal } from "./owner.ts";
+import { isPersonSaidCall, runPersonSaid } from "./person-said.ts";
+import { settleMark } from "./personmark.ts";
 import { noteLocaleEcho, withPlaceFields } from "./placefields.ts";
 import { isPulseCall, runPulse } from "./pulse.ts";
 import { localRealm, localRealmList } from "./realmask.ts";
+import { refusalOf } from "./refusal.ts";
 import { isRead } from "./repeat.ts";
 import { noteReply } from "./replynotes.ts";
 import { isCheckCall, isResumeCall } from "./resume.ts";
 import { throughGate } from "./returngate.ts";
 import { localEnd } from "./runend.ts";
 import { satelliteChannelRefusal } from "./satellite.ts";
+import { deferredReturn, localSeatless } from "./seatlessgate.ts";
 import { withCallOrigin } from "./seatorigin.ts";
 import { refreshSkills } from "./skillrefresh.ts";
 import { rememberBasis } from "./spawned-for.ts";
@@ -154,10 +158,11 @@ const LOCAL = [
   localRealm,
   localRealmList,
   localHints,
+  localContextRestored,
 ];
 async function deliverOne(msg: JsonRpcMessage): Promise<void> {
   if (refuseLaunch(msg)) return;
-  const local = LOCAL.reduce((got, f) => got ?? f(msg), contextCall(msg));
+  const local = LOCAL.reduce((got, f) => got ?? f(msg), localSeatless(msg) ?? contextCall(msg));
   if (local) {
     emit(withHeard(await local));
     return;
@@ -227,6 +232,10 @@ async function deliverOne(msg: JsonRpcMessage): Promise<void> {
       const taken = stop ?? (hasId ? (evictedRefusal(msg) ?? (await deafRefusal(msg))) : null);
       // A seat stopped or taken: the session's open hints debt rides the refusal (hints.ts).
       if (taken) return void emit(takeHints(refusalReply(msg.id, taken), wakeTakesHints()));
+      // The return a seatless run deferred goes ahead of its first turn (seatlessgate.ts).
+      const prior = deferredReturn(msg);
+      if (prior)
+        await resumeByOrigin(prior).catch((e: Error) => log(`deferred return: ${e.message}`));
       if (isStand) {
         emit(await standForHarness(msg, withNotice));
         return;
@@ -239,6 +248,10 @@ async function deliverOne(msg: JsonRpcMessage): Promise<void> {
       if (isUsageCall(msg)) {
         // Session usage into the seat's attrs (graph @nks/nks-dev, node #6271).
         emit(await serialized(() => runUsage(msg)));
+        return;
+      }
+      if (isPersonSaidCall(msg)) {
+        emit(await serialized(() => runPersonSaid(msg)));
         return;
       }
       if (isPulseCall(msg)) {
@@ -312,6 +325,14 @@ async function deliverOne(msg: JsonRpcMessage): Promise<void> {
           ? throughReturn(send, true)
           : throughGate(CFG.serverUrl, send, "open"));
       const held = heldReply as JsonRpcMessage | null;
+      const sentArgs = takes ? msg.params?.arguments : undefined;
+      const ok = !!held && !held.error && !held.result?.isError;
+      // The human mark never blocks a raw register (personmark.ts): refused by it — once more without it.
+      if (held && sentArgs && settleMark(sentArgs, ok, refusalOf(held)?.rule, replyText(held))) {
+        log("register refused by its person_said_at — registering again once without it");
+        endTaking?.();
+        continue;
+      }
       if (held && msg.params?.name === tool("channel") && msg.params.arguments)
         noteLocaleEcho(msg.params.arguments, replyText(held), structuredOf(held));
       if (held) {

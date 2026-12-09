@@ -227,7 +227,25 @@ export default {
 - **Hooks.** A throw from `execute.before` is the block. In `execute.after`, replace `result` whole (its fields are read-only). Checked against the 2.0.4 types (`@opencode/plugin`, `@opencode/schema`).
 - **Scope.** The event stream carries every directory in the machine's OpenCode service: unfiltered, the start message would seat foreign sessions under this repo's role, hence the sample's checks. `mine` re-checks tool hooks, whose own-directory scope the types don't promise.
 - Unobserved, so never reported as working: the merge reminder, `edit`, the guard on `patch`. On an OpenCode upgrade, check the sample against the types and the `REALITY.md` row.
-- No TUI: messages go as a session prompt or to stderr. 2.x drops `slash: true`; register `/` commands via `ctx.command.transform`. Role files: `.opencode/agents/` (`references/align-delegation.md`).
+- No TUI: messages go as a session prompt or to stderr. 2.x drops `slash: true`; register `/` commands via `ctx.command.transform`. Role files: `.opencode/agents/` (`Role files` below).
+
+### Role files
+
+`.opencode/agents/reader.md`, `worker.md`, `verifier.md`, `reviewer.md`, `recaller.md`, `designer.md`, `weaver.md`, `ingester.md`, `deputy.md`: the bodies of `references/align-delegation.md`, `Claude Code`. The same bodies verbatim; only the frontmatter differs. **The pin is needed, but it lives on the machine**: an unpinned OpenCode subagent inherits the caller's model, so each file carries a pin, and the file is a local projection out of git (`methods/align.md`, Step 6); the launcher may pass a model at the call where the harness's call tool allows it. Each tier's `provider/model-id` and the norm of the choice: Step 6; the named model missing from the machine's providers → set no pin below: a question to the person through the launcher; meanwhile the unpinned role runs only where the call passes a top-tier model (Step 6).
+
+```markdown
+---
+description: <same as for Claude Code>
+mode: subagent
+model: <provider/tier-id — the person's choice>
+---
+<same body>
+```
+
+- **Models.** Each tier's model and the norm of the choice: `methods/align.md`, Step 6 (the middle tier for `reader`, `recaller`, `ingester` and `deputy`; a faster variant of the same family only where a run on the project graph returns correct node numbers). An inherited cheap model turns acceptance into guessing and review into proofreading that reads as approval.
+- **No `tools`, no `mcpServers`**: each child's own bridge comes from the delivered plugin — `A child's bridge` below.
+- **Lifetime**: until the assignment's outcome, not one turn — how a child ends and what the launcher gets then: `A child's lifetime` below; read it before acting on a child's end.
+- The calling agent invokes them through the task tool; `@reader` … `@ingester` are the user's affordance. `reader` and `recaller` carry no launch line: they enter no case.
 
 ### A child's bridge
 

@@ -63,6 +63,7 @@ import {
 } from "./names.ts";
 import { ownerRefusal } from "./owner.ts";
 import { placeFields, rememberStandModel, type SeatMove } from "./placefields.ts";
+import { previousRole } from "./prevrole.ts";
 import * as provisional from "./provisional.ts";
 import { registerMove, seatOfPlace, throughRateLimitAnswer } from "./ratelimit.ts";
 import { otherRealm } from "./realms.ts";
@@ -97,7 +98,7 @@ export const isStandCall = (msg: JsonRpcMessage): boolean =>
 
 /** Every answer of the stand call passes the stop guard (standundo.ts, #7439). */
 export const runStand = (msg: JsonRpcMessage): Promise<JsonRpcMessage> =>
-  stopGuard(msg, () => standOnce(msg));
+  stopGuard(msg, async () => standOnce(await previousRole(msg, provisional.takesProvisional(msg))));
 
 async function standOnce(msg: JsonRpcMessage): Promise<JsonRpcMessage> {
   const basis = launchBasis(msg.params?.arguments ?? {});

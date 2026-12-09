@@ -73,34 +73,42 @@ export async function readDemands(
     result.complete = false;
     result.errors.push({ source, ...(realm ? { realm } : {}), code: why });
   };
-  // Orders name canonical refs; aliases would silently drop their matching stop rows.
-  if (realms.some((r) => !/^@[^/\s]+\/[^/\s]+$/.test(r))) {
-    error("scope", "invalid_realm");
+  if (!realms.length || realms.some((r) => !r)) {
+    error("scope", "outside_boundary");
     return result;
   }
+  // Orders name canonical refs; aliases would silently drop their matching stop rows. A bad
+  // name is that graph's error alone: the other graphs are read (#8202).
+  const readable = realms.filter((r) => {
+    if (/^@[^/\s]+\/[^/\s]+$/.test(r)) return true;
+    error("scope", "invalid_realm", r);
+    return false;
+  });
   let canonicalBoundary = boundary;
-  if (realms.some((r) => !boundary.includes(r)) && boundary.some((r) => /^r\d+$/i.test(r.trim()))) {
+  if (
+    readable.some((r) => !boundary.includes(r)) &&
+    boundary.some((r) => /^r\d+$/i.test(r.trim()))
+  ) {
     if (!base || !token) {
       error("connection", "unavailable");
       return result;
     }
     try {
       const index = realmIndexOf(items(await get(base, token, `/realms?limit=${LIMIT}`)));
-      canonicalBoundary = boundary.map((r) => {
-        if (!/^r\d+$/i.test(r.trim())) return r;
-        const canonical = canonIn(index, r);
-        if (!canonical) throw new Error("invalid_boundary");
-        return canonical;
-      });
+      canonicalBoundary = boundary.map((r) =>
+        /^r\d+$/i.test(r.trim()) ? (canonIn(index, r) ?? r) : r,
+      );
     } catch (e) {
       error("scope", code(e));
       return result;
     }
   }
-  if (!realms.length || realms.some((r) => !r || !canonicalBoundary.includes(r))) {
-    error("scope", "outside_boundary");
-    return result;
-  }
+  const inside = readable.filter((r) => {
+    if (canonicalBoundary.includes(r)) return true;
+    error("scope", "outside_boundary", r);
+    return false;
+  });
+  if (!inside.length) return result;
   if (!base || !token) {
     error("connection", "unavailable");
     return result;
@@ -109,13 +117,13 @@ export async function readDemands(
     invited &&
     (invited.base !== base ||
       invited.token !== token ||
-      invited.responses.length !== realms.length ||
-      realms.some((realm) => invited.responses.filter((r) => r.realm === realm).length !== 1))
+      invited.responses.length !== inside.length ||
+      inside.some((realm) => invited.responses.filter((r) => r.realm === realm).length !== 1))
   ) {
     error("invites", "invalid_snapshot");
     return result;
   }
-  for (const realm of realms) {
+  for (const realm of inside) {
     if (gone?.gone) {
       error("caller", "gone");
       return result;
@@ -139,7 +147,7 @@ export async function readDemands(
       const body = await get(base, token, `/me/orders?${q}`, true);
       const rows = items(body);
       if (!rows.length) return result;
-      const projected = rows.map((v) => stopRow(v, realms)).filter((v) => v !== null);
+      const projected = rows.map((v) => stopRow(v, inside)).filter((v) => v !== null);
       owned?.push(...rows.map(openOrder));
       result.stop.push(...projected);
       const next = body.next_since;

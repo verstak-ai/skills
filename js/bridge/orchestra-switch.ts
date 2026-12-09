@@ -4,7 +4,7 @@ import { words } from "../shared/lang.ts";
 import type { OrchestraNet } from "./orchestra.ts";
 import { ensureLauncher, launcherSpecOf } from "./orchestra-describe.ts";
 import type { OrchestraAnswer, OrchestraExtra } from "./orchestra-door.ts";
-import { envAdmitted, readOrchestraFlag, writeOrchestraFlag } from "./orchestra-flag.ts";
+import { envAdmitted, NOTIFY, readOrchestraFlag, writeOrchestraFlag } from "./orchestra-flag.ts";
 
 export async function switchOrchestra(
   authDir: string,
@@ -26,6 +26,10 @@ export async function switchOrchestra(
     return { ok: false, said: w.notAdmitted() };
   const short = realms.filter((r) => /^r\d+$/i.test(r.trim()));
   if (short.length) return { ok: false, said: w.onShortRealm(short.join(", ")) };
+  const asked = extra?.notify;
+  if (asked !== undefined && (typeof asked !== "string" || !NOTIFY.test(asked.trim())))
+    return { ok: false, said: w.onNotifyInvalid(String(asked)) };
+  const notify = typeof asked === "string" ? asked.trim() : prior?.on ? prior.notify : undefined;
   const spec = launcherSpecOf(extra?.launcher);
   let described = "";
   if (spec)
@@ -38,7 +42,12 @@ export async function switchOrchestra(
   const consent = terminal
     ? { by: "terminal" as const, at: new Date().toISOString() }
     : prior?.consent;
-  writeOrchestraFlag(authDir, { on: true, realms: named, ...(consent ? { consent } : {}) });
+  writeOrchestraFlag(authDir, {
+    on: true,
+    realms: named,
+    ...(consent ? { consent } : {}),
+    ...(notify ? { notify } : {}),
+  });
   net?.changed?.();
   return { ok: true, said: [described, w.on(named.join(", "))].filter(Boolean).join("\n") };
 }

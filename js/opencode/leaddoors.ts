@@ -13,6 +13,7 @@ import type { Up } from "./leadframes.ts";
 import { W } from "./leadwords.ts";
 import type { Context } from "./plugin.ts";
 import { ownPlace, type Place, type SatelliteSlot } from "./satellite.ts";
+import { CHANNEL_PROMPT } from "./stopturn.ts";
 import type { Say } from "./tools.ts";
 
 export interface Leads {
@@ -182,10 +183,11 @@ export function teller(ctx: Context, say: Say, closed: Closed = () => false): Le
     }
     if (closed(sessionID)) return say(W().noLiveAncestor(text), "warning");
     text = markFrame(text);
+    const metadata = { [CHANNEL_PROMPT]: true };
     try {
       if (typeof s.synthetic === "function")
-        await s.synthetic({ sessionID, text, delivery, resume: wake });
-      else await s.prompt({ sessionID, text, delivery, resume: wake });
+        await s.synthetic({ sessionID, text, delivery, resume: wake, metadata });
+      else await s.prompt({ sessionID, text, delivery, resume: wake, metadata });
       say(W().tellDone(sessionID), "info");
     } catch (e) {
       say(W().tellFailed(sessionID, (e as Error).message), "error");

@@ -138,7 +138,7 @@ Without arrows a node is invisible. **The connection lives in the arrow; its exp
 
 **A fan is distinguished in steps, coarse before fine.** Many links of one kind are a debt only when it jumps straight from one to many with no middle level. The coarse link stands on an umbrella (a node applying the same means, or a phenomenon containing the children); each leaf's link names its own means. Example: an umbrella kriya for handlers has `upadhi` to the address family, which `contains` each address, which each handler eats (`ahara`). A real middle has its own link and its own before/after; an umbrella without one is a folder. Genus: kriya, holon — containment; phenomenon — containment, `specifies`; role — `group`; bianhua — part-of. Over a screen of attention: "name the middle", not "split".
 
-**A kriya — four questions** (the factory refuses one with neither `ahara` nor `utpatti`):
+**A kriya — four questions** (the factory refuses one with neither `ahara` nor `utpatti`). A side the kriya has is looked for first among the holon's live phenomena, by its "Before" and "After" — through the novelty gate; an edge kriya has no second side at all (`Edge kriyas` below), so don't fill it with a phenomenon:
 
 1. **Consumes?** → `ahara` (consumed: its participation in this scope ends, not necessarily the thing); only reads or keeps → `upadhi`.
 2. **Produces?** → `utpatti`. Can't name it → first tell an exit edge (`Edge kriyas` below); not an edge → you haven't understood the kriya.
