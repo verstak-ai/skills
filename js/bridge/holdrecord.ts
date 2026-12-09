@@ -50,6 +50,8 @@ export interface HoldRecord {
   cases?: { realm?: string; room: string }[];
   /** place base: the name the bridge derived this beside place from (`name.N`); the primary's own name (#6706) */
   base?: string;
+  /** The launch pair the seat was stood for (#12863): another launch never returns it from disk. */
+  spawned_for?: { invite: number; room: string };
   /** Root's service seat (#7972): only a service stand sets it; an explicit stand clears it. */
   provisional?: boolean;
   /**
@@ -197,6 +199,7 @@ export function writeHoldRecord(
           rec.person_said_refused ?? (was?.url === rec.url ? was.person_said_refused : undefined),
         person_tracked:
           rec.person_tracked ?? (was?.url === rec.url ? was.person_tracked : undefined),
+        spawned_for: rec.spawned_for ?? (was?.url === rec.url ? was.spawned_for : undefined),
         server: CFG.serverUrl,
         at,
       }) + "\n",

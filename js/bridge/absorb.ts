@@ -4,6 +4,8 @@
 import { ABSORB, tool } from "../delivery/index.ts";
 import { STATUS_RE, statusUrl as deriveStatusUrl } from "../shared/api/channel.ts";
 import { words } from "../shared/lang.ts";
+import { CFG } from "./config.ts";
+import { reportHoldEnd } from "./endreport.ts";
 import { seatField, structuredOf } from "./fields.ts";
 import {
   besideKeyIn,
@@ -138,6 +140,31 @@ export function expectOwnRevoke(msg: JsonRpcMessage): void {
   }
 }
 
+/** The holds whose end the vest already said (sayHoldEnd). */
+const endSaid = new WeakSet<object>();
+
+/**
+ * An own revoke or close ends the main seat's hold, and the session with it (graph
+ * @nks/nks-dev, node #12779): the vest goes by the seat's token before the call — after it the
+ * token is dead. A satellite's end keeps its own way (satend.ts); a seat not held has no token.
+ * Once per hold (its door): a call repeated after a lost session or a refusal says it no more.
+ */
+export async function sayHoldEnd(msg: JsonRpcMessage): Promise<void> {
+  const door = H.door;
+  if (CFG.satellite || !door || !H.currentUrl || !(revokesOwn(msg) || closesOwn(msg))) return;
+  if (endSaid.has(door)) return;
+  endSaid.add(door);
+  const { how, why } = await reportHoldEnd(H.currentUrl, "self");
+  const action = String(msg.params?.arguments?.action);
+  if (how !== "stopped") log(`the hold's end before the own ${action}: ${how} (${why})`);
+}
+
+/** The own revoke or close refused after the vest said the end: no event undoes it — said. */
+function refusedAfterEnd(action: string): void {
+  if (H.door && endSaid.has(H.door))
+    log(`the own ${action} refused after the vest said the hold's end — the api keeps it`);
+}
+
 /**
  * The seat beside an own revoke takes off, by the call: its standing_ended may drop the
  * seat before the answer, so the answer clears the mark by this, not by the seat (stophold.ts).
@@ -176,8 +203,11 @@ function closesOwn(msg: JsonRpcMessage): boolean {
 export function settleOwnRevoke(msg: JsonRpcMessage): void {
   if (msg?.params?.name !== tool("channel")) return;
   const action = msg.params.arguments?.action;
+  // Still marked: no reply was absorbed — the call failed after the vest said the end.
+  const unanswered = (action === "revoke" && H.revokingOwn) || (action === "close" && H.closingOwn);
   if (action === "revoke") setRevokingOwn(false);
   if (action === "close") setClosingOwn(false);
+  if (unanswered) refusedAfterEnd(`${action} (no answer)`);
   settleBesideRevoke(msg);
 }
 
@@ -185,8 +215,10 @@ export function absorbCloseReply(msg: JsonRpcMessage, reply: JsonRpcMessage): Js
   if (msg?.params?.name !== tool("channel") || msg?.params?.arguments?.action !== "close")
     return reply;
   setClosingOwn(false);
+  const refused = !!(reply?.error || reply?.result?.isError);
+  if (refused && closesOwn(msg)) refusedAfterEnd("close");
   // 4001 overtook the reply — the seat is already released (hold.ts).
-  if (reply?.error || reply?.result?.isError || !closesOwn(msg)) return reply;
+  if (refused || !closesOwn(msg)) return reply;
   releaseStanding(holdWords().closedOwn(), true, false, true);
   state.standing = null;
   state.standingSession = null;
@@ -201,7 +233,10 @@ export function absorbRevokeReply(msg: JsonRpcMessage, reply: JsonRpcMessage): J
   settleBesideRevoke(msg);
   const a = msg.params.arguments;
   // A refusal is the server's word as it came (a seat ends whole, #11446).
-  if (reply?.error || reply?.result?.isError) return reply;
+  if (reply?.error || reply?.result?.isError) {
+    if (revokesOwn(msg)) refusedAfterEnd("revoke");
+    return reply;
+  }
   const beside = extraIn(a.realm);
   if (beside && names(a, beside.standing)) {
     // Another graph's seat revoked by us: drop its door and record, the channel stays (#5838).

@@ -1,6 +1,6 @@
 // The seat's model follows the harness (graph @nks/feedback, node #334): the model is fixed by the
 // stand call, while the harness's usage tick names the session's model as it is now. A changed
-// one goes to the seat by PATCH /standings/{id} {"model": …} — the call modelclear.ts makes with
+// one goes to the seat by PATCH /places/v1/standings/{id} {"model": …} — the call modelclear.ts makes with
 // null (api 0.123.0) — not by register: under the dispatcher the numbers ride the tact and
 // register is not replayed for them. The wanted model is named by every later register at once.
 // One PATCH per seat in flight; the next goes after it. A register and a PATCH are not ordered

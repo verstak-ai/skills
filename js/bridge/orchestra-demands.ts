@@ -1,7 +1,7 @@
 // Read-only local demands (graph @nks/nks-dev, nodes #9957, #9958, #8202).
-import { type Init } from "../shared/api/door.ts";
+import { type Answer, type Init } from "../shared/api/door.ts";
 import { listRealms } from "../shared/api/graph.ts";
-import { realmInvites } from "../shared/api/orchestra.ts";
+import { type InviteQueue, realmInvites } from "../shared/api/orchestra.ts";
 import { myOrders } from "../shared/api/orders.ts";
 import { object, type OpenOrder, openOrder, startRow, stopRow } from "./demand-rows.ts";
 import { ORCHESTRA_SESSION_HEADER, ORCHESTRA_SESSION_ID } from "./orchestra-session.ts";
@@ -23,13 +23,14 @@ const MAX_PAGES = 50;
 export interface TactInvites {
   base: string;
   token: string;
-  responses: { realm: string; body: unknown }[];
+  responses: { realm: string; body: InviteQueue }[];
 }
-async function get(
+/** One read; the answer as the door's module reads it — null when not its form. */
+async function get<T>(
   token: string,
-  door: (init: Init) => Promise<Response>,
+  door: (init: Init) => Promise<Answer<T>>,
   control = false,
-): Promise<Record<string, unknown>> {
+): Promise<T> {
   const r = await door({
     headers: {
       authorization: `Bearer ${token}`,
@@ -39,10 +40,11 @@ async function get(
     signal: AbortSignal.timeout(10_000),
   });
   if (!r.ok) throw new Error(`http_${r.status}`);
-  return object(await r.json());
+  return r.json();
 }
-function items(body: Record<string, unknown>): unknown[] {
-  if (!Array.isArray(body.items)) throw new Error("invalid_items");
+/** The items of a list the module read; a list not of its form — invalid_items. */
+function items<T>(body: { items: T[] } | null): T[] {
+  if (!body) throw new Error("invalid_items");
   return body.items;
 }
 /** Do not expose response bodies, arbitrary exception text, or server-owned fields. */
@@ -134,7 +136,7 @@ export async function readDemands(
     }
     try {
       const body = invited
-        ? object(invited.responses.find((r) => r.realm === realm)?.body)
+        ? (invited.responses.find((r) => r.realm === realm)?.body ?? null)
         : await get(token, (i) => realmInvites(base, realm, i));
       // This door returns the complete list, not a cursor tape (#4951).
       const rows = items(body).map((v) => startRow(v, realm));
@@ -148,8 +150,9 @@ export async function readDemands(
     for (let n = 0; n < MAX_PAGES; n++) {
       if (gone?.gone) throw new Error("caller_gone");
       const q = { open: true as const, limit: LIMIT, ...(since ? { since } : {}) };
-      const body = await get(token, (i) => myOrders(base, q, i), true);
-      const rows = items(body);
+      const body = object(await get(token, (i) => myOrders(base, q, i), true));
+      if (!Array.isArray(body.items)) throw new Error("invalid_items");
+      const rows: unknown[] = body.items;
       if (!rows.length) return result;
       const projected = rows.map((v) => stopRow(v, inside)).filter((v) => v !== null);
       owned?.push(...rows.map(openOrder));

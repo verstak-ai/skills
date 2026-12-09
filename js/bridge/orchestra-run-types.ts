@@ -106,6 +106,12 @@ export interface Run {
   state: RunState;
   at: string;
   why?: string;
+  /** The lasting end (#11556): its class, when it was first seen terminal, and `why` as it was
+   * then — the tree cleanup rewrites `why`, never this. */
+  end?: { cause: string; at: string; why?: string };
+  /** Our own stop orders as sent: the seat id each named and the reason it was issued with
+   * (composition_empty, no_join, client_exited). */
+  sent?: { order?: string; seat: string; reason: string }[];
   standing_id?: string;
   n?: number;
   rooms?: number;

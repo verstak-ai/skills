@@ -128,6 +128,14 @@ export async function quench(
       if (got.status >= 200 && got.status < 300) {
         r.state = "stopping";
         r.stopping_at = new Date(now).toISOString();
+        r.sent = [
+          ...(r.sent ?? []),
+          {
+            ...(got.id ? { order: got.id } : {}),
+            seat: r.standing_id ?? "",
+            reason: r.sat ? "composition_empty" : "no_join",
+          },
+        ];
         if (got.id) {
           r.order_id = got.id;
           r.orders = [...(r.orders ?? []), got.id];

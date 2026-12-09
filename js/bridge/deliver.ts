@@ -7,6 +7,7 @@ import {
   absorbCloseReply,
   absorbRevokeReply,
   expectOwnRevoke,
+  sayHoldEnd,
   settleOwnRevoke,
 } from "./absorb.ts";
 import { refusedAudience } from "./audience.ts";
@@ -302,6 +303,7 @@ async function deliverOne(msg: JsonRpcMessage): Promise<void> {
         return;
       }
       if (await refuseContext(msg)) return;
+      await sayHoldEnd(msg); // the vest before the token dies with the seat (#12779)
       expectOwnRevoke(msg); // close 4001 may outrun the reply: the bridge must know it revoked
       if (
         msg.method === "tools/call" &&

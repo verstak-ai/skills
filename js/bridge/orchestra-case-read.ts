@@ -1,13 +1,14 @@
 // Case reads use the same authenticated orchestrator identity as invites and raised (#10995).
-// The page form is the api holder's (#48 in the graph's case): GET /rooms/{id}/history?since=N
-// &limit ≤ 200 → {items, cursor, numbering:"case"} — cursor is the number of the last covered
-// entry, or the former one when nothing new came; the end is an empty items with the cursor
-// unmoved. The whole form lives in the two parsers below — the rest of the code reasons over
-// parsed entries only, so a changed page never reaches past this file. Every history read
+// The page form is the api holder's (#48 in the graph's case): GET
+// /cases/v1/rooms/{id}/history?since=N&limit ≤ 200 → {items, cursor, numbering:"case"} —
+// cursor is the number of the last covered entry, or the former one when nothing new came; the
+// end is an empty items with the cursor unmoved. The whole page form lives in the parser below
+// (the case's status — in the cases module) — the rest of the code reasons over parsed entries
+// only, so a changed page never reaches past this file. Every history read
 // carries since and advance=false: the reader holds no seat, and the platform's own cursor
 // must not move — without since a one-seat account would read from that seat's cursor instead.
-import { caseHistory, caseOf } from "../shared/api/cases.ts";
-import { type Init } from "../shared/api/door.ts";
+import { caseHistory, caseOf, type CaseView } from "../shared/api/cases.ts";
+import { type Answer, type Init, ruleOf } from "../shared/api/door.ts";
 import { ORCHESTRA_SESSION_HEADER, ORCHESTRA_SESSION_ID } from "./orchestra-session.ts";
 
 /** The raised door's own cap (#6010); the case door shares it. */
@@ -17,7 +18,7 @@ const TIMEOUT_MS = 10_000;
 /** One case-door GET under the orchestrator identity; a refusal's rule rides the error. A
  * 409 standing_required under advance=false cannot happen by the holder's word — its arrival
  * is an api defect, said aloud in the journal and named in the error. */
-async function caseGet(token: string, door: (init: Init) => Promise<Response>): Promise<unknown> {
+async function caseGet<T>(token: string, door: (init: Init) => Promise<Answer<T>>): Promise<T> {
   const res = await door({
     headers: {
       authorization: `Bearer ${token}`,
@@ -26,8 +27,7 @@ async function caseGet(token: string, door: (init: Init) => Promise<Response>): 
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
   if (res.ok) return res.json();
-  const body = (await res.json().catch(() => ({}))) as { errors?: { rule?: unknown }[] };
-  if (res.status === 409 && body.errors?.[0]?.rule === "standing_required") {
+  if (res.status === 409 && (await ruleOf(res)) === "standing_required") {
     process.stderr.write("case_history_standing_required_under_advance_false\n");
     throw new Error("api_defect_standing_required");
   }
@@ -124,9 +124,10 @@ export function parseCasePage(body: unknown): { entries: CaseEntry[]; cursor: nu
   return { entries, cursor: page.cursor };
 }
 
-/** A case status answer → open|closed: closing still lives, abandoned is a close (#10995). */
-export function parseCaseStatus(body: unknown): "open" | "closed" {
-  const s = (body as { status?: unknown } | null)?.status;
+/** A case's lifecycle → open|closed: closing still lives, abandoned is a close (#10995); a
+ * status the cases module did not read as one of the four — case_status_unknown. */
+export function openOrClosed(view: CaseView | null): "open" | "closed" {
+  const s = view?.status;
   if (s === "open" || s === "closing") return "open";
   if (s === "closed" || s === "abandoned") return "closed";
   throw new Error("case_status_unknown");
@@ -162,5 +163,5 @@ export async function readCaseStatus(
   token: string,
   room: string,
 ): Promise<"open" | "closed"> {
-  return parseCaseStatus(await caseGet(token, (i) => caseOf(base, room, i)));
+  return openOrClosed(await caseGet(token, (i) => caseOf(base, room, i)));
 }

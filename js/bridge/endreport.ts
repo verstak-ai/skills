@@ -1,11 +1,12 @@
 // The end of an agent's session, reported by one call (graph @nks/nks-dev, nodes #11362, #6593,
 // #12759, #12730): the server holds the seat, the bridge only says the fact — POST
-// <api>/channel/ws/{token}/event. The local session's end goes as the vest {event:
+// <api>/places/v1/channel/ws/{token}/event. The local session's end goes as the vest {event:
 // session_ended, harness_session_id?, reason}: the api ends at once only the seats bound to that
 // harness session under reason harness_session_deleted, the others wait for their holder's
 // return; its 200 {ended:[ids], waiting:[ids]} is the authority. An api that does not know the
 // vest (422 event_unknown — before LAB's 0.218.1-15) gets today's event {event, session_id?} once,
-// and that api base keeps it for the process's life. A satellite's end keeps today's event. A 404
+// and that api base keeps it for the process's life. A satellite's end keeps today's event. The
+// end of the main seat's hold by the bridge itself (#12779) goes as the vest only. A 404
 // ws_token_not_current ends nothing; another 403 or 422 is the api's refusal: logged, no repeat.
 import { type ChannelEvent, channelTokenOf, postChannelEvent } from "../shared/api/channel.ts";
 import { apiBase } from "../shared/api/door.ts";
@@ -54,7 +55,21 @@ export interface EndOptions {
   by?: string | null;
   /** No fallback to today's event: under bb it would end a seat that waits (runend.ts). */
   vestOnly?: boolean;
+  /** The vest's reason, in place of the event's: the end of the main seat's hold (reportHoldEnd). */
+  reason?: string;
 }
+
+/** The vest's reason when the session ends by the end of its main seat's hold (#12779). */
+export const HOLD_ENDED = "main_seat_hold_ended";
+
+/**
+ * The session ends by the end of its main seat's hold (graph @nks/nks-dev, nodes #12779,
+ * #12761): the vest goes by the seat's own token before the revoke or the stop's outcome ends
+ * the seat — after it the token is dead. `by` says who ended the hold. Vest only: today's event
+ * would end the seat itself, ahead of the move that ends it.
+ */
+export const reportHoldEnd = (socketUrl: string, by: string): Promise<Reported> =>
+  reportEnd(socketUrl, "run_ended", { reason: `${HOLD_ENDED}:${by}`, vestOnly: true });
 
 const NOT_CURRENT = "ws_token_not_current";
 const UNKNOWN = "event_unknown";
@@ -87,7 +102,7 @@ export async function reportEnd(
     return { how: "unknown", why: "no token in the socket address", ended: [], waiting: [] };
   const base = apiBase(socketUrl);
   const session = channelSessionOf(token);
-  const reason = opts.legacy ? undefined : REASON[event];
+  const reason = opts.legacy ? undefined : (opts.reason ?? REASON[event]);
   const vest = !!reason && !legacyBases.has(base);
   if (!vest && opts.vestOnly)
     return { how: "refused", why: "the api knows no vest", ended: [], waiting: [] };

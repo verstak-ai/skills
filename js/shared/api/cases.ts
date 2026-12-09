@@ -1,8 +1,10 @@
-// The cases area of the api: a case's own status and its journal (graph @nks/nks-dev, nodes
-// #12838, #12640). The page form is the api holder's (#48 in the graph's case).
-import { type Answer, ask, type Init } from "./door.ts";
+// The cases area of the api, /cases/v1: a case's own status and its journal (graph
+// @nks/nks-dev, nodes #12838, #12640). The page form is the api holder's (#48 in the graph's
+// case). The orchestrator's queues of a graph are doors of this area too — orchestra.ts.
+import { type Answer, areaRoot, ask, type Init, read, rowOf } from "./door.ts";
 
-const room = (base: string, id: string): string => `${base}/rooms/${encodeURIComponent(id)}`;
+const room = (base: string, id: string): string =>
+  `${areaRoot(base, "cases")}/rooms/${encodeURIComponent(id)}`;
 
 /** A history read: both of the holder's read parameters always present, advance=false. */
 export interface HistoryQuery {
@@ -22,7 +24,7 @@ export interface Refusal {
   errors?: { rule?: unknown }[];
 }
 
-/** GET /rooms/{id}/history?since=N&limit=L&advance=false — the reader's cursor does not move. */
+/** GET /cases/v1/rooms/{id}/history?since=N&limit=L&advance=false — the cursor does not move. */
 export function caseHistory(
   base: string,
   id: string,
@@ -36,7 +38,52 @@ export function caseHistory(
   );
 }
 
-/** GET /rooms/{id} — the case with its status. */
-export function caseOf(base: string, id: string, init: Init): Promise<Answer<unknown>> {
-  return ask(room(base, id), "GET", init);
+/** The call to take: the case and the invite's number in it. */
+export interface TakeBody {
+  room: string;
+  invite: number;
+}
+
+/** A take's answer: 201 {room, entry_id}; a refusal's code rides the body. */
+export type TakeAnswer = { room?: unknown; entry_id?: unknown; code?: unknown } & Refusal;
+
+/**
+ * POST /cases/v1/realms/{realm}/invites/take — the machine's account takes the call before the
+ * launch (#12742); a repeat by the same account is 201 again.
+ */
+export function takeInvite(
+  base: string,
+  realm: string,
+  body: TakeBody,
+  init: Init,
+): Promise<Answer<TakeAnswer>> {
+  return ask(
+    `${areaRoot(base, "cases")}/realms/${encodeURIComponent(realm)}/invites/take`,
+    "POST",
+    init,
+    body,
+  );
+}
+
+/** A case's lifecycle as the contract's RoomView words it. */
+export type CaseLifecycle = "open" | "closing" | "closed" | "abandoned";
+
+/** The case as the bridge reads it: its lifecycle. */
+export interface CaseView {
+  status: CaseLifecycle;
+}
+
+const LIFECYCLE: readonly string[] = ["open", "closing", "closed", "abandoned"];
+
+/** The case's answer: its status one of the four; any other form — null. */
+export function caseViewOf(v: unknown): CaseView | null {
+  const status = rowOf(v)?.status;
+  return typeof status === "string" && LIFECYCLE.includes(status)
+    ? { status: status as CaseLifecycle }
+    : null;
+}
+
+/** GET /cases/v1/rooms/{id} — the case with its status. */
+export function caseOf(base: string, id: string, init: Init): Promise<Answer<CaseView | null>> {
+  return read(room(base, id), "GET", init, caseViewOf);
 }

@@ -23,6 +23,7 @@ import { readRuns, syncClosed, writeRuns } from "./orchestra-runs.ts";
 import { withoutRealms } from "./orchestra-runs-delta.ts";
 import type { TactFailure } from "./orchestra-scope.ts";
 import { readTape, realmCanon, type TactAct, type TactRead } from "./orchestra-tact.ts";
+import { takeCall } from "./orchestra-take.ts";
 import { cleanupEndedTrees } from "./orchestra-tree-clean.ts";
 
 const w = (): OrchestraWords => words(ORCHESTRA);
@@ -136,6 +137,7 @@ export function leadAct(
             canon,
             (row) => roleRefusal(base, token, row, Object.values(runs)),
             gone,
+            takeCall(base, token),
           )),
         );
       } finally {

@@ -12,6 +12,7 @@ import { checkoutFor, coverRefusal, homeOf } from "./orchestra-raise-gates.ts";
 import { resolveInvite } from "./orchestra-resolve.ts";
 import { type Run, runKey } from "./orchestra-runs.ts";
 import { startRun } from "./orchestra-start.ts";
+import { type Take } from "./orchestra-take.ts";
 
 export { checkoutFor, coverRefusal } from "./orchestra-raise-gates.ts";
 const w = (): OrchestraWords => words(ORCHESTRA);
@@ -25,6 +26,7 @@ export async function raiseRows(
   canon: (name: string) => Promise<string | null>,
   role: (row: Row) => Promise<string | null>,
   gone?: { gone: boolean },
+  take?: Take,
 ): Promise<string[]> {
   const said: string[] = [];
   let ready: string | null | undefined;
@@ -63,16 +65,15 @@ export async function raiseRows(
     }
     if (resolved.choice) said.push(w().leadRow(realm, room, invite, resolved.choice));
     const { row, own } = resolved;
+    const start = (repo: string, tree: string): Promise<string> =>
+      startRun(authDir, row, own, repo, tree, runs, key, canon, gone, take);
     const dsh = own.harnesses[String(row.harness).trim()].dsh;
     if (dsh) {
       // Adapter bridge (#10096, #10777): the bridge raises dsh itself — Orca is never asked, its
       // checkout neither, and need not be on the machine.
       const got = await dshCheckout(own, dsh, row, canon);
       if (gone?.gone) break;
-      const why =
-        "code" in got
-          ? got.code
-          : await startRun(authDir, row, own, got.repository, got.worktree, runs, key, canon, gone);
+      const why = "code" in got ? got.code : await start(got.repository, got.worktree);
       said.push(w().leadRow(realm, room, invite, why));
       continue;
     }
@@ -129,14 +130,7 @@ export async function raiseRows(
       continue;
     }
     if (gone?.gone) break;
-    said.push(
-      w().leadRow(
-        realm,
-        room,
-        invite,
-        await startRun(authDir, row, own, repository, worktree, runs, key, canon, gone),
-      ),
-    );
+    said.push(w().leadRow(realm, room, invite, await start(repository, worktree)));
   }
   return said;
 }
