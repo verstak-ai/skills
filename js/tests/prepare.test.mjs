@@ -97,27 +97,51 @@ test("prepare: the memory guard's words route the fact", () => {
   assert.doesNotMatch(w, FOREIGN);
 });
 
-test("prepare: the repository's own start, push and merge hooks are named for taking off, untouched", () => {
+test("prepare: our own inline start, push and merge hooks come off; a script with branches is named in left (graph @nks/nks-dev, nodes #12949, #7601)", () => {
   const dir = repo();
   mkdirSync(join(dir, ".claude"));
   const start = `echo '{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"Load the verstak skill (/verstak) and run its Start section first."}}'`;
   const push = "jq -e 'git(?: -C [^ ]+)* push' && echo x || true";
   const merge = "jq -e 'gh pr merge' && echo y || true";
+  writeFileSync(
+    join(dir, ".claude/settings.json"),
+    JSON.stringify({
+      hooks: {
+        SessionStart: [{ hooks: [{ type: "command", command: start }] }],
+        PostToolUse: [{ matcher: "Bash", hooks: [push, merge].map((command) => ({ command })) }],
+      },
+    }),
+  );
+  const { status, out, stdout } = prepare(dir, ADDR);
+  assert.equal(status, 0);
+  assert.equal(existsSync(join(dir, ".claude/settings.json")), false);
+  for (const f of ["hook.start.cleaned", "hook.push.cleaned", "hook.merge.cleaned"])
+    assert.ok(out.done.includes(f), f);
+  assert.doesNotMatch(stdout, FOREIGN);
+
+  const scripted = repo();
+  mkdirSync(join(scripted, ".claude/hooks"), { recursive: true });
+  writeFileSync(
+    join(scripted, ".claude/hooks/rites.sh"),
+    `#!/usr/bin/env sh\n${start}\n${push}\n${merge}\n`,
+  );
   const raw = JSON.stringify({
     hooks: {
-      SessionStart: [{ hooks: [{ type: "command", command: start }] }],
-      PostToolUse: [{ matcher: "Bash", hooks: [push, merge].map((command) => ({ command })) }],
+      SessionStart: [{ hooks: [{ type: "command", command: "sh .claude/hooks/rites.sh" }] }],
+      PostToolUse: [
+        { matcher: "Bash", hooks: [{ type: "command", command: "sh .claude/hooks/rites.sh" }] },
+      ],
     },
   });
-  writeFileSync(join(dir, ".claude/settings.json"), raw);
-  const { status, out, stdout } = prepare(dir, ADDR);
-  assert.equal(status, 3);
-  assert.equal(read(dir, ".claude/settings.json"), raw);
+  writeFileSync(join(scripted, ".claude/settings.json"), raw);
+  const res = prepare(scripted, ADDR);
+  assert.equal(res.status, 3);
+  assert.equal(read(scripted, ".claude/settings.json"), raw);
   for (const f of ["hook.start", "hook.push", "hook.merge"]) {
-    const left = out.left.find((x) => x.item === f);
+    const left = res.out.left.find((x) => x.item === f);
     assert.match(left?.why ?? "", /the delivery carries the rituals/, f);
   }
-  assert.doesNotMatch(stdout, FOREIGN);
+  assert.doesNotMatch(res.stdout, FOREIGN);
 });
 
 test("prepare: an older verstak: cover in AGENTS.md moves into .verstak.yaml and leaves AGENTS.md", () => {

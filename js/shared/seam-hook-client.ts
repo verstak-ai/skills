@@ -3,8 +3,9 @@
 // a daemon, never waits past its timeout: no daemon or no answer — null.
 import { connect } from "node:net";
 
-import { PRODUCT } from "../delivery/index.ts";
-import { SEAM_PROTOCOL, type SeamHookRequest, type SeamHookResponse } from "./seam.ts";
+import { PRODUCT } from "../delivery/product.ts";
+import type { SeamHookRequest, SeamHookResponse } from "./seam.ts";
+import { SEAM_PROTOCOL } from "./seam-protocol.ts";
 
 export function sendHook(
   socketPath: string,

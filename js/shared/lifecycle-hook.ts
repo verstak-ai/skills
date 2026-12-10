@@ -2,11 +2,12 @@
 // (graph @nks/nks-dev, nodes #12882, #12883, #11719). Layers compaction recovery, local memory
 // write guard and lost-turn Stop handling on top of `evaluateLifecycleCore`.
 import { COMPACTION, COVER, LANGS, REPO_SIGNS, RITUAL_START, TURN } from "../delivery/index.ts";
+import { backfillLocalOrigin } from "./binding.ts";
 import { repoContractWarning } from "./covercontract.ts";
 import { type Lang, wordsIn } from "./lang.ts";
 import { evaluateLifecycleCore, type LifecycleCoreDeps } from "./lifecycle-core.ts";
 import { inLocalMemory } from "./memorypath.ts";
-import { type HookHarness, repoSigns } from "./reposigns.ts";
+import { type HookHarness, repoRoot, repoSigns } from "./reposigns.ts";
 import { ritualCover } from "./ritualcover.ts";
 import type { SeamHookResponse, SeamLifecycleHookRequest } from "./seam.ts";
 import { seatByDir } from "./seatbydir.ts";
@@ -59,7 +60,16 @@ export function evaluateLifecycleHook(
     ? (req.lang as Lang)
     : undefined;
 
-  const core = evaluateLifecycleCore(req, { ...deps, authDir });
+  const core = evaluateLifecycleCore(req, {
+    ...deps,
+    authDir,
+    onPush:
+      deps.onPush ??
+      ((d) => {
+        const top = repoRoot(d);
+        if (top) backfillLocalOrigin(top, authDir);
+      }),
+  });
   if (core !== null) {
     if (req.event === "SessionStart" && (req.source || "startup") !== "compact") {
       const cover = ritualCover(dir, COVER, authDir);

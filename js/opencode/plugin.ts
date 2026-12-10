@@ -29,7 +29,7 @@ import { teller } from "./leaddoors.ts";
 import { channelEnds } from "./leadends.ts";
 import { leadsOf } from "./leadframes.ts";
 import { guardMcpEntries } from "./mcp-entries.ts";
-import { armCompaction, sliceBy } from "./mindslice.ts";
+import { armCompaction, createRulesReader } from "./mindslice.ts";
 import { annotate } from "./notice.ts";
 import { createOnboardStart } from "./onboardstart.ts";
 import { createPulseFeed } from "./pulse.ts";
@@ -198,21 +198,15 @@ async function setup(ctx: Context): Promise<() => Promise<void>> {
     closed,
   );
   const started = startWords(rootSeats, (s) => onboard.prompt(s), closed);
-  // The human's rules by the session's own bridge (mindslice.ts, #9817); no seat — none.
-  // A satellite has no settings tools (#12111): its rules go by the root's bridge (#8223); no root
-  // bridge — no slice this turn and one line, never a failing read the strict hook would retry.
-  const rulesOf = (s: string, strict = false): Promise<string> | null => {
-    if (!half.satellite(s)) {
-      const bridge = half.bridgeOf(s);
-      return bridge ? sliceBy(bridge, { strict, dir: archive.directoryOf(s) }) : null;
-    }
-    return rootOf(s).then((root) => {
-      const bridge = root !== s ? half.bridgeOf(root) : null;
-      if (bridge) return sliceBy(bridge, { strict, dir: archive.directoryOf(s) });
-      say(W.satelliteNoSlice(s), "info");
-      return "";
-    });
-  };
+  const rulesOf = createRulesReader({
+    satellite: (s) => half.satellite(s),
+    bridgeOf: (s) => half.bridgeOf(s),
+    heldRole: (s) => half.held(s)?.place?.karta ?? null,
+    rootOf,
+    directoryOf: (s) => archive.directoryOf(s),
+    authDir,
+    noSatelliteSlice: (s) => say(W.satelliteNoSlice(s), "info"),
+  });
   const hookContext = createHookContext(closed);
   cancelContext = () => {
     hookContext.sweep();

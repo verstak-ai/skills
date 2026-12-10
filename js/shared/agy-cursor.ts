@@ -19,7 +19,7 @@ import {
   type CompletedShellCall,
   emptyTranscriptState,
 } from "./agy-transcript.ts";
-import { seamRunDir } from "./seam-entrance.ts";
+import { seamRunDir } from "./seam-path.ts";
 
 export function agyCursorDir(authDir: string): string {
   return join(seamRunDir(authDir), "agy-cursors");
@@ -54,6 +54,10 @@ export function advanceTranscript(
   completedCmds?: CompletedShellCall[],
 ): AgyTranscriptState {
   let state = prev ? structuredClone(prev) : emptyTranscriptState();
+  if (completedCmds && state.queued_cmds?.length) {
+    completedCmds.push(...state.queued_cmds);
+    state.queued_cmds = [];
+  }
   let fd: number;
   try {
     fd = openSync(path, "r");

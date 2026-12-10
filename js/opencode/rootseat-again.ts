@@ -14,20 +14,25 @@ import { join } from "node:path";
 
 import { COVER } from "../delivery/index.ts";
 import { coverIn } from "../shared/coverin.ts";
+import { authDirFromEnv } from "../shared/standings.ts";
 
 export { coverIn, type Found } from "../shared/coverin.ts";
 
 /** The cover files' signature; no file — "". */
 export function stamp(where: string): string {
-  const statOne = (name: string): string => {
+  const statPath = (fullPath: string): string => {
     try {
-      const st = statSync(join(where, name));
+      const st = statSync(fullPath);
       return `${st.mtimeMs}:${st.size}:${st.ino}`;
     } catch {
       return "";
     }
   };
-  return `${statOne(COVER.bindingFile)}|${statOne(COVER.file)}`;
+  return [
+    statPath(join(where, COVER.bindingFile)),
+    statPath(join(where, COVER.file)),
+    statPath(join(authDirFromEnv(), "folders.json")),
+  ].join("|");
 }
 
 /** What a waiting root does now: say the new reason, seat in the directory it waited in, or nothing. */

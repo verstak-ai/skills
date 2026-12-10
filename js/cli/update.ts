@@ -11,6 +11,8 @@ import { words } from "../shared/lang.ts";
 import { compareVersions } from "../shared/semver.ts";
 import { VERSION } from "../shared/version.ts";
 import { freshnessWord, harnessReport, serverSourceWord } from "./doctor.ts";
+import { projectHomeRoles } from "./prepareroles.ts";
+import { projectRoot } from "./subagents.ts";
 
 const out = (s: string): void => {
   process.stdout.write(s + "\n");
@@ -38,6 +40,9 @@ export async function runUpdate(argv: string[]): Promise<void> {
   if (latest.downloaded.length) for (const p of latest.downloaded) out(cw().placed(p));
   else out(cw().nothingPlaced(homeBridgePath()));
   for (const note of latest.notes ?? []) out(note);
+  try {
+    projectHomeRoles(projectRoot(), { done: [], kept: [], left: [] });
+  } catch {}
   harnessReport();
   out("");
   out(cw().next());

@@ -173,11 +173,20 @@ export const seatLeftJudgedBy = (judge: () => boolean): void => {
   seatLeft = judge;
 };
 
+const NO_CARRIER = { carry: () => false, answer: () => {} };
+
 // One POST to the server for one JSON-RPC message. A satellite's initialize names its tool
 // groups (capabilities.ts, #12111); a refusal of them goes back named — never a retry
-// without the header, which would hand a satellite all groups.
-export const post = (msg: JsonRpcMessage, heard: (m: JsonRpcMessage) => void): Promise<void> =>
-  withCapabilities(msg, heard, postOnce);
+// without the header, which would hand a satellite all groups. `internal` skips the
+// context-restoration carrier so background seat/tool maintenance never spends the agent's mark.
+export const post = (
+  msg: JsonRpcMessage,
+  heard: (m: JsonRpcMessage) => void,
+  internal = false,
+): Promise<void> =>
+  withCapabilities(msg, heard, (m, h, caps) =>
+    internal ? postOnceInner(m, h, caps, NO_CARRIER) : postOnce(m, h, caps),
+  );
 
 // One POST for one message. Forwards every message the
 // server answers with (JSON body or a per-request SSE stream) via onMessage —

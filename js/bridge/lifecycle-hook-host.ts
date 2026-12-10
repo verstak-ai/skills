@@ -115,5 +115,11 @@ export function handleDaemonHook(
     maybeBackfillOrigin(engines, authDir, life);
   }
 
-  return { ...base, ...evaluated, evaluated: true };
+  const mergedMessages = [...(base.messages ?? []), ...(evaluated?.messages ?? [])];
+  return {
+    ...base,
+    ...evaluated,
+    ...(mergedMessages.length ? { messages: mergedMessages } : {}),
+    evaluated: true,
+  };
 }

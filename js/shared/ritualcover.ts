@@ -9,7 +9,11 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { COVER, LANGS, RITES, RITUAL_START, SECTIONS } from "../delivery/index.ts";
+import { LANGS } from "../delivery/lang.ts";
+import { COVER } from "../delivery/patterns/cover.ts";
+import { SECTIONS } from "../delivery/patterns/sections.ts";
+import { RITES } from "../delivery/words/rites.ts";
+import { RITUAL_START } from "../delivery/words/ritualstart.ts";
 import { bindingDataToMap, findBindingUpward } from "./binding.ts";
 import { type CoverKeys, stampOf } from "./cover.ts";
 import { coverBlock, type Ritual, ritualsOf } from "./coverblock.ts";
@@ -64,7 +68,7 @@ export function sectionsOf(text: string): Sections {
 
 /** Nearest binding between dir and ceiling (repo root when inside git, else stopping before $HOME). */
 function boundInScope(dir: string, ceiling: string | null, cover: CoverKeys, authDir?: string) {
-  if (ceiling) migrateLegacyCover(ceiling, cover);
+  if (ceiling) migrateLegacyCover(ceiling, cover, authDir);
   return findBindingUpward(dir, cover, authDir, ceiling);
 }
 

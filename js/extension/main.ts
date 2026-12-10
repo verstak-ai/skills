@@ -14,6 +14,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { PI } from "../delivery/index.ts";
 import { words } from "../shared/lang.ts";
 import { setupChannel } from "./channel.ts";
+import { setupLifecycle } from "./lifecycle.ts";
 import { setupBridge } from "./tools.ts";
 
 export default function (pi: ExtensionAPI) {
@@ -39,5 +40,10 @@ export default function (pi: ExtensionAPI) {
     setupBridge(pi, (params) => onChannel(params));
   } catch (e) {
     broken.push(words(PI).toolsPart(e instanceof Error ? e.message : String(e)));
+  }
+  try {
+    setupLifecycle(pi);
+  } catch (e) {
+    broken.push(words(PI).lifecyclePart(e instanceof Error ? e.message : String(e)));
   }
 }

@@ -14,6 +14,7 @@ import { parseWatchdogArgs } from "../watchdog/client.ts";
 import { runWatchdogCodex } from "../watchdog/codex.ts";
 import { runWatchdog } from "../watchdog/watchdog.ts";
 import { runWatchdogExit } from "../watchdog/watchdog-exit.ts";
+import { runCodexHook } from "./codex-hook.ts";
 import { runDoctor } from "./doctor.ts";
 import { runOrchestra } from "./orchestra.ts";
 import { runPrepare } from "./prepare.ts";
@@ -52,6 +53,7 @@ const longLived =
       "orchestra",
       "prepare",
       "exec-prepare",
+      "codex-hook",
       "update",
       "use",
       "check-rituals",
@@ -93,6 +95,9 @@ function dispatch(): void {
       break;
     case "prepare":
       void runPrepare(rest);
+      break;
+    case "codex-hook":
+      void runCodexHook(rest);
       break;
     case "watchdog":
       runWatchdog(rest);

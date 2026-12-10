@@ -26,8 +26,9 @@ import { isOnboardMuted } from "./folderreg.ts";
 export type RepoVerdict = "invite" | "aligned" | "partial" | "outside" | "foreign";
 
 /** The harness asking: the ones the bootstrap writes a start hook for; dsh, whose start the
- * delivery's plugin carries (#11071), antigravity, and null — any other — need none. */
-export type HookHarness = "claude-code" | "opencode" | "dsh" | "antigravity" | null;
+ * delivery's plugin carries (#11071), antigravity, pi, codex, and null — any other — need none. */
+export type HookHarness =
+  "claude-code" | "opencode" | "dsh" | "antigravity" | "pi" | "codex" | null;
 
 export interface RepoSigns {
   root: string | null;
@@ -93,7 +94,7 @@ function startHook(settings: string | null, mark: RegExp): boolean {
 
 function scopedBinding(dir: string, ceiling: string | null, cover: CoverKeys, authDir?: string) {
   if (!cover.bindingFile) return null;
-  if (ceiling) migrateLegacyCover(ceiling, cover);
+  if (ceiling) migrateLegacyCover(ceiling, cover, authDir);
   return findBindingUpward(dir, cover, authDir, ceiling);
 }
 
@@ -145,6 +146,8 @@ export function repoSigns(
     (harness === null ||
       harness === "dsh" ||
       harness === "antigravity" ||
+      harness === "pi" ||
+      harness === "codex" ||
       carried ||
       signs.hooks[harness]);
   const verdict =

@@ -17,11 +17,13 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { COVER, ROOT_SEAT } from "../delivery/index.ts";
+import { COVER } from "../delivery/patterns/cover.ts";
+import { ROOT_SEAT } from "../delivery/words/rootseat.ts";
 import { bindingDataToMap, readDirectBinding } from "./binding.ts";
 import { coverBlock, foreignBlock, frontMatter, stamped } from "./coverblock.ts";
 import { graphOfSlot } from "./graphslot.ts";
 import { words } from "./lang.ts";
+import { authDirFromEnv } from "./standings.ts";
 
 export { frontMatter } from "./coverblock.ts";
 
@@ -103,9 +105,13 @@ const distinct = (re: RegExp, v: string): string[] => [
 ];
 
 /** The graph and the role of the delivery's block: one address and a number. */
-export function seatOfBlock(block: Map<string, string>, cover: CoverKeys = COVER): Seat {
+export function seatOfBlock(
+  block: Map<string, string>,
+  cover: CoverKeys = COVER,
+  flatKeys = false,
+): Seat {
   const W = words(ROOT_SEAT);
-  const key = (f: string): string => `${cover.root}.${f}`;
+  const key = (f: string): string => (flatKeys ? f : `${cover.root}.${f}`);
   const graph = block.get("graph")?.trim();
   if (!graph) return { why: W.noKey(cover.file, key("graph")) };
   if (!/^(?:r\d+|@[\w.-]+\/[\w.-]*\w)$/.test(graph))
@@ -147,10 +153,10 @@ export function seatOfPairs(pairs: Map<string, string>, cover: CoverKeys = COVER
 /** The cover of a directory. */
 export function readCover(dir: string, cover: CoverKeys = COVER): Cover {
   if (cover.bindingFile) {
-    const bound = readDirectBinding(dir, cover);
+    const bound = readDirectBinding(dir, cover, authDirFromEnv());
     if (bound) {
-      const file = bound.source === "file" ? cover.bindingFile : cover.file;
-      return seatOfBlock(bound.raw ?? bindingDataToMap(bound.data), { ...cover, file });
+      const file = bound.source === "file" ? cover.bindingFile : "folders.json";
+      return seatOfBlock(bound.raw ?? bindingDataToMap(bound.data), { ...cover, file }, true);
     }
   }
   let text: string;

@@ -1,8 +1,10 @@
 // The human's rules (shared/mindslice.ts, graph @nks/nks-dev, #9817) read by the session's own
 // bridge as a service move — not the agent's work: after a compaction and at a root's start.
-import { COVER, method } from "../delivery/index.ts";
+import { COVER, COVER_MIGRATE, method } from "../delivery/index.ts";
 import { findBindingUpward } from "../shared/binding.ts";
 import type { Bridge } from "../shared/bridge-client.ts";
+import { consumeCoverMigrationNotice } from "../shared/folderreg.ts";
+import { words } from "../shared/lang.ts";
 import { mindSlice, type MindSliceOptions } from "../shared/mindslice.ts";
 import { standardsSlice } from "../shared/standardslice.ts";
 import { textOf } from "./bridge-io.ts";
@@ -19,7 +21,11 @@ export async function armCompaction(bridge: Bridge | null): Promise<void> {
 /** Compaction opts into strict failures; root starts keep the default soft diagnostic (#9817). */
 export async function sliceBy(
   bridge: Pick<Bridge, "request">,
-  options: MindSliceOptions & { dir?: string | null | Promise<string | null> } = {},
+  options: MindSliceOptions & {
+    dir?: string | null | Promise<string | null>;
+    authDir?: string;
+    seatedRole?: string | null;
+  } = {},
 ): Promise<string> {
   const call = async (name: string, args: Record<string, unknown>) => {
     const got = (await bridge.request(
@@ -31,7 +37,51 @@ export async function sliceBy(
   };
   const personal = await mindSlice(call, { ...options, cacheKey: bridge });
   const dir = await options.dir;
-  const bound = dir ? findBindingUpward(dir, { ...COVER, noMigrate: true }) : null;
+  const bound = dir ? findBindingUpward(dir, COVER, options.authDir) : null;
   const standards = bound?.data.graph ? await standardsSlice(call, bound.data.graph) : null;
-  return standards ? `${standards}\n\n${personal}` : personal;
+  const role = options.seatedRole?.replace(/^#/, "");
+  const steward = bound?.data.agent_role ? String(bound.data.agent_role).replace(/^#/, "") : "";
+  const mig =
+    !options.strict && bound && COVER.bindingFile && role && role === steward
+      ? consumeCoverMigrationNotice(bound.dir, options.authDir)
+      : null;
+  const migWord =
+    mig && COVER.bindingFile
+      ? words(COVER_MIGRATE).notice(COVER.bindingFile, COVER.file, mig.dropped.join(", "))
+      : null;
+  return [migWord, standards, personal].filter(Boolean).join("\n\n");
+}
+
+export interface RulesDoors {
+  satellite: (s: string) => boolean;
+  bridgeOf: (s: string) => Bridge | null;
+  heldRole: (s: string) => string | null;
+  rootOf: (s: string) => Promise<string>;
+  directoryOf: (s: string) => string | null | Promise<string | null>;
+  authDir: () => string;
+  noSatelliteSlice: (s: string) => void;
+}
+
+export function createRulesReader(
+  d: RulesDoors,
+): (s: string, strict?: boolean) => Promise<string> | null {
+  return (s, strict = false) => {
+    if (!d.satellite(s)) {
+      const bridge = d.bridgeOf(s);
+      return bridge
+        ? sliceBy(bridge, {
+            strict,
+            dir: d.directoryOf(s),
+            authDir: d.authDir(),
+            seatedRole: strict ? null : d.heldRole(s),
+          })
+        : null;
+    }
+    return d.rootOf(s).then((root) => {
+      const bridge = root !== s ? d.bridgeOf(root) : null;
+      if (bridge) return sliceBy(bridge, { strict, dir: d.directoryOf(s) });
+      d.noSatelliteSlice(s);
+      return "";
+    });
+  };
 }

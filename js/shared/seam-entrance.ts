@@ -9,60 +9,17 @@
 //   run/daemon.lock        daemon life lock: one daemon per grant
 //   run/daemon.raising     raise election lock: one thin bridge raises
 //   run/pipe               Windows: the random part of the pipe name (0600)
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { linkSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join } from "node:path";
 
-import { RUNTIME_PREFIX } from "../delivery/index.ts";
+import { RUNTIME_PREFIX } from "../delivery/product.ts";
+import { pipeNonce, seamKey, seamRunDir, seamSocketPath } from "./seam-path.ts";
 import { privateDirProblem, shortSocketDir } from "./standings.ts";
 
-/** Daemon key — the grant directory: one daemon per grant. */
-export const seamKey = (authDir: string): string =>
-  createHash("sha256").update(resolve(authDir)).digest("hex").slice(0, 16);
+export { seamKey, seamRunDir, seamSocketPath };
 
-/** Private seam directory: locks, the random pipe-name part, the socket (if the path is short). */
-export const seamRunDir = (authDir: string): string => join(resolve(authDir), "run");
-
-// Unix socket path without the trailing zero: 104 bytes on macOS and BSD, 108 on Linux.
 const SUN_PATH_MAX = 103;
-
-// A Windows pipe name is visible to every user: its unpredictable part is a random
-// word in the private seam directory (Node sets no pipe ACL — a limit in REALITY.md).
-// Published atomically via link(), not rename, so a second writer cannot replace a
-// word the first already read (daemon and bridge would diverge on the name); a reader
-// finding it empty (an older non-atomic writer) rereads.
-function pipeNonce(authDir: string, create = true): string {
-  const run = seamRunDir(authDir);
-  const file = join(run, "pipe");
-  if (!create) return readFileSync(file, "utf8").trim();
-  mkdirSync(run, { recursive: true, mode: 0o700 });
-  const tmp = `${file}.${process.pid}-${randomBytes(6).toString("hex")}`;
-  try {
-    writeFileSync(tmp, randomBytes(16).toString("hex"), { mode: 0o600 });
-    linkSync(tmp, file); // EEXIST — the word is already there
-  } catch {
-  } finally {
-    try {
-      unlinkSync(tmp);
-    } catch {}
-  }
-  for (let i = 0; i < 50; i++) {
-    const word = readFileSync(file, "utf8").trim();
-    if (word) return word;
-    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
-  }
-  throw new Error(`${file} stays empty — the pipe name is unknown`);
-}
-
-/** Local entrance; create=false reads the Windows pipe name without creating it. */
-export function seamSocketPath(authDir: string, create = true): string {
-  const key = seamKey(authDir);
-  if (process.platform === "win32")
-    return `\\\\.\\pipe\\${RUNTIME_PREFIX}-daemon-${key}-${pipeNonce(authDir, create)}`;
-  const inRun = join(seamRunDir(authDir), "daemon.sock");
-  if (Buffer.byteLength(inRun) <= SUN_PATH_MAX) return inRun;
-  return join(shortSocketDir(), `daemon-${key}.sock`);
-}
 
 /**
  * Local entrance of the daemon's orchestration door (bridge/orchestra-door.ts): the same private

@@ -2,7 +2,9 @@
 // Matches every hook request strictly by BOTH the server standing_id UUID AND the latest holder
 // generation (sha256 of the socket URL, rotated on every take/reissue, ordered by monotonic seq):
 // evicted or superseded holders, dropped sessions, and new holders of the same name never cross-bind.
+import { COMPACTION } from "../delivery/index.ts";
 import { isAntigravityClient } from "../shared/clients.ts";
+import { setLang, words } from "../shared/lang.ts";
 import { runIn } from "../shared/scope.ts";
 import {
   type SeamAgyHookRequest,
@@ -14,8 +16,10 @@ import { harnessName } from "./client.ts";
 import { currentHolderGen, H } from "./holdstate.ts";
 import { confirmHookStop, hookStoppedRef, markHookHalts, takeHookStop } from "./orderhalt.ts";
 import { extraPlaces } from "./places.ts";
+import { armRestored } from "./restoredmark.ts";
 import { type BridgeSession } from "./session.ts";
-import { applyUsage } from "./usage.ts";
+import { forgetGiven } from "./standtail.ts";
+import { applyUsage, usagePlace } from "./usage.ts";
 
 function seatHolderOf(
   engine: BridgeSession,
@@ -69,6 +73,15 @@ export function handleAgyHook(
       const stop = takeHookStop();
       if (stop) return { bound: true, stop };
       if (newlyActive) void applyUsage({}, true).catch(() => {});
+      if ((req as SeamAgyHookRequest).context_restored) {
+        if (req.lang) setLang(req.lang);
+        armRestored();
+        forgetGiven();
+        const place = usagePlace();
+        const w = words(COMPACTION);
+        const head = place ? w.back(String(place.karta), place.name ?? "", place.realm) : w.bare();
+        return { bound: true, messages: [`${head} ${w.agyTail()}`] };
+      }
       return { bound: true };
     }
     if (req.event === "PostInvocation" || req.event === "Stop") {

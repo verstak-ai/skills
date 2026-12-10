@@ -1,7 +1,7 @@
 // Entry parser for Antigravity's transcript_full.jsonl (graph @nks/nks-dev, node #11537).
 // Extracts cumulative token usage (with by_model) and standing keys strictly from DONE tool-result
 // steps answering this conversation's own stand tool calls — never from errors, later steps, or prose.
-import { TOOL_PREFIX } from "../delivery/index.ts";
+import { TOOL_PREFIX } from "../delivery/protocol.ts";
 
 export interface AgyTokenKinds {
   input: number;
@@ -44,6 +44,14 @@ export interface AgyTranscriptState {
   pending_stand: PendingStand[];
   /** Exact tool-result step indices awaiting run_command results. */
   pending_cmd?: PendingCommand[];
+  /** Completed run_command calls buffered when PreInvocation/Stop advanced past them before PostInvocation. */
+  queued_cmds?: CompletedShellCall[];
+  /** Monotonic count of CHECKPOINT compaction entries observed in this transcript (#12141). */
+  checkpoints?: number;
+  /** True when the latest model/checkpoint event in the transcript was a CHECKPOINT with no PLANNER_RESPONSE after it. */
+  compacted_pending?: boolean;
+  /** Checkpoint index already announced on PreInvocation so subsequent model calls in the turn stay silent. */
+  notified_checkpoint?: number;
 }
 
 const STAND_TOOL = `${TOOL_PREFIX}stand`;
@@ -141,7 +149,11 @@ export function applyTranscriptEntry(
       if (model)
         addTokens((state.by_model[model] ??= zero()), input, output, cacheRead, cacheWrite);
     }
-    if (type === "PLANNER_RESPONSE") {
+    if (type === "CHECKPOINT") {
+      state.checkpoints = (state.checkpoints ?? 0) + 1;
+      state.compacted_pending = true;
+    } else if (type === "PLANNER_RESPONSE") {
+      state.compacted_pending = false;
       if (model) state.last_model = model;
       if (hasIn || hasCr) state.last_context = input + cacheRead;
       const calls = Array.isArray(entry.tool_calls) ? entry.tool_calls : [];
@@ -178,11 +190,15 @@ export function applyTranscriptEntry(
       const outIdx = entry.content.indexOf("Command output:\n");
       const output =
         outIdx >= 0 ? entry.content.slice(outIdx + "Command output:\n".length) : entry.content;
-      completedCmds?.push({
+      const sink = completedCmds ?? (state.queued_cmds ??= []);
+      sink.push({
         command: cmdHit.command,
         output,
         exit: exitMatch ? Number(exitMatch[1]) : entry.error ? 1 : 0,
       });
+      if (!completedCmds && sink.length > MAX_PENDING_STEPS) {
+        state.queued_cmds = sink.slice(-MAX_PENDING_STEPS);
+      }
     }
   }
 

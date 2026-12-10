@@ -1,14 +1,12 @@
-// The stand answer's closing lines: the delivery's lag notice, then — on a seat taken by a call
-// whose answer a model reads — the human's rules from mind (shared/mindslice.ts, graph
-// @nks/nks-dev, #9817). The rules close the answer: the launch line takes them from there
-// (shared/launch.ts); a harness's provisional seating gives them by its own read.
-// A satellite has no settings tools (#12111): it knows the account's handle by its own seat
-// address (@handle:name, the hello of its channel), the graph list by the api (realmapi.ts), and
-// reads the rules with the graph tools; a seat without a handle (#11011) reads none, said in the log.
-import { COVER, MIND_SLICE } from "../delivery/index.ts";
+// The stand answer's closing lines: lag notice, standards, reality/cover migration, and mind rules (#9817).
+// A satellite without settings tools (#12111) resolves the account handle from its own seat address.
+import { COVER, COVER_MIGRATE, MIND_SLICE } from "../delivery/index.ts";
 import { findBindingUpward } from "../shared/binding.ts";
+import { consumeCoverMigrationNotice } from "../shared/folderreg.ts";
 import { words } from "../shared/lang.ts";
-import { mindSlice, type MindSliceOptions } from "../shared/mindslice.ts";
+import { mindSlice, type MindSliceOptions, resolveMindListedRealm } from "../shared/mindslice.ts";
+import { forgetRealityMigrateCache, realityMigrationSlice } from "../shared/realitymigrate.ts";
+import { repoRoot } from "../shared/reposigns.ts";
 import { scoped, sessionCwd } from "../shared/scope.ts";
 import { forgetStandardsCache, standardsSlice } from "../shared/standardslice.ts";
 import { callTool } from "./call.ts";
@@ -17,7 +15,7 @@ import { CFG } from "./config.ts";
 import { awaitHello } from "./hold.ts";
 import { H, holderGeneration } from "./holdstate.ts";
 import { apiRealmList } from "./realmapi.ts";
-import { canonRealm } from "./realms.ts";
+import { canonRealm, sameRealm } from "./realms.ts";
 import { automaticSeat } from "./seatorigin.ts";
 import { log } from "./streams.ts";
 import { state } from "./transport.ts";
@@ -61,6 +59,7 @@ const given = scoped(() => ({
   gen: null as string | null,
   standardsGen: null as string | null,
   standardsRealms: new Set<string>(),
+  realityHolons: new Set<string>(),
 }));
 
 /** A restored context (context_restored, #12081): the next stand reads the rules whole again. */
@@ -68,7 +67,9 @@ export const forgetGiven = (): void => {
   given.gen = null;
   given.standardsGen = null;
   given.standardsRealms.clear();
+  given.realityHolons.clear();
   forgetStandardsCache();
+  forgetRealityMigrateCache();
 };
 
 /**
@@ -99,6 +100,7 @@ export async function standTail(stood: boolean, realm = ""): Promise<string[]> {
   if (gen !== given.standardsGen) {
     given.standardsGen = gen;
     given.standardsRealms.clear();
+    given.realityHolons.clear();
   }
   const rKey = canonRealm(realm) || realm;
   let standards: string | null = null;
@@ -106,9 +108,49 @@ export async function standTail(stood: boolean, realm = ""): Promise<string[]> {
     standards = await standardsSlice(callTool, realm);
     if (gen && holderGeneration() === gen) given.standardsRealms.add(rKey);
   }
+  const minds = read ? await mindLines() : [];
+  let realityMigrate: string | null = null;
+  let coverMigrate: string | null = null;
+  const heldRole = String(state.standing?.karta ?? "").replace(/^#/, "");
+  const boundHolon = bound?.data.holon?.replace(/^#/, "");
+  const boundRole = bound?.data.agent_role?.replace(/^#/, "");
+  const realityKey = `${rKey}#${boundHolon ?? ""}`;
+  if (
+    read &&
+    realm &&
+    bound &&
+    bound.data.graph &&
+    boundHolon &&
+    boundRole &&
+    heldRole === boundRole
+  ) {
+    const boundRealm = resolveMindListedRealm(canonRealm(bound.data.graph));
+    if (sameRealm(rKey, boundRealm)) {
+      const mig = consumeCoverMigrationNotice(bound.dir, CFG.authDir);
+      if (mig && COVER.bindingFile) {
+        coverMigrate = words(COVER_MIGRATE).notice(
+          COVER.bindingFile,
+          COVER.file,
+          mig.dropped.join(", "),
+        );
+      }
+      if (!given.realityHolons.has(realityKey)) {
+        const top = cwd ? repoRoot(cwd) : null;
+        realityMigrate = await realityMigrationSlice(callTool, {
+          realm,
+          holon: boundHolon,
+          role: boundRole,
+          dirs: [bound.dir, ...(top && top !== bound.dir ? [top] : [])],
+        });
+        if (gen && holderGeneration() === gen) given.realityHolons.add(realityKey);
+      }
+    }
+  }
   return [
     ...(stale ? [stale] : []),
+    ...(coverMigrate ? [coverMigrate] : []),
     ...(standards ? [standards] : []),
-    ...(read ? await mindLines() : []),
+    ...(realityMigrate ? [realityMigrate] : []),
+    ...minds,
   ];
 }

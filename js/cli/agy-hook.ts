@@ -5,7 +5,9 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
 
+import { COVER } from "../delivery/patterns/cover.ts";
 import { envName, HOME_DIR } from "../delivery/product.ts";
+import { AGY_COMPACT_BARE } from "../delivery/words/compaction.ts";
 import {
   advanceTranscript,
   agyCursorDir,
@@ -13,11 +15,17 @@ import {
   readAgyCursor,
   writeAgyCursor,
 } from "../shared/agy-cursor.ts";
-import { type CompletedShellCall, usageParamsOf } from "../shared/agy-transcript.ts";
+import {
+  type AgyTranscriptState,
+  type CompletedShellCall,
+  usageParamsOf,
+} from "../shared/agy-transcript.ts";
+import { wordsIn } from "../shared/lang.ts";
 import { evaluateLifecycleCore } from "../shared/lifecycle-core.ts";
-import { type SeamHookRequest, type SeamLifecycleHookRequest } from "../shared/seam.ts";
-import { seamSocketPath } from "../shared/seam-entrance.ts";
+import { ritualCover } from "../shared/ritualcover.ts";
+import type { SeamHookRequest, SeamLifecycleHookRequest } from "../shared/seam.ts";
 import { sendHook } from "../shared/seam-hook-client.ts";
+import { seamSocketPath } from "../shared/seam-path.ts";
 import { VERSION } from "../shared/version.ts";
 
 type AgyEvent = "SessionStart" | "PreToolUse" | "PreInvocation" | "PostInvocation" | "Stop";
@@ -93,16 +101,44 @@ async function main(): Promise<void> {
 
     let standingRefs: { id: string; gen: string }[] | undefined;
     let usage: Record<string, unknown> | undefined;
+    let justCompacted = false;
+    let cursorFile = "";
+    let nextState: AgyTranscriptState | null = null;
     const completedCmds: CompletedShellCall[] = [];
     if (conv) {
-      const file = agyCursorPath(authDir, conv);
-      const prev = readAgyCursor(file);
+      cursorFile = agyCursorPath(authDir, conv);
+      const prev = readAgyCursor(cursorFile);
       standingRefs = prev?.standing_refs?.length ? prev.standing_refs : undefined;
-      if ((event === "PostInvocation" || event === "Stop") && input.transcriptPath) {
-        const next = advanceTranscript(input.transcriptPath, prev, completedCmds);
-        if (!prev || next.offset !== prev.offset) writeAgyCursor(file, agyCursorDir(authDir), next);
+      if (
+        (event === "PreInvocation" || event === "PostInvocation" || event === "Stop") &&
+        input.transcriptPath
+      ) {
+        const next = advanceTranscript(
+          input.transcriptPath,
+          prev,
+          event === "PostInvocation" ? completedCmds : undefined,
+        );
+        nextState = next;
         standingRefs = next.standing_refs.length ? next.standing_refs : undefined;
-        usage = usageParamsOf(next, input.modelName) ?? undefined;
+        if (event === "PreInvocation") {
+          justCompacted = Boolean(
+            next.compacted_pending &&
+            next.checkpoints &&
+            next.notified_checkpoint !== next.checkpoints,
+          );
+          if (!justCompacted && (!prev || next.offset !== prev.offset)) {
+            writeAgyCursor(cursorFile, agyCursorDir(authDir), next);
+          }
+        } else {
+          if (
+            !prev ||
+            next.offset !== prev.offset ||
+            (prev.queued_cmds?.length ?? 0) !== (next.queued_cmds?.length ?? 0)
+          ) {
+            writeAgyCursor(cursorFile, agyCursorDir(authDir), next);
+          }
+          usage = usageParamsOf(next, input.modelName) ?? undefined;
+        }
       }
     }
 
@@ -120,6 +156,7 @@ async function main(): Promise<void> {
       ...(completedCmds.length ? { shell_calls: completedCmds } : {}),
       ...(standingRefs ? { standing_refs: standingRefs } : {}),
       ...(usage ? { usage } : {}),
+      ...(justCompacted ? { context_restored: true } : {}),
       ...(event === "Stop" && input.terminationReason
         ? { termination_reason: input.terminationReason }
         : {}),
@@ -161,6 +198,18 @@ async function main(): Promise<void> {
         injectSteps: [{ errorMessage: { userMessage: reply.stop.text } }],
         terminationBehavior: "terminate",
       });
+    }
+    if (event === "PreInvocation" && justCompacted && nextState) {
+      nextState.notified_checkpoint = nextState.checkpoints;
+      writeAgyCursor(cursorFile, agyCursorDir(authDir), nextState);
+      const cover = hasExplicitTarget ? ritualCover(cwd, COVER, authDir) : null;
+      const msgs = reply?.messages?.length
+        ? reply.messages
+        : cover
+          ? [wordsIn(AGY_COMPACT_BARE, cover.lang).bare()]
+          : [];
+      if (msgs.length) return void out({ injectSteps: sysSteps(msgs), terminationBehavior: "" });
+      return void out(fallback);
     }
     if (event === "PostInvocation" && reply?.messages?.length) {
       return void out({ injectSteps: sysSteps(reply.messages), terminationBehavior: "" });
