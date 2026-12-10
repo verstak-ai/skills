@@ -38,9 +38,12 @@ test("hooks.json: the rituals entry on start (not compact), on writes, after Bas
 });
 
 test("the words are the samples' text: align-hooks.md and align-harness-surfaces.md", () => {
-  const hooks = readFileSync(join(REPO, "skills/verstak/references/align-hooks.md"), "utf8");
+  const hooks = readFileSync(
+    join(REPO, "skills/verstak/references/establish-mcp-hooks.md"),
+    "utf8",
+  );
   const surfaces = readFileSync(
-    join(REPO, "skills/verstak/references/align-harness-surfaces.md"),
+    join(REPO, "skills/verstak/references/establish-mcp-harness-surfaces.md"),
     "utf8",
   );
   const w = RITES.en;

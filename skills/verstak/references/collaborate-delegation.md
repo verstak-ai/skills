@@ -1,0 +1,46 @@
+# Delegating to subagents — the home set of role files and their models
+
+The bridge projects the home set of nine role files (`~/.claude/agents/*.md`, and with OpenCode configured `~/.config/opencode/agents/*.md`) deterministically, without a model reading templates:
+
+```sh
+node ~/.verstak-bridge/verstak-bridge.mjs prepare --roles
+```
+
+`update` and a plain `prepare` on the person's machine do the same. The repository's working tree gets no role files (a local one in the repository is allowed only as a deliberate project override); a person's own agent file without the delivery's mark is never overwritten.
+
+## Models — no pin in the file
+
+The projected role files carry no `model:` field:
+- **nothing set in mind yet** → the subagent inherits the calling session's model: no question to the person at start, no slide to a cheap model;
+- **the person's preferences in mind (`slice:agents`) set or changed** → the `verstak_stand` answer gives them at the session's start, and the launching agent passes the chosen model as a parameter of the subagent call (in OpenCode the delivered plugin puts it in). A new choice of the person's takes effect at once in every repository, with no file regenerated.
+
+## Nine roles and their return
+
+| Role | Tier | What for | Returns to the caller |
+|---|---|---|---|
+| `reader` | middle | broad reconnaissance of files and logs (read-only, enters no case) | `STATUS:` + `NODES:` + `file:line` leads (≤12 lines) |
+| `recaller` | middle | the **entry** recall ladder's search in the graph (read-only, enters no case; the caller opens the node) | `STATUS:` + `NODES:` + the `#N` found, `SEARCHED:`, `QUESTIONS:` (≤12 lines) |
+| `worker` | top | code, tests, the gate, structured file edits by a self-contained brief (no graph writes) | `STATUS:` + `NODES:` + artifact paths and a one-line summary each |
+| `designer` | top | design documents from a decision already made, from code and graph (no graph writes) | `STATUS:` + `NODES:` + outcome and open questions (≤16 lines) |
+| `weaver` | top | the volume edit of many nodes a decision touches, on its own satellite bridge | `STATUS:` + `NODES:` + the `#N` changed and divergences (≤16 lines) |
+| `ingester` | middle | the intake and weaving of a story with many doers, by **intake** and the decider's sketch, on its own satellite bridge | `STATUS:` + `NODES:` + transitions, joints and questions of substance (≤16 lines) |
+| `reviewer` | top | cold review of a branch's diff against the trunk, plus a read-only `INTEGRATION` report | `STATUS:` + `NODES:` + `file:line` findings + `INTEGRATION` (≤16 lines) |
+| `verifier` | top | cold acceptance of behaviour on its canonical carrier, by **reality-audit** | `STATUS:` + one `VERDICT: verified\|provisional\|contradicted\|blocked` line per claim, with evidence |
+| `deputy` | middle | leading only the cases of an area the **foreman** assigned (take cards, receipts, deadlines) | `STATUS:` + nodes + the table "subject → case → holder → set → answer → remainder" |
+
+## The satellite bridge and the launch rules
+
+- Each Claude Code role file carries its own stdio entry `verstak-sub-<role>` with the `--satellite` flag, and `disallowedTools` on the caller's bridges; in OpenCode the delivered plugin raises a separate bridge for each child session:
+
+```yaml
+mcpServers:
+  - verstak-sub-worker:
+      type: stdio
+      command: node
+      args: ["-e", "const p=require('path').join(require('os').homedir(),'.verstak-bridge','verstak-bridge.mjs');process.argv.splice(1,0,p);import(require('url').pathToFileURL(p).href)", "--", "--satellite"]
+disallowedTools: mcp__verstak-bridge, mcp__plugin_verstak_verstak, mcp__verstak
+```
+
+- For every writing or accepting role (`worker`, `designer`, `weaver`, `ingester`, `reviewer`, `verifier`, `deputy`) the brief's first line is `verstak <graph> <role> case #N from <your seat>`, in the assignment's child case (`open_room` with `parent_room`; the door, `Work goes to subagents`); in Claude Code no more than one writing or accepting run per role file at a time. `reader` and `recaller` take no seat and run in parallel freely.
+- **The bridge didn't come up** (no `verstak_*` tools, an API 400 about `input_schema`, or `satellite_of` refused as "this bridge is a session's bridge") → the subagent uses no other bridge, calls no `verstak_stand`, `join` or `leave`, and says so on the line after `STATUS:`; the caller writes the outcome into the case itself and checks `node ~/.verstak-bridge/verstak-bridge.mjs doctor` (and `prepare --roles` where needed).
+- An agent launched by `opencode run` from the CLI runs only with `--standalone`, or with an explicit `opencode session delete <id>` of its own run when it ends, so the seat doesn't hang after the process.

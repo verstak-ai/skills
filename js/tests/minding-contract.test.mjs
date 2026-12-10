@@ -19,7 +19,7 @@ const FILES = {
   door: "skills/verstak/SKILL.md",
   start: "skills/verstak/references/door-start.md",
   phrasebook: "skills/verstak/references/door-phrasebook.md",
-  align: "skills/verstak/methods/align.md",
+  repoSetup: "skills/verstak/references/door-repo-setup.md",
   home: "home/minding/SKILL.md",
 };
 
@@ -107,7 +107,7 @@ const PRESENT = {
     "search their mind for their way of doing that kind of task and show it before working",
     "before writing it, **whose fact?**",
     "before asking the user, search their mind",
-    "An aligned repo doesn't switch mind off",
+    "An attached folder doesn't switch mind off",
     // a purely project request runs without mind beyond the start slice
     "purely technical work that needs nothing of the user doesn't read it beyond the start slice",
     // the slice comes before the first move: the bridge's stand answer, or the door's own call
@@ -145,10 +145,10 @@ const PRESENT = {
     "a project rule kept in mind is only missed by other agents",
     '("always show me a plan first" and "keep replies short" stay here)',
   ],
-  align: [
-    "the user's own facts and working preferences → `methods/minding.md`; the project's rules and process → Step 1",
-    // AGENTS.md says nothing of personal memory (graph @nks/nks-dev, node #8589)
-    "**No personal memory in `AGENTS.md`** — no slot, no rule",
+  repoSetup: [
+    // AGENTS.md says nothing of personal memory (graph @nks/nks-dev, nodes #8589, #11688)
+    "A personal working preference, development ones included, never becomes a project rule without the project owner's authority",
+    "the rules of personal memory are not retold there",
   ],
   home: [
     'so they are read at the start: one `verstak_search(realm="mind", q="", attrs_filter="slice:agents,ways", limit=100)`',

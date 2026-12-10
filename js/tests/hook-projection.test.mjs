@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
 const settings = JSON.parse(readFileSync(join(root, ".claude/settings.json"), "utf8"));
-const source = readFileSync(join(root, "skills/verstak/references/align-hooks.md"), "utf8");
+const source = readFileSync(join(root, "skills/verstak/references/establish-mcp-hooks.md"), "utf8");
 const commands = Object.entries(settings.hooks).flatMap(([event, entries]) =>
   entries.flatMap((entry) =>
     entry.hooks

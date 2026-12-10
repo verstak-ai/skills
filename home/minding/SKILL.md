@@ -111,7 +111,7 @@ Idempotent: a re-run touches only what moved.
 
 ## §3 Bootstrap
 
-Audit each concern against its source: **absent / stale / correct** (as in **align**).
+Audit each concern against its source: **absent / stale / correct**.
 
 | Concern | Kind | If absent |
 |---|---|---|

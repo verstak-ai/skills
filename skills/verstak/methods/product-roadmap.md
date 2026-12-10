@@ -10,7 +10,7 @@ harvest milestones + issues + PRs  →  weigh by author  →  write to the graph
 assembly (transformations: figure on ground)  →  render (graph + markdown + HTML)  →  verify
 ```
 
-Composes `methods/align.md` (read the codebase, set up graph and holon), `methods/intake.md` (the spine of Step 5) and `methods/assembly.md` (the heart of Step 6); adds the GitHub **adapter** (Steps 3–4) and the **render** (Step 7). `references/product-roadmap-self-checks.md` is the gate Step 8 runs; nothing is published without it.
+Composes `methods/entry.md` and `methods/writing.md` (read the codebase, set up graph and holon), `methods/intake.md` (the spine of Step 5) and `methods/assembly.md` (the heart of Step 6); adds the GitHub **adapter** (Steps 3–4) and the **render** (Step 7). `references/product-roadmap-self-checks.md` is the gate Step 8 runs; nothing is published without it.
 
 ## Commitments — hold them through every step
 

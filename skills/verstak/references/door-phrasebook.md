@@ -84,7 +84,7 @@ Still unresolved → ask the user in one line, naming both readings and what you
 ## autonomous — "work on your own"
 
 **Gets:** an agent that wakes on a signal (the user's word, a case message, an event), carries work to merged and leaves a readable trail. "go on watch" · "take it to merge, not to 'I pushed'" · "hand over the post"
-**Elsewhere:** "spread across the agents" → foreman · "you can't hear me", "ask the other one" → collaborate · "assemble the graph" → assembly. No agent role in `AGENTS.md` → say the repo isn't aligned.
+**Elsewhere:** "spread across the agents" → foreman · "you can't hear me", "ask the other one" → collaborate · "assemble the graph" → assembly. No agent role in the binding (`.verstak.yaml`) → say the folder isn't attached; offer onboarding.
 
 ## collaborate — "you can't hear me"
 
@@ -131,10 +131,10 @@ Still unresolved → ask the user in one line, naming both readings and what you
 **Gets:** a personal graph, and answers about themselves from it. "remember I'm on an M1 with 16 gigs" · "what do you know about me?"
 **Elsewhere:** "prod runs on that machine" → a project fact · "every change in this repo gets a plan", from whoever holds its rules → `AGENTS.md` or the project graph ("always show me a plan first" and "keep replies short" stay here) · tokens and secrets → never.
 
-## align — "set up this repo" (`/verstak align`)
+## An `AGENTS.md`, on request — "set up AGENTS.md" (`references/door-repo-setup.md`)
 
-**Gets:** a stamped agent config, session rituals, an agreed gate, delegation roles. "add an AGENTS.md" · "I'm tired of explaining things every session"
-**Elsewhere:** "add a line to the config" → a file edit · "fix CI" → code-work. Offered unprompted per `references/door-start.md`, `Alignment`.
+**Gets:** a compact `AGENTS.md` from the repository's checked facts and the project owner's choices, no one else's style norms. "add an AGENTS.md" · "we're starting an empty repo, set up the gate"
+**Elsewhere:** a folder not yet attached → onboarding first · "set up the subagents", "clean up the old hooks" → establish-mcp (`prepare --roles`, `prepare`) · "add a line to the config" → a file edit · "fix CI" → code-work. Never offered unprompted.
 
 ## product-roadmap — "drowning in tickets"
 

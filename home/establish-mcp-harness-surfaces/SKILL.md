@@ -1,27 +1,32 @@
+---
+name: establish-mcp-harness-surfaces
+description: "Reference for establish-mcp, autonomous and the delegation roles: where each harness reads instructions and fires automation — Claude Code, Codex, OpenCode, pi — the ritual plugin sample, and what to do when a subagent's entry or the bridge does not come up. Load when one of those points here; not a task of its own."
+---
+
 # Harness surfaces: where the rituals actually land
 
-The **rituals** (start, push, merge, memory guard) are carried by the delivery from the repository's cover; the align method (`methods/align.md`) puts the pointer and the guard where the repository holds them (the table). Harness file paths are not interchangeable; never write a config format you are guessing at.
+The **rituals** (start, push, merge, memory guard) are carried by the bridge's daemon through the delivery's global hooks and plugins, by the folder's binding `.verstak.yaml` (or its entry in `~/.verstak-bridge/folders.json`); `prepare` puts no hook into the repository's working tree, and an `AGENTS.md` set up on the person's word (`door-repo-setup`) gets only the `CLAUDE.md` pointer beside it. Harness file paths are not interchangeable; never write a config format you are guessing at.
 
 | Harness | Reads | Pointer file needed | Automation surface |
 |---|---|---|---|
-| Claude Code | `CLAUDE.md` | **yes**: `CLAUDE.md` = `@AGENTS.md` | start, push, merge — the delivery plugin's hooks by the cover; the memory guard and the `AskUserQuestion` refusal — the plugin's hooks by the binding; a `.claude/settings.json` `deny` where the person wants it committed (`methods/align.md`, Step 4, `The blocking question tool`) |
-| Codex CLI | `AGENTS.md` | no | `hooks.json` in CODEX_HOME, not wired by align; the rituals are `AGENTS.md` prose |
-| OpenCode | `AGENTS.md` | no | the delivered plugin by the cover — the rituals and the guard; `question` — the plugin refuses it under our binding; the project policy in `.opencode/opencode.json` or `.jsonc` where the person wants it committed, by hand (`methods/align.md`, Step 4, `The blocking question tool`) |
+| Claude Code | `CLAUDE.md` | **yes**: `CLAUDE.md` = `@AGENTS.md` | start, push, merge, the memory guard and the `AskUserQuestion` refusal — the delivery plugin's global hooks (`hooks/hooks.json`) through the bridge's daemon, by the binding |
+| Codex CLI | `AGENTS.md` | no | `hooks.json` in CODEX_HOME, machine-local; the rituals are `verstak`'s and **code-work**'s prose |
+| OpenCode | `AGENTS.md` | no | the delivered global plugin by the binding — the rituals, the guard and the refusal of `question` |
 
-Detect — the one rule for which harness is used here (the blocking question tool's plugin layers and live check follow it too, its project layers don't, `methods/align.md`, Step 4): `.claude/` or the plugin cache → Claude Code; `.opencode/` or a root `opencode.json` / `opencode.jsonc` → OpenCode; `.codex/` or `~/.codex/` → Codex; or the person says they run it. What align itself writes is no sign, being its own output: its nine role files by name in `.claude/agents/` and `.opencode/agents/` (Step 6), the memory guard and the `AskUserQuestion` deny in `.claude/settings.json`, the `question` policy in `.opencode/opencode.json` or `.jsonc` (Step 4). Anything else there — another suite's entry or file — is a sign. The harness set a run establishes goes into the holon's `harnesses` attr beside `repository` (comma-separated: `claude-code`, `opencode`, `codex`); a later run reads it there and reuses it unless a new sign or the person's word changes it, then rewrites it. Take every one present through the table.
+Detect — the one rule for which harness is used here: `.claude/` or the plugin cache → Claude Code; `.opencode/` or a root `opencode.json` / `opencode.jsonc` → OpenCode; `.codex/` or `~/.codex/` → Codex; or the person says they run it. An older run's own output is no sign: its nine role files by name in `.claude/agents/` and `.opencode/agents/`, the memory guard and the `AskUserQuestion` deny in `.claude/settings.json`, the `question` policy in `.opencode/opencode.json` or `.jsonc`. Anything else there — another suite's entry or file — is a sign. The harness set established goes into the holon's `harnesses` attr beside `repository` (comma-separated: `claude-code`, `opencode`, `codex`); a later run reads it there and reuses it unless a new sign or the person's word changes it, then rewrites it. Take every one present through the table.
 
-**The start ritual everywhere:** one message, word for word the same in every harness (the delivery's start word; a hand-written hook of an older delivery copies it), whose first sentence asks for the verstak skill (`/verstak`) and its `Start` section before any other action, then the cover's addresses: `graph`, `holon` and `agent_role`; no person's role is in it — the agent asks the human who launched the session. Without a wireable start surface (Codex), the template's opening paragraph says it. Sign: a fresh session loads the door before its first graph call.
+**The start ritual everywhere:** one message, word for word the same in every harness (the delivery's start word; a hand-written hook of an older delivery copies it), whose first sentence asks for the verstak skill (`/verstak`) and its `Start` section before any other action, then the binding's addresses: `graph`, `holon` and `agent_role`; no person's role is in it — the agent asks the human who launched the session. Without a wireable start surface (Codex), an `AGENTS.md` the person keeps says it in its opening paragraph (`door-repo-setup`). Sign: a fresh session loads `verstak` before its first graph call.
 
 ## Claude Code
 
-Reads `CLAUDE.md`, hence the `@AGENTS.md` pointer (Step 7). The plugin's own hooks speak the start (startup, resume, clear), push and merge (after Bash) and the turn's end on a watch (Stop); a hook of the repository's own on the same event and matcher silences that kind. The memory guard stays committed in `.claude/settings.json` (Step 4, shapes in `references/align-hooks.md`): a plugin hook's blocking exit is not yet observed. `AskUserQuestion` has two refusal layers, the plugin's `PreToolUse` hook and the `deny` in `.claude/settings.json` `permissions`; where each answers, and the live check that takes the cover to `16` or holds it at `15`: Step 4, `The blocking question tool`. Role files: `.claude/agents/` (`references/align-delegation.md`).
+Reads `CLAUDE.md`, not `AGENTS.md` — so a repository with an `AGENTS.md` needs the pointer. The plugin's own hooks speak the start (startup, resume, clear), push and merge (after Bash) and the turn's end on a watch (Stop), and guard the memory directory and refuse `AskUserQuestion` (`PreToolUse`), through the bridge's daemon by the binding; a hook of the repository's own on the same event and matcher silences that kind, and `prepare` takes an older single-purpose copy of ours off by itself, keeping the person's hooks and scripts with branches of their own. The home role files without a model pin (`~/.claude/agents/*.md`) are laid by `prepare --roles` (and `update`); their launch contract: `collaborate-delegation`. The envelope and the hand-written filters (spec-write, pre-push): `establish-mcp-hooks`.
 
 ### A subagent's entry and tool set
 
 - **A run on its own bridge** has its own session and seat `<caller's seat>.sub-<N>` (short idle window, no restore from disk) and signs its own writes. The brief carries the caller's seat (`@handle:name`, as the board prints it) and the karta to stand under.
 - **`disallowedTools` strips the caller's inherited bridges**: a `leave` through the wrong `verstak_*` set takes the caller out of its case. List the graph servers' prefixes (plus the user's own entry names if they differ); the file's own server stays.
 
-**The entry** (`mcpServers` + `disallowedTools`, after `model` in each role block of `references/align-delegation.md`) is identical in all nine except the name `verstak-sub-<role>`. One form for every OS (no variable expansion in `args`, no `sh` on Windows): `node` builds the path from `os.homedir()`, so one form serves every machine. It works only whole: `--` keeps `--satellite` from `node`, and `process.argv.splice(1,0,p)` puts the bridge in `argv[1]` so it sees the flag. `node` must be on `PATH`. Unverified on Windows: report whether the first Windows run came up. `doctor` names older forms (`sh -c`, an absolute path) and prints the entry under `TODO:` in its "subagents" section, indented six spaces; unindent it and replace the old `mcpServers` and `disallowedTools`.
+**The entry** (`mcpServers` + `disallowedTools`, in each role file `prepare --roles` lays) is identical in all nine except the name `verstak-sub-<role>`. One form for every OS (no variable expansion in `args`, no `sh` on Windows): `node` builds the path from `os.homedir()`, so one form serves every machine. It works only whole: `--` keeps `--satellite` from `node`, and `process.argv.splice(1,0,p)` puts the bridge in `argv[1]` so it sees the flag. `node` must be on `PATH`. Unverified on Windows: report whether the first Windows run came up. `doctor` names older forms (`sh -c`, an absolute path) and prints the entry under `TODO:` in its "subagents" section, indented six spaces; unindent it and replace the old `mcpServers` and `disallowedTools`.
 
 **Tool set per role.** Claude Code sends every tool schema whole on every request (a full server list costs tens of thousands of tokens). `--tools a,b,c`, last in `args` after `--satellite`, names the whole set, `verstak_stand` always included; a tool outside it is refused out loud, so add a needed tool rather than drop the flag. Every bridge hides `verstak_channel`'s `mint`, `connect`, `sessions`; `register` and `revoke` stay. **Use `--tools` only with a bridge that knows it**: an older one exits on it (`doctor`: "home bridge older than the --tools flag"). `doctor` keeps a `--tools` tail in the block it prints.
 
@@ -29,7 +34,7 @@ Reads `CLAUDE.md`, hence the `@AGENTS.md` pointer (Step 7). The plugin's own hoo
 
 ### When a subagent's entry fails
 
-The entry itself and its rules: `A subagent's entry and tool set` above; the role blocks: `references/align-delegation.md`, `Claude Code`.
+The entry itself and its rules: `A subagent's entry and tool set` above; the roles: `collaborate-delegation`.
 
 - **Where the entry doesn't come up at all**: an agent of a plugin, an untrusted folder (the trust dialog not accepted), `--strict-mcp-config`, `--bare` or `--safe-mode`, remote mode, a corporate MCP config — the subagent has no graph tools there.
 
@@ -37,9 +42,9 @@ The entry itself and its rules: `A subagent's entry and tool set` above; the rol
 
 ## Codex CLI
 
-**Reads `AGENTS.md` natively; no pointer file.** It merges every `AGENTS.md` from the project root to the cwd over `~/.codex/AGENTS.md` (which does not configure agent behaviour, Step 1). `AGENTS.override.md` beats `AGENTS.md` in its directory: for machine-local notes, never committed.
+**Reads `AGENTS.md` natively; no pointer file.** It merges every `AGENTS.md` from the project root to the cwd over `~/.codex/AGENTS.md` (which does not configure agent behaviour). `AGENTS.override.md` beats `AGENTS.md` in its directory: for machine-local notes, never committed.
 
-**Align does not wire Codex hooks** (Step 4): they are machine-local; `AGENTS.md`'s opening paragraph and `methods/code-work.md` carry the rituals. The `project` hook source has an unobserved path; observe it before wiring there. Below is for repairing existing hooks; a `SessionStart` there carries the start message.
+**Nothing wires Codex hooks into the repository**: they are machine-local; `AGENTS.md`'s opening paragraph and **code-work** carry the rituals. The `project` hook source has an unobserved path; observe it before wiring there. Below is for repairing existing hooks; a `SessionStart` there carries the start message.
 
 - **Find CODEX_HOME with `codex doctor`**; it is not always `~/.codex`.
 - **Hooks are declared in `hooks.json` there**, not in TOML: `config.toml`'s `[hooks.state."<path to hooks.json>:<event>:0:0"]` tables are bookkeeping. Shape: event → groups → commands:
@@ -59,9 +64,9 @@ The entry itself and its rules: `A subagent's entry and tool set` above; the rol
 
 ## OpenCode
 
-**Reads `AGENTS.md` natively, no pointer.** Extra rule files go in `instructions` in the project's `opencode.json` (globs allowed: reuse, don't copy); never the global config (Step 1).
+**Reads `AGENTS.md` natively, no pointer.** Extra rule files go in `instructions` in the project's `opencode.json` (globs allowed: reuse, don't copy); never the global config.
 
-The rituals and the guard are carried by the delivered verstak plugin in the global `~/.config/opencode/plugins/`; a rituals plugin of the repository's own in `.opencode/plugins/` silences its rituals — not the unsupported-contract warning — until the transition takes it off (`methods/align.md`, Step 4, `The transition`, its OpenCode sign). The sample below is only for an installed delivery older than contract 11 — skills that arrived around the delivery while an older bridge stays at home. **Shape: OpenCode 2 (`@opencode/plugin` 2.0.4), a default export `{ id, setup(ctx) }`, no imports.** The 2.x loader rejects the 1.x shape (service log `SchemaError(Missing key at ["default"])`) and the rituals silently don't run.
+The rituals and the guard are carried by the delivered verstak plugin in the global `~/.config/opencode/plugins/`; a clean generated rituals plugin of the repository's own, `.opencode/plugins/verstak-rituals.js`, silences the global one, and `prepare` takes it off by itself (a person's plugin with a merge gate of its own stays). The sample below is kept only as the filter's reference for an older delivery without the global plugin. **Shape: OpenCode 2 (`@opencode/plugin` 2.0.4), a default export `{ id, setup(ctx) }`, no imports.** The 2.x loader rejects the 1.x shape (service log `SchemaError(Missing key at ["default"])`) and the rituals silently don't run.
 
 ```js
 // .opencode/plugins/verstak-rituals.js — OpenCode 2
@@ -202,8 +207,8 @@ export default {
     // message goes only to a session whose directory matches this instance's (ctx.location), and only to a
     // root session (no parentID); child sessions (subagents, service sessions) are skipped. A failed prompt
     // for one session is caught in place; a loop failure goes to the service's stderr.
-    // Same message as the SessionStart hook sample (references/align-hooks.md), from the AGENTS.md
-    // cover: the align run fills <Graph> (its rN) and the two seqs (digits only); no angle brackets or quotes remain.
+    // Same message as the SessionStart hook sample (references/establish-mcp-hooks.md), from the AGENTS.md
+    // binding: fill <Graph> (its rN) and the two seqs (digits only); no angle brackets or quotes remain.
     const START =
       "Load the verstak skill (/verstak) and run its Start section before anything else. " +
       "Binding (.verstak.yaml): graph <Graph>, holon #<Focus holon>, role #<Agent role>.";
@@ -227,25 +232,7 @@ export default {
 - **Hooks.** A throw from `execute.before` is the block. In `execute.after`, replace `result` whole (its fields are read-only). Checked against the 2.0.4 types (`@opencode/plugin`, `@opencode/schema`).
 - **Scope.** The event stream carries every directory in the machine's OpenCode service: unfiltered, the start message would seat foreign sessions under this repo's role, hence the sample's checks. `mine` re-checks tool hooks, whose own-directory scope the types don't promise.
 - Unobserved, so never reported as working: the merge reminder, `edit`, the guard on `patch`. On an OpenCode upgrade, check the sample against the types and the `REALITY.md` row.
-- No TUI: messages go as a session prompt or to stderr. 2.x drops `slash: true`; register `/` commands via `ctx.command.transform`. Role files: `.opencode/agents/` (`Role files` below).
-
-### Role files
-
-`.opencode/agents/reader.md`, `worker.md`, `verifier.md`, `reviewer.md`, `recaller.md`, `designer.md`, `weaver.md`, `ingester.md`, `deputy.md`: the bodies of `references/align-delegation.md`, `Claude Code`. The same bodies verbatim; only the frontmatter differs. **The pin is needed, but it lives on the machine**: an unpinned OpenCode subagent inherits the caller's model, so each file carries a pin, and the file is a local projection out of git (`methods/align.md`, Step 6); the launcher may pass a model at the call where the harness's call tool allows it. Each tier's `provider/model-id` and the norm of the choice: Step 6; the named model missing from the machine's providers → set no pin below: a question to the person through the launcher; meanwhile the unpinned role runs only where the call passes a top-tier model (Step 6).
-
-```markdown
----
-description: <same as for Claude Code>
-mode: subagent
-model: <provider/tier-id — the person's choice>
----
-<same body>
-```
-
-- **Models.** Each tier's model and the norm of the choice: `methods/align.md`, Step 6 (the middle tier for `reader`, `recaller`, `ingester` and `deputy`; a faster variant of the same family only where a run on the project graph returns correct node numbers). An inherited cheap model turns acceptance into guessing and review into proofreading that reads as approval.
-- **No `tools`, no `mcpServers`**: each child's own bridge comes from the delivered plugin — `A child's bridge` below.
-- **Lifetime**: until the assignment's outcome, not one turn — how a child ends and what the launcher gets then: `A child's lifetime` below; read it before acting on a child's end.
-- The calling agent invokes them through the task tool; `@reader` … `@ingester` are the user's affordance. `reader` and `recaller` carry no launch line: they enter no case.
+- No TUI: messages go as a session prompt or to stderr. 2.x drops `slash: true`; register `/` commands via `ctx.command.transform`. Role files: the home set in `~/.config/opencode/agents/*.md` (`prepare --roles`; `collaborate-delegation`).
 
 ### A child's bridge
 

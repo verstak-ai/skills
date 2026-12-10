@@ -38,7 +38,7 @@ export interface RootSeatWords {
   unproven: () => string;
   /** Not seated: why — the reason as a ready line. */
   notSeated: (why: string) => string;
-  /** Not seated for a defect of the cover file: align, the seating repeats by itself. */
+  /** Not seated for a defect of the cover file: attach the folder, the seating repeats by itself. */
   realign: (why: string, file: string) => string;
   /** The bridge or the server refused the seating — the reason in its words. */
   refused: (text: string) => string;
@@ -83,7 +83,7 @@ export const ROOT_SEAT: Readonly<Record<Lang, RootSeatWords>> = {
     notSeated: (why) =>
       `Verstak: the session is not seated — ${why}; a seat comes by the human's word or ${tool("stand")}.`,
     realign: (why, file) =>
-      `Verstak: the session is not seated — ${why}. Align the repository by the verstak skill's align method; do not guess the graph or the role. Seating repeats by itself once the cover ${file} is unambiguous.`,
+      `Verstak: the session is not seated — ${why}. Attach the folder by the verstak skill's onboarding (or prepare --ensure) from valid sources and check ${file}; do not guess the graph or the role. Seating repeats by itself once the cover ${file} is unambiguous.`,
     refused: (text) => `seating failed: ${text}`,
     ownOther: (place, karta, realm) =>
       `Verstak: the session holds seat ${place} — role #${karta} in ${realm}; its role or graph differs from the cover. To change seats: ${tool("stand")} with take, or revoke the held seat.`,

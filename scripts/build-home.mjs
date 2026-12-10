@@ -55,7 +55,7 @@ const SKILLS = {
       "The user's memory in the graph — personal mind addressed as realm mind, without a handle or stored pointer, recalled and written by reflex, not ritual. A NEW TASK: show the user's own way of doing that kind first; a way dictated in steps is recorded as steps. WRITE when a durable fact about the user surfaces and serves no single project: their own machines, expiries, people, opinions, their own way of working (on a development topic too), methods of their own; never harness-local memory. A project's servers, pipeline, dated duties and rules belong to that project's graph. RECALL when the user's own field is in play: 'do you remember', 'what do you know about me', 'what do I have', 'what's on my plate', 'where is it deployed', or a task needs such a fact — then weigh what it changes now: apply, adapt, don't apply, or ask one deciding question. 'remember this' → write; 'set up my memory' → bootstrap. Needs the verstak_* tools.",
     rewrites: [
       ["so they come at the start without a search — the bridge appends them to the seat's answer, after a compaction and at a subagent's launch; a root session without a seat, or given a block saying personal memory isn't ready, reads them itself (the door, `Start`) — the same read brings", "so they are read at the start: one `verstak_search(realm=\"mind\", q=\"\", attrs_filter=\"slice:agents,ways\", limit=100)`, which also brings"],
-      ["the door's start slice, onboarding, align and this method use the single entry below — a root session that finds it `missing` provides it before reading, then `references/minding-personal-realm.md` — its §1–2 opened and read whole before the first write —", "onboarding and this method use the single entry below, then Appendix A1–A2"],
+      ["the door's start slice, onboarding and this method use the single entry below — a root session that finds it `missing` provides it before reading, then `references/minding-personal-realm.md` — its §1–2 opened and read whole before the first write —", "onboarding and this method use the single entry below, then Appendix A1–A2"],
       ["permits creation (reference §1)", "permits creation (A1)"],
       ["or name the graph and hand over to `methods/entry.md`.", `or name the graph and read it there: ${READ_THE_GRAPH}.`],
       ["Shapes: `references/minding-personal-realm.md` — machines (§7), people (§2b), dated facts (§7), lessons (§8).", "Shapes, in the Appendix: machines (A7), people (A2b), dated facts (A7), lessons (A8)."],
@@ -85,7 +85,7 @@ const SKILLS = {
     description:
       "Lead a person with no working graph to working on their own, one step at a time: read the readiness signs from data, offer one step, do it with them, say the result and what it means, read again. Starts from the window's onboarding progress or the bot's button after sign-in, or on the person's word. Triggers: 'onboarding', 'start onboarding', 'help me get started', 'I don't know where to start', 'where do I begin', 'redo onboarding'. Not for a person who already works in their graph — help with their task instead. Needs the verstak_* tools.",
     rewrites: [
-      ["from the door's Survey or from `methods/align.md` on a folder not yet attached, without a separate call", "at session start or from the window's or bot's onboarding button, without a separate call"],
+      ["from the door's Survey, without a separate call", "at session start or from the window's or bot's onboarding button, without a separate call"],
       ["help on the material that exists (`methods/entry.md`, then the method the task needs).", `help on the material that exists: ${READ_THE_GRAPH}.`],
       ["restore access (`methods/establish-mcp.md`) and read again", "say the read failed and read again"],
       ["; from then on the door's seat rule holds.", "."],
@@ -98,14 +98,9 @@ const SKILLS = {
     rewrites: [
       ["→ **product-roadmap**", "→ product-roadmap, a plugin-only method this catalogue does not carry"],
       ["and read the file it names in full.", "and load the skill it names, in full."],
-      ["# Verstak — the door\n", `# Verstak — the door\n\n> **In the conversation home.** The runtime gives you your seat: where a skill takes one (\`verstak_stand\`, \`register\`, a satellite), there is nothing to take — speak from the seat you have. Here there is no repository, shell or file access: align, code-work, establish-mcp's install and update, onboarding's harness branch and the Survey's repository checks describe what the user's own harness does — say so and offer the step there; never claim to run it.\n`],
+      ["# Verstak — the door\n", `# Verstak — the door\n\n> **In the conversation home.** The runtime gives you your seat: where a skill takes one (\`verstak_stand\`, \`register\`, a satellite), there is nothing to take — speak from the seat you have. Here there is no repository, shell or file access: the bridge's \`prepare\`, code-work, establish-mcp's install and update, onboarding's harness branch and the Survey's repository checks describe what the user's own harness does — say so and offer the step there; never claim to run it.\n`],
       ["A **bold method name** is `methods/<name>.md` — read it, don't recall it.", "A **bold method name** is a skill of this catalogue — load it, don't recall it."],
     ],
-  },
-  align: {
-    description:
-      "Align a repository to the AGENTS.md contract: graph, focus holon and agent role, the AGENTS.md cover and its slots, the ritual hooks for each harness, delegation roles, the alignment case and its second round. Triggers: 'align this repo', 'verstak align', 'set up AGENTS.md', 'update AGENTS.md', 'bring this project up to standard'; unasked only where AGENTS.md carries the verstak cover, unstamped or below the contract — a repository without it only on the person's word. Needs the verstak_* tools.",
-    rewrites: [["a roadmap teaser (`methods/product-roadmap.md`, quick mode)", "a roadmap teaser (the plugin's product-roadmap method, quick mode; not in this catalogue)"]],
   },
   architect: {
     description:
@@ -117,11 +112,11 @@ const SKILLS = {
   },
   autonomous: {
     description:
-      "The agent's own watch cycle in an aligned repository: work only on a signal — the user's word, an agent's message, a vimarsha posed to the role, an event in reality — one piece of work to handover, dependants addressed, the next wake armed. Triggers: 'stand watch', 'you're on duty', 'work on your own', 'take it to merge'; an autonomous session start with an agent role in AGENTS.md. Needs the verstak_* tools.",
+      "The agent's own watch cycle in an attached folder: work only on a signal — the user's word, an agent's message, a vimarsha posed to the role, an event in reality — one piece of work to handover, dependants addressed, the next wake armed. Triggers: 'stand watch', 'you're on duty', 'work on your own', 'take it to merge'; an autonomous session start with an agent role in .verstak.yaml. Needs the verstak_* tools.",
   },
   "code-work": {
     description:
-      "Change code in a repository aligned to a graph: before the first edit, tests and CI, self-review before a push, the cold review tier, after a merge. Triggers: 'fix this', 'implement', 'build it', 'refactor', 'we've decided, do it', 'review the branch', 'merged', 'shipped', 'tidy after the merge'. Needs the verstak_* tools.",
+      "Change code in a folder attached to a graph: before the first edit, tests and CI, self-review before a push, the cold review tier, after a merge. Triggers: 'fix this', 'implement', 'build it', 'refactor', 'we've decided, do it', 'review the branch', 'merged', 'shipped', 'tidy after the merge'. Needs the verstak_* tools.",
   },
   collaborate: {
     description:
@@ -188,30 +183,25 @@ const SKILLS = {
     description:
       "Write a node into the graph — phenomenon, kriya, vimarsha, holon, role, transformation: search first, then the type, given_as, modes and arrows. Use always before verstak_add_*, a verstak_batch that creates nodes, or a verstak_update that rewrites a body, and when the node type or modes are unclear. Triggers: 'record this', 'write this down', 'add a node', 'create a kriya', 'put it in the graph'. Needs the verstak_* tools.",
   },
-  "align-delegation": {
+  "collaborate-delegation": {
     source: "references",
     description:
-      "Reference for the align, code-work, autonomous and foreman skills: the delegation doctrine and the subagent role files — the roles, their bodies and satellite entries, the brief and return contracts, the bridge checks. Load when one of those skills points here; not a task of its own.",
+      "Reference for the collaborate, foreman, architect and code-work skills: the home set of subagent role files the bridge lays without a model pin, the nine roles and their returns, the satellite entry and the launch rules. Load when one of those skills points here; not a task of its own.",
   },
-  "align-harness-surfaces": {
+  "door-repo-setup": {
     source: "references",
     description:
-      "Reference for align, autonomous and the delegation roles: where each harness reads instructions and fires automation — Claude Code, Codex, OpenCode, pi — the ritual plugin template, and what to do when a subagent's entry or the bridge does not come up. Load when one of those points here; not a task of its own.",
+      "Reference for the verstak skill: an AGENTS.md and a project gate set up only on the person's direct word — sources in order, no one else's style norms, a compact skeleton, the check before handing over. Load when the door points here; not a task of its own.",
   },
-  "align-hooks": {
+  "establish-mcp-harness-surfaces": {
     source: "references",
     description:
-      "Reference for the align skill: the exact Claude Code hook shapes to project and repair — start, push, merge, memory guard, with their samples. Load when one of those skills points here; not a task of its own.",
+      "Reference for establish-mcp, autonomous and the delegation roles: where each harness reads instructions and fires automation — Claude Code, Codex, OpenCode, pi — the ritual plugin sample, and what to do when a subagent's entry or the bridge does not come up. Load when one of those points here; not a task of its own.",
   },
-  "align-migrations": {
+  "establish-mcp-hooks": {
     source: "references",
     description:
-      "Reference for the align skill: the support boundary and legacy content — a full run below contract 11, legacy content at any contract, the old questionnaire, legacy sections — read whole before the first mutation when align points here; not a task of its own.",
-  },
-  "align-superpowers-interop": {
-    source: "references",
-    description:
-      "Reference for the align skill: the canonical template for interop with the superpowers workflow suite. Load when align points here; not a task of its own.",
+      "Reference for establish-mcp: the exact Claude Code hook shapes of the delivery — start, push, merge, memory guard, the blocking question tool — with their samples, for an older delivery and for reading a repository's own hook. Load when a skill points here; not a task of its own.",
   },
   "establish-mcp-orca": {
     source: "references",
@@ -236,7 +226,7 @@ const SKILLS = {
   "door-start": {
     source: "references",
     description:
-      "Reference for the verstak skill: the mechanics of Start — addresses and the personal slice, the primer, the seat for a watch or a write, alignment, the greeting and hearing. Load when the door's Start points here; not a task of its own.",
+      "Reference for the verstak skill: the mechanics of Start — addresses and the personal slice, the primer, the seat for a watch or a write, the folder's binding, the greeting and hearing. Load when the door's Start points here; not a task of its own.",
   },
   "door-menu": {
     source: "references",
@@ -262,16 +252,6 @@ const SKILLS = {
     source: "references",
     description:
       "Reference for the writing and reconcile skills: the three mode axes — self-check, patterns, cell words, moves. Load when a skill points here; not a task of its own.",
-  },
-  "agents-template": {
-    source: "templates",
-    description:
-      "Template for the align skill: the AGENTS.md file align fills for a repository, verbatim inside a fence. Load when align points here; not a task of its own.",
-  },
-  "reality-template": {
-    source: "templates",
-    description:
-      "Template for the align skill: the REALITY.md file align fills for a repository, verbatim inside a fence. Load when align points here; not a task of its own.",
   },
 };
 
@@ -326,7 +306,7 @@ const STEMS = new Set(
 );
 
 // Applies fn to the text outside fenced blocks: a fence is a verbatim artifact
-// (a hook, a role body align installs) and keeps its bytes.
+// (a hook, a role body the bridge installs) and keeps its bytes.
 function outsideFences(text, fn) {
   const parts = text.split(/^(?=[ \t]*(?:```|~~~))/m);
   let fenced = false;

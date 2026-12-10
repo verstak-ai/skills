@@ -1,11 +1,11 @@
 ---
 name: autonomous
-description: "The agent's own watch cycle in an aligned repository: work only on a signal — the user's word, an agent's message, a vimarsha posed to the role, an event in reality — one piece of work to handover, dependants addressed, the next wake armed. Triggers: 'stand watch', 'you're on duty', 'work on your own', 'take it to merge'; an autonomous session start with an agent role in AGENTS.md. Needs the verstak_* tools."
+description: "The agent's own watch cycle in an attached folder: work only on a signal — the user's word, an agent's message, a vimarsha posed to the role, an event in reality — one piece of work to handover, dependants addressed, the next wake armed. Triggers: 'stand watch', 'you're on duty', 'work on your own', 'take it to merge'; an autonomous session start with an agent role in .verstak.yaml. Needs the verstak_* tools."
 ---
 
-# autonomous — the agent's own watch cycle in an aligned repository
+# autonomous — the agent's own watch cycle in an attached folder
 
-**Use when:** a signal reaches the agent role AGENTS.md names — the user's word, an agent's message or `posed_to` vimarsha arriving as a frame, an event in reality (red CI, a watchdog line, a failed probe); an autonomous session starts in an aligned repository; a transformation needs driving; the user says "stand watch", "you're on duty", "work on your own". Work starts only on a signal, never from the inbox alone.
+**Use when:** a signal reaches the agent role the binding (`.verstak.yaml`) names — the user's word, an agent's message or `posed_to` vimarsha arriving as a frame, an event in reality (red CI, a watchdog line, a failed probe); an autonomous session starts in an attached folder; a transformation needs driving; the user says "stand watch", "you're on duty", "work on your own". Work starts only on a signal, never from the inbox alone.
 
 **Grounding:** the watch declares cause and focus, measures the delta, takes one piece of work to handover, addresses dependants and arms the next wake-up. A round changes the graph, code or an observed result; a line on its key reports it. Taking work only on a signal is this delivery's product rule (`verstak`, `Communication`).
 
@@ -45,7 +45,7 @@ Where things live: `verstak`, `Cross-cutting norms`. Taken work lives on nodes (
 
 **Focus**: the role's signals, one transformation (§2b), or one holon. Never guess mode or focus: a named transformation → it; work just shipped → its holon; a live chat, no timers → interactive; else ask in one line. `sleep-poll` needs self-scheduled re-invocation, `channel` whatever the harness listens to the socket with (**collaborate**, `Choosing the watchdog`); neither → interactive.
 
-No agent role (`verstak`'s `Start`) → **align** instead.
+No agent role in the binding or the launch line (`verstak`'s `Start`) → the folder isn't attached: say so and offer **onboarding** (or `prepare --ensure`); don't guess the role.
 
 **Launched with no request and no frame — stand and wait**: seat held, one message to the user — where you stand, and that you take no work without a signal. Exceptions: `door-start`, `Alignment`, and picking up a predecessor's cases by the role and your role's abandoned ones (`Debts at three moments`).
 
@@ -124,7 +124,7 @@ Defect → fix and tests per AGENTS.md's gates; question → **inquiry**; design
 
 **Delegate with a case and a launch line** (`verstak`, `Work goes to subagents`). The brief: `verstak <graph> <role> case #N from <your seat>`, references to what you marked, "Answered when", the reality check with a negative probe, the gates, and a required report of the path read (`#A —sense→ #B`) and what it says against its advice — a report without it goes back. A mismatched restatement means redo; a probe against reality attests the result.
 
-**The subagent's seat**: `door-start`, `A seat for a watch or a write`; the brief names the case, the caller's seat (`@handle:name`) and the role. A `reader` or `recaller` takes no seat. In Claude Code, one seat-taking run per agent file at a time: its runs share a bridge, which the first to finish shuts; OpenCode's plugin gives each child session its own. No seat came up → you write graph and case, no workaround by `connect` or another name; first move: `doctor` (`align-harness-surfaces`, "When a subagent's entry fails").
+**The subagent's seat**: `door-start`, `A seat for a watch or a write`; the brief names the case, the caller's seat (`@handle:name`) and the role. A `reader` or `recaller` takes no seat. In Claude Code, one seat-taking run per agent file at a time: its runs share a bridge, which the first to finish shuts; OpenCode's plugin gives each child session its own. No seat came up → you write graph and case, no workaround by `connect` or another name; first move: `doctor` (`establish-mcp-harness-surfaces`, "When a subagent's entry fails").
 
 **Destructive work needs a granted sanction.** Can I roll it back myself, with the same tool, asking no one? Branch, commit, node — yes. Data reset, migration, `--force`, release, anything leaving the repo — no.
 

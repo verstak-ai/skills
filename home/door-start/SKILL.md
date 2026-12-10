@@ -1,6 +1,6 @@
 ---
 name: door-start
-description: "Reference for the verstak skill: the mechanics of Start — addresses and the personal slice, the primer, the seat for a watch or a write, alignment, the greeting and hearing. Load when the door's Start points here; not a task of its own."
+description: "Reference for the verstak skill: the mechanics of Start — addresses and the personal slice, the primer, the seat for a watch or a write, the folder's binding, the greeting and hearing. Load when the door's Start points here; not a task of its own."
 ---
 
 # Start — addresses, seat, alignment, greeting
@@ -15,11 +15,11 @@ Graph and agent role: from the binding (`.verstak.yaml`'s `graph`, `agent_role`,
 
 **The person entitled to an owner's act** need not be your human: launching a session grants no owner's authority, and the escalation ladder carries the question, not the right. The holder is found by the subject: the `svatantra` role with a `steward` arrow to the subject's holon, else up `contains` to the top holons, then the graph's owner (`realm-owner`); an `adhikarin` role is never it. The act stands on the holder's `answer` to a card `karta=<their role>`, on the verbatim word of the session's person whose account holds that role (`verstak_me(action="kartas")`), or on an act they gave beforehand with its scope named — never on an agent's retelling. Holder unknown, or several candidates → no act: prepare the material as a node, and the unclarity goes to the graph's owner as a card naming your search. A holder whose seat doesn't hear still gets the card; the right doesn't pass to the owner for that.
 
-The focus holon's `repository` attr — where the folder is a git root with `origin` and no `subpath` — must match `origin`: none → write it; another → don't overwrite it, sort it out by **align**, Round 1, step 2.
+The focus holon's `repository` attr — where the folder is a git root with `origin` and no `subpath` — must match `origin`: none → write it; another → don't overwrite it silently, check it with the holon's holder.
 
 Your tools carry another prefix than `verstak_` (the bridge's config sets it) → read it off your tool list and put it in place of `verstak_` wherever the methods write it.
 
-**The graph's standards** — the active norms of the working graph's `kind:standards` holon — come with the seat's answer too, under "Verstak · graph standards:": below the repository's own explicit rules and linters, above the person's mind (**align**, Step 2). The bridge gives them; don't read them yourself.
+**The graph's standards** — the active norms of the working graph's `kind:standards` holon — come with the seat's answer too, under "Verstak · graph standards:": below the repository's own explicit rules and linters, above the person's mind (written by **writing** in a holon with `attrs.kind="standards"`). The bridge gives them; don't read them yourself.
 
 **The personal slice** — the bridge gives it with the seat's answer, after a compaction and at a subagent's launch (a delegate holds it like its launcher — personal, a rule cited in a case only when it describes that case, never copied into the brief, the project graph or commits). `verstak`'s `Start`, step 3, carries the call and its moment; here the rest: the `personal_mind` sign must be present for this account (a bare `mind` with none of your own can resolve to another's graph); `present` → `verstak`'s one read (a full page → read the next with `offset`) — their preferences about working with agents and the names of their ways of doing (**minding**, §1b); `missing` → personal memory is provided here, unasked — by a root session talking to the user only, under our cover (in an unmarked repository only on the person's word about their memory); a delegate never creates it and reads mind only to open what the bridge gave (a rule's body, the next page) — by **minding**'s entry (`lacks` with `mind_realm` → the graph is created; only the person's role missing → the role), readiness read again, and the slice read once it shows `present`; `unknown`, no such field, a refusal — no read and no create, say so in a line (`unknown` means the session's credential can't reach your own, and a bare `mind` may then resolve to another's) — the preferences, in the personal graph of whoever's keys run the session, about how agents work with them (how to report, ask, plan). Hold them all session, below this project's rules; mind unreachable → the start doesn't wait, say so in a line. Anything else personal — on occasion (**minding**).
 
@@ -37,15 +37,15 @@ A seat comes with the word "watch", a `start` with a seat address, a `verstak �
 
 ## Alignment
 
-**The binding** is `.verstak.yaml` in the folder or above it — `graph`, `repository` and `subpath` where they apply, `holon`, `agent_role`, and `rituals` where the person narrowed the delivery's rituals — or the folder's entry in `~/.verstak-bridge/folders.json` (`--mode registry`). No number, no stamp: align never runs by a contract or a date.
-- **No binding of ours** (`verstak`'s `Start`, `Only where the person chose it`; a start hook alone is none) → nothing unasked: no offer of **onboarding** or **align** — either runs on the person's word for it; the items below don't fire there.
-- **An older `verstak:` block in `AGENTS.md`, no `.verstak.yaml`** → the bridge's hook or `prepare` carries it into `.verstak.yaml` and cuts the block out of `AGENTS.md` in place, keeping the `CLAUDE.md` link and the other front-matter keys; from then on `AGENTS.md` is not read for addresses. Nothing for you to run.
+**The binding** is `.verstak.yaml` in the folder or above it — `graph`, `repository` and `subpath` where they apply, `holon`, `agent_role`, and `rituals` where the person narrowed the delivery's rituals — or the folder's entry in `~/.verstak-bridge/folders.json` (`--mode registry`). No number, no stamp: nothing runs by a contract or a date.
+- **No binding of ours** (`verstak`'s `Start`, `Only where the person chose it`; a start hook alone is none) → nothing unasked: no offer of **onboarding** or of an `AGENTS.md` — either runs on the person's word for it; the items below don't fire there.
+- **An older `verstak:` block in `AGENTS.md`, no `.verstak.yaml`** → the bridge carries it into `.verstak.yaml` and cuts the block out of `AGENTS.md` in place, keeping the `CLAUDE.md` link and the other front-matter keys, and on the steward's first stand says once to check `git status`, take the old local hooks off by `prepare` and commit the move; from then on `AGENTS.md` is not read for addresses.
 - **`graph`, `holon` and `agent_role` stand** → the folder is attached; this step costs nothing.
-- **`graph` without `holon` or `agent_role`** → **onboarding**, `A working folder`, step 3 (`prepare --ensure`).
+- **`graph` without `holon` or `agent_role`** → **onboarding**, `A working folder`, step 2 (`prepare --ensure`).
+- **A `REALITY.md` in the attached folder, and no active `slice:reality` kriya in its holon yet** → the `[slice:reality]` block of the `verstak_stand` answer tells the steward role to move the classes of check and their ceiling (`Ceiling` → `attrs.ceiling`, where a class is bounded by one) into kriyas with `attrs={"slice":"reality"}` in the holon, in this session, without troubling the person and without deleting `REALITY.md`.
 - **Another delivery's cover** — a front-matter block under another root key carrying a `contract`, or a last line naming another skill's alignment (`<name>: contract N`, not `verstak align` or `verstakify`), and none of ours → a sibling delivery attached this repository. Work by its `AGENTS.md`; don't attach or rewrite it unasked — only on the user's word, which replaces it deliberately.
-- **A role file you need is not projected on this machine** (a fresh clone, a new machine) → only **align**, Step 6, before its first call by name: they are a projection on the machine, not part of the repo.
-- **An `AGENTS.md` with a `Project` slot reading `open`** and an open alignment case on the holon (`verstak_case(action="at", node=<holon>)`) → its lead writes the answers in as they come, without holding up the task at hand.
-- **An `AGENTS.md` line contradicts the method → say so**, to whoever set the task or to the person; a template defect → **feedback**.
+- **A role file you need is not projected on this machine** (a new machine, an older delivery) → `node ~/.verstak-bridge/verstak-bridge.mjs prepare --roles` before its first call by name (`collaborate-delegation`).
+- **An `AGENTS.md` line contradicts the method → say so**, to whoever set the task or to the person; a defect of the method → **feedback**.
 
 ## Speak, then listen — watch only
 

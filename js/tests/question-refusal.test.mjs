@@ -176,18 +176,6 @@ test("the refusal's words send the question to a case's ask card, in English", (
   assert.doesNotMatch(w, /["'`$\\]/);
 });
 
-test("the template's AGENTS.md line names both tools and the case ask card", () => {
-  const t = readFileSync(join(REPO, "skills/verstak/templates/agents-template.md"), "utf8");
-  const line = t.split("\n").find((l) => l.includes("AskUserQuestion"));
-  assert.ok(line, "no line names AskUserQuestion");
-  assert.match(line, /`question` \(OpenCode\)/);
-  assert.match(line, /`AskUserQuestion` \(Claude Code\)/);
-  assert.match(line, /`ask` card/);
-  assert.match(line, /permissions\.deny/);
-  assert.match(line, /\.opencode\/opencode\.json/);
-  assert.match(line, /plugin/);
-});
-
 test("the support boundary: 11 stays the lowest, 16 the last contract align wrote", () => {
   assert.deepEqual(CONTRACT_SUPPORT, { minimum: 11, target: 16 });
 });

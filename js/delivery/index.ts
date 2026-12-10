@@ -63,6 +63,7 @@ export {
   TOOL_PREFIX,
 } from "./protocol.ts";
 export { QUESTION_SCOPE } from "./questions.ts";
+export { ROLES, type RoleSpec } from "./roles.ts";
 export { SPAWNED_FOR_ENV, spawnedForSchema } from "./spawned-for.ts";
 export { BUILD_MARK, CHANNEL_MARK, VERSION } from "./version.ts";
 export { ABSORB, type AbsorbWords } from "./words/absorb.ts";
@@ -75,6 +76,7 @@ export { CHANNEL, type ChannelWords } from "./words/channel.ts";
 export { CLI, type CliWords } from "./words/cli.ts";
 export { COMPACTION, type CompactionWords } from "./words/compaction.ts";
 export { CONTRACT_WORDS, type ContractWords } from "./words/contract.ts";
+export { COVER_MIGRATE, type CoverMigrateWords } from "./words/covermigrate.ts";
 export { DEAF, type DeafWords } from "./words/deaf.ts";
 export { DIRECT_READ_WORD, type DirectReadWords } from "./words/direct-reads.ts";
 export { DOCTOR, type DoctorWords } from "./words/doctor.ts";
