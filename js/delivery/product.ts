@@ -37,6 +37,18 @@ export const BRIDGE_FILE = `${BRIDGE_NAME}.mjs`;
  */
 export const DSH_PROFILE: string | null = null;
 /** The OpenCode plugin in the delivery (beside the bridge) and its copy's name in OpenCode's `plugins/`. */
+/**
+ * The delivery's pi extension in `extensions/` of its root — the set's pi git package and a working
+ * copy: the orchestrator raises pi without a window by it (`-e`) when the description names no
+ * `extension` (graph @nks/nks-dev, node #12904).
+ */
+export const PI_EXTENSION_FILE = `${PRODUCT}.js`;
+/**
+ * The Codex config key carrying the orchestrator's launch mark (`-c <key>="<mark>"`, #12904):
+ * Codex takes an unknown key silently (observed on 0.153.4), and the whole token in argv proves its
+ * own process after a daemon change.
+ */
+export const RUN_MARK_KEY = `${PRODUCT}_run`;
 export const PLUGIN_FILE = "opencode-plugin.js";
 export const PLUGIN_COPY_FILE = `${PRODUCT}.js`;
 /**

@@ -1,0 +1,71 @@
+// The seat a headless run's own process registered (graph @nks/nks-dev, node #12904): the tape's
+// pair spawned_for names a seat, but another seat may register with the same pair — so a claimed
+// seat becomes the run's only when a live session of this daemon whose bridge lies in the run's
+// own proven process tree holds it. Then it is the row's `standing_id`, with the composition the
+// tape gave it; a claim never so held gets no stop order and is no seat of the run. The process,
+// its tree and the holders in it are read as pairs (orchestra-proc-state.ts,
+// orchestra-tree-holders.ts): the tree is taken only when its root is the run's very process, a
+// holder is in it only by its bridge's pair and where the holders read before and after the tree
+// agree, and a reading that is unknown binds nothing — the reason stands, the next pass reads.
+import { isHeadless } from "./orchestra-headless.ts";
+import { runProcess } from "./orchestra-own-proof.ts";
+import { PROC_IO, type ProcIo } from "./orchestra-proc-state.ts";
+import type { SeatHolder } from "./orchestra-reap-held.ts";
+import type { Run } from "./orchestra-runs.ts";
+import { treeHolders } from "./orchestra-tree-holders.ts";
+
+/** The states a headless row's seat is bound in. */
+export const OPEN = new Set<Run["state"]>(["launched", "no_seat", "refused", "raised", "stopping"]);
+
+/** Bind each headless run's claimed seat held by a bridge of its own tree. True — a row moved. */
+export async function bindOwnSeats(
+  runs: Record<string, Run>,
+  holders?: () => SeatHolder[],
+  io: ProcIo = PROC_IO,
+): Promise<boolean> {
+  let moved = false;
+  for (const r of Object.values(runs)) {
+    const claims = r.seat_claims;
+    const d = r.dsh;
+    if (!claims || !d || !isHeadless(r.harness) || !OPEN.has(r.state) || !holders) continue;
+    const unknown = (why: string): void => {
+      d.bind_unknown = why;
+      moved = true;
+    };
+    const now = await runProcess(r, io);
+    if ("unknown" in now) {
+      unknown(`process_unknown ${now.unknown}`);
+      continue;
+    }
+    if (!("alive" in now)) continue;
+    const th = await treeHolders(now.alive, holders, io);
+    if ("unknown" in th) unknown(th.unknown);
+    if (!("tree" in th)) continue;
+    const held = th.held.find((h) => h.ids?.some((id) => !!id && !!claims[id]));
+    const seat = held?.ids?.find((id) => !!id && !!claims[id]);
+    if (!held || !seat) continue;
+    bindSeat(r, seat);
+    moved = true;
+  }
+  return moved;
+}
+
+/** The seat becomes the run's: its claim's composition, if the tape gave one, moves onto the
+ * row; every other claim goes (orchestra-register-bind.ts binds the same way at registration).
+ * Only a row still open takes a seat — an ended row stays ended, never raised again by a late
+ * binding. False — not bound. */
+export function bindSeat(r: Run, seat: string): boolean {
+  if (!OPEN.has(r.state)) return false;
+  const claim = r.seat_claims?.[seat];
+  r.standing_id = seat;
+  if (claim) {
+    const { n, rooms, sat, idle_due } = claim;
+    Object.assign(r, { n, rooms, ...(sat ? { sat } : {}) });
+    if (idle_due) r.idle_due = true;
+    else delete r.idle_due;
+  }
+  delete r.seat_claims;
+  if (r.dsh) delete r.dsh.bind_unknown;
+  if (r.state !== "raised" && r.state !== "stopping") r.state = "raised";
+  return true;
+}

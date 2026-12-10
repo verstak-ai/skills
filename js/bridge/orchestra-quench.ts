@@ -12,6 +12,7 @@ import { ORCHESTRA, type OrchestraWords } from "../delivery/index.ts";
 import { type StopAnswer, stopStanding } from "../shared/api/places.ts";
 import { words } from "../shared/lang.ts";
 import { signalRun } from "./orchestra-dsh-reinvite.ts";
+import { isHeadless } from "./orchestra-headless.ts";
 import type { Run } from "./orchestra-runs.ts";
 import { markEndedSeats } from "./orchestra-seat-end.ts";
 import { RAISE_WINDOW_MS } from "./orchestra-window.ts";
@@ -38,32 +39,49 @@ function runOf(realm: string, s: Signal, runs: Record<string, Run>): Run | null 
   return signalRun(realm, room, invite, runs);
 }
 
-/** Fold one realm's tape into the registry: seats found, compositions at their greatest n. */
+/** Fold one realm's tape into the registry: seats found, compositions at their greatest n. A
+ * headless run's seat is not taken from the pair alone (#12904): another seat may register with
+ * the same spawned_for, so a seat not yet bound is a claim — its composition kept apart — until
+ * a bridge of the run's own process tree is seen holding it (orchestra-headless-seat.ts). */
 export function foldTape(realm: string, tape: Signal[], runs: Record<string, Run>): void {
   for (const s of tape) {
     const run = runOf(realm, s, runs);
     if (!run || run.state === "ended") continue;
     const seat = idOf(s.standing) ?? idOf(s.standing_id);
-    if (seat) run.standing_id = seat;
-    // A seat with our spawned_for is ours, whatever the launch's own outcome said.
-    if (run.state === "launched" || run.state === "no_seat" || run.state === "refused")
-      run.state = "raised";
-    const n = Number(s.n);
-    const idle = s.cause === "idle_due" || s.cause === "idle_warned";
-    if (Number.isFinite(n) && run.n !== undefined && n < run.n) continue;
-    // Any signal after idle_due — a membership or a fresh warning — means the count restarted.
-    if (s.cause === "idle_due") run.idle_due = true;
-    else delete run.idle_due;
-    if (!Number.isFinite(n)) continue;
-    run.n = n;
-    if (idle) {
-      // Idleness is an empty composition: a seat seen first by it has no rooms.
-      run.rooms ??= 0;
-      continue;
+    let at: Composition = run;
+    // A row without its process recorded (a daemon gone between the tree and the launch) has
+    // no tree to prove a seat by: its seats stay claims, none bound, none stopped.
+    if (seat && isHeadless(run.harness) && seat !== run.standing_id) {
+      run.seat_claims ??= {};
+      at = run.seat_claims[seat] ??= {};
+    } else {
+      if (seat) run.standing_id = seat;
+      // A seat with our spawned_for is ours, whatever the launch's own outcome said.
+      if (run.state === "launched" || run.state === "no_seat" || run.state === "refused")
+        run.state = "raised";
     }
-    run.rooms = Array.isArray(s.rooms) ? s.rooms.length : 0;
-    if (run.rooms > 0) run.sat = true;
+    foldComposition(at, s);
   }
+}
+
+type Composition = Pick<Run, "n" | "rooms" | "sat" | "idle_due">;
+
+function foldComposition(at: Composition, s: Signal): void {
+  const n = Number(s.n);
+  const idle = s.cause === "idle_due" || s.cause === "idle_warned";
+  if (Number.isFinite(n) && at.n !== undefined && n < at.n) return;
+  // Any signal after idle_due — a membership or a fresh warning — means the count restarted.
+  if (s.cause === "idle_due") at.idle_due = true;
+  else delete at.idle_due;
+  if (!Number.isFinite(n)) return;
+  at.n = n;
+  if (idle) {
+    // Idleness is an empty composition: a seat seen first by it has no rooms.
+    at.rooms ??= 0;
+    return;
+  }
+  at.rooms = Array.isArray(s.rooms) ? s.rooms.length : 0;
+  if (at.rooms > 0) at.sat = true;
 }
 
 async function order(base: string, token: string, r: Run, key: string) {

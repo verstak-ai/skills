@@ -1,10 +1,11 @@
-// Antigravity (agy) lifecycle hook — standalone small bundle (graph @nks/nks-dev, node #11537).
-// Registered in agy-plugin/hooks.json on fail-open events only: PreInvocation, PostInvocation, Stop.
-// Never talks to the network, never spawns a daemon, never blocks a turn: absent daemon -> exit 0.
+// Antigravity (agy) lifecycle hook — standalone small bundle (graph @nks/nks-dev, nodes #11537,
+// #12882, #12883). Registered in agy-plugin/hooks.json for SessionStart, PreToolUse (ask_question),
+// PreInvocation, PostInvocation and Stop. Delegates over the local seam socket to the machine
+// daemon, with local offline evaluation when the daemon is cold or idle.
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-import { envName, HOME_DIR } from "../delivery/index.ts";
+import { envName, HOME_DIR } from "../delivery/product.ts";
 import {
   advanceTranscript,
   agyCursorDir,
@@ -12,13 +13,14 @@ import {
   readAgyCursor,
   writeAgyCursor,
 } from "../shared/agy-cursor.ts";
-import { usageParamsOf } from "../shared/agy-transcript.ts";
-import { type SeamHookRequest, type SeamHookResponse } from "../shared/seam.ts";
+import { type CompletedShellCall, usageParamsOf } from "../shared/agy-transcript.ts";
+import { evaluateLifecycleCore } from "../shared/lifecycle-core.ts";
+import { type SeamHookRequest, type SeamLifecycleHookRequest } from "../shared/seam.ts";
 import { seamSocketPath } from "../shared/seam-entrance.ts";
 import { sendHook } from "../shared/seam-hook-client.ts";
 import { VERSION } from "../shared/version.ts";
 
-type AgyEvent = "PreInvocation" | "PostInvocation" | "Stop";
+type AgyEvent = "SessionStart" | "PreToolUse" | "PreInvocation" | "PostInvocation" | "Stop";
 
 const SOCKET_TIMEOUT_MS = Number(process.env[envName("AGY_HOOK_TIMEOUT_MS")]) || 300;
 const HOOK_BUILD = `v${VERSION}+agy-hook`;
@@ -26,28 +28,42 @@ const HOOK_BUILD = `v${VERSION}+agy-hook`;
 interface HookInput {
   conversationId?: string;
   cwd?: string;
+  workspacePaths?: string[];
   hookEventName?: string;
   modelName?: string;
   terminationReason?: string;
   transcriptPath?: string;
+  toolCall?: { id?: string; name?: string; args?: Record<string, unknown> };
 }
 
 const passThrough = (event: AgyEvent): Record<string, unknown> =>
-  event === "Stop" ? { decision: "stop" } : { injectSteps: [], terminationBehavior: "" };
+  event === "Stop"
+    ? { decision: "stop" }
+    : event === "PreToolUse"
+      ? { decision: "allow" }
+      : event === "SessionStart"
+        ? { injectSteps: [] }
+        : { injectSteps: [], terminationBehavior: "" };
 
 const resolveEvent = (arg: string | undefined, input: HookInput): AgyEvent => {
   const raw = arg || input.hookEventName || "";
-  return raw === "PreInvocation" || raw === "PostInvocation" || raw === "Stop"
+  return raw === "SessionStart" ||
+    raw === "PreToolUse" ||
+    raw === "PreInvocation" ||
+    raw === "PostInvocation" ||
+    raw === "Stop"
     ? raw
     : "PostInvocation";
 };
 
-const sendToDaemon = (
-  socketPath: string,
-  cwd: string,
-  req: SeamHookRequest,
-): Promise<SeamHookResponse | null> =>
-  sendHook(socketPath, cwd, HOOK_BUILD, req, SOCKET_TIMEOUT_MS);
+function resolveHookCwd(input: HookInput): string {
+  if (typeof input.cwd === "string" && input.cwd.trim()) return input.cwd.trim();
+  const clean = (input.workspacePaths ?? []).filter(
+    (p): p is string => typeof p === "string" && !!p.trim(),
+  );
+  const primary = clean.find((p) => !p.includes("/.bb/thread-storage/")) ?? clean[0];
+  return primary ? primary.trim() : process.cwd();
+}
 
 async function readStdin(): Promise<HookInput> {
   const chunks: Buffer[] = [];
@@ -64,44 +80,94 @@ async function main(): Promise<void> {
   const input = await readStdin();
   const event = resolveEvent(process.argv[2], input);
   const fallback = passThrough(event);
+  const out = (v: unknown) => process.stdout.write(JSON.stringify(v));
   try {
     const conv = typeof input.conversationId === "string" ? input.conversationId.trim() : "";
-    if (!conv) return void process.stdout.write(JSON.stringify(fallback));
     const authDir = process.env[envName("BRIDGE_AUTH_DIR")] || join(homedir(), HOME_DIR);
-    const cwd = typeof input.cwd === "string" && input.cwd ? input.cwd : process.cwd();
-    const file = agyCursorPath(authDir, conv);
-    const prev = readAgyCursor(file);
-    let standingRefs = prev?.standing_refs?.length ? prev.standing_refs : undefined;
+    const cwd = resolveHookCwd(input);
+    const hasExplicitTarget = Boolean(
+      (typeof input.cwd === "string" && input.cwd.trim()) ||
+      (Array.isArray(input.workspacePaths) && input.workspacePaths.length > 0),
+    );
+    if (!conv && event !== "PreToolUse" && event !== "SessionStart") return void out(fallback);
+
+    let standingRefs: { id: string; gen: string }[] | undefined;
     let usage: Record<string, unknown> | undefined;
-    if (
-      (event === "PostInvocation" || event === "Stop") &&
-      typeof input.transcriptPath === "string" &&
-      input.transcriptPath
-    ) {
-      const next = advanceTranscript(input.transcriptPath, prev);
-      if (!prev || next.offset !== prev.offset) writeAgyCursor(file, agyCursorDir(authDir), next);
-      standingRefs = next.standing_refs.length ? next.standing_refs : undefined;
-      usage = usageParamsOf(next, input.modelName) ?? undefined;
+    const completedCmds: CompletedShellCall[] = [];
+    if (conv) {
+      const file = agyCursorPath(authDir, conv);
+      const prev = readAgyCursor(file);
+      standingRefs = prev?.standing_refs?.length ? prev.standing_refs : undefined;
+      if ((event === "PostInvocation" || event === "Stop") && input.transcriptPath) {
+        const next = advanceTranscript(input.transcriptPath, prev, completedCmds);
+        if (!prev || next.offset !== prev.offset) writeAgyCursor(file, agyCursorDir(authDir), next);
+        standingRefs = next.standing_refs.length ? next.standing_refs : undefined;
+        usage = usageParamsOf(next, input.modelName) ?? undefined;
+      }
     }
-    const reason = typeof input.terminationReason === "string" ? input.terminationReason : "";
-    const reply = await sendToDaemon(seamSocketPath(authDir), cwd, {
+
+    const lang = process.env[envName("BRIDGE_LANG")];
+    const req: SeamHookRequest = {
       harness: "antigravity",
       event,
       conversation_id: conv,
+      cwd,
+      ...(lang ? { lang } : {}),
+      ...(typeof input.toolCall?.name === "string" ? { tool_name: input.toolCall.name } : {}),
+      ...(input.toolCall?.args && typeof input.toolCall.args === "object"
+        ? { tool_input: input.toolCall.args }
+        : {}),
+      ...(completedCmds.length ? { shell_calls: completedCmds } : {}),
       ...(standingRefs ? { standing_refs: standingRefs } : {}),
       ...(usage ? { usage } : {}),
-      ...(event === "Stop" && reason ? { termination_reason: reason } : {}),
-    });
-    const out =
-      event === "PreInvocation" && reply?.stop?.text
+      ...(event === "Stop" && input.terminationReason
+        ? { termination_reason: input.terminationReason }
+        : {}),
+    };
+
+    const daemonReply = await sendHook(
+      seamSocketPath(authDir),
+      cwd,
+      HOOK_BUILD,
+      req,
+      SOCKET_TIMEOUT_MS,
+    );
+    const canEvalOffline =
+      hasExplicitTarget &&
+      (event === "SessionStart" ||
+        event === "PreToolUse" ||
+        (event === "PostInvocation" && completedCmds.length > 0));
+    const reply = daemonReply?.evaluated
+      ? daemonReply
+      : canEvalOffline
         ? {
-            injectSteps: [{ errorMessage: { userMessage: reply.stop.text } }],
-            terminationBehavior: "terminate",
+            ...daemonReply,
+            ...(evaluateLifecycleCore(req as SeamLifecycleHookRequest, { authDir }) ?? {}),
           }
-        : fallback;
-    process.stdout.write(JSON.stringify(out));
+        : daemonReply;
+
+    if (event === "PreToolUse") {
+      return void out(
+        reply?.decision === "deny"
+          ? { decision: "deny", ...(reply.reason ? { reason: reply.reason } : {}) }
+          : { decision: "allow" },
+      );
+    }
+    const sysSteps = (msgs?: string[]) =>
+      (msgs ?? []).map((m) => ({ systemMessage: { systemMessage: m } }));
+    if (event === "SessionStart") return void out({ injectSteps: sysSteps(reply?.messages) });
+    if (event === "PreInvocation" && reply?.stop?.text) {
+      return void out({
+        injectSteps: [{ errorMessage: { userMessage: reply.stop.text } }],
+        terminationBehavior: "terminate",
+      });
+    }
+    if (event === "PostInvocation" && reply?.messages?.length) {
+      return void out({ injectSteps: sysSteps(reply.messages), terminationBehavior: "" });
+    }
+    out(fallback);
   } catch {
-    process.stdout.write(JSON.stringify(fallback));
+    out(fallback);
   }
 }
 

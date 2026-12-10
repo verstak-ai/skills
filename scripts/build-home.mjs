@@ -85,7 +85,7 @@ const SKILLS = {
     description:
       "Lead a person with no working graph to working on their own, one step at a time: read the readiness signs from data, offer one step, do it with them, say the result and what it means, read again. Starts from the window's onboarding progress or the bot's button after sign-in, or on the person's word. Triggers: 'onboarding', 'start onboarding', 'help me get started', 'I don't know where to start', 'where do I begin', 'redo onboarding'. Not for a person who already works in their graph — help with their task instead. Needs the verstak_* tools.",
     rewrites: [
-      ["from the door's Survey or from `methods/align.md`, without a separate call", "at session start or from the window's or bot's onboarding button, without a separate call"],
+      ["from the door's Survey or from `methods/align.md` on a folder not yet attached, without a separate call", "at session start or from the window's or bot's onboarding button, without a separate call"],
       ["help on the material that exists (`methods/entry.md`, then the method the task needs).", `help on the material that exists: ${READ_THE_GRAPH}.`],
       ["restore access (`methods/establish-mcp.md`) and read again", "say the read failed and read again"],
       ["; from then on the door's seat rule holds.", "."],
@@ -275,15 +275,6 @@ const SKILLS = {
   },
 };
 
-// The door's contract number, which align, entry and the door read off the
-// description, carried into the home description from the plugin's own; its
-// align command is the plugin's, so it stays behind.
-const CONTRACT = (() => {
-  const m = /AGENTS\.md CONTRACT: \d+/.exec(readFileSync(join(root, "skills", "verstak", "SKILL.md"), "utf8"));
-  if (!m) throw new Error("skills/verstak/SKILL.md: the description names no AGENTS.md CONTRACT");
-  return m[0];
-})();
-SKILLS.verstak.description += ` ${CONTRACT}.`;
 
 const SOURCE_DIR = {
   door: join(root, "skills", "verstak"),

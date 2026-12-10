@@ -3,20 +3,13 @@
 // `bin` (the dsh binary, else `dsh` on the daemon's PATH) and `patch` (the delivery's profile
 // patch, else the flat install's establish-mcp/references/dsh-profile.yml). dsh 0.2.2-rc.1 has
 // no --model: the model `provider/model` rides a second patch overriding agent-default-model.
-import {
-  accessSync,
-  constants,
-  existsSync,
-  mkdirSync,
-  realpathSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { delimiter, isAbsolute, join } from "node:path";
+import { isAbsolute, join } from "node:path";
 
 import { BRIDGE_SKILL, DSH_PROFILE } from "../delivery/index.ts";
 import { seamRunDir } from "../shared/seam-entrance.ts";
+import { binOf } from "./orchestra-bin.ts";
 
 export interface DshSpec {
   bin: string | null;
@@ -36,28 +29,11 @@ export function parseDsh(offer: Record<string, unknown>): DshSpec | null {
   return { bin, patch };
 }
 
-const runnable = (p: string): boolean => {
-  try {
-    accessSync(p, constants.X_OK);
-    return statSync(p).isFile();
-  } catch {
-    return false;
-  }
-};
-
 /** The binary and the patch as they lie on this machine, or the refusal's code. */
 export function dshReady(
   spec: DshSpec,
 ): { bin: string; patch: string } | { code: "dsh_missing" | "dsh_patch_missing" } {
-  const bin = spec.bin
-    ? runnable(spec.bin)
-      ? spec.bin
-      : null
-    : ((process.env.PATH ?? "")
-        .split(delimiter)
-        .filter(Boolean)
-        .map((d) => join(d, "dsh"))
-        .find(runnable) ?? null);
+  const bin = binOf(spec.bin, "dsh");
   if (!bin) return { code: "dsh_missing" };
   // The delivery's own profile when the description names none; a delivery without one requires it.
   const patch =
@@ -79,9 +55,10 @@ export function modelPatch(model: string): string | null {
   );
 }
 
-/** The run's private files beside the registry, never in the agent's tree. */
-export function dshFiles(authDir: string, operation: string) {
-  const dir = join(seamRunDir(authDir), "dsh");
+/** The run's private files beside the registry, never in the agent's tree: one directory per
+ * harness the bridge raises itself (dsh, and the headless ones, #12904). */
+export function ownFiles(authDir: string, harness: string, operation: string) {
+  const dir = join(seamRunDir(authDir), harness);
   return {
     dir,
     model: join(dir, `${operation}.model.yml`),
@@ -89,6 +66,8 @@ export function dshFiles(authDir: string, operation: string) {
     stderr: join(dir, `${operation}.stderr`),
   };
 }
+
+export const dshFiles = (authDir: string, operation: string) => ownFiles(authDir, "dsh", operation);
 
 export function writeModelPatch(path: string, dir: string, text: string): void {
   mkdirSync(dir, { recursive: true, mode: 0o700 });

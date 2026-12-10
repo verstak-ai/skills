@@ -1,16 +1,26 @@
 import type { ExecSpec } from "./exec-spec.ts";
 import type { ClonePolicy } from "./orchestra-clone.ts";
 import type { DshSpec } from "./orchestra-dsh.ts";
+import type { HeadlessSpec } from "./orchestra-headless-types.ts";
 
 export type Adapter = "orca" | "bridge";
 /** The adapter each known harness is raised by; a harness of the other one is refused. */
-export const HARNESS_ADAPTER: Record<string, Adapter> = { opencode: "orca", dsh: "bridge" };
+export const HARNESS_ADAPTER: Record<string, Adapter> = {
+  opencode: "orca",
+  dsh: "bridge",
+  pi: "bridge",
+  claude: "bridge",
+  codex: "bridge",
+  agy: "bridge",
+};
 
 export interface HarnessOffer {
   models: string[];
   exec?: ExecSpec;
   /** The harness `dsh` of an adapter-bridge description: raised by the bridge itself (#10777). */
   dsh?: DshSpec;
+  /** A headless harness of an adapter-bridge description — pi, claude (#12904). */
+  headless?: HeadlessSpec;
 }
 export interface Launcher {
   launcher: string;

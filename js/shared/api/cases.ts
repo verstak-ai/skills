@@ -65,6 +65,29 @@ export function takeInvite(
   );
 }
 
+/** The call refused: the case, the invite's number, the orchestrator's own code. */
+export interface RefuseBody extends TakeBody {
+  reason: string;
+}
+
+/**
+ * POST /cases/v1/realms/{realm}/invites/refuse — the machine's account names its raise refusal
+ * in the call's case (#12929): 201 a new entry, 200 the same code by the same account again.
+ */
+export function refuseInvite(
+  base: string,
+  realm: string,
+  body: RefuseBody,
+  init: Init,
+): Promise<Answer<TakeAnswer>> {
+  return ask(
+    `${areaRoot(base, "cases")}/realms/${encodeURIComponent(realm)}/invites/refuse`,
+    "POST",
+    init,
+    body,
+  );
+}
+
 /** A case's lifecycle as the contract's RoomView words it. */
 export type CaseLifecycle = "open" | "closing" | "closed" | "abandoned";
 

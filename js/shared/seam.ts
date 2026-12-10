@@ -107,12 +107,39 @@ export interface SeamSessionHookRequest {
   ancestors: number[];
 }
 
-export type SeamHookRequest = SeamAgyHookRequest | SeamSessionHookRequest;
+export type SeamHookRequest =
+  SeamAgyHookRequest | SeamSessionHookRequest | SeamLifecycleHookRequest;
+
+export interface SeamLifecycleHookRequest {
+  harness: "claude-code" | "antigravity" | "opencode";
+  event:
+    "SessionStart" | "PreToolUse" | "PostToolUse" | "PreInvocation" | "PostInvocation" | "Stop";
+  cwd?: string;
+  lang?: string;
+  source?: string;
+  tool_name?: string;
+  tool_input?: Record<string, unknown>;
+  shell_calls?: { command: string; output: string; exit?: number | null }[];
+  transcript_path?: string;
+  stop_hook_active?: boolean;
+  continuation_active?: boolean;
+  session_id?: string;
+  ancestors?: number[];
+  conversation_id?: string;
+  standing_refs?: SeamHookRef[];
+  usage?: Record<string, unknown>;
+  termination_reason?: string;
+}
 
 export interface SeamAgyHookRequest {
   harness: "antigravity";
-  event: "PreInvocation" | "PostInvocation" | "Stop";
+  event: "SessionStart" | "PreToolUse" | "PreInvocation" | "PostInvocation" | "Stop";
   conversation_id: string;
+  cwd?: string;
+  lang?: string;
+  tool_name?: string;
+  tool_input?: Record<string, unknown>;
+  shell_calls?: { command: string; output: string; exit?: number | null }[];
   /** Seat life + holder generation pairs observed strictly in this conversation's own stand answers, newest first. */
   standing_refs?: SeamHookRef[];
   /** Usage snapshot parsed from the conversation transcript. */
@@ -133,6 +160,16 @@ export interface SeamHookResponse {
     order?: string;
     text: string;
   };
+  /** True when the daemon evaluated lifecycle rituals/guards (absent on pre-lifecycle daemons). */
+  evaluated?: boolean;
+  /** Permission decision for PreToolUse ("allow" | "deny"). */
+  decision?: "allow" | "deny";
+  /** Refusal reason when decision === "deny". */
+  reason?: string;
+  /** Additional context lines to inject into the session or turn. */
+  messages?: string[];
+  /** System warning message for Stop / turn-end notice. */
+  system_message?: string;
 }
 
 export interface SeamWelcome {

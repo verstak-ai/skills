@@ -6,11 +6,14 @@
 // out keeps silent. A repository keeping a rituals plugin
 // of its own hears only that one — the delivery keeps silent there until the transition.
 import { PREPARE } from "../delivery/index.ts";
+import { backfillLocalOrigin } from "../shared/binding.ts";
 import { repoContractWarning } from "../shared/covercontract.ts";
 import { wordsIn } from "../shared/lang.ts";
 import { inLocalMemory } from "../shared/memorypath.ts";
+import { repoRoot } from "../shared/reposigns.ts";
 import { shellNotes } from "../shared/ritenotes.ts";
 import { ownRitualsPlugin, ritualCover, startWord } from "../shared/ritualcover.ts";
+import { pushed } from "../shared/ritualjudge.ts";
 import { TURN_RITE } from "../shared/turnend.ts";
 import { sessionDirectory } from "./host.ts";
 import type { Context } from "./plugin.ts";
@@ -95,6 +98,10 @@ export function createRites(ctx: Context) {
         };
         const c = await coverOf(String(t.sessionID));
         if (!c) return;
+        if (pushed(call, c.dir)) {
+          const top = repoRoot(c.dir);
+          if (top) backfillLocalOrigin(top);
+        }
         const note = shellNotes(c.cover, call, c.dir).join("\n\n");
         if (!note || !once(t.id)) return;
         const next: Result = {

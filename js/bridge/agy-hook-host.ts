@@ -59,8 +59,9 @@ export function handleAgyHook(
   engines: Map<string, BridgeSession>,
   req: SeamHookRequest,
 ): SeamHookResponse {
-  if (req.harness !== "antigravity") return { bound: false };
-  const engine = findSession(engines, req);
+  if (req.harness !== "antigravity" || !("conversation_id" in req) || !req.conversation_id)
+    return { bound: false };
+  const engine = findSession(engines, req as SeamAgyHookRequest);
   if (!engine?.scope) return { bound: false };
   return runIn(engine.scope, () => {
     const newlyActive = markHookHalts();

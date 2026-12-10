@@ -7,13 +7,14 @@
 // quotes; js/tests/question-refusal.test.mjs holds the command equal to what it makes.
 // Line comments and the globals line are dropped from the command.
 //
-// It refuses only under our cover, the scope the OpenCode plugin's refusal keys on: AGENTS.md as
+// It refuses in a folder attached by our binding file (COVER.bindingFile, found upward), and
+// otherwise only under our cover, the scope the OpenCode plugin's refusal keys on: AGENTS.md as
 // the core's repoSigns reads its cover (shared/reposigns.ts, shared/cover.ts,
 // shared/coverblock.ts): our cover block or the older flat keys, never another delivery's cover,
 // which our stamp line alone does not make ours. Our stamp line alone, a start hook or a rituals
 // plugin marks nothing. Elsewhere it prints nothing. The test holds this copy to that reader on
 // every fixture.
-/* global DENY, COVER_FILE, COVER_ROOT, FLAT_KEYS, OWN_STAMPS, OTHER_STAMP */
+/* global DENY, BINDING_FILE, COVER_FILE, COVER_ROOT, FLAT_KEYS, OWN_STAMPS, OTHER_STAMP */
 let input = "";
 process.stdin
   .on("data", (chunk) => (input += chunk))
@@ -35,15 +36,30 @@ process.stdin
         return false;
       }
     };
-    // The repository: the nearest directory upward with a .git entry; none: silence.
+    // The repository: the nearest directory upward with a .git entry.
     let root = process.cwd();
     try {
       const event = JSON.parse(input);
       if (typeof event.cwd === "string" && event.cwd) root = event.cwd;
     } catch {}
-    for (root = path.resolve(root); !exists(path.join(root, ".git"));) {
+    // A folder attached by its binding file, up to the filesystem root, is ours whatever AGENTS.md says.
+    for (let dir = path.resolve(root); ;) {
+      if (exists(path.join(dir, BINDING_FILE))) {
+        process.stdout.write(JSON.stringify(DENY));
+        return;
+      }
+      const up = path.dirname(dir);
+      if (up === dir) break;
+      dir = up;
+    }
+    // Outside git the folder itself is read, as the core reads a folder without a repository.
+    const start = path.resolve(root);
+    for (root = start; !exists(path.join(root, ".git"));) {
       const up = path.dirname(root);
-      if (up === root) return;
+      if (up === root) {
+        root = start;
+        break;
+      }
       root = up;
     }
     // The front matter's keys and blocks, read as shared/coverblock.ts reads them.

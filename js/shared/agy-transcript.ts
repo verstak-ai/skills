@@ -20,6 +20,18 @@ export interface StandingRef {
   gen: string;
 }
 
+export interface PendingCommand {
+  step: number;
+  id?: string;
+  command: string;
+}
+
+export interface CompletedShellCall {
+  command: string;
+  output: string;
+  exit?: number | null;
+}
+
 export interface AgyTranscriptState {
   offset: number;
   totals: AgyTokenKinds;
@@ -30,6 +42,8 @@ export interface AgyTranscriptState {
   standing_refs: StandingRef[];
   /** Exact tool-result step indices awaiting this conversation's own stand calls. */
   pending_stand: PendingStand[];
+  /** Exact tool-result step indices awaiting run_command results. */
+  pending_cmd?: PendingCommand[];
 }
 
 const STAND_TOOL = `${TOOL_PREFIX}stand`;
@@ -54,6 +68,7 @@ export function emptyTranscriptState(): AgyTranscriptState {
     last_context: null,
     standing_refs: [],
     pending_stand: [],
+    pending_cmd: [],
   };
 }
 
@@ -87,9 +102,27 @@ function recordStandingRef(state: AgyTranscriptState, id: string, gen: string): 
   state.standing_refs = [{ id: cleanId, gen: cleanGen }, ...rest].slice(0, MAX_STANDING_REFS);
 }
 
+function commandCallOf(call: unknown): { id?: string; command: string } | null {
+  if (!call || typeof call !== "object") return null;
+  const c = call as { id?: unknown; name?: unknown; args?: { CommandLine?: unknown } };
+  if (c.name !== "run_command") return null;
+  let raw = c.args?.CommandLine;
+  if (typeof raw !== "string" || !raw.trim()) return null;
+  if (raw.startsWith('"') && raw.endsWith('"')) {
+    try {
+      raw = String(JSON.parse(raw));
+    } catch {}
+  }
+  return {
+    command: String(raw),
+    ...(typeof c.id === "string" && c.id ? { id: c.id } : {}),
+  };
+}
+
 export function applyTranscriptEntry(
   state: AgyTranscriptState,
   entry: Record<string, unknown>,
+  completedCmds?: CompletedShellCall[],
 ): void {
   const type = entry.type;
   const stepIdx = typeof entry.step_index === "number" ? entry.step_index : -1;
@@ -116,13 +149,41 @@ export function applyTranscriptEntry(
         for (let k = 0; k < calls.length; k++) {
           const hit = standCallOf(calls[k]);
           if (hit) state.pending_stand.push({ step: stepIdx + 1 + k, ...hit });
+          const cmd = commandCallOf(calls[k]);
+          if (cmd) (state.pending_cmd ??= []).push({ step: stepIdx + 1 + k, ...cmd });
         }
         if (state.pending_stand.length > MAX_PENDING_STEPS) {
           state.pending_stand = state.pending_stand.slice(-MAX_PENDING_STEPS);
         }
+        if (state.pending_cmd && state.pending_cmd.length > MAX_PENDING_STEPS) {
+          state.pending_cmd = state.pending_cmd.slice(-MAX_PENDING_STEPS);
+        }
       }
     }
     return;
+  }
+
+  if (stepIdx >= 0 && state.pending_cmd?.length) {
+    const cmdHit = state.pending_cmd.find((p) => p.step === stepIdx);
+    state.pending_cmd = state.pending_cmd.filter((p) => p.step > stepIdx);
+    const cmdResId = typeof entry.tool_call_id === "string" ? entry.tool_call_id : undefined;
+    if (
+      cmdHit &&
+      (!cmdHit.id || !cmdResId || cmdHit.id === cmdResId) &&
+      type === "GENERIC" &&
+      entry.status === "DONE" &&
+      typeof entry.content === "string"
+    ) {
+      const exitMatch = /Command exited with code (-?\d+)/.exec(entry.content);
+      const outIdx = entry.content.indexOf("Command output:\n");
+      const output =
+        outIdx >= 0 ? entry.content.slice(outIdx + "Command output:\n".length) : entry.content;
+      completedCmds?.push({
+        command: cmdHit.command,
+        output,
+        exit: exitMatch ? Number(exitMatch[1]) : entry.error ? 1 : 0,
+      });
+    }
   }
 
   if (stepIdx < 0 || !state.pending_stand.length) return;

@@ -169,9 +169,11 @@ const CASES = [
     verdicts: { "claude-code": "partial", opencode: "partial", other: "aligned" },
   },
   {
-    name: "our cover block without a contract is a cover, not a stamp",
+    // The contract counter is retired: a block naming graph, holon and role is carried into the
+    // binding and stands whole (graph @nks/nks-dev, nodes #12877, #12884).
+    name: "our cover block without a contract is a whole binding",
     spec: { git: "dir", agents: BLOCK("verstak", ""), settings: START, rituals: true },
-    verdicts: all("partial"),
+    verdicts: all("aligned"),
   },
   {
     name: "another delivery's cover block",
@@ -242,14 +244,10 @@ test("repo signs: the start mark is the shipped hook text", () => {
   assert.ok(ritual.includes(`// ${RITUALS} — OpenCode 2`), "the rituals plugin's path");
 });
 
-test("repo signs: the template's cover is the verstak: block with contract and stamp, no stamp line", () => {
+test("repo signs: the template carries no cover — the binding is .verstak.yaml", () => {
   const template = readFileSync(join(REPO, "skills/verstak/templates/agents-template.md"), "utf8");
-  const front = /^---\n([\s\S]*?)\n---\n/.exec(template)?.[1];
-  assert.ok(front, "the template opens with a front matter");
-  assert.deepEqual(
-    front.split("\n").map((l) => /^(\s*)([\w]+):/.exec(l)?.slice(1, 3).join("")),
-    ["verstak", "  graph", "  holon", "  agent_role", "  contract", "  stamp"],
-  );
+  assert.ok(!template.startsWith("---\n"), "no front matter: the addresses live in .verstak.yaml");
+  assert.match(template, /addresses of `\.verstak\.yaml`/);
   assert.ok(!template.includes("(verstak align: contract"), "no stamp line at the end");
 });
 

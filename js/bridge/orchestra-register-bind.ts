@@ -1,0 +1,78 @@
+// A headless run's seat bound at the moment its own session registers it (graph @nks/nks-dev,
+// node #12904; LAB, a fast Claude turn): the daemon sees one of its sessions register with a
+// launch pair (register-hook.ts); when that session's thin bridge, by its pair (pid, birth read at
+// its hello — bridge-births.ts), lies in the run's tree, taken from the run's very process by its
+// pair, the seat is the run's — proven then, while the process lives, not on a later pass that
+// finds the turn already over. Under the two rules (orchestra-proc-state.ts): a reading that is
+// unknown binds nothing and stands as the reason; the observer pass binds as before. The proof is
+// written in the tact's own order, and only onto the same row, still unbound.
+import { bornOfSession } from "./bridge-births.ts";
+import { isHeadless } from "./orchestra-headless.ts";
+import { bindSeat, OPEN } from "./orchestra-headless-seat.ts";
+import { runProcess } from "./orchestra-own-proof.ts";
+import { PROC_IO, type ProcIo, same, subtreeOf } from "./orchestra-proc-state.ts";
+import { readRuns, type Run, runIdentity, writeRuns } from "./orchestra-runs.ts";
+import type { Registered } from "./register-hook.ts";
+import { log } from "./streams.ts";
+
+/** What the registration proved of one row: the seat is the run's, or why it is not known. */
+export type RegisterProof =
+  | { key: string; identity: string; seat: string }
+  | { key: string; identity: string; unknown: string };
+
+/** The one live headless row the registration's pair names. */
+function rowOf(runs: Record<string, Run>, reg: Registered): [string, Run] | null {
+  const room = reg.pair.room.toLowerCase();
+  const found = Object.entries(runs).filter(
+    ([, r]) =>
+      isHeadless(r.harness) &&
+      OPEN.has(r.state) &&
+      String(r.room).toLowerCase() === room &&
+      (r.pair ?? r.invite) === reg.pair.invite,
+  );
+  return found.length === 1 ? found[0] : null;
+}
+
+/** Read at the registration: null — no row of ours to bind (none, bound already, its process
+ * gone, or the bridge not in its tree). */
+export async function proveRegistered(
+  authDir: string,
+  reg: Registered,
+  born: string | undefined = bornOfSession(reg.session, reg.pid),
+  io: ProcIo = PROC_IO,
+): Promise<RegisterProof | null> {
+  const found = rowOf(readRuns(authDir), reg);
+  if (!found) return null;
+  const [key, r] = found;
+  if (r.standing_id) return null;
+  const identity = runIdentity(r);
+  const unknown = (why: string): RegisterProof => ({ key, identity, unknown: why });
+  if (!born) return unknown(`holder_birth_unread ${reg.pid}`);
+  const now = await runProcess(r, io);
+  if ("unknown" in now) return unknown(`process_unknown ${now.unknown}`);
+  if (!("alive" in now)) return null;
+  const sub = await subtreeOf(now.alive, io);
+  if ("unknown" in sub) return unknown(sub.unknown);
+  if (!("tree" in sub)) return null;
+  const bridge = { pid: reg.pid, born };
+  return sub.tree.some((p) => same(p, bridge)) ? { key, identity, seat: reg.seat } : null;
+}
+
+/** The proof onto the row as it stands now — still the same run, still unbound, still open: a
+ * tact that ended the row meanwhile keeps it ended (the late registration is said in the
+ * journal, the seat goes by its own end). True — moved. */
+export function applyRegistered(authDir: string, proof: RegisterProof | null): boolean {
+  if (!proof) return false;
+  const runs = readRuns(authDir);
+  const r = runs[proof.key];
+  if (!r || r.standing_id || runIdentity(r) !== proof.identity) return false;
+  if (!OPEN.has(r.state)) {
+    const what = "seat" in proof ? `seat ${proof.seat}` : proof.unknown;
+    log(`late registration for ${proof.key} (${what}): the row is ${r.state} — not bound`);
+    return false;
+  }
+  if ("seat" in proof) bindSeat(r, proof.seat);
+  else if (r.dsh) r.dsh.bind_unknown = proof.unknown;
+  writeRuns(authDir, runs);
+  return true;
+}

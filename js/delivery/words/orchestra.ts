@@ -54,6 +54,10 @@ export interface OrchestraWords {
   lead: (lines: string) => string;
   /** The outcome for one invitation: graph, case (id), the invitation's number in it and the outcome code (the api's and the bridge's words). */
   leadRow: (realm: string, room: string, invite: number, code: string) => string;
+  /** A raise refused, said in the invitation's case now (#12929). */
+  caseRefused: (code: string) => string;
+  /** The same refusal by this account already stands in the case: no take, no second refusal. */
+  caseRefusedAlready: (code: string) => string;
   /** The outcome code of an invitation whose raised seat has ended. */
   seatEnded: () => string;
   /** A dozing dsh session's state: cursor — the case entry it waits after (empty — the journal start). */
@@ -158,6 +162,8 @@ export const ORCHESTRA: Readonly<Record<Lang, OrchestraWords>> = {
       `clone of ${repository}: ${state}${why ? ` (${why})` : ""} (${at})`,
     lead: (lines) => `leading: ${lines}`,
     leadRow: (realm, room, invite, code) => `${realm} case ${room} invite ${invite}: ${code}`,
+    caseRefused: (code) => `${code} (refused in the case)`,
+    caseRefusedAlready: (code) => `${code} (refused in the case already)`,
     seatEnded: () => "seat_ended",
     dormant: (cursor) => `dormant, waiting after ${cursor || "journal start"}`,
     leadNotAdmitted: () =>

@@ -32,6 +32,10 @@ export interface RoomWords {
   nodeDeleted: (seq: string, name: string, reasoning: string) => string;
   nodeUndeleted: (seq: string, name: string, reasoning: string) => string;
   link: (room: string, rel: string) => string;
+  /** An invitation taken by the machine's account through the orchestrator (#12742). */
+  taken: (invite: string) => string;
+  /** An invitation's raise refused by the orchestrator, the machine's account (#12929). */
+  refused: (invite: string, reason: string) => string;
   auto: (code: string, room: string) => string;
   unknown: (kind: string) => string;
   case: (room: string) => string;
@@ -91,6 +95,9 @@ export const ROOM: Readonly<Record<Lang, RoomWords>> = {
     nodeDeleted: (seq, name, reasoning) => `node #${seq} ${name} deleted${reasoning}`,
     nodeUndeleted: (seq, name, reasoning) => `node #${seq} ${name} restored${reasoning}`,
     link: (room, rel) => `case linked to case #${room} (${rel})`,
+    taken: (invite) => `call [${invite}] taken by the machine's account`,
+    refused: (invite, reason) =>
+      `call [${invite}]: raise refused — ${reason}, the machine's account`,
     auto: (code, room) => `platform record ${code} about case #${room}`,
     unknown: (kind) => `kind ${kind} is unknown to the bridge`,
     case: (room) => `case #${room}`,

@@ -15,6 +15,7 @@ export { NOTICE_MARK } from "./patterns/deliver.ts";
 export { LAUNCH_LINE, LAUNCH_WORD } from "./patterns/launch.ts";
 export { MIND_MISSING, MIND_PRESENT, MIND_ROW } from "./patterns/mind.ts";
 export { MINE_NONE, MINE_ROW } from "./patterns/mine.ts";
+export { REALITY_DELTA_HEADER_RE, REALITY_NOT_FOUND_RE } from "./patterns/reality.ts";
 export { REPO_SIGNS } from "./patterns/reposigns.ts";
 export { SAT_LOGIN_RE, SAT_OLD_FLAG_RE } from "./patterns/satprobe.ts";
 export { LAYOUT_LABEL, SECTIONS } from "./patterns/sections.ts";
@@ -31,10 +32,12 @@ export {
   HOME_BRIDGE_FILE,
   HOME_DIR,
   HOOKS_SECTION,
+  PI_EXTENSION_FILE,
   PLUGIN_COPY_FILE,
   PLUGIN_FILE,
   PLUGIN_NAME,
   PRODUCT,
+  RUN_MARK_KEY,
   RUNTIME_PREFIX,
   SATELLITE_CODE,
   SERVER_URLS,
@@ -117,12 +120,14 @@ export { PLACES, type PlacesWords } from "./words/places.ts";
 export { PLUGIN, type PluginWords } from "./words/plugin.ts";
 export { PREPARE, type PrepareAddr, type PrepareLeft, type PrepareWords } from "./words/prepare.ts";
 export { QUESTIONS, type QuestionWords } from "./words/questions.ts";
+export { REALITY_GUARD, type RealityGuardWords } from "./words/realityguard.ts";
 export { REALMS, type RealmsWords } from "./words/realms.ts";
 export { RELEASES, type ReleasesWords } from "./words/releases.ts";
 export { RESUME, type ResumeWords } from "./words/resume.ts";
 export { RETURN_GATE, type ReturnGateWords } from "./words/returngate.ts";
 export { RITES, type RiteWords } from "./words/rites.ts";
 export { RITUALS, type RitualWords } from "./words/rituals.ts";
+export { RITUAL_START, type RitualStartWords } from "./words/ritualstart.ts";
 export {
   ROOM,
   ROOM_AUTO,
@@ -143,6 +148,7 @@ export { SKILL_CATCHUP, type SkillCatchupWords } from "./words/skillcatchup.ts";
 export { SPAWNED_FOR, type SpawnedForWords } from "./words/spawned-for.ts";
 export { STALE, type StaleWords } from "./words/stalebatch.ts";
 export { STAND, type StandWords } from "./words/stand.ts";
+export { STANDARDS_SLICE, type StandardsSliceWords } from "./words/standards.ts";
 export { STANDING, type StandingWords } from "./words/standing.ts";
 export { STANDINGS, type StandingsWords } from "./words/standings.ts";
 export { STAND_MISS, type StandMissWords } from "./words/standmiss.ts";

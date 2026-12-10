@@ -1,31 +1,16 @@
 # Migrations: the support boundary and legacy content
 
-Read whole before the first mutation of a repository whose cover's `contract` is below `16`, missing, invalid or ambiguous, whose cover has an older form, or whose files show legacy content named below — at `16` too: the number doesn't replace the check of content (`methods/align.md`, `Contract`). Name the starting contract in the report, or that it is unknown — never substitute `11`. Another delivery's cover does not become ours by this file; a contract above `16` is never lowered nor called unsupported — update the delivery. The live rules the content lands on — Step 4's transition, Step 5's hygiene, Step 6's roles, Step 7's cover — are the method's; this file carries only what the old form was and where its content goes. Content transfers before anything is deleted.
+Read whole before the first mutation of a repository whose `AGENTS.md` has an older cover's form or whose files show legacy content named below (`methods/align.md`, `No contract counter`). Name the older run's contract in the report where its cover named one, or that it is unknown. Another delivery's cover does not become ours by this file. The live rules the content lands on — Step 4's transition, Step 5's hygiene, Step 6's roles, Step 7's binding — are the method's; this file carries only what the old form was and where its content goes. Content transfers before anything is deleted.
 
-## 10 and below — a full run by current sources
-The chain of moves from older contracts no longer applies. Run both rounds and every step of the current method against their sources; a full run is not "wipe it and start over". Before an edit, read the old config, the authored constraints, the role file tails and the hooks; re-project what is derived, keep the authored judgment, resolve a contradiction by Step 1. Others' hooks stay byte for byte; your own old ones and the memory guard: Step 4, `The transition`.
+## An older run's repository — by current sources
+The chain of moves from older contracts no longer applies, and nothing runs by a number. On the person's word, run the steps they asked for against their sources; a run is not "wipe it and start over". Before an edit, read the old config, the authored constraints, the role file tails and the hooks; re-project what is derived, keep the authored judgment, resolve a contradiction by Step 1. Others' hooks stay byte for byte; your own old ones and the memory guard: Step 4, `The transition`. An older role file body (one restating a card by a word, no `deputy`) is re-projected by Step 6, keeping its model and tail.
 
-At start, in `doctor` or in `prepare` the delivery warns once at that entry, not on every command or frame: "Contract N is no longer supported; old hooks have not been removed. Run a full verstak align to contract 16; rituals will be accepted after verification". Codex and pi have no shipped start hook: there the warning comes through `doctor` and `prepare`. A missing or ambiguous number is unknown, not proof of an unsupported contract. Step 7 writes `16` only after the run's checks, never to silence the warning.
+Where the older cover named a contract below `11`, the delivery warns once at start or in `doctor`, not on every command or frame: "The folder carries an old cover (contract N); old hooks have not been removed. The folder's binding is .verstak.yaml: `prepare --ensure` and the bridge carry the old block over themselves; verstak align only at the person's word". A missing or ambiguous number is unknown, not proof of an unsupported contract. The project layers an older run wrote for the blocking question tool (`permissions.deny`, the `question` policy) stay as they are; a `deny` that isn't a list of strings, `permissions` that isn't a map, or `policies` that isn't a list, is never rewritten: name it in the case and leave it to the person.
 
-## 11 → 12
-`methods/align.md`, `From contract 11`. The move does not replace the passes over the whole artifact (Step 7).
-
-## 12 → 13
-`methods/align.md`, `From contract 12`: the delegation role files re-projected, their tails kept.
-
-## 13 → 14
-`methods/align.md`, `From contract 13`: the `deputy` role file projected for Claude Code always and OpenCode where it is used and ignored by name; the other eight stay as they are.
-
-## 14 → 15
-`methods/align.md`, `From contract 14`: all nine role files' bodies re-projected for Claude Code always and OpenCode where it is used, each keeping its model and tail.
-
-## 15 → 16
-`methods/align.md`, `From contract 15`: the `Refused tools` line, the `permissions.deny` entry for `AskUserQuestion` and the `question` policy in `.opencode/opencode.json` or `.jsonc`, beside others' entries, both project layers whatever the harness; the cover goes to `16` only with the live check seen, and out of reach stays at `15` with the remainder in the alignment case: Step 4, `The blocking question tool`. A `deny` that isn't a list of strings, `permissions` that isn't a map, or `policies` that isn't a list, is never rewritten: name it in the case and leave it to the person.
-
-## Legacy content — at 16 too
+## Legacy content
 Found old content → check it by the current steps; never run a retired chain:
 - Own rituals (start, push or merge hooks, a `*ritual*` plugin, a `Stop` guard, a writing-moment pointer on write tools) → `methods/align.md`, `Own rituals`, and Step 4, `The transition`; others' entries and other kinds stay.
-- Flat cover slots, a `Cover` section or table, the stamp line at the file's end → `methods/align.md`, `An older cover`. Unknown addresses are not guessed; what the bridge leaves in `left` is the model's work, not a reason to raise the number.
+- Flat cover slots, a `Cover` section or table, the stamp line at the file's end → `methods/align.md`, `An older cover`. Unknown addresses are not guessed; what the bridge leaves in `left` is the model's work.
 - A Reality table in `AGENTS.md`, a promised memory stub or an older guard refusal → Steps 4–7; no role tail or carrier is lost. An older form is no licence to delete a file whole.
 
 ## A searcher role file
@@ -38,7 +23,7 @@ Your role files leave the index and go into `.gitignore` by name — the files s
 Drop the cover's `Cross-project memory` slot and its source line — personal memory has no place in `AGENTS.md` (Step 1, `No personal memory in AGENTS.md`).
 
 ## Old questionnaire
-An older cover's `Agreement` or hole names a node (`#N`), at any contract → `verstak_look`: answers → `Project` values; open ones → `open`, the question a message in the case. Release the node (`visarjana`, reasoning "moved to case #N") once the answers stand in the file or the case, not before; not yours → message its author.
+An older cover's `Agreement` or hole names a node (`#N`), whatever the cover's form → `verstak_look`: answers → `Project` values; open ones → `open`, the question a message in the case. Release the node (`visarjana`, reasoning "moved to case #N") once the answers stand in the file or the case, not before; not yours → message its author.
 
 ## Legacy sections
 Sections the template no longer has (`Session lifecycle`, reviews, branches, principles, integration scope, external surfaces, the feedback-reflection region, the `Cross-project memory` slot and its source) → delete, `methods/code-work.md` and the door own them; a repo fact inside (hook paths, forge) → its slot; a deliberate deviation or a consumer no graph arrow reaches (another instance) → `Local overrides` with its reason. Other content with no slot → "Code conventions" or `Local overrides`; a Reality table in `AGENTS.md` moves to `REALITY.md` row by row, its dated observations to graph nodes; a substantive `CLAUDE.md` merges in and becomes the pointer; `Layout` files keep their content, links checked; `nks_*` names become `verstak_*`.

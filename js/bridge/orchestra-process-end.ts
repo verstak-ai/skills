@@ -13,7 +13,8 @@ export function processEnd(r: Run, at: string, by?: string): NonNullable<Run["pr
   const exit = d?.exit;
   const code = exit && /^\d+$/.test(exit) ? Number(exit) : undefined;
   const signal = exit && /^SIG[A-Z0-9]+$/.test(exit) ? exit : undefined;
-  const quencher = d?.terminated ?? by;
+  // A headless stop sent ends the process by our hand even before its whole tree is seen gone.
+  const quencher = d?.terminated ?? d?.signalled?.why ?? by;
   const kind = quencher
     ? "quenched"
     : code !== undefined

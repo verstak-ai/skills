@@ -14,6 +14,7 @@ export const cleanDshExit = (r: Run): boolean =>
   dshSleepable(r) &&
   r.process_end?.kind !== "quenched" &&
   !r.dsh?.terminated &&
+  !r.dsh?.signalled &&
   !r.foreign_stop &&
   !r.order_id;
 

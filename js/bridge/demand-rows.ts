@@ -1,4 +1,6 @@
 // The local projection's allowlisted rows (graph @nks/nks-dev, node #9957).
+import { refusalsOf } from "../shared/api/orchestra.ts";
+
 type Row = Record<string, unknown>;
 export function object(v: unknown): Row {
   if (!v || typeof v !== "object" || Array.isArray(v)) throw new Error("invalid_object");
@@ -37,6 +39,8 @@ export function startRow(v: unknown, realm: string): Row {
     ...(text(x.author_user_id) ? { author_user_id: text(x.author_user_id) } : {}),
     // The platform's own invite after a seat's end (#10995): it is that call's share.
     ...(text(p.cause) ? { cause: text(p.cause), gone_standing: text(p.gone_standing) } : {}),
+    // The last raise refusal of each account on the call (#12929).
+    ...(refusalsOf(x.refusals).length ? { refusals: refusalsOf(x.refusals) } : {}),
   };
 }
 /** An open order of the account in any graph — only what settles a stop of ours. */

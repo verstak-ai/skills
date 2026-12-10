@@ -15,6 +15,7 @@ import { settleMark } from "./personmark.ts";
 import { placeFields } from "./placefields.ts";
 import { type MoveSeat, type RegisterMove, seatIdOf } from "./ratelimit.ts";
 import { racedOpening, refusalOf } from "./refusal.ts";
+import { oneRegisterAtATime, registerKey } from "./registerlock.ts";
 import { noteSkills } from "./skillwatch.ts";
 import { claimRefusal, launchBasis, registeredBasis, rememberBasis } from "./spawned-for.ts";
 import { log } from "./streams.ts";
@@ -100,7 +101,9 @@ export async function registerByCall(
   const shut = gateShut(move, seat);
   if (shut) return { isError: true, text: shut };
   const sent = { ...args };
-  const send = () => callTool(tool("channel"), { ...sent, action: "register" });
+  const key = registerKey(sent.realm, sent.karta, sent.name);
+  const send = () =>
+    oneRegisterAtATime(key, () => callTool(tool("channel"), { ...sent, action: "register" }));
   const claim = !!(args.spawned_for || launchBasis(args)); // callTool adds the same basis
   const raced = (a: Answer): boolean => a.isError && racedOpening(a.refusal);
   const gated = () => returning(move, seat, send, (text): Answer => ({ isError: true, text }));
@@ -124,7 +127,8 @@ export async function registerRaw(
   freshSkills: boolean,
 ): Promise<JsonRpcMessage | null> {
   if (gateShut(move, seat) || claimRefusal()) return null;
-  const send = () => postRegister(place, freshSkills);
+  const key = registerKey(place?.realm, place?.karta, place?.name);
+  const send = () => oneRegisterAtATime(key, () => postRegister(place, freshSkills));
   const gated = () => returning(move, seat, send, () => null);
   const first = await gated();
   const claim = !!registeredBasis(place ?? {}).spawned_for; // remembered by the send itself

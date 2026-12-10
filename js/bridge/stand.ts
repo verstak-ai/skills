@@ -495,6 +495,6 @@ async function standOnce(msg: JsonRpcMessage): Promise<JsonRpcMessage> {
     );
   }
   if (!priorKept) provisional.noteStood(auto, realm, karta, name);
-  lines.push(...(await standTail(!priorKept && !auto))); // a seating's answer no model reads
+  lines.push(...(await standTail(!priorKept && !auto, realm))); // a seating's answer no model reads
   return done(priorKept);
 }

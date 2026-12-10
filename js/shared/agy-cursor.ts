@@ -16,6 +16,7 @@ import { join } from "node:path";
 import {
   type AgyTranscriptState,
   applyTranscriptEntry,
+  type CompletedShellCall,
   emptyTranscriptState,
 } from "./agy-transcript.ts";
 import { seamRunDir } from "./seam-entrance.ts";
@@ -50,6 +51,7 @@ export function writeAgyCursor(file: string, dir: string, state: AgyTranscriptSt
 export function advanceTranscript(
   path: string,
   prev: AgyTranscriptState | null,
+  completedCmds?: CompletedShellCall[],
 ): AgyTranscriptState {
   let state = prev ? structuredClone(prev) : emptyTranscriptState();
   let fd: number;
@@ -80,7 +82,8 @@ export function advanceTranscript(
       if (!line) continue;
       try {
         const parsed = JSON.parse(line) as Record<string, unknown>;
-        if (parsed && typeof parsed === "object") applyTranscriptEntry(state, parsed);
+        if (parsed && typeof parsed === "object")
+          applyTranscriptEntry(state, parsed, completedCmds);
       } catch {}
     }
     return state;

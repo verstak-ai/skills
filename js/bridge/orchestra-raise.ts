@@ -27,6 +27,8 @@ export async function raiseRows(
   role: (row: Row) => Promise<string | null>,
   gone?: { gone: boolean },
   take?: Take,
+  /** A refusal before the take named in the call's case (#12929): the tact line's code. */
+  refuse?: (source: Row, code: string) => Promise<string>,
 ): Promise<string[]> {
   const said: string[] = [];
   let ready: string | null | undefined;
@@ -38,13 +40,16 @@ export async function raiseRows(
       invite = Number(source.invite);
     const key = runKey(realm, room, invite);
     if (runs[key]) continue;
+    const no = async (code: string): Promise<void> => {
+      said.push(w().leadRow(realm, room, invite, refuse ? await refuse(source, code) : code));
+    };
     if (dormantShare(source, runs)) {
       said.push(w().leadRow(realm, room, invite, "dormant_share"));
       continue;
     }
     const roleWhy = await role(source);
     if (roleWhy) {
-      said.push(w().leadRow(realm, room, invite, roleWhy));
+      await no(roleWhy);
       continue;
     }
     // Homes narrow the choice by who reaches the call's repository as the launch would — Orca's
@@ -60,36 +65,37 @@ export async function raiseRows(
       ) === "string";
     const resolved = resolveInvite(source, ls, runs, homes ? reach : undefined);
     if ("code" in resolved) {
-      said.push(w().leadRow(realm, room, invite, resolved.code));
+      await no(resolved.code);
       continue;
     }
     if (resolved.choice) said.push(w().leadRow(realm, room, invite, resolved.choice));
     const { row, own } = resolved;
     const start = (repo: string, tree: string): Promise<string> =>
       startRun(authDir, row, own, repo, tree, runs, key, canon, gone, take);
-    const dsh = own.harnesses[String(row.harness).trim()].dsh;
-    if (dsh) {
-      // Adapter bridge (#10096, #10777): the bridge raises dsh itself — Orca is never asked, its
-      // checkout neither, and need not be on the machine.
-      const got = await dshCheckout(own, dsh, row, canon);
+    const offer = own.harnesses[String(row.harness).trim()];
+    const bridged = offer.dsh ?? offer.headless;
+    if (bridged) {
+      // Adapter bridge (#10096, #10777, #12904): the bridge raises dsh or a headless harness
+      // itself — Orca is never asked, its checkout neither, and need not be on the machine.
+      const got = await dshCheckout(own, bridged, row, canon);
       if (gone?.gone) break;
-      const why = "code" in got ? got.code : await start(got.repository, got.worktree);
-      said.push(w().leadRow(realm, room, invite, why));
+      if ("code" in got) await no(got.code);
+      else said.push(w().leadRow(realm, room, invite, await start(got.repository, got.worktree)));
       continue;
     }
     ready =
       ready === undefined ? await orcaReady((version) => said.push(`Orca ${version}`)) : ready;
     if (ready) {
-      said.push(w().leadRow(realm, room, invite, ready));
+      await no(ready);
       continue;
     }
     if (own.harnesses[String(row.harness).trim()].exec && !execHost(own.host)) {
-      said.push(w().leadRow(realm, room, invite, "exec_host_unverified"));
+      await no("exec_host_unverified");
       continue;
     }
     // Exec must refuse a remote/unknown runtime before cloning as well as before create.
     if (own.harnesses[String(row.harness).trim()].exec && !(await execRuntime())) {
-      said.push(w().leadRow(realm, room, invite, "exec_runtime_unverified"));
+      await no("exec_runtime_unverified");
       continue;
     }
     const repository = String(row.repository ?? "").trim();
@@ -108,7 +114,7 @@ export async function raiseRows(
       const turn = await cloneTurn(authDir, own.clone, spec, repository, gone);
       if (turn === "gone") break;
       if (turn !== "cloned") {
-        said.push(w().leadRow(realm, room, invite, turn));
+        await no(turn);
         continue;
       }
       orca = await orcaCheckouts();
@@ -120,13 +126,13 @@ export async function raiseRows(
       if (why) worktree = { code: why };
     }
     if (typeof worktree !== "string") {
-      said.push(w().leadRow(realm, room, invite, worktree.code));
+      await no(worktree.code);
       continue;
     }
     cloneFound(authDir, repository);
     const uncovered = await coverRefusal(worktree, realm, Number(row.karta), canon, !!home);
     if (uncovered) {
-      said.push(w().leadRow(realm, room, invite, uncovered));
+      await no(uncovered);
       continue;
     }
     if (gone?.gone) break;

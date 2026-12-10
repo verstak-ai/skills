@@ -24,6 +24,7 @@ export const MATCHER = "AskUserQuestion";
 function globals() {
   const forms = Object.values(COVER.forms);
   return {
+    BINDING_FILE: JSON.stringify(COVER.bindingFile),
     COVER_FILE: JSON.stringify(COVER.file),
     COVER_ROOT: JSON.stringify(COVER.root),
     FLAT_KEYS: JSON.stringify(forms.flatMap((f) => [f.graph, f.role])),

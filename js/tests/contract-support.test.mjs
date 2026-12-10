@@ -1,20 +1,21 @@
 // The alignment support boundary in our words and numbers (the core's shared/covercontract.ts;
-// graph @nks/nks-dev, node #9786): a cover below contract 11 gets one warning naming a full
-// verstak align to 16 at each explicit entry — the Claude Code start ritual, doctor, prepare —
+// graph @nks/nks-dev, node #9786): a cover below contract 11 gets one warning naming the binding
+// and align on the person's word, at each explicit entry — the Claude Code start ritual and doctor (prepare now
+// writes only the folder's binding, prepare.test.mjs) —
 // and nothing in the repository is touched: the old hooks stay, the stamp is not bumped.
 // Supported and future covers hear nothing; our older stamp lines count on the same counter, a
-// date there is no number. The target is pinned to the contract the door and align write
+// date there is no number. The door and align carry no counter since the binding replaced it
 // (#10073). The core's diagnosis itself (ambiguity, foreign covers) is the sibling's suite.
 //
 // VERSTAK_BRIDGE_PATH and VERSTAK_RITUALS_HOOK point the probes at any copy (a past release).
 import assert from "node:assert/strict";
-import { spawn, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { after, test } from "node:test";
 
-import { CONTRACT_SUPPORT, envName } from "../delivery/index.ts";
+import { envName } from "../delivery/index.ts";
 import { contractOf, contractWarning } from "../shared/covercontract.ts";
 import { BUILT_BRIDGE, REPO } from "./built.mjs";
 import { startFakeServer } from "./fake-server.mjs";
@@ -22,7 +23,7 @@ import { COVER, repo, start } from "./rites-kit.mjs";
 
 const BRIDGE = process.env.VERSTAK_BRIDGE_PATH || BUILT_BRIDGE;
 const WARNING =
-  "Contract 10 is no longer supported; old hooks have not been removed. Run a full verstak align to contract 16; rituals will be accepted after verification";
+  "The folder carries an old cover (contract 10); old hooks have not been removed. The folder's binding is .verstak.yaml: `prepare --ensure` and the bridge carry the old block over themselves; verstak align only at the person's word";
 const OLD = COVER.replace("contract: 11", "contract: 10");
 const OWN_START = {
   hooks: {
@@ -66,15 +67,13 @@ const home = () => {
   return h;
 };
 
-test("the bridge's target is the contract the door and align write", () => {
+test("the door and align carry no contract counter: the binding replaced it", () => {
   const door = readFileSync(join(REPO, "skills/verstak/SKILL.md"), "utf8");
   const align = readFileSync(join(REPO, "skills/verstak/methods/align.md"), "utf8");
-  assert.equal(Number(/CONTRACT: (\d+)/.exec(door)?.[1]), CONTRACT_SUPPORT.target);
-  assert.equal(Number(/\*\*Contract: `(\d+)`/.exec(align)?.[1]), CONTRACT_SUPPORT.target);
-  assert.equal(
-    Number(/lowest still supported: `(\d+)`/.exec(align)?.[1]),
-    CONTRACT_SUPPORT.minimum,
-  );
+  assert.doesNotMatch(door, /CONTRACT: \d+/);
+  assert.doesNotMatch(align, /\*\*Contract: `\d+`/);
+  assert.match(align, /\*\*No contract counter\.\*\*/);
+  assert.match(door, /\.verstak\.yaml/);
 });
 
 test("the Claude Code start ritual warns once in our words, keeping the repository's own start hook", () => {
@@ -105,36 +104,6 @@ test("our older stamp lines count on the same counter; a date is no contract num
   assert.deepEqual(contractOf("*(verstakify: contract `2026-05-01` — re-run when …)*"), {
     kind: "missing",
   });
-});
-
-test("prepare warns once, keeps an older guard's and the start hook's bytes, never bumps the stamp", () => {
-  const dir = repo({ agents: OLD, settings: OWN_START });
-  spawnSync("git", ["init", "-q", dir]);
-  const h = home();
-  const run = (args) =>
-    spawnSync(process.execPath, [BRIDGE, "prepare", "--dir", dir, ...args], {
-      env: env(h),
-      encoding: "utf8",
-      timeout: 10000,
-      input: "",
-    });
-  // The guard in prepare's own form, then aged to older words.
-  assert.ok([0, 3].includes(run(["--json"]).status));
-  const file = join(dir, ".claude", "settings.json");
-  const s = JSON.parse(readFileSync(file, "utf8"));
-  const guard = s.hooks.PreToolUse[0].hooks[0];
-  guard.command = guard.command.replace("BLOCKED", "OLD BLOCKED");
-  writeFileSync(file, JSON.stringify(s));
-  const files = ["AGENTS.md", ".claude/settings.json"];
-  const before = files.map((f) => readFileSync(join(dir, f)));
-  const r = run(["--json"]);
-  assert.equal(r.status, 3, r.stderr);
-  const out = JSON.parse(r.stdout);
-  assert.deepEqual(out.warnings, [WARNING]);
-  assert.equal(out.cover.contract, "10");
-  assert.equal(out.cover.stamp, "2026-11-03");
-  files.forEach((f, i) => assert.deepEqual(readFileSync(join(dir, f)), before[i], f));
-  assert.equal(run([]).stdout.split(WARNING).length - 1, 1);
 });
 
 test("doctor warns once and leaves the repository as it was", async (t) => {

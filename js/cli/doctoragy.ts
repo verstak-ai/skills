@@ -13,7 +13,7 @@ import { todo } from "./subwords.ts";
 type Out = (s: string) => void;
 const aw = (): AgyWords => words(AGY);
 
-const HOOK_EVENTS = ["PreInvocation", "PostInvocation", "Stop"];
+const HOOK_EVENTS = ["SessionStart", "PreToolUse", "PreInvocation", "PostInvocation", "Stop"];
 const HOOK_RE = /\bhook\.mjs\b/;
 
 export const agyHome = (): string => join(homedir(), ".gemini", "config");
@@ -64,11 +64,18 @@ function ourEvents(file: string): string[] {
   try {
     const groups = Object.values(JSON.parse(readFileSync(file, "utf8")) as object);
     const events = new Set<string>();
+    const hasHook = (item: unknown): boolean => {
+      if (!item || typeof item !== "object") return false;
+      const obj = item as { command?: unknown; hooks?: unknown };
+      if (HOOK_RE.test(String(obj.command ?? ""))) return true;
+      return (
+        Array.isArray(obj.hooks) && obj.hooks.some((h) => HOOK_RE.test(String(h?.command ?? "")))
+      );
+    };
     for (const g of groups)
       for (const ev of HOOK_EVENTS) {
         const list = (g as Record<string, unknown>)?.[ev];
-        if (Array.isArray(list) && list.some((h) => HOOK_RE.test(String(h?.command ?? ""))))
-          events.add(ev);
+        if (Array.isArray(list) && list.some(hasHook)) events.add(ev);
       }
     return [...events];
   } catch {

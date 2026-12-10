@@ -3,7 +3,9 @@
 // It sleeps: the tree and the dsh session stay, the slot frees, and the tact watches the case
 // journal until a word wakes the continuation `dsh --session-id` (orchestra-dsh-run.ts) or the
 // sleep ends — a closed case, a revoked seat, a stop order on the seat, the window. The seat's
-// own stop at the exit is not touched: the sleep arms only where the run would end anyway.
+// own stop at the exit is not touched: the sleep arms only where the run would end anyway. A
+// headless harness's run sleeps and wakes the same way, by its own return to the session
+// (`pi --session`, `claude --resume`; orchestra-headless-run.ts, #12904).
 import { caseRealm } from "../delivery/case-label.ts";
 import { ORCHESTRA } from "../delivery/index.ts";
 import { words } from "../shared/lang.ts";
@@ -17,8 +19,8 @@ import {
   pairFor,
   SHARE_CLAIMED,
 } from "./orchestra-dsh-reinvite.ts";
-import { launchDsh } from "./orchestra-dsh-run.ts";
 import { entryCursor, wakesBy } from "./orchestra-dsh-wake.ts";
+import { launchBridged } from "./orchestra-headless-run.ts";
 import type { Launchers } from "./orchestra-launcher-types.ts";
 import { homeLine } from "./orchestra-raise-gates.ts";
 import { resolveInvite } from "./orchestra-resolve.ts";
@@ -247,7 +249,7 @@ export async function stepDormant(
   ls: Launchers,
   gone?: { gone: boolean },
   now = Date.now(),
-  launch: typeof launchDsh = launchDsh,
+  launch: typeof launchBridged = launchBridged,
   boundary?: string[],
   oc: (r: Run, wake: number) => Promise<string> = continueOpenCode,
 ): Promise<string[]> {
@@ -433,7 +435,8 @@ export async function stepDormant(
         out.push(w().leadRow(r.realm, r.room, r.invite, r.why));
         continue;
       }
-      const spec = resolved.own.harnesses[r.harness].dsh;
+      const offer = resolved.own.harnesses[r.harness];
+      const spec = offer.dsh ?? offer.headless;
       if (!spec) {
         r.state = "ended";
         r.why = "harness_not_offered";

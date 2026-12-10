@@ -3,6 +3,7 @@ import { readDemands } from "./orchestra-demands.ts";
 import type { OrchestraAnswer } from "./orchestra-door.ts";
 import { readLaunchers } from "./orchestra-launchers.ts";
 import { raiseRows } from "./orchestra-raise.ts";
+import { accountOfLaunchers, caseRefuser, refuseCall } from "./orchestra-refuse.ts";
 import { roleRefusal } from "./orchestra-role.ts";
 import { readRuns, runKey } from "./orchestra-runs.ts";
 import { realmCanon } from "./orchestra-tact.ts";
@@ -60,6 +61,7 @@ export async function selectedStep(
     async () => null,
     gone,
     takeCall(base, token),
+    caseRefuser(accountOfLaunchers(ls), refuseCall(base, token)),
   );
   const launched = readRuns(authDir)[key];
   return {

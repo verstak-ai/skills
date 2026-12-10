@@ -8,6 +8,7 @@ import { type Frame } from "../shared/channel.ts";
 import { words } from "../shared/lang.ts";
 import { runIn, type Scope, scoped } from "../shared/scope.ts";
 import { ownPidAlive } from "../shared/seam-entrance.ts";
+import { bridgeBorn } from "./bridge-births.ts";
 import { harnessName } from "./client.ts";
 import { type ChannelEvent, Door, type DoorHooks } from "./door.ts";
 import { endedSince } from "./endedseats.ts";
@@ -71,7 +72,8 @@ export function seatHolders(
     if (!pid || (!attached.has(id) && !ownPidAlive(pid))) continue;
     const seats = s.scope ? runIn(s.scope, standingNames) : standingNames();
     const ids = s.scope ? runIn(s.scope, standingIds) : standingIds();
-    if (seats.length) out.push({ pid, seats, ids });
+    const born = bridgeBorn(pids, id, pid, attached.has(id));
+    if (seats.length) out.push({ pid, ...(born ? { born } : {}), seats, ids });
   }
   return out;
 }

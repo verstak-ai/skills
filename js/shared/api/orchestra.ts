@@ -13,18 +13,48 @@ const rowsOf = (v: unknown): Row[] | null => {
   return rows.every((r) => r !== null) ? (rows as Row[]) : null;
 };
 
+/** A raise refusal on a call — the last of each account (#12929). */
+export interface InviteRefusal {
+  reason: string;
+  by_user: string;
+  at: string | null;
+  entry_id: number | null;
+}
+
 /** One open invitation (the contract's InviteView); its fields the local projection reads. */
-export type InviteView = Row;
+export type InviteView = Row & { refusals?: InviteRefusal[] };
 
 /** The complete queue of open invitations of a graph (InviteQueue). */
 export interface InviteQueue {
   items: InviteView[];
 }
 
-/** The invites answer: `{items}` of objects; any other form — null. */
+/** A call's refusals: those with a reason and an account; an absent or other list — none. */
+export function refusalsOf(v: unknown): InviteRefusal[] {
+  return (Array.isArray(v) ? v : []).flatMap((x) => {
+    const r = rowOf(x);
+    if (typeof r?.reason !== "string" || typeof r.by_user !== "string") return [];
+    return [
+      {
+        reason: r.reason,
+        by_user: r.by_user,
+        at: typeof r.at === "string" ? r.at : null,
+        entry_id: typeof r.entry_id === "number" ? r.entry_id : null,
+      },
+    ];
+  });
+}
+
+/** The invites answer: `{items}` of objects, each item's refusals read; any other form — null. */
 export function inviteQueueOf(v: unknown): InviteQueue | null {
   const items = rowsOf(rowOf(v)?.items);
-  return items ? { items } : null;
+  return items
+    ? {
+        items: items.map((i) =>
+          i.refusals === undefined ? i : { ...i, refusals: refusalsOf(i.refusals) },
+        ),
+      }
+    : null;
 }
 
 /** GET /cases/v1/realms/{realm}/invites — the complete list of open invitations, not a tape. */
