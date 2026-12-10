@@ -22,6 +22,8 @@ var RUNTIME_PREFIX = PRODUCT;
 var GLOBAL_PREFIX = `__${PRODUCT}`;
 var BRIDGE_SKILL = PRODUCT;
 var BRIDGE_FILE = `${BRIDGE_NAME}.mjs`;
+var PI_EXTENSION_FILE = `${PRODUCT}.js`;
+var RUN_MARK_KEY = `${PRODUCT}_run`;
 var PLUGIN_COPY_FILE = `${PRODUCT}.js`;
 var SKILL_SET = "verstak-ai/skills";
 var SUB_ENTRY_PREFIX = `${PRODUCT}-sub`;
@@ -134,7 +136,7 @@ var LAUNCH_LINE = new RegExp(
 var SPAWNED_FOR_ENV = envName("SPAWNED_FOR");
 
 // js/delivery/version.ts
-var VERSION = "4.13.0";
+var VERSION = "4.14.0";
 var BUILD_MARK = "verstak-build";
 
 // js/delivery/words/asks.ts
@@ -434,6 +436,8 @@ var ROOM = {
     nodeDeleted: (seq, name, reasoning) => `node #${seq} ${name} deleted${reasoning}`,
     nodeUndeleted: (seq, name, reasoning) => `node #${seq} ${name} restored${reasoning}`,
     link: (room, rel) => `case linked to case #${room} (${rel})`,
+    taken: (invite) => `call [${invite}] taken by the machine's account`,
+    refused: (invite, reason) => `call [${invite}]: raise refused — ${reason}, the machine's account`,
     auto: (code, room) => `platform record ${code} about case #${room}`,
     unknown: (kind2) => `kind ${kind2} is unknown to the bridge`,
     case: (room) => `case #${room}`,
@@ -481,6 +485,16 @@ var SESSION_CHANGE = {
 var STALE = {
   en: {
     head: (count, shown, legacy = false) => `Stale frames: ${count}` + (count > shown ? `, the first ${shown} here, ${count - shown} left out` : "") + (legacy ? ` — taken while the seat was not listening, or the service repeating after a session rebuild; those addressed to the seat as text, the rest by count; in full — by the case lines below, the rest — ${FRAME_TEXT.en.myCases()}.` : ".")
+  }
+};
+
+// js/delivery/words/standards.ts
+var MARK2 = "Verstak · graph standards:";
+var STANDARDS_SLICE = {
+  en: {
+    mark: () => MARK2,
+    head: (realm, holon, n2) => `${MARK2} shared coding and engineering standards (${realm}, holon #${holon}; ${n2}). Keep them below the repository's own explicit rules and linters, and above personal preferences from mind.`,
+    foot: (realm, holon, cut, offset) => `A standard's body — ${tool("look")}(realm="${realm}", node_id="#N").` + (cut ? ` This is the first page; the rest — ${tool("search")}(realm="${realm}", q="", context_holon="#${holon}", offset=${offset}).` : "")
   }
 };
 
@@ -992,7 +1006,11 @@ var RULES = {
   node: "batch",
   link: "batch",
   // (graph @nks/nks-dev, node #4925)
-  auto: "batch"
+  auto: "batch",
+  // The orchestrator took the call (#12742): a platform line addressed to no one.
+  taken: "batch",
+  // The orchestrator refused to raise the call (#12929): a platform line addressed to no one.
+  refused: "batch"
 };
 function authorOf(author) {
   const a = obj(author);
@@ -1055,6 +1073,10 @@ function kindText(kind2, v, f, pending2, aborted) {
       return W4.node(n2("seq"), n2("name"), n2("realm"), reasoning);
     case "link":
       return W4.link(n2("room"), n2("rel"));
+    case "taken":
+      return W4.taken(n2("refers_to"));
+    case "refused":
+      return W4.refused(n2("refers_to"), str(v.reason) || str(f.reason) || "?");
     default:
       return "";
   }
@@ -2207,7 +2229,7 @@ ${cards}
 // js/shared/frame-text.ts
 var W = () => words(ROOM);
 var T = () => words(FRAME_TEXT);
-var CAPTION_REPLY = /* @__PURE__ */ new Set(["body", "answer", "ack", "retract"]);
+var CAPTION_REPLY = /* @__PURE__ */ new Set(["body", "answer", "ack", "retract", "taken", "refused"]);
 var rec3 = (v) => v && typeof v === "object" ? v : {};
 var idOf3 = (v) => typeof v === "number" || typeof v === "string" && v ? String(v) : "";
 var ZACHIN = 40;
@@ -3599,14 +3621,16 @@ var C2 = scoped(() => ({
   listing: null
 }));
 function sliceIn(text3) {
+  let best = -1;
   for (const lang2 of LANGS) {
-    const mark = MIND_SLICE[lang2].mark();
-    if (text3.startsWith(mark)) return text3;
-    const at2 = text3.indexOf(`
+    for (const mark of [STANDARDS_SLICE[lang2].mark(), MIND_SLICE[lang2].mark()]) {
+      if (text3.startsWith(mark)) return text3;
+      const at2 = text3.indexOf(`
 ${mark}`);
-    if (at2 >= 0) return text3.slice(at2 + 1);
+      if (at2 >= 0 && (best < 0 || at2 < best)) best = at2;
+    }
   }
-  return null;
+  return best >= 0 ? text3.slice(best + 1) : null;
 }
 
 // js/shared/clients.ts
@@ -3940,6 +3964,15 @@ var S7 = scoped(() => ({
 // js/bridge/context-state.ts
 var S8 = scoped(() => ({ pending: null, fault: null }));
 
+// js/shared/coverblock.ts
+var KEY = String.raw`('(?:[^']|'')*'|"(?:[^"\\]|\\.)*"|[^\s'"#][^:]*?)`;
+var PAIR = new RegExp(String.raw`^\s*${KEY}\s*:(?:\s+(.*))?$`);
+var TOP = new RegExp(String.raw`^${KEY}\s*:(?:\s+#.*)?\s*$`);
+var CHILD = new RegExp(String.raw`^\s+${KEY}\s*:(?:\s+(.*))?$`);
+
+// js/shared/standardslice.ts
+var C3 = scoped(() => ({ byRealm: /* @__PURE__ */ new Map() }));
+
 // js/bridge/seatorigin.ts
 import { AsyncLocalStorage as AsyncLocalStorage2 } from "node:async_hooks";
 
@@ -3974,7 +4007,11 @@ var RETRY_JITTER_MS = envMs2(envName("BRIDGE_RETRY_JITTER_MS"), 6e4);
 var N = scoped(() => ({ pending: null }));
 
 // js/bridge/standtail.ts
-var given = scoped(() => ({ gen: null }));
+var given = scoped(() => ({
+  gen: null,
+  standardsGen: null,
+  standardsRealms: /* @__PURE__ */ new Set()
+}));
 
 // js/bridge/context-gate.ts
 var S9 = scoped(() => ({ last: null }));
@@ -4053,8 +4090,10 @@ function takerOf(key) {
 var OWN = scoped(() => /* @__PURE__ */ new Map());
 var ownTaking = (key) => OWN.get(key) ?? null;
 
-// js/bridge/call.ts
+// js/bridge/seatmoves.ts
+import { AsyncLocalStorage as AsyncLocalStorage3 } from "node:async_hooks";
 var Q = scoped(() => ({ chain: Promise.resolve() }));
+var inMove = new AsyncLocalStorage3();
 
 // js/bridge/holdcanon.ts
 var unsaid = scoped(() => /* @__PURE__ */ new Set());
