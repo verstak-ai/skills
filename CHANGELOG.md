@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.14.0](https://github.com/verstak-ai/skills/compare/v4.13.0...v4.14.0) (2026-12-10)
+
+
+### Features
+
+* folders attach by .verstak.yaml and the bridge core synced to the sibling's 8.26.0 — the old cover carried over, hooks and the memory guard from the delivery, the slice:reality guard and graph standards, the orchestrator without a window; align on the person's word only, no contract counter ([#487](https://github.com/verstak-ai/skills/issues/487)) ([0e4fa1b](https://github.com/verstak-ai/skills/commit/0e4fa1b46013fd6de2cbe204d31c358c01c8e52a))
+
 ## [4.13.0](https://github.com/verstak-ai/skills/compare/v4.12.0...v4.13.0) (2026-12-09)
 
 
