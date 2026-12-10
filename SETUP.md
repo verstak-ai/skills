@@ -25,8 +25,8 @@ No harness login command and no connector button is involved.
 
 From release 3.37.0, installing verstak changes nothing in a repository you haven't chosen for it: no
 invitation, the skill isn't loaded, no file is written, and nothing of that repository goes
-into your personal memory. A repository is chosen by its `AGENTS.md` cover (the `align`
-method writes it), or by asking for verstak in it. So some repositories can run on
+into your personal memory. A folder is chosen by its binding `.verstak.yaml` (onboarding writes
+it through the bridge's `prepare`; an older `AGENTS.md` cover is carried into it by the bridge), or by asking for verstak in it. So some repositories can run on
 verstak, some on another delivery, some on your own setup — verstak for your own projects,
 say, while your employer's repositories stay untouched. One limit of this release: until
 the shared bridge core's per-session opt-in ships, the harness still starts the bridge
@@ -162,6 +162,14 @@ own grant in `~/.verstak-bridge/`; skip `codex mcp login`. The first `verstak_*`
 without a grant answers with the sign-in address (the bridge also prints it and tries to
 open a browser); after sign-in the next call goes through. Nothing to copy or register; a
 plugin update brings the new bridge.
+
+**Lifecycle hooks.** Codex gets the start word, push and merge words, the memory guard and the refusal of the blocking question tool from the bridge's daemon, by the folder's `.verstak.yaml`, once the hooks are installed into `$CODEX_HOME/hooks.json` (machine-local, never in the repository; entries of others kept):
+
+```sh
+node "$HOME/.verstak-bridge/verstak-bridge.mjs" codex-hook --install
+```
+
+Run it under the same `CODEX_HOME` the sessions use.
 
 **The Codex app and `spawn node ENOENT`.** The app, started outside a terminal, doesn't see
 the shell's `PATH`, so a `node` installed by nvm or the like isn't found. Start Codex from a
@@ -382,7 +390,7 @@ Remove the token and the bridge returns to OAuth. Never put it in a committed fi
 The bridge updates itself: at each start it compares its version with the home copy
 `~/.verstak-bridge/verstak-bridge.mjs` — a newer self goes into the home, a newer home runs
 instead; every six hours it asks this repository's releases and, if there is a newer one,
-downloads the bridge, the OpenCode plugin (if installed) and this file into the home, and
+downloads the bridge, the OpenCode plugin (if installed) and this file into the home, and lays the home set of subagent role files without a model pin (`~/.claude/agents/`, `~/.config/opencode/agents/`; alone: `node ~/.verstak-bridge/verstak-bridge.mjs prepare --roles`), and
 tells the agent with a `DELIVERY BEHIND` line in a tool response. On demand:
 
 ```sh
@@ -434,20 +442,20 @@ own words. The agent checks the connection — `verstak_realm(action="list")` an
 the graphs — and tells the person in plain words what now holds: the `verstak` skill's
 `establish-mcp` method, `Once the graph answers`, carries those three lines, not the setup's
 mechanics (blocked tools, entry names), which read as "Verstak is off".
-"Connect this project to Verstak" runs the `align` method: it brings the repository to the
-verstak standard (`AGENTS.md` + session rituals) and seeds the graph with the structure the
-codebase already shows. Nothing does it unasked.
+"Connect this project to Verstak" runs onboarding's working-folder branch: one choice of graph
+and mode, then `prepare --ensure` writes `.verstak.yaml` and finds or creates the folder's area
+and its agent role, `AGENTS.md` untouched. Nothing does it unasked; an `AGENTS.md` is set up only
+when the person asks for one.
 
 ## 6. Optional: refuse the blocking question tool outside covered repositories
 
 Not part of the install or its report: for the person reading this page, or when they ask
-about the harness's picker or question tool. In a repository under the verstak cover, Claude
-Code's `AskUserQuestion` is refused by the plugin's hook, and by `.claude/settings.json` once
-`align` writes it on the way to contract 16; OpenCode's `question` by the delivered OpenCode
-plugin and by the project policy `align` writes there. The agent asks by an `ask` card in the
+about the harness's picker or question tool. In a folder attached by `.verstak.yaml`, Claude
+Code's `AskUserQuestion` is refused by the plugin's hook, OpenCode's `question` by the delivered
+OpenCode plugin, Codex's and pi's by the bridge's daemon through their hooks. The agent asks by an `ask` card in the
 case. Outside the cover neither plugin touches the tool or the harness's permission decision. To refuse it everywhere, the
 person changes their own config — offered, changed only on their word, never by the plugin or
-`align`:
+`prepare`:
 
 - **Claude Code** — `"AskUserQuestion"` added to `permissions.deny` in `~/.claude/settings.json`,
   every other entry kept.

@@ -10,12 +10,13 @@ The **rituals** (start, push, merge, memory guard) are carried by the bridge's d
 | Harness | Reads | Pointer file needed | Automation surface |
 |---|---|---|---|
 | Claude Code | `CLAUDE.md` | **yes**: `CLAUDE.md` = `@AGENTS.md` | start, push, merge, the memory guard and the `AskUserQuestion` refusal — the delivery plugin's global hooks (`hooks/hooks.json`) through the bridge's daemon, by the binding |
-| Codex CLI | `AGENTS.md` | no | `hooks.json` in CODEX_HOME, machine-local; the rituals are `verstak`'s and **code-work**'s prose |
+| Codex CLI | `AGENTS.md` | no | start, push, merge, the memory guard and the question refusal — the bridge's `codex-hook` in `$CODEX_HOME/hooks.json` (`codex-hook --install`, machine-local) through the daemon, by the binding |
+| pi | `AGENTS.md` | no | the same from the delivery's extension (`extensions/verstak.js`, its lifecycle) through the daemon, by the binding |
 | OpenCode | `AGENTS.md` | no | the delivered global plugin by the binding — the rituals, the guard and the refusal of `question` |
 
 Detect — the one rule for which harness is used here: `.claude/` or the plugin cache → Claude Code; `.opencode/` or a root `opencode.json` / `opencode.jsonc` → OpenCode; `.codex/` or `~/.codex/` → Codex; or the person says they run it. An older run's own output is no sign: its nine role files by name in `.claude/agents/` and `.opencode/agents/`, the memory guard and the `AskUserQuestion` deny in `.claude/settings.json`, the `question` policy in `.opencode/opencode.json` or `.jsonc`. Anything else there — another suite's entry or file — is a sign. The harness set established goes into the holon's `harnesses` attr beside `repository` (comma-separated: `claude-code`, `opencode`, `codex`); a later run reads it there and reuses it unless a new sign or the person's word changes it, then rewrites it. Take every one present through the table.
 
-**The start ritual everywhere:** one message, word for word the same in every harness (the delivery's start word; a hand-written hook of an older delivery copies it), whose first sentence asks for the verstak skill (`/verstak`) and its `Start` section before any other action, then the binding's addresses: `graph`, `holon` and `agent_role`; no person's role is in it — the agent asks the human who launched the session. Without a wireable start surface (Codex), an `AGENTS.md` the person keeps says it in its opening paragraph (`door-repo-setup`). Sign: a fresh session loads `verstak` before its first graph call.
+**The start ritual everywhere:** one message, word for word the same in every harness (the delivery's start word; a hand-written hook of an older delivery copies it), whose first sentence asks for the verstak skill (`/verstak`) and its `Start` section before any other action, then the binding's addresses: `graph`, `holon` and `agent_role`; no person's role is in it — the agent asks the human who launched the session. Codex and pi say it from the bridge's daemon too (below); a harness without any hook surface gets it from an `AGENTS.md` the person keeps (`door-repo-setup`). Sign: a fresh session loads `verstak` before its first graph call.
 
 ## Claude Code
 
@@ -44,7 +45,7 @@ The entry itself and its rules: `A subagent's entry and tool set` above; the rol
 
 **Reads `AGENTS.md` natively; no pointer file.** It merges every `AGENTS.md` from the project root to the cwd over `~/.codex/AGENTS.md` (which does not configure agent behaviour). `AGENTS.override.md` beats `AGENTS.md` in its directory: for machine-local notes, never committed.
 
-**Nothing wires Codex hooks into the repository**: they are machine-local; `AGENTS.md`'s opening paragraph and **code-work** carry the rituals. The `project` hook source has an unobserved path; observe it before wiring there. Below is for repairing existing hooks; a `SessionStart` there carries the start message.
+**Codex hooks are machine-local, never in the repository**: `node "$HOME/.verstak-bridge/verstak-bridge.mjs" codex-hook --install` (under the sessions' `CODEX_HOME`) merges one `codex-hook` command into `SessionStart`, `PreToolUse`, `PostToolUse` and `Stop` of `$CODEX_HOME/hooks.json`, others' entries kept; it asks the daemon, by the folder's binding, for the start word, the memory guard and question refusal, and the push and merge words. The `project` hook source has an unobserved path; observe it before wiring there. Below is the shape, for reading and repairing hooks.
 
 - **Find CODEX_HOME with `codex doctor`**; it is not always `~/.codex`.
 - **Hooks are declared in `hooks.json` there**, not in TOML: `config.toml`'s `[hooks.state."<path to hooks.json>:<event>:0:0"]` tables are bookkeeping. Shape: event → groups → commands:
