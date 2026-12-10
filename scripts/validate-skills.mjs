@@ -180,7 +180,7 @@ for (const name of skillNames.sort()) validateSkill(name);
 const HOME_SKILLS = [
   "architect", "assembly", "assistant", "autonomous", "code-work",
   "collaborate", "collaborate-channel", "collaborate-delegation", "design", "door-menu", "door-phrasebook",
-  "door-repo-setup", "door-start", "entry", "establish-mcp", "establish-mcp-harness-surfaces",
+  "door-cases", "door-repo-setup", "door-start", "entry", "establish-mcp", "establish-mcp-harness-surfaces",
   "establish-mcp-hooks", "establish-mcp-orca", "feedback", "foreman", "forgetting", "help", "inquiry", "intake", "integrity", "lead", "minding", "minding-intake-target", "minding-launcher",
   "onboarding", "reality-audit", "reconcile", "verstak", "weaving", "writing",
   "writing-batch", "writing-given-as", "writing-modes",

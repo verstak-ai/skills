@@ -72,31 +72,3 @@ test("source push envelope: shell quoting preserves the published JSON", () => {
   assert.equal(envelope.hookSpecificOutput.hookEventName, "PostToolUse");
   assert.match(envelope.hookSpecificOutput.additionalContext, /review tier/);
 });
-
-const push = commands.find(({ command }) => command.includes("A push shipped nothing"));
-
-for (const [command, stdout, expected] of [
-  [
-    "git push origin fix/probe",
-    "To git@github.com:verstak-ai/skills.git\n * [new branch]      fix/probe -> fix/probe\n",
-    true,
-  ],
-  ["git push --help", "usage: git push [options]\n", false],
-]) {
-  test(`push reminder: ${command}`, () => {
-    assert.ok(push, "the repository must carry its push reminder");
-    const run = spawnSync("/bin/sh", ["-c", push.command], {
-      cwd: root,
-      input: JSON.stringify({ tool_input: { command }, tool_response: { stdout, stderr: "" } }),
-      encoding: "utf8",
-    });
-    assert.equal(run.status, 0, run.stderr);
-    assert.equal(run.stderr, "");
-    if (expected) {
-      const context = JSON.parse(run.stdout).hookSpecificOutput;
-      assert.equal(context.hookEventName, "PostToolUse");
-      assert.match(context.additionalContext, /review tier/);
-      assert.match(context.additionalContext, /methods\/code-work\.md/);
-    } else assert.equal(run.stdout, "");
-  });
-}

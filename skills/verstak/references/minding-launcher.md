@@ -14,4 +14,4 @@ A `checkouts` map — `{"<repository>":"<absolute path>"}` — only when Orca do
 
 What of it leaves mind: only the chosen `launcher`, `harness` and `model`, into a role invitation (**minding**, `Privacy`); `callers`, `checkouts`, `homes`, the clone fields, `limit` and `host` stay here.
 
-Written → lead on to switching on: **establish-mcp**, `The bridge orchestrator`. To the user in one line: an agent will be raised on a role's invitation into a case whose holon carries the `repository` attribute (without it no agent is raised, unless `homes` names the role's copy); what the invitation must be — the door, `Case laws`, a role called in.
+Written → lead on to switching on: **establish-mcp**, `The bridge orchestrator`. To the user in one line: an agent will be raised on a role's invitation into a case whose holon carries the `repository` attribute (without it no agent is raised, unless `homes` names the role's copy); what the invitation must be — `references/door-cases.md`, `Case laws`, a role called in.

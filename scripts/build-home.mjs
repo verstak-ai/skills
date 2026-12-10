@@ -44,8 +44,8 @@ const SKILLS = {
       ["Case laws: the door, `Cross-cutting norms`.", "Case laws: join by invitation or share, `read` without joining to look inside, post only when the addressee will have something to read; a delivery doesn't oblige a reply."],
       ["Vocabulary: the door's `Answer` step — \"case\"", "Vocabulary: \"case\""],
       [" (the door, `Communication`)", ""],
-      [" (the door, `One-off task`)", ""],
-      [" (the door, `Ledger`)", ""],
+      [" (`references/door-cases.md`, `One-off task`)", ""],
+      [" (`references/door-cases.md`, `Ledger`)", ""],
       ["none → your post's role in the working graph: the role with `attrs` `post=assistant` (`verstak_search(realm=<graph>, q=\"\", node_type=\"karta\", attrs_filter=\"post:assistant\")`), else one named `🗂 Assistant` that carries no other `post`; none → create it unasked — your own seat, not a step in the user's work — by `methods/writing.md`: that name, `adhikarin`, `attrs` `{\"post\":\"assistant\"}`, no `user` binding and no `group` to a person's role — tell the user in a line, then `verstak_stand(realm=<graph>, karta=<that role>)`, never a bare `register` (it opens no seat)", "none → say so: the runtime gives the companion its seat; never a bare `register` (it opens no seat)"],
       ["that's the graph: `methods/entry.md`.", `that's the graph: ${READ_THE_GRAPH}.`],
     ],
@@ -227,6 +227,11 @@ const SKILLS = {
     source: "references",
     description:
       "Reference for the verstak skill: the mechanics of Start — addresses and the personal slice, the primer, the seat for a watch or a write, the folder's binding, the greeting and hearing. Load when the door's Start points here; not a task of its own.",
+  },
+  "door-cases": {
+    source: "references",
+    description:
+      "Reference for the verstak skill: cases and cards — case laws, a one-off task and the take card, waiting on an answer, the ledger of lines. Load when the door's Agent moments or a method points here; not a task of its own.",
   },
   "door-menu": {
     source: "references",

@@ -30,10 +30,10 @@ test("hooks.json: the rituals entry on start (not compact), on writes, after Bas
     ["Bash"],
   );
   assert.equal(ritesOf("Stop").length, 1);
-  // The memory guard rides the delivery on writes, by the binding; AskUserQuestion has its own entry.
+  // The question refusal and the memory guard ride the delivery's rituals hook, by the binding.
   assert.deepEqual(
     ritesOf("PreToolUse").map((e) => e.matcher),
-    ["Write|Edit|MultiEdit|NotebookEdit"],
+    ["AskUserQuestion", "Write|Edit|MultiEdit|NotebookEdit"],
   );
 });
 
