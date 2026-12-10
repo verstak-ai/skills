@@ -91,6 +91,11 @@ Still unresolved → ask the user in one line, naming both readings and what you
 **Gets:** a live channel — reachable, visibly listening, writes signed. "are you there?" · "messages stuck undelivered" · "your writes have no author" · "drop the seat" (a bare release; handing over the watch is autonomous)
 **Elsewhere:** "task the agents" → foreman · "the tools won't connect" → establish-mcp · "how is their work going" → not on the board.
 
+### collaborate, `Writing to the person` — "write to me", "let me know"
+
+**Gets:** the word where they'll see it, by kind: a choice as an `ask` card in the subject's case, a notice as a channel word to their seat, a question of substance as a vimarsha posed to their role. "ping me when it's merged" · "ask me before you deploy" · "send me the summary"
+**Elsewhere:** "ask the other agent" → `Exchange` · "you can't hear me" → collaborate's repair tree · "what's on my plate" → assistant.
+
 ### collaborate, `Exchange` — "ask the other one"
 
 **Gets:** the question at the right addressee — a case message, or a vimarsha if substantive — the addressee woken, the answer recorded. "ask the other agent" · "pass it to whoever handles it" · "tell the other one not to build the same thing" · "escalate to me" · "who owns this?"

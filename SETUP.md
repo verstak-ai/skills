@@ -42,7 +42,8 @@ why something failed.
 ## 0. Detect your harness
 
 Identify which agent you are running as — Claude Code (terminal or desktop-hosted),
-Claude Desktop chat, Codex, OpenCode, pi, Cursor, or other — and follow that branch below.
+Claude Desktop chat, Codex, OpenCode, pi, Antigravity (`agy`), DeepSeek Harness (`dsh`), Cursor,
+or other — and follow that branch below.
 
 ## 1. Install the skill
 
@@ -67,7 +68,7 @@ codex plugin marketplace add https://github.com/verstak-ai/skills
 codex plugin add verstak@verstak-ai
 ```
 
-**Cursor, any other agent** (flat install; Codex without the plugin too):
+**Antigravity (`agy`), DeepSeek Harness (`dsh`), Cursor, any other agent** (flat install; Codex without the plugin too):
 
 ```sh
 npx skills add verstak-ai/skills --all --global
@@ -228,6 +229,14 @@ sandbox that admits `~/.verstak-bridge`. Then the watchdog lives inside one comm
 (`node "BRIDGE" watchdog-codex KEY & sleep 90; kill %1`) — a separate `nohup … &` is killed
 with its command. Holding the seat: the `verstak` skill, its `collaborate` method. Without
 the daemon, `watchdog-exit` remains.
+
+### Antigravity (`agy`)
+
+The skill by the flat install of step 1 (or a copy in `~/.gemini/config/skills/`), the home bridge `verstak-bridge` in `~/.gemini/config/mcp_config.json` (`mcpServers.verstak-bridge` → `node ~/.verstak-bridge/verstak-bridge.mjs`), and the global hook plugin in `~/.gemini/config/plugins/verstak-agy/`, copied from `references/agy-plugin` of the installed skill (`plugin.json`, `hooks.json`, `hook.mjs` — it hands the bridge's daemon `SessionStart`, the refusal of `ask_question` once the folder is attached, `PreInvocation`, `PostInvocation` (push and merge) and `Stop`, with a local fallback while the daemon is cold); no hook file goes into the repository. `node ~/.verstak-bridge/verstak-bridge.mjs doctor` checks all three.
+
+### DeepSeek Harness (`dsh`)
+
+The skill by the flat install of step 1 (dsh reads `~/.agents/skills/`), the bridge as the home copy, and the delivery's profile patch `references/dsh-profile.yml` of the installed skill: `dsh headless --patch <file>`, or its entries in `$DSH_HOME/profiles/<profile>/cordis.patch.yml` (`settings.yaml` isn't applied headless). The patch carries the bridge's MCP entry — dsh clears the MCP process's environment of names with `TOKEN`, `KEY`, `SECRET` (observed), so `HOME`, `VERSTAK_BRIDGE_TOKEN` and `VERSTAK_BRIDGE_URL` go explicitly from dsh's own; the tools come as `mcp__verstak__verstak_*`, the same `verstak_*` — the skill catalogue uncut (dsh cuts descriptions at 500 characters) and `AGENTS.md` whole (cut at 64 KB). Hearing and rituals are the delivery's plugin `references/dsh-plugin`, into the same profile: `dsh plugin --profile <profile> add "$SKILL_DIR/references/dsh-plugin"` — it seats the binding's role on this session's bridge before the first request, refuses `ask_user_question` once the folder is attached, puts a case's word to the seat as the next turn, and fills `repository` on the first push; without it no case frames arrive — check your cases by `read`.
 
 ### OpenCode
 

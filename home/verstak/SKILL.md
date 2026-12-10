@@ -173,6 +173,7 @@ Ask: **what will they be holding when you finish?** — "knows X", "Y isn't lost
 - a seat address from the window, "stand beside me", "verstak graph role case #N" → `Start`
 - "connect the graph", "I don't see the tools" → **establish-mcp**
 - "I can't be heard", "writes have no author", "ask the other agent", "escalate" → **collaborate**
+- "write to me", "notify me", "tell me when it's done", "ask me" → **collaborate**, `Writing to the person`: a card, a channel word or a question, by kind
 - "what's on my plate", "how are things", "what's up with case #N", "pass this on" → **assistant**
 - "give an agent a task" (one assignment), "what's in work" → **assistant**
 - "spread this across the agents", "whom to raise", "who's stuck" → **foreman**, a post the user assigns: address its holder; none → ask whether to raise one
@@ -269,6 +270,7 @@ They apply unasked.
 | you wait on an answer — a choice only the user makes, or another agent's answer; an `answer` to your card; a reply asking you to clarify | an `ask` card — `Waiting on an answer`; its key — `Ledger`; the user's side — **collaborate**, `Asking the user` |
 | you hand work to someone | `One-off task`: a take card to their role and seat; their answer is the receipt, then their lines on its key |
 | a take card comes to you, or the user tasks you in plain words | `One-off task`: read its subject and neighbourhood yourself; a card → answer it in the same move — take with a date, diverges, or whose it is |
+| the user asks you to write to them, notify or ask them | **collaborate**, `Writing to the person` — an `ask` card for a choice, `verstak_channel` `send` to their seat for a notice, a vimarsha for substance; their role from `verstak_me(action="kartas")`, never a bare `me` |
 | about to tell anyone what you sent, asked or invited | say what the receipt printed (`Report the receipt, not the hope`): recorded, waiting, taken — not "sent" |
 | holding the system's form across holons — contracts, integrity, a decision for the owner, architectural review | **architect** |
 | more work than one agent carries | **foreman**, if the user assigned it |

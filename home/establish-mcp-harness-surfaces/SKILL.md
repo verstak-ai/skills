@@ -11,6 +11,8 @@ The **rituals** (start, push, merge, memory guard) are carried by the bridge's d
 |---|---|---|---|
 | Claude Code | `CLAUDE.md` | **yes**: `CLAUDE.md` = `@AGENTS.md` | start, push, merge, the memory guard and the `AskUserQuestion` refusal — the delivery plugin's global hooks (`hooks/hooks.json`) through the bridge's daemon, by the binding |
 | Codex CLI | `AGENTS.md` | no | start, push, merge, the memory guard and the question refusal — the bridge's `codex-hook` in `$CODEX_HOME/hooks.json` (`codex-hook --install`, machine-local) through the daemon, by the binding |
+| Antigravity (`agy`) | `AGENTS.md` | no | start, push, merge, the `ask_question` refusal, usage and stop — the global plugin `~/.gemini/config/plugins/verstak-agy/` (`hooks.json` and the thin hook bundle from the skill's `agy-plugin` package) through the daemon, by the binding |
+| DeepSeek Harness (`dsh`) | `AGENTS.md` (whole, by the profile patch) | no | hearing, start, the `ask_user_question` refusal and the `repository` fill — the delivery's `dsh-plugin` package in the profile, beside its patch `dsh-profile.yml` (**establish-mcp**) |
 | pi | `AGENTS.md` | no | the same from the delivery's extension (`extensions/verstak.js`, its lifecycle) through the daemon, by the binding |
 | OpenCode | `AGENTS.md` | no | the delivered global plugin by the binding — the rituals, the guard and the refusal of `question` |
 
@@ -40,6 +42,10 @@ The entry itself and its rules: `A subagent's entry and tool set` above; the rol
 - **Where the entry doesn't come up at all**: an agent of a plugin, an untrusted folder (the trust dialog not accepted), `--strict-mcp-config`, `--bare` or `--safe-mode`, remote mode, a corporate MCP config — the subagent has no graph tools there.
 
 **Bridge didn't come up: run `doctor` first.** A subagent reports no graph tools, or its run failed with an API 400 about `input_schema` → run `node ~/.verstak-bridge/verstak-bridge.mjs doctor` from the project directory and do the `TODO:` lines of its "subagents" section. It checks: a uniquely named own entry; the command runs on this OS; the bridge exists; `disallowedTools` strips the caller's bridges; the folder is trusted; the machine is logged in; a probe satellite answered; the API accepts the tools' schemas (a top-level `anyOf`/`oneOf`/`allOf` is named; the MCP server's operator fixes it). Repeat until no `TODO:` remains, then relaunch. Involve the user only where `doctor` says to (login, trust dialog, waiting for the server).
+
+## Antigravity (`agy`)
+
+**Reads `AGENTS.md` natively; no pointer file.** The global plugin `~/.gemini/config/plugins/verstak-agy/` hands the bridge's daemon `SessionStart`, `PreToolUse` (the refusal of `ask_question` once `.verstak.yaml` stands), `PreInvocation`, `PostInvocation` (push, merge and usage) and `Stop`, with a local fallback while the daemon is cold; outside an attached session it stays silent. Nothing is written into the repository. `doctor` checks the bridge entry, the skills and the plugin.
 
 ## Codex CLI
 

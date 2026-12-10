@@ -78,6 +78,13 @@ Three addressees easy to conflate: `realm-owner` owns the graph; the escalation 
 
 **A person on the other end** (known by provenance): within your mandate their message carries what your user's does, but the irreversible needs sanction already given; in a shared case the lead decides what of it propagates.
 
+### Writing to the person
+
+"Write to me", "tell me when it's done", "ask me", "notify me" — one fork by the kind of word, decided before any call; the person's role is never guessed and never a bare `me` (refused where they hold several roles): their role's `#N` from `verstak_me(action="kartas")` in this graph.
+- **A question or choice that waits on their answer** → an `ask` card in the case of its subject: `verstak_case(action="ask", realm, room=<case #N>, key=<subject>, karta="#<their role>", text=…, payload={form, options, recommendation})`; no case yet → `open_room` on the subject's node first. Never `invite` them for it: the card reaches them outside the case (`Asking the user`).
+- **A message or notice with no question** — a report, "it's done", a heads-up they asked for → their receiving seat from the board, `verstak_channel(action="list", realm)` (`@handle:name`, the window's or the bot's), then `verstak_channel(action="send", realm, karta="#<their role>", standing="@<handle>:<name>", text=…)`; the receipt says queued or taken, not read.
+- **A question of substance or a commitment future readers need** → `verstak_add_vimarsha(realm, …, posed_to="#<their role>")` on the subject's node (`methods/writing.md`); it wakes nobody, so what must reach them now goes by one of the two above as well.
+
 ### Asking the user
 
 A choice the work waits on from the user now is an `ask` card in the case of the question's subject (the door, `Waiting on an answer`; which case — the door, `Communication`, one subject, one case) — the question itself is never a free-text message or a channel line. Sitting in the case: `verstak_case(action="ask", room=<case #N>, key=<subject>, karta=<the user's role>, text=<question>, payload={form, options, recommendation})` — and nothing beside it: the card reaches them by itself, a channel word about it would put the same question twice; the channel stays for reports. No seat → the card waits alone, the work goes on. Never `invite` the user into the case for it: the card reaches them outside it and their `answer` lands without joining.
