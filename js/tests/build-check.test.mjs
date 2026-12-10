@@ -27,8 +27,13 @@ const OUTPUTS = [
   "extensions/verstak.js",
 ];
 const VERSION_LINE = /^var VERSION = "[^"]+";$/m;
-/** The plugin's hooks: no embedded VERSION, each absent from main until its first release. */
-const HOOKS = ["hooks/onboard.mjs", "hooks/rituals.mjs"];
+/** The unversioned outputs: no embedded VERSION, each absent from main until its first release. */
+const HOOKS = [
+  "hooks/onboard.mjs",
+  "hooks/rituals.mjs",
+  "skills/verstak/references/dsh-plugin/index.js",
+  "skills/verstak/references/agy-plugin/hook.mjs",
+];
 const HOOK = HOOKS[0];
 
 function fixture(t) {
@@ -49,7 +54,7 @@ function fixture(t) {
   }
   for (const hook of HOOKS)
     if (existsSync(join(REPO, hook))) {
-      mkdirSync(join(root, "hooks"), { recursive: true });
+      mkdirSync(dirname(join(root, hook)), { recursive: true });
       copyFileSync(join(REPO, hook), join(root, hook));
     }
   return root;
