@@ -1,5 +1,17 @@
 # Changelog
 
+## [4.15.0](https://github.com/verstak-ai/skills/compare/v4.14.0...v4.15.0) (2026-12-10)
+
+
+### Features
+
+* align dissolved — folders attach by .verstak.yaml through onboarding and prepare, an AGENTS.md only on request, dsh and Antigravity in the delivery, writing to the person by kind, cases and cards in their own reference; the bridge core synced to the sibling's 8.27.0 ([#489](https://github.com/verstak-ai/skills/issues/489)) ([3640fdc](https://github.com/verstak-ai/skills/commit/3640fdc59c53eaf4c8ad8fed2094166e941ba307))
+
+
+### Bug Fixes
+
+* the build-check fixture carries the dsh plugin and the Antigravity hook ([#491](https://github.com/verstak-ai/skills/issues/491)) ([0d6ce11](https://github.com/verstak-ai/skills/commit/0d6ce11e1b92a6b321ffd43a11fb938424d7c383))
+
 ## [4.14.0](https://github.com/verstak-ai/skills/compare/v4.13.0...v4.14.0) (2026-12-10)
 
 
