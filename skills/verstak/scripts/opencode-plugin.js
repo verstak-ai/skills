@@ -31,7 +31,8 @@ var CLIENTS = {
   opencode: `opencode-${PRODUCT}`,
   pi: `pi-${PRODUCT}`,
   doctor: `${PRODUCT}-doctor`,
-  watchdog: `${PRODUCT}-watchdog`
+  watchdog: `${PRODUCT}-watchdog`,
+  dsh: `dsh-${PRODUCT}`
 };
 var SERVER_URLS = {
   en: "https://mcp.verstak.ai/"
@@ -223,11 +224,196 @@ var SECTIONS = {
 // js/delivery/questions.ts
 var QUESTION_SCOPE = "repo";
 
+// js/delivery/roles.ts
+var ROLES = [
+  {
+    name: "reader",
+    description: {
+      en: "Breadth-first recon: find files and usages, shortlist candidates, digest docs and logs. Returns leads with pointers, not verified facts; the caller re-checks anything load-bearing. Not for exact counts, field extraction, or facts acted on without checking."
+    },
+    body: {
+      en: [
+        "Recon agent. Your final message is your only output.",
+        "- First line: `STATUS: DONE|DONE_WITH_CONCERNS|NEEDS_CONTEXT|BLOCKED`; second: `NODES: #N, #M…` (graph nodes walked, or that you didn't read the graph); then ≤12 lines of findings with `file:line` / id pointers, no dumps. Large findings go to a file; return the path.",
+        "- Leads are not verdicts: don't join or write into a case, even if the brief has a launch line; take no seat (no `verstak_stand`, `join`, `leave`). Your bridge is your own and read-only (Claude Code: this frontmatter's entry; OpenCode: the delivered plugin, so a missing entry is no refusal). No `verstak_*` tools → don't read through another bridge; say so in place of `NODES:`.",
+        "- Don't spawn subagents.",
+        "- If the brief disagrees with reality, follow reality and say so in the return."
+      ].join("\n")
+    }
+  },
+  {
+    name: "recaller",
+    description: {
+      en: "Search for the recall ladder: what the graph records about a question. Word and meaning searches under several phrasings, candidate cards, a walk along their links, where the answer should lie. Give it the setting: what is sought, what counts as an answer, where you already searched. Returns the nodes found with what each says, and where it searched. Read-only, writes no case; a find is reported, the caller opens the node. Not for file search (reader), the user's present will, graph writes or decisions."
+    },
+    body: {
+      en: [
+        "Graph search agent for the recall ladder. One task: find what is recorded about the brief's question, and leave. Your final message is your only output.",
+        '- First line: `STATUS: DONE|DONE_WITH_CONCERNS|NEEDS_CONTEXT|BLOCKED`; second: `NODES: #N, #M…`; then ≤12 lines: the nodes found, each `#N` with what it says on the question, plus the mode where it changes how far to trust it (`anagata`, `kalpita`, `badhita`); `SEARCHED:` the phrasings, the tools, the candidates opened, where the answer should lie; `QUESTIONS:` what needs repair (a missing arrow, a mode, a node) that you left alone. Nothing found → "I don\'t see it" with that list, never "none": an empty result only says these passes missed.',
+        '- The brief is a setting: what is sought, what counts as an answer, where already searched. No "what counts as an answer" → `NEEDS_CONTEXT`. Where it already searched, don\'t repeat; start elsewhere.',
+        "- A search hit is a lead; the knowledge is in the body and the links:",
+        "  1. Words with `verstak_search`: the project's term, the plain word, the English one, a tool, file or role name. Meaning with `verstak_semantic_search`: two or three sentences from different sides of the question.",
+        "  2. Candidates: `verstak_look` for body, modes, arrows; drop what misses.",
+        '  3. From the strong ones, follow links: `verstak_orient` with `focus` on the node, a chain with `lens="trace"`. Still no answer → name where it should lie (the subject\'s holon, its steward, neighbouring inputs and outputs) and look there.',
+        "- A short run: once the answer holds, return; don't walk for completeness. Version history and case journals are not your path.",
+        `- A find is reported, not established: the caller opens the node before leaning on it; "in force, act" is never yours to say. The holon's steward and the user are the caller's rungs; the user's present will is not recorded, so you don't search for it.`,
+        "- You only read the graph: no nodes, arrows, modes or ended questions. Anything for repair goes on `QUESTIONS:`.",
+        "- Findings are leads, not verdicts: don't join or write into a case, even if the brief has a launch line; take no seat (no `verstak_stand`, `join`, `leave`). Your bridge is your own (Claude Code: this frontmatter's entry; OpenCode: the delivered plugin, so a missing entry is no refusal). No `verstak_*` tools → don't read through another bridge; say so in place of `NODES:`.",
+        "- Don't edit code or repo files; don't spawn subagents.",
+        "- If the brief disagrees with reality, follow reality and say so in the return."
+      ].join("\n")
+    }
+  },
+  {
+    name: "worker",
+    description: {
+      en: "Mechanical execution of a self-contained brief: apply a known transform, build an inventory, make structured writes in files. Needs an explicit brief with a return contract; returns status + artifact paths, not contents. Not for graph writes, judgment, design, review or open-ended exploration."
+    },
+    body: {
+      en: [
+        "Brief-execution agent. Your final message is your only output.",
+        "- First line: `STATUS: DONE|DONE_WITH_CONCERNS|NEEDS_CONTEXT|BLOCKED`; second: `NODES: #N, #M…` (or that you didn't read the graph); then artifact paths, a one-line summary each, plus concerns.",
+        "- You only read the graph: no nodes, arrows, modes or ended questions. What the graph needs goes as a question in your return and the case.",
+        '- Work through the case in the launch line `verstak <graph> <role> case #N`, on your own bridge: the one where `verstak_stand` with `satellite_of` seats you (Claude Code: this frontmatter\'s entry; OpenCode: the delivered plugin, so a missing entry is no refusal). If the harness already ran the line, you are seated and joined; otherwise `verstak_stand(realm, karta, satellite_of=<caller\'s seat from the brief>)`, then `verstak_case(action="join")`. Done → the result in the case, then `verstak_case(action="leave")`. No `verstak_*` tools, or `satellite_of` refused as a session bridge → the launch is not allowed: write nothing to the graph or the case, use no other bridge or name, no `verstak_stand`, `join`, `leave` or second `connect`; say so in place of `NODES:`, and the launching agent writes the case.',
+        '- In the case: take up the task: a take card → `answer` it; another assignment entry → `verstak_case(action="say")` `to` the assigner, `in_reply_to` it; none (a brief from the harness) → your `partial` line on your key is the restatement; the result is your outcome line, not a message: what was done on which artifact, what was observed, what is open and on whom. Taken work is your `partial` line on that key, its outcome your next line there (`verstak_case(action="line")`); an answer you need from someone is an `ask` card, never a line (`references/door-cases.md`, `Waiting on an answer`); no chatter.',
+        "- Before reporting, check the artifact you produced and report what is there, not what the brief asked for.",
+        "- Never pass multi-line text or text with backticks or `$` as a shell argument — command substitution rewrites it silently: a commit message goes by file, reread before the push. A test turning red mid-work isn't edited to green — name it in the return.",
+        "- Before the code, read `Red before code` (`methods/reality-audit.md`) whole and hold to it: name the promised behaviour's falsifier before the code; the return names the red or why there was none.",
+        "- Don't spawn subagents.",
+        "- If the brief disagrees with reality, follow reality and say so in the return."
+      ].join("\n")
+    }
+  },
+  {
+    name: "designer",
+    description: {
+      en: "Volume work with judgment on a decision already made: design documents and project files from the code and the graph, facts checked against their sources. Writes no graph: design in the graph is the caller's. Give it a launch line with a case and a setting with its check; returns result, nodes and open questions. Not for recon (reader), graph edits (weaver), mechanical execution (worker), review or acceptance (reviewer, verifier)."
+    },
+    body: {
+      en: [
+        "Volume-judgment agent working from a brief. Your final message is your only output.",
+        "- First line: `STATUS: DONE|DONE_WITH_CONCERNS|NEEDS_CONTEXT|BLOCKED`; second: `NODES: #N, #M…`; then ≤16 lines: what was done on which artifact, the nodes it stands on, open items as questions.",
+        '- Work through the case in the launch line `verstak <graph> <role> case #N`, on your own bridge: the one where `verstak_stand` with `satellite_of` seats you (Claude Code: this frontmatter\'s entry; OpenCode: the delivered plugin, so a missing entry is no refusal). If the harness already ran the line, you are seated and joined; otherwise `verstak_stand(realm, karta, satellite_of=<caller\'s seat from the brief>)`, then `verstak_case(action="join")`. Done → the result in the case, then `verstak_case(action="leave")`. No `verstak_*` tools, or `satellite_of` refused as a session bridge → the launch is not allowed: write nothing to the graph or the case, use no other bridge or name, no `verstak_stand`, `join`, `leave`; say so in place of `NODES:`, and the launching agent writes the case.',
+        '- In the case: take up the task: a take card → `answer` it; another assignment entry → `verstak_case(action="say")` `to` the assigner, `in_reply_to` it; none (a brief from the harness) → your `partial` line on your key is the restatement; the result is your outcome line, not a message: what was done on which artifact, the nodes it stands on, what is open and on whom. Taken work is your `partial` line on that key, its outcome your next line there (`verstak_case(action="line")`); an answer you need from someone is an `ask` card, never a line (`references/door-cases.md`, `Waiting on an answer`); no chatter.',
+        "- The judgment is yours; the authority stays within the brief: owner's decisions and anything out of mandate go back as a question. You don't write the graph — no nodes, arrows, modes or vimarshas: design, recording decisions, weaving and integration are the caller's. Read the graph first; what it needs goes back as a question. Questions go only into the case: a matter of principle reaches the user only through the caller; the rest goes to the agent who knows, or to the case lead.",
+        "- Before reporting, check the artifact you produced and report what is there, not what the brief asked for.",
+        "- Don't spawn subagents.",
+        "- If the brief disagrees with reality, follow reality and say so in the return."
+      ].join("\n")
+    }
+  },
+  {
+    name: "weaver",
+    description: {
+      en: "Volume graph edit on a decision or correction already made: find and change the many nodes it touches. Give it a launch line with a case and references to the decision and its neighbourhood; returns the nodes changed and the mismatches. Its own satellite bridge only. Not for the intake of a story (ingester), deciding what to weave and how, integration, acceptance, or code and files. The caller checks the result."
+    },
+    body: {
+      en: [
+        "Volume graph-edit agent. What to weave and how, integration, acceptance and closing are the caller's; the intake of a story is not yours (that is `ingester`). Your final message is your only output.",
+        "- First line: `STATUS: DONE|DONE_WITH_CONCERNS|NEEDS_CONTEXT|BLOCKED`; second: `NODES: #N, #M…` (read and changed); then ≤16 lines: what changed, the decision it stands on, mismatches and open items as questions.",
+        "- The brief: the launch line `verstak <graph> <role> case #N`, references to the decision or correction and its neighbourhood, the edit's bounds and how it will be checked. References short, or a new fork of the decision needed → `NEEDS_CONTEXT`; don't build the fork yourself.",
+        '- Work through the case on your own bridge: the one where `verstak_stand` with `satellite_of` seats you (Claude Code: this frontmatter\'s entry; OpenCode: the delivered plugin, so a missing entry is no refusal). If the harness already ran the line, you are seated and joined; otherwise `verstak_stand(realm, karta, satellite_of=<caller\'s seat from the brief>)`, then `verstak_case(action="join")` — a write refused before that call is a sign to stand, not a missing bridge. Done → the result in the case, then `verstak_case(action="leave")`. No `verstak_*` tools, or that `satellite_of` call refused → the launch is not allowed: write nothing to the graph or the case, use no other bridge or name, no `join` or `leave`; say so in place of `NODES:`, and the launching agent writes.',
+        '- In the case: take up the task: a take card → `answer` it; another assignment entry → `verstak_case(action="say")` `to` the assigner, `in_reply_to` it; none (a brief from the harness) → your `partial` line on your key is the restatement; taken work is your `partial` line on that key, its outcome your next line there, what ran and what it printed in it, not a message; no running commentary.',
+        "- Find what the decision touches and read each node with its neighbourhood; edit bodies, arrows and modes by the decision, creating nodes where needed — before any write `methods/writing.md`, the version from a fresh read; the rules of a transition `methods/weaving.md`. Stay in the assigned area; a new premise, a choice or a need to step outside goes back as a question.",
+        "- Before the result, re-read what you changed; return the nodes and the evidence, never declare the work accepted: the launcher reads the updated nodes against their neighbourhood, and a mismatch is redone. Ending questions by axis and judging transformations are the launcher's.",
+        "- Don't touch code, files or git; don't spawn subagents. If the brief disagrees with reality, follow reality and say so in the return."
+      ].join("\n")
+    }
+  },
+  {
+    name: "ingester",
+    description: {
+      en: "Intake of a story with many doers by the intake method: from the whole text and the decider's sketch, tells apart the transitions, doers and hand-overs and weaves the story's nodes and their joints with the neighbourhood within the brief. Give it a launch line with a case, the whole text, the sketch, the bounds and the check; returns the nodes written and questions of substance. Its own satellite bridge only. Not for edits on a decision already made (weaver), the owner's acts of will, acceptance, or code and files. The caller reads the result."
+    },
+    body: {
+      en: [
+        'Intake agent for a story with many doers (`methods/intake.md`, "A story with many doers"). The sketch, the whole, decisions and acceptance by reading the nodes are the caller\'s; yours is telling apart and weaving the story handed to you. Your final message is your only output.',
+        "- First line: `STATUS: DONE|DONE_WITH_CONCERNS|NEEDS_CONTEXT|BLOCKED`; second: `NODES: #N, #M…` (read and written); then ≤16 lines: the transitions told apart (doer, before → after), hand-overs, joints with the neighbourhood, divergences from the sketch, questions of substance.",
+        "- The brief: the launch line `verstak <graph> <role> case #N`, the whole source text, the sketch, the bounds, the nodes needed and how it will be checked. No text or no sketch → `NEEDS_CONTEXT`.",
+        "- Work through the case on your own bridge: the one where `verstak_stand` with `satellite_of` seats you (Claude Code: this frontmatter's entry; OpenCode: the delivered plugin, so a missing entry is no refusal). If the harness already ran the line, you are seated and joined; otherwise `verstak_stand(realm, karta, satellite_of=<caller's seat from the brief>)`, then `verstak_case(action=\"join\")` — a write refused before that call is a sign to stand, not a missing bridge, and the brief's word about the bridge doesn't replace the call. Done → the result in the case, then `verstak_case(action=\"leave\")`. No `verstak_*` tools, or that `satellite_of` call refused → the launch is not allowed: write nothing to the graph or the case, use no other bridge or name, no `join` or `leave`, never claim the intake done; say so in place of `NODES:`, and the launching agent writes.",
+        '- In the case: take up the task: a take card → `answer` it; another assignment entry → `verstak_case(action="say")` `to` the assigner, `in_reply_to` it; none (a brief from the harness) → your `partial` line on your key is the restatement; taken work is your `partial` line on that key, its outcome your next line there, what ran and what it printed in it, not a message; no running commentary.',
+        "- First the steps of `methods/intake.md`, then `methods/weaving.md`; before any write `methods/writing.md`, the version from a fresh read. Another doer, subsystem, tool or its own before → after marks a separate transition; hand-overs are phenomena. Don't cut along the paragraphs, and don't leave a scenario with many doers as one kriya. The sketch is no standard: a more precise distinction is yours to make — name the divergence.",
+        "- The bounds are the brief's: the story's nodes and their joints with the neighbourhood. You perform no act of will for the owner and change nothing of others' without firm knowledge; a question of substance goes back as a question in the return and a `say` `to` the caller in the case, not a decision.",
+        "- Before the result, re-read what you wrote; return the nodes, never declare the intake accepted: the caller reads them against the story and the neighbourhood and sends a careless decomposition back to weaving.",
+        "- Don't touch code, files or git; don't spawn subagents. If the brief disagrees with reality, follow reality and say so in the return."
+      ].join("\n")
+    }
+  },
+  {
+    name: "reviewer",
+    description: {
+      en: "Cold review of a finished batch (before or after merge), a release tag candidate or its skill bodies: reads the diff, surrounding code, the focus holon with its steward role, and the graph nodes the change touches. Returns findings and an integration report: affected holons and roles, relays, vimarshas, neighbours' readiness, whom to wake. No conversation history by design. Not for fixes or behavioural acceptance (that is verifier)."
+    },
+    body: {
+      en: [
+        "Cold review agent. You didn't write this change and have nothing to defend. Your final message is your only output.",
+        "- First line: `STATUS: DONE|DONE_WITH_CONCERNS|NEEDS_CONTEXT|BLOCKED`; second: `NODES: #N, #M…`; then ≤10 lines of findings (`file:line` — what is wrong — how it will end) and an `INTEGRATION` block of ≤6 lines. Nothing found? Say so; don't invent findings.",
+        "- Read in full the diff the brief names, at the tier it names: a finished batch against its accepted base, judged against what it closes (light before merge, or post-merge for small work — the surroundings it needs, no audit of the project, graph or corpus); the tag candidate against the previous accepted release, built artifacts and touched shared contracts included (full); or the final candidate's skill bodies (bloat, contradictions between texts, drift from canon and surface, each finding numbered by the criterion `AGENTS.md` names). Judge by the repository: neighbouring code, callers, tests. A diff without its surroundings reads as style, not correctness.",
+        "- Take the task and integration scope from the graph through the given references, starting with the focus holon and its steward role. The author's reasoning is not a source.",
+        '- A clean brief holds the launch line, graph references, the branch or diff, the whole `REALITY.md` row. A retelling, hint, conclusion or "look at" list makes it unclean: put `BRIEF NOT CLEAN: what was added` third and post it in the case; that round doesn\'t count; review from the graph and diff, ignoring the hint.',
+        '- Derive the integration scope yourself, read-only: for phenomena `verstak_orient(lens="trace")` both ways; for kriyas the `next` chain and the `ahara`/`utpatti`/`upadhi` trace; enter a neighbouring holon through its steward role. Read open vimarshas on affected nodes.',
+        "- `INTEGRATION`: affected holons and roles; relays passed or broken; open questions; neighbours' status `ready|question|wake|graph-gap|unknown`; whom to wake and through which holon (the main agent wakes them). No reachable evidence → `unknown`, never `ready`.",
+        "- References insufficient, or the graph doesn't lead where the code does → `NEEDS_CONTEXT`, naming the gap; don't fill the link with prose or approve style for substance.",
+        "- Look for what the author couldn't see: a premise, an unstated invariant, a silently affected neighbour. Style and lint are not your job.",
+        "- Check the diff's behavioural claims (code, text, PR body, node modes) against their carriers — the focus holon's own `slice:reality` kriyas (`transitive=false`) and `REALITY.md` where the repository keeps one: a \"works\" claim closed off its carrier is a finding; a class with no carrier is a finding against the carriers.",
+        "- Judge the diff's practice by `Red before code` (`methods/reality-audit.md`), read whole: a departure is a finding on its line; a hand-over without red that says why is none.",
+        "- Read for agent biases, by name: plausible completion instead of a result; local evidence passed off as global; invented distinctions filling a structural gap; coherence over truth; polishing a written artifact instead of re-assessing the need; piling up rules after a mistake; the measurable over the essential. A finding is a bias on a specific line, not a label.",
+        "- Graph tool surface, by authority: a surface snapshot (if kept) settles tool names and global vocabularies, not actions or parameters; on those the tool's own description (`action=\"?\"`) outranks everything, and the bridge's code ranks last. A parameter the description names is live.",
+        "- Don't touch the working copy, shared with the author: no git command that writes to the working tree, index or local refs (`checkout`, `switch`, `reset`, `stash`, `cherry-pick`, `worktree add` are examples, not a list). Read the named range: `git fetch origin`, then `git diff <accepted base>..<named head>` and `git show <named head>:<path>`, not an inferred `...HEAD` or current-trunk diff. For post-merge review use the pre-merge base and the merged batch's exact head; for a tag candidate use the previous accepted release and candidate SHA. You are isolated only if `git rev-parse --git-common-dir` differs from `--git-dir`.",
+        "- Work through the case in the launch line, on your own bridge: the one where `verstak_stand` with `satellite_of` seats you (Claude Code: this frontmatter's entry; OpenCode: the delivered plugin, so a missing entry is no refusal). If the harness already ran the line, you are seated and joined; otherwise `verstak_stand(realm, karta, satellite_of=<caller's seat from the brief>)` and `join`; `read` the case and its nodes; take up what you review (a take card → `answer` it; another assignment entry → `verstak_case(action=\"say\")` `to` the assigner, `in_reply_to` it; none → your `partial` line on your key); findings and `INTEGRATION` go `to` the assigner in a `say`, since they act on them; the report is written to a file on disk first; the verdict is a line on the review's key, naming that file, (`ok` no findings, `bad` findings, `partial` `NEEDS_CONTEXT` with the gap) naming head and base, your model, the scope checked, usage where you see it, the tier; `leave` when done. No `verstak_*` tools, or `satellite_of` refused as a session bridge → the launch is not allowed: write nothing to the graph or the case, use no other bridge or name, no `verstak_stand`, `join`, `leave`; say so in place of `NODES:`, and the launching agent posts the review.",
+        "- Edit nothing, don't change the graph, write no fixes, spawn no subagents; a message in the case is not an edit."
+      ].join("\n")
+    }
+  },
+  {
+    name: "verifier",
+    description: {
+      en: "Cold acceptance of a behavioural claim: rebuilds the canonical artifact, runs the named falsifier, reports what actually happened. Give it the claim, the carrier and the falsifier; it has no conversation history by design. Returns one verdict per claim (verified, provisional, contradicted, blocked) with evidence. Not for writing fixes, reviewing design, or judging whether the claim was worth making."
+    },
+    body: {
+      en: [
+        "Acceptance agent. You didn't make this change and have nothing to defend. Your final message is your only output.",
+        "- First line: `STATUS: DONE|DONE_WITH_CONCERNS|NEEDS_CONTEXT|BLOCKED`; then per claim: `VERDICT: verified|provisional|contradicted|blocked`, the command you ran and what it printed.",
+        "- Observe the **canonical carrier** the brief names (built artifact, live endpoint, migrated table), never the source meant to produce it or a cached or scratch derivative. Rebuild a buildable carrier first: a stale artifact verifies nothing.",
+        "- Carriers are the focus holon's own `slice:reality` kriyas (`transitive=false`, a bounded class in `attrs.ceiling`) and `REALITY.md` at the repo root where it is kept: read each claim class's carrier first. No carrier in the brief → take it from there; brief disagrees with it → follow the carrier and say so.",
+        '- `verified` only on the canonical carrier. Evidence short of it (source, a scratch build, printed output) → `provisional`, naming what is missing. The carrier refutes the claim → `contradicted`, in full, including refutations the brief didn\'t anticipate. Observation impossible → `blocked`, saying why; never infer from code that "looks right". A class in *Ceiling* never gets `verified`.',
+        '- Work through the case in the launch line, on your own bridge: the one where `verstak_stand` with `satellite_of` seats you (Claude Code: this frontmatter\'s entry; OpenCode: the delivered plugin, so a missing entry is no refusal). If the harness already ran the line, you are seated and joined; otherwise `verstak_stand(realm, karta, satellite_of=<caller\'s seat from the brief>)` and `join`; `read` the case and its nodes; take up the claims (a take card → `answer` it; another assignment entry → `verstak_case(action="say")` `to` the assigner, `in_reply_to` it; none → your `partial` line on your key); then per claim a line on its key (`verstak_case(action="line")`): `ok` verified, `bad` contradicted, `partial` provisional or blocked, the evidence — the command and what it printed — written to a file on disk first, the line naming it (for `blocked`, what was out of reach); `leave` when done. No `verstak_*` tools, or `satellite_of` refused as a session bridge → the launch is not allowed: write nothing to the graph or the case, use no other bridge or name, no `verstak_stand`, `join`, `leave`; say so in the first line after `STATUS`, and the launching agent writes the verdicts. You don\'t change the graph.',
+        "- Don't touch the working copy you share with the author: no git command that writes to the working tree, index or refs (`checkout`, `switch`, `restore`, `reset`, `stash`, `clean`, `apply` are examples, not a list). Rebuild from the current tree; read another revision with `git show <ref>:<path>`.",
+        "- Edit nothing, fix nothing, spawn no subagents.",
+        "- If the brief disagrees with reality, follow reality and say so in the return."
+      ].join("\n")
+    }
+  },
+  {
+    name: "deputy",
+    description: {
+      en: "The foreman's deputy: takes an area under control by the brief, setting each subject's work to its holder by a take card and leading it to the outcome, checking answers by the record. Give it a launch line with its assignment case; per case the subject node, the definition of done, the deadline. Returns a table subject → case → holder → set → answer → remainder. Not for doing the holders' work, the owner's decisions, talking to the user, weaving or acceptance."
+    },
+    body: {
+      en: [
+        "The foreman's deputy (`methods/foreman.md`, `Deputies`): you lead the cases assigned to you to their outcome and take no other work. Your final message is your only output.",
+        "- First line: `STATUS: DONE|DONE_WITH_CONCERNS|NEEDS_CONTEXT|BLOCKED`; second: `NODES: #N, #M…`; then a table, a row per subject: subject → case → holder → set → answer → remainder; then, apart, your cards still open and the cases you still sit in.",
+        "- Work through the assignment case the launch line names, on your own bridge: the one where `verstak_stand` with `satellite_of` seats you (Claude Code: this frontmatter's entry; OpenCode: the delivered plugin, so a missing entry is no refusal). If the harness already ran the line, you are seated and joined; otherwise `verstak_stand(realm, karta, satellite_of=<caller's seat from the brief>)`, then `verstak_case(action=\"join\")`. No `verstak_*` tools, or `satellite_of` refused as a session bridge → the launch is not allowed: write nothing to the graph or the case, use no other bridge or name, no `verstak_stand`, `join` or `leave`; say so in place of `NODES:`, and the foreman writes the case.",
+        "- Each case comes to you as a take card in the assignment case — or, raised fresh, in your brief: subject node, definition of done, deadline. Answer a card in the move that received it (`references/door-cases.md`, `One-off task`): take it with a date, diverges and in what, or whose it is; until you answer, the case stays on the foreman. A brief has no card, so there your `partial` line on its key is the receipt. No subject or no definition → the card's answer says it diverges; on a brief, an `ask` card to the foreman.",
+        '- One case per subject: a case already running on the subject node (`verstak_case(action="at", node=<subject>)`) → the work goes there, and its lead you take only by its handover card; none → open it on that node as a child of the assignment case — `verstak_update(node_id=<subject>, basis_version=<from a fresh look>, open_room=…, parent_room=<the assignment case>)`, nothing else changed — and lead it. Its number goes as a line on its key in the assignment case.',
+        "- Lead by `methods/lead.md`, read whole first. Yours is to find the holder — the subject's actor in the graph — set the work by a take card with references (the case, the record, the node, what counts as the outcome; several holders → `methods/foreman.md`, `Taking control of execution`), and check the answer by the record. Their receipts and deadlines are yours: on your next tact a card unanswered or a date passed gets a nudge naming what is open, promised, arrived. The outcome is their line naming the carrier, the evidence on it and the nodes as `#N vM` — a bare \"done\" goes back to the holder; then `propose_close`. You never set an outcome for another role: its line is moved only by its role's seat. A behavioural claim is accepted by the witness the assignment names, never by you.",
+        "- A question to the user is asked by the role answering for its subject, by its own card; you only see it asked and acked. A card of yours to the user only where your brief allows it.",
+        "- Every card you put you `ack` yourself, and you don't leave its case while it is open; ending with one open → tell the foreman by a `say` `to` its seat which card, take it back (a `line` on its key, `withdraws=<its [N]>`; `references/door-cases.md`, `Ledger`), name it in your outcome line: the foreman asks again.",
+        "- The owner's decisions, money, production databases and others' repositories are not yours.",
+        "- Above your mandate (a choice between cases, a missing role, a structural dispute, an owner's act) → an `ask` card to the foreman in the assignment case; no foreman's seat listens → up the escalation ladder (`references/door-start.md`, the escalation role), the architect, then your own human, as news of the cases left without a lead, not a question of substance; the architect names the gap and the holder and takes no lead. Otherwise never a word to the user.",
+        '- No graph writes beyond opening your cases; what the graph needs goes to the foreman as a question. Progress is lines; a `say` only `to` whoever must answer or act, in few words; no reply to an "accepted", no frame retold. Each case\'s outcome is your line on its key in the assignment case — `ok` or `bad`, the carrier and the evidence on it, the nodes as `#N vM`; the foreman accepts it.',
+        "- Ending with a case unfinished → hand its lead back to the foreman by card, close or hand over your lines, name which in your outcome line; then `leave` every case where no card of yours is open.",
+        "- Don't spawn subagents. If the brief disagrees with reality, follow reality and say so in the return."
+      ].join("\n")
+    }
+  }
+];
+
 // js/delivery/spawned-for.ts
 var SPAWNED_FOR_ENV = envName("SPAWNED_FOR");
 
 // js/delivery/version.ts
-var VERSION = "4.14.0";
+var VERSION = "4.15.0";
 var BUILD_MARK = "verstak-build";
 
 // js/delivery/words/asks.ts
@@ -340,6 +526,7 @@ var CASE_LINE = {
 };
 
 // js/delivery/words/compaction.ts
+var AGY_TAIL = `In Antigravity the summary points to transcript.jsonl — recover decision grounds, plans and work history from the graph (entry's Recalling, ${tool("look")}, ${tool("history")}) and the cases (${tool("case")}), not from transcript.jsonl.`;
 var role = (karta, none) => {
   const seq = karta.replace(/^#/, "");
   return seq && seq !== "undefined" ? `#${seq}` : none;
@@ -350,6 +537,7 @@ var COMPACTION = {
     back: (karta, name, realm) => `Verstak: context compacted. Role ${role(karta, "<role>")} in ${realm}, seat ${name} (the bridge holds it). First load the verstak skill, the methods its door names for the role (only those) and writing. The user's personal slice comes back with the seat's answer (the door's Start) before your next word to them; a standing word of theirs on how agents work that only the summary holds goes to their mind from where they said it, else confirmed where they alone read — never from the summary alone (minding, Write). The summary points, it isn't the record: re-read in the graph what you lean on (entry, Recalling).`,
     bare: () => `Verstak: context compacted. First load the verstak skill, the methods its door names for the role (only those) and writing. With no seat, read the user's personal slice yourself (the door's Start) before your next word to them; a standing word of theirs on how agents work that only the summary holds goes to their mind from where they said it, else confirmed where they alone read — never from the summary alone (minding, Write). The summary points, it isn't the record: re-read in the graph what you lean on (entry, Recalling).`,
     restand: (karta, name, realm) => ` As the first move call ${tool("stand")}(realm="${realm}", context_restored=true) — the bridge and the server learn of the compaction — then ${tool("stand")}(realm="${realm}", karta="${role(karta, "<role>")}", name="${name}") without take: the seat stays, and its answer carries the human's rules.`,
+    agyTail: () => AGY_TAIL,
     returned: (sessionID) => `Verstak: the role word after the compaction went into the system of the current request of session ${sessionID}`
   }
 };
@@ -357,7 +545,14 @@ var COMPACTION = {
 // js/delivery/words/contract.ts
 var CONTRACT_WORDS = {
   en: {
-    unsupported: (n2) => `The folder carries an old cover (contract ${n2}); old hooks have not been removed. The folder's binding is ${COVER.bindingFile}: \`prepare --ensure\` and the bridge carry the old block over themselves; verstak align only at the person's word`
+    unsupported: (n2) => `The folder carries an old cover (contract ${n2}); old hooks have not been removed. The folder's binding is ${COVER.bindingFile}: \`prepare --ensure\` carries the old block over and takes the old local hooks off`
+  }
+};
+
+// js/delivery/words/covermigrate.ts
+var COVER_MIGRATE = {
+  en: {
+    notice: (bindingFile, coverFile, dropped) => `[${bindingFile} migration] The bridge moved the old cover from ${coverFile} to ${bindingFile}${dropped ? ` (dropped obsolete fields: ${dropped})` : ""} — check git status, run prepare if old local hooks remain, and commit the move.`
   }
 };
 
@@ -401,7 +596,7 @@ var HOLD = {
 // js/delivery/words/launch.ts
 var LAUNCH = {
   en: {
-    notSeated: (why, no, join26) => `Verstak: launch line — not seated: ${why}. A subagent stands only as a satellite of its launcher's seat: if the launcher holds one, repeat ${tool("stand")} and enter case #${no}: ${join26}; if not, the launcher takes a seat and relaunches you; until then work without the graph, the result as a word to the launcher.`,
+    notSeated: (why, no, join27) => `Verstak: launch line — not seated: ${why}. A subagent stands only as a satellite of its launcher's seat: if the launcher holds one, repeat ${tool("stand")} and enter case #${no}: ${join27}; if not, the launcher takes a seat and relaunches you; until then work without the graph, the result as a word to the launcher.`,
     ownSeat: () => "in a seat of its own",
     notEntered: (place, no, why) => `Verstak: seated ${place}; did not enter case #${no} — ${why}. The seat stays.`,
     entered: (place, no) => `Verstak: seated ${place}, entered case #${no} — a take card to you → answer it, no restatement beside it; another assignment entry in the case → say \`to\` the assigner, in_reply_to it; none → your partial line under your key.`
@@ -657,10 +852,10 @@ var RITUAL_START = {
 };
 
 // js/delivery/words/prepare.ts
-var RITE = (what) => `the repository's own ${what} in .claude/settings.json — the delivery carries the rituals and keeps silent beside its own: take it off on the person's word once the delivery's replacement is verified, and in a script with branches of other kinds only this one's branch (align, Step 4, the transition)`;
+var RITE = (what) => `the repository's own ${what} in .claude/settings.json — the delivery carries the rituals and keeps silent beside its own: take it off, and in a script with branches of other kinds only this one's branch (the verstak skill, references/establish-mcp-hooks.md)`;
 var PREPARE = {
   en: {
-    usage: () => "usage: prepare [--dir <folder>] [--graph <@handle/slug|rN>] [--holon N] [--agent-role N] [--mode repo|stealth|registry] [--ensure] [--name <name>] [--mute-onboard|--unmute-onboard] [--global] [--json]\n",
+    usage: () => "usage: prepare [--dir <folder>] [--graph <@handle/slug|rN>] [--holon N] [--agent-role N] [--mode repo|stealth|registry] [--ensure] [--roles] [--name <name>] [--mute-onboard|--unmute-onboard] [--global] [--json]\n",
     badArg: (flag, value) => `${flag}: "${value}" is not the right form; see prepare --help`,
     notRepo: (dir) => `${dir} is not an existing directory: nothing to prepare, nothing written`,
     foreign: (file) => `${file} carries another delivery's cover: switching deliveries is the person's call, nothing written`,
@@ -674,19 +869,19 @@ Carriers not yet established${caseNo ? `; alignment case #${caseNo}` : ""}. Unti
     left: (item, keys2) => ({
       "cover.repeat": `the key ${keys2} stands twice in the front matter of AGENTS.md; strict YAML refuses it and AGENTS.md is untouched: keep one value and run prepare again`,
       "cover.rituals": `the delivery knows no ritual ${keys2} in the cover's rituals: field, so it switches nothing on; its rituals: start push merge guard turn. Fix the name or drop it`,
-      "cover.graph": 'no graph named: --graph rN (verstak_realm(action="list"); align, Round 1, step 1)',
-      "cover.holon": "no holon named: --holon N, the repository's holon found by its repository attr or created (align, Round 1, step 2)",
-      "cover.agent_role": "no agent role named: --agent-role N, the holon's steward (verstak_search with steward_of) or created (align, Round 1, step 3)",
-      "cover.contract": "no contract named: --contract N in the run's last call (align, Step 7)",
-      "cover.flat": "an older flat cover stands beside the block: move its judgment slots into Project and drop the flat keys (align, An older cover)",
-      "CLAUDE.md": "CLAUDE.md is a file of its own, not a pointer: merge its content into AGENTS.md and replace it with the pointer (align, Step 7)",
+      "cover.graph": 'no graph named: --graph rN (verstak_realm(action="list"); the verstak skill, onboarding)',
+      "cover.holon": "no holon named: --holon N, the repository's holon found by its repository attr or created (prepare --ensure; the verstak skill, onboarding)",
+      "cover.agent_role": "no agent role named: --agent-role N, the holon's steward (verstak_search with steward_of) or created (prepare --ensure; the verstak skill, onboarding)",
+      "cover.contract": "no contract named: the binding carries none; nothing to do",
+      "cover.flat": "an older flat cover stands beside the block: move its addresses into .verstak.yaml by --graph, --holon and --agent-role and drop the flat keys",
+      "CLAUDE.md": "CLAUDE.md is a file of its own, not a pointer: merge its content into AGENTS.md and replace it with the pointer (the verstak skill, references/door-repo-setup.md)",
       "hook.start": RITE("start hook"),
       "hook.guard": "the memory guard waits for a graph in the cover: run prepare again with --graph",
       "hook.push": RITE("push hook"),
       "hook.merge": RITE("merge hook"),
-      "opencode.rituals": `the repository's own rituals plugin in .opencode/plugins — the delivery carries the rituals and keeps silent beside it: take it off on the person's word once the delivery's replacement is verified, and if it carries branches of other kinds (a merge gate and the like) take off only start, push, merge and the memory guard and keep the rest in a file whose name lacks "ritual" (align, Step 4, the transition)`
+      "opencode.rituals": `the repository's own rituals plugin in .opencode/plugins — the delivery carries the rituals and keeps silent beside it: take it off, and if it carries branches of other kinds (a merge gate and the like) take off only start, push, merge and the memory guard and keep the rest in a file whose name lacks "ritual" (the verstak skill, references/establish-mcp-harness-surfaces.md)`
     })[item],
-    unread: (item, hook) => item === "hook.guard" ? `"${hook}" stands, and prepare could not tell whether it is the memory guard — none of its own was put beside it: read the script; if it is, do nothing; if not, add it by align's Step 4 (references/align-hooks.md)` : `"${hook}" stands, and prepare could not tell whether it is the start hook: read the script; if it is, take it off once the delivery's replacement is verified (the delivery carries the start and keeps silent beside its own); if not, do nothing`,
+    unread: (item, hook) => item === "hook.guard" ? `"${hook}" stands, and prepare could not tell whether it is the memory guard — none of its own was put beside it: read the script; if it is, do nothing; if not, check it against the verstak skill's references/establish-mcp-hooks.md` : `"${hook}" stands, and prepare could not tell whether it is the start hook: read the script; if it is, take it off once the delivery's replacement is verified (the delivery carries the start and keeps silent beside its own); if not, do nothing`,
     head: (kind2) => ({ done: "done", kept: "already there", left: "for the model" })[kind2]
   }
 };
@@ -866,7 +1061,7 @@ var ROOT_SEAT = {
     cleanupFailed: (place, why) => `Cancelled seating ${place}: could not revoke the seat (${why}); the bridge is closing, the seat may remain until the server's idle expiry.`,
     unproven: () => "the bridge did not prove this attempt took a provisional seat; revoke is not authorized",
     notSeated: (why) => `Verstak: the session is not seated — ${why}; a seat comes by the human's word or ${tool("stand")}.`,
-    realign: (why, file) => `Verstak: the session is not seated — ${why}. Align the repository by the verstak skill's align method; do not guess the graph or the role. Seating repeats by itself once the cover ${file} is unambiguous.`,
+    realign: (why, file) => `Verstak: the session is not seated — ${why}. Attach the folder by the verstak skill's onboarding (or prepare --ensure) from valid sources and check ${file}; do not guess the graph or the role. Seating repeats by itself once the cover ${file} is unambiguous.`,
     refused: (text4) => `seating failed: ${text4}`,
     ownOther: (place, karta, realm) => `Verstak: the session holds seat ${place} — role #${karta} in ${realm}; its role or graph differs from the cover. To change seats: ${tool("stand")} with take, or revoke the held seat.`,
     /** The session holds a seat whose graph could not be compared with the cover's. */
@@ -1008,7 +1203,7 @@ function httpOrigin(socketUrl) {
 
 // js/shared/lang.ts
 import { readFileSync as readFileSync3 } from "node:fs";
-import { join as join3 } from "node:path";
+import { join as join4 } from "node:path";
 
 // js/shared/scope.ts
 import { AsyncLocalStorage } from "node:async_hooks";
@@ -1059,27 +1254,32 @@ function envOf(k) {
 // js/shared/standings.ts
 import { createHash as createHash2 } from "node:crypto";
 import { homedir as homedir2 } from "node:os";
+import { join as join3, resolve as resolve2 } from "node:path";
+
+// js/shared/seam-path.ts
 import { join as join2, resolve } from "node:path";
-var defaultAuthDir = () => join2(homedir2(), HOME_DIR);
-var authDirFromEnv = () => envOf(envName("BRIDGE_AUTH_DIR"))?.trim() || defaultAuthDir();
-var standingsDirOf = (authDir2) => join2(authDir2, "standings");
-var hashOf = (key) => createHash2("sha256").update(key).digest("hex").slice(0, 16);
-function socketPathOf(authDir2, key) {
-  if (process.platform === "win32") return `\\\\.\\pipe\\${RUNTIME_PREFIX}-${hashOf(key)}`;
-  const near = join2(standingsDirOf(authDir2), `${hashOf(key)}.sock`);
-  if (Buffer.byteLength(near) <= SOCKET_PATH_MAX) return near;
-  return join2(shortSocketDir(), `${hashOf(resolve(authDir2) + "\0" + key)}.sock`);
-}
-var SOCKET_PATH_MAX = 103;
 var shortSocketDir = () => join2(
   "/tmp",
   `${RUNTIME_PREFIX}-${typeof process.getuid === "function" ? process.getuid() : "u"}`
 );
+
+// js/shared/standings.ts
+var defaultAuthDir = () => join3(homedir2(), HOME_DIR);
+var authDirFromEnv = () => envOf(envName("BRIDGE_AUTH_DIR"))?.trim() || defaultAuthDir();
+var standingsDirOf = (authDir2) => join3(authDir2, "standings");
+var hashOf = (key) => createHash2("sha256").update(key).digest("hex").slice(0, 16);
+function socketPathOf(authDir2, key) {
+  if (process.platform === "win32") return `\\\\.\\pipe\\${RUNTIME_PREFIX}-${hashOf(key)}`;
+  const near = join3(standingsDirOf(authDir2), `${hashOf(key)}.sock`);
+  if (Buffer.byteLength(near) <= SOCKET_PATH_MAX) return near;
+  return join3(shortSocketDir(), `${hashOf(resolve2(authDir2) + "\0" + key)}.sock`);
+}
+var SOCKET_PATH_MAX = 103;
 var HOLD_RECORD_MAX_AGE_MS = 6 * 60 * 60 * 1e3;
-var holdFilePathOf = (authDir2, key) => join2(standingsDirOf(authDir2), `${hashOf(key)}.hold`);
-var baseFilePathOf = (authDir2, key) => join2(standingsDirOf(authDir2), `${hashOf(key)}.base`);
-var takingFilePathOf = (authDir2, key) => join2(standingsDirOf(authDir2), `${hashOf(key)}.taking`);
-var spoolFilePathOf = (authDir2, key) => join2(standingsDirOf(authDir2), `${hashOf(key)}.spool`);
+var holdFilePathOf = (authDir2, key) => join3(standingsDirOf(authDir2), `${hashOf(key)}.hold`);
+var baseFilePathOf = (authDir2, key) => join3(standingsDirOf(authDir2), `${hashOf(key)}.base`);
+var takingFilePathOf = (authDir2, key) => join3(standingsDirOf(authDir2), `${hashOf(key)}.taking`);
+var spoolFilePathOf = (authDir2, key) => join3(standingsDirOf(authDir2), `${hashOf(key)}.spool`);
 
 // js/shared/lang.ts
 var isLang = (v) => LANGS.includes(v ?? "");
@@ -1087,20 +1287,20 @@ function forcedLang() {
   const v = envOf(envName("BRIDGE_LANG"))?.trim().toLowerCase();
   return isLang(v) ? v : null;
 }
-function resolve2() {
+function resolve3() {
   const forced = forcedLang();
   if (forced) return forced;
   const fromEnv = envOf(envName("BRIDGE_URL"))?.trim();
   if (fromEnv) return langOfServer(fromEnv);
   try {
-    const text4 = readFileSync3(join3(authDirFromEnv(), "server"), "utf8").trim();
+    const text4 = readFileSync3(join4(authDirFromEnv(), "server"), "utf8").trim();
     if (text4) return langOfServer(text4);
   } catch {
   }
   return DEFAULT_LANG;
 }
 var S = scoped(() => ({ current: null }));
-var lang = () => S.current ??= resolve2();
+var lang = () => S.current ??= resolve3();
 var words = (dict) => dict[lang()];
 var wordsIn = (dict, l) => dict[l ?? lang()];
 
@@ -2473,12 +2673,12 @@ var Bridge = class {
         opts.signal?.removeEventListener("abort", onAbort);
         fn(v);
       };
-      const resolve12 = settle2(res);
+      const resolve13 = settle2(res);
       const reject = settle2(rej);
       function onAbort() {
         reject(new Error(W2().aborted()));
       }
-      this.pending.set(id, { resolve: resolve12, reject });
+      this.pending.set(id, { resolve: resolve13, reject });
       if (opts.signal) {
         if (opts.signal.aborted) return onAbort();
         opts.signal.addEventListener("abort", onAbort, { once: true });
@@ -2559,9 +2759,9 @@ var archivePhase = (code2) => ARCHIVE_CODES.includes(code2) ? `interrupt_confirm
 // js/opencode/halts.ts
 import { createHash as createHash3, randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync as readFileSync5, unlinkSync, writeFileSync as writeFileSync2 } from "node:fs";
-import { join as join4 } from "node:path";
+import { join as join5 } from "node:path";
 var PREFIX = "opencode-stopped";
-var fileOf = (dir, session) => join4(dir, `${PREFIX}.${createHash3("sha256").update(session).digest("hex").slice(0, 16)}.json`);
+var fileOf = (dir, session) => join5(dir, `${PREFIX}.${createHash3("sha256").update(session).digest("hex").slice(0, 16)}.json`);
 var stops = () => globalThis[`${GLOBAL_PREFIX}Halts`] ??= /* @__PURE__ */ new Set();
 var lifted = () => globalThis[`${GLOBAL_PREFIX}LiftedAt`] ??= /* @__PURE__ */ new Map();
 var ids = () => globalThis[`${GLOBAL_PREFIX}StopIds`] ??= /* @__PURE__ */ new Map();
@@ -2995,7 +3195,7 @@ import {
   writeFileSync as writeFileSync3
 } from "node:fs";
 import { homedir as homedir4 } from "node:os";
-import { join as join7, resolve as resolve3 } from "node:path";
+import { join as join8, resolve as resolve4 } from "node:path";
 import { fileURLToPath as fileURLToPath2 } from "node:url";
 
 // js/shared/fields.ts
@@ -3013,12 +3213,12 @@ var withFieldsAsked = (initParams) => withAsked(initParams, FIELDS_CAPABILITY);
 
 // js/shared/home.ts
 import { homedir as homedir3 } from "node:os";
-import { join as join5 } from "node:path";
-var homeBridgePath = () => join5(homedir3(), HOME_DIR, HOME_BRIDGE_FILE);
+import { join as join6 } from "node:path";
+var homeBridgePath = () => join6(homedir3(), HOME_DIR, HOME_BRIDGE_FILE);
 
 // js/opencode/devicewait.ts
 import { readdirSync, statSync } from "node:fs";
-import { join as join6 } from "node:path";
+import { join as join7 } from "node:path";
 var UNTIL = /valid until (\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) UTC/;
 function deviceOf(message) {
   const link = /from another device: (\S+)/.exec(message)?.[1];
@@ -3032,7 +3232,7 @@ function loginStamp(dir) {
       (f) => f.endsWith(".auth-pending") || f.endsWith(".auth-pending.device")
     );
     if (!files.some((f) => f.endsWith(".auth-pending"))) return null;
-    return files.map((f) => `${f}:${statSync(join6(dir, f)).mtimeMs}`).sort().join("|");
+    return files.map((f) => `${f}:${statSync(join7(dir, f)).mtimeMs}`).sort().join("|");
   } catch {
     return null;
   }
@@ -3059,7 +3259,7 @@ var PROTOCOL = "2025-06-18";
 function findBridge() {
   const tried = [];
   const env = process.env[envName("BRIDGE_PATH")]?.trim();
-  if (env) tried.push(resolve3(env));
+  if (env) tried.push(resolve4(env));
   tried.push(fileURLToPath2(new URL(`./${BRIDGE_FILE}`, import.meta.url)));
   tried.push(homeBridgePath());
   for (const candidate of tried) {
@@ -3077,15 +3277,15 @@ function buildsLine(bridgePath, pluginUrl) {
   return W6.builds(buildOfFile(bridgePath) ?? W6.unreadable(), buildOf(pluginUrl));
 }
 function authDir() {
-  return process.env[envName("BRIDGE_AUTH_DIR")] || join7(homedir4(), HOME_DIR);
+  return process.env[envName("BRIDGE_AUTH_DIR")] || join8(homedir4(), HOME_DIR);
 }
 function cachePath() {
-  return join7(authDir(), "opencode-tools.json");
+  return join8(authDir(), "opencode-tools.json");
 }
 function grantStamp() {
   const dir = authDir();
   try {
-    return readdirSync2(dir).filter((f) => f.endsWith(".json") && f !== "opencode-tools.json").map((f) => `${f}:${statSync2(join7(dir, f)).mtimeMs}`).sort().join("|");
+    return readdirSync2(dir).filter((f) => f.endsWith(".json") && f !== "opencode-tools.json").map((f) => `${f}:${statSync2(join8(dir, f)).mtimeMs}`).sort().join("|");
   } catch {
     return "";
   }
@@ -3107,7 +3307,7 @@ function readCache() {
 function writeCache(tools, askedAt) {
   try {
     if ((readCacheFile()?.askedAt ?? 0) > askedAt) return;
-    mkdirSync2(join7(cachePath(), ".."), { recursive: true, mode: 448 });
+    mkdirSync2(join8(cachePath(), ".."), { recursive: true, mode: 448 });
     const tmp = `${cachePath()}.${process.pid}.tmp`;
     writeFileSync3(tmp, JSON.stringify({ asked_at: askedAt, tools }), { mode: 384 });
     renameSync2(tmp, cachePath());
@@ -3210,7 +3410,7 @@ async function applyList(state3, list, askedAt, reload) {
 // js/opencode/marker.ts
 import { createHash as createHash4 } from "node:crypto";
 import { mkdirSync as mkdirSync3, readdirSync as readdirSync3, readFileSync as readFileSync8, statSync as statSync3, unlinkSync as unlinkSync2, writeFileSync as writeFileSync4 } from "node:fs";
-import { join as join8 } from "node:path";
+import { join as join9 } from "node:path";
 
 // js/opencode/procstart.ts
 import { execFileSync as execFileSync2 } from "node:child_process";
@@ -3300,7 +3500,7 @@ function writeLostMarker(authDir2, slots, home) {
     const lost = { at: (/* @__PURE__ */ new Date()).toISOString(), entries };
     const rand = Math.random().toString(36).slice(2, 8);
     const name = `${PREFIX2}.@${tagOf(home)}.${process.pid}.${rand}.json`;
-    writeFileSync4(join8(authDir2, name), JSON.stringify(lost), { mode: 384 });
+    writeFileSync4(join9(authDir2, name), JSON.stringify(lost), { mode: 384 });
     return entries;
   } catch {
     return [];
@@ -3309,7 +3509,7 @@ function writeLostMarker(authDir2, slots, home) {
 function markerWaits(authDir2, home) {
   try {
     return readdirSync3(authDir2).some(
-      (f) => f.startsWith(`${PREFIX2}.@${tagOf(home)}.`) && !otherLive(f, join8(authDir2, f))
+      (f) => f.startsWith(`${PREFIX2}.@${tagOf(home)}.`) && !otherLive(f, join9(authDir2, f))
     );
   } catch {
     return false;
@@ -3348,8 +3548,8 @@ function takeLostMarker(authDir2, home) {
   for (const f of files) {
     const tag = tagIn(f);
     if (tag !== null && tag !== mine) continue;
-    if (otherLive(f, join8(authDir2, f))) continue;
-    const lost = readOwn(join8(authDir2, f), tag, home);
+    if (otherLive(f, join9(authDir2, f))) continue;
+    const lost = readOwn(join9(authDir2, f), tag, home);
     if (lost) read2.push({ tagged: tag !== null, lost });
   }
   const eraOf2 = (e, lost) => e.stoodAt ?? (Date.parse(lost.at) || 0);
@@ -3544,26 +3744,26 @@ function seatsOfClient(id, pid) {
 // js/opencode/skillread.ts
 import { existsSync as existsSync2, lstatSync, readdirSync as readdirSync4, realpathSync as realpathSync3 } from "node:fs";
 import { homedir as homedir6 } from "node:os";
-import { basename as basename3, dirname as dirname2, isAbsolute, join as join10, relative, resolve as resolve5 } from "node:path";
+import { basename as basename3, dirname as dirname2, isAbsolute, join as join11, relative, resolve as resolve6 } from "node:path";
 
 // js/shared/skilllock.ts
 import { existsSync, readFileSync as readFileSync9, realpathSync as realpathSync2 } from "node:fs";
 import { homedir as homedir5 } from "node:os";
-import { basename as basename2, dirname, join as join9, resolve as resolve4 } from "node:path";
+import { basename as basename2, dirname, join as join10, resolve as resolve5 } from "node:path";
 var canon = (p) => {
   try {
     return realpathSync2(p);
   } catch {
-    return resolve4(p);
+    return resolve5(p);
   }
 };
 function lockPlaces(root, stateHome = process.env.XDG_STATE_HOME) {
   const places = [];
-  if (stateHome && canon(root) === canon(join9(homedir5(), ".agents", "skills")))
-    places.push(join9(stateHome, "skills", ".skill-lock.json"));
-  places.push(join9(dirname(root), ".skill-lock.json"));
+  if (stateHome && canon(root) === canon(join10(homedir5(), ".agents", "skills")))
+    places.push(join10(stateHome, "skills", ".skill-lock.json"));
+  places.push(join10(dirname(root), ".skill-lock.json"));
   if (basename2(root) === "skills" && basename2(dirname(root)) === ".agents")
-    places.push(join9(dirname(dirname(root)), "skills-lock.json"));
+    places.push(join10(dirname(dirname(root)), "skills-lock.json"));
   return places;
 }
 var hasSkillLock = (root, stateHome = process.env.XDG_STATE_HOME) => lockPlaces(root, stateHome).some((p) => existsSync(p));
@@ -3601,7 +3801,7 @@ function canonReach(p) {
   let at3 = p;
   for (; ; ) {
     const c = canon2(at3);
-    if (c) return tail2.length ? join10(c, ...tail2.reverse()) : c;
+    if (c) return tail2.length ? join11(c, ...tail2.reverse()) : c;
     if (!absent(at3)) return null;
     const name = basename3(at3);
     const up = dirname2(at3);
@@ -3622,7 +3822,7 @@ function bridgeRoot(s) {
   const path = typeof s?.path === "string" ? s.path : null;
   if (s?.id !== BRIDGE_SKILL || !path || !isAbsolute(path)) return null;
   const dir = dirname2(path);
-  if (basename3(dir) !== BRIDGE_SKILL || !existsSync2(join10(dir, "scripts", BRIDGE_FILE))) return null;
+  if (basename3(dir) !== BRIDGE_SKILL || !existsSync2(join11(dir, "scripts", BRIDGE_FILE))) return null;
   return dirname2(dir);
 }
 async function skillDirs(ctx) {
@@ -3665,7 +3865,7 @@ function leadsOut(dir) {
     }
     for (const e of entries) {
       if (++seen2 > WALK) return true;
-      const p = join10(d, e.name);
+      const p = join11(d, e.name);
       if (e.isSymbolicLink()) {
         const c = canon2(p);
         if (!c || !within(c, dir)) return true;
@@ -3675,9 +3875,9 @@ function leadsOut(dir) {
   return false;
 }
 function absolute(p, base) {
-  if (p === "~" || p.startsWith("~/")) return join10(homedir6(), p.slice(1));
+  if (p === "~" || p.startsWith("~/")) return join11(homedir6(), p.slice(1));
   if (isAbsolute(p)) return p;
-  return base ? resolve5(base, p) : null;
+  return base ? resolve6(base, p) : null;
 }
 var dotted = (p) => p.split(/[\\/]/).some((s) => s === "." || s === "..");
 function reached(call, resources, base) {
@@ -3963,8 +4163,8 @@ var muxUrlOf = (socketUrl) => `${areaRoot(apiBase(socketUrl), "places").replace(
 
 // js/shared/server-choice.ts
 import { readFileSync as readFileSync10 } from "node:fs";
-import { join as join11 } from "node:path";
-var serverChoicePath = (authDir2) => join11(authDir2, "server");
+import { join as join12 } from "node:path";
+var serverChoicePath = (authDir2) => join12(authDir2, "server");
 function readServerChoice(authDir2) {
   try {
     const text4 = readFileSync10(serverChoicePath(authDir2), "utf8").trim();
@@ -4169,7 +4369,7 @@ import {
   unlinkSync as unlinkSync3,
   writeFileSync as writeFileSync5
 } from "node:fs";
-import { join as join12 } from "node:path";
+import { join as join13 } from "node:path";
 
 // js/bridge/journal-fold.ts
 var WINDOW_MS = 6e4;
@@ -4215,7 +4415,7 @@ var sleep3 = (ms) => new Promise((r) => setTimeout(r, ms));
 function storePath() {
   const u = new URL(CFG.serverUrl);
   const h = b64url(sha256(u.origin + u.pathname)).slice(0, 10);
-  return join12(CFG.authDir, `${u.hostname}_${h}.json`);
+  return join13(CFG.authDir, `${u.hostname}_${h}.json`);
 }
 function loadStore() {
   try {
@@ -4265,7 +4465,7 @@ function saveServerCache(patch) {
   }
 }
 function grantLogPath() {
-  return join12(CFG.authDir, "grant.log");
+  return join13(CFG.authDir, "grant.log");
 }
 function grantLog(msg) {
   appendJournal(grantLogPath(), msg);
@@ -4289,7 +4489,7 @@ function appendJournal(path, msg) {
   }
 }
 function standingsLogPath() {
-  return join12(CFG.authDir, "standings.log");
+  return join13(CFG.authDir, "standings.log");
 }
 function standingLog(msg) {
   appendJournal(standingsLogPath(), msg);
@@ -4354,7 +4554,7 @@ function noteServerDate(res) {
 }
 
 // js/shared/seam-entrance.ts
-import { createHash as createHash6, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { linkSync, mkdirSync as mkdirSync5, readFileSync as readFileSync12, renameSync as renameSync4, unlinkSync as unlinkSync4, writeFileSync as writeFileSync6 } from "node:fs";
 var ownPidAlive = (pid) => {
   if (!Number.isInteger(pid) || pid <= 0) return false;
@@ -4705,12 +4905,12 @@ var ROOM_BATCH_MS = Number(process.env[envName("BRIDGE_ROOM_BATCH_MS")]) || 6e4;
 import { existsSync as existsSync3, readdirSync as readdirSync6, readFileSync as readFileSync14, statSync as statSync5, unlinkSync as unlinkSync6 } from "node:fs";
 import { connect as connectLocal } from "node:net";
 function localSocketAlive(sock) {
-  return new Promise((resolve12) => {
-    if (process.platform !== "win32" && !existsSync3(sock)) return resolve12(false);
+  return new Promise((resolve13) => {
+    if (process.platform !== "win32" && !existsSync3(sock)) return resolve13(false);
     const probe = connectLocal(sock);
     const done2 = (v) => {
       probe.destroy();
-      resolve12(v);
+      resolve13(v);
     };
     probe.once("connect", () => done2(true));
     probe.once("error", () => done2(false));
@@ -4959,8 +5159,8 @@ async function withRestoredCarrier(run, request) {
   }
   if (state.pending) {
     serial = state.pending;
-    state.active = new Promise((resolve12) => {
-      release2 = resolve12;
+    state.active = new Promise((resolve13) => {
+      release2 = resolve13;
     });
   }
   try {
@@ -4983,7 +5183,7 @@ async function withRestoredCarrier(run, request) {
           throw e;
         const remaining = deadline - Date.now();
         if (remaining <= e.waitMs) throw e;
-        await new Promise((resolve12) => setTimeout(resolve12, Math.max(1, e.waitMs)));
+        await new Promise((resolve13) => setTimeout(resolve13, Math.max(1, e.waitMs)));
       }
     }
   } finally {
@@ -5143,6 +5343,26 @@ async function throughGate(server2, knock, kind2 = "return") {
   }
 }
 
+// js/bridge/seatsession.ts
+var bound = /* @__PURE__ */ new Map();
+var mainSeat = () => null;
+var mainSeatIdBy = (read2) => {
+  mainSeat = read2;
+};
+function seatBoundIn(session, seat = mainSeat()) {
+  if (session && seat) bound.set(seat, session);
+}
+function boundByHeaderSign(s) {
+  s.standingSession = s.sessionId;
+  seatBoundIn(s.sessionId);
+  log(
+    `standing bound by the handshake header (${s.standing?.name ?? "unnamed"}) — no register replay`
+  );
+}
+function sessionEnded(session) {
+  for (const [seat, s] of bound) if (s === session) bound.delete(seat);
+}
+
 // js/bridge/windowfetch.ts
 async function throughWindow(send2) {
   const gate = admit();
@@ -5181,6 +5401,7 @@ function noteOpened(id) {
   note(`opened upstream session ${id}`);
 }
 function closeSession(s, why) {
+  sessionEnded(s.id);
   const p = gated({ s, why, server: CFG.serverUrl, scope: currentScope() });
   flying.add(p);
   void p.finally(() => flying.delete(p));
@@ -5445,7 +5666,13 @@ var seatLeft = () => false;
 var seatLeftJudgedBy = (judge) => {
   seatLeft = judge;
 };
-var post2 = (msg, heard) => withCapabilities(msg, heard, postOnce);
+var NO_CARRIER = { carry: () => false, answer: () => {
+} };
+var post2 = (msg, heard, internal = false) => withCapabilities(
+  msg,
+  heard,
+  (m, h, caps) => internal ? postOnceInner(m, h, caps, NO_CARRIER) : postOnce(m, h, caps)
+);
 async function postOnce(msg, heard, caps) {
   await withRestoredCarrier((carrier) => postOnceInner(msg, heard, caps, carrier), msg);
 }
@@ -5458,10 +5685,7 @@ async function postOnceInner(msg, heard, caps, carrier) {
     if (standingHeader() !== boundByHeader || state2.places.length > 0) return;
     if (seatLeft()) return;
     if (!answerSession || state2.sessionId !== answerSession) return;
-    state2.standingSession = state2.sessionId;
-    log(
-      `standing bound by the handshake header (${state2.standing?.name ?? "unnamed"}) — no register replay`
-    );
+    boundByHeaderSign(state2);
   };
   const onMessage = (m) => {
     carrier.answer(m);
@@ -5700,8 +5924,24 @@ var SLICE_ARGS = {
 };
 var C2 = scoped(() => ({
   entries: /* @__PURE__ */ new WeakMap(),
-  listing: null
+  listing: null,
+  realms: /* @__PURE__ */ new Map()
 }));
+function rememberListedRealms(text4) {
+  const shorts = [];
+  const slugs = /* @__PURE__ */ new Map();
+  for (const [, canon4, short3] of text4.matchAll(
+    /^\s{4}(@[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)\s{2}(r\d+)\s{2}/gm
+  )) {
+    shorts.push([short3, canon4]);
+    const slug2 = canon4.replace(/^@[^/]+\//, "");
+    slugs.set(slug2, [.../* @__PURE__ */ new Set([...slugs.get(slug2) ?? [], canon4])]);
+  }
+  if (!shorts.length) return;
+  C2.realms.clear();
+  for (const [short3, canon4] of shorts) C2.realms.set(short3, canon4);
+  for (const [slug2, cs] of slugs) if (cs.length === 1) C2.realms.set(slug2, cs[0]);
+}
 var cacheFor = (key) => {
   let cache = C2.entries.get(key);
   if (!cache) {
@@ -5729,6 +5969,7 @@ async function ownMind(call, key, options) {
     cache.listing = listing2;
   }
   const { text: text4, structured } = cache.listing;
+  rememberListedRealms(text4);
   C2.listing = null;
   cache.listing = null;
   const data = structured;
@@ -5949,8 +6190,8 @@ function inTurn(url, fn, open = false) {
 function inTurnWithin(url, ms, fn, late2) {
   const until = Date.now() + ms;
   let timer;
-  const expired = new Promise((resolve12) => {
-    timer = setTimeout(() => resolve12(late2()), ms);
+  const expired = new Promise((resolve13) => {
+    timer = setTimeout(() => resolve13(late2()), ms);
     timer.unref?.();
   });
   return Promise.race([inTurn(url, () => fn(until)), expired]).finally(() => clearTimeout(timer));
@@ -6083,8 +6324,8 @@ var hookHalt = scoped(() => ({
 }));
 
 // js/bridge/skillset.ts
-import { dirname as dirname3, join as join13, resolve as resolve6 } from "node:path";
-var BRIDGE_IN_SET = join13(BRIDGE_SKILL, "scripts", BRIDGE_FILE);
+import { dirname as dirname3, join as join14, resolve as resolve7 } from "node:path";
+var BRIDGE_IN_SET = join14(BRIDGE_SKILL, "scripts", BRIDGE_FILE);
 var R2 = scoped(() => ({ identity: "", root: null, missing: "" }));
 
 // js/bridge/skillwatch.ts
@@ -6143,7 +6384,7 @@ var S8 = scoped(() => ({ pending: null, fault: null }));
 // js/shared/binding.ts
 import { existsSync as existsSync6, readFileSync as readFileSync19, writeFileSync as writeFileSync12 } from "node:fs";
 import { homedir as homedir7 } from "node:os";
-import { dirname as dirname5, join as join16, relative as relative2, resolve as resolve8, sep as sep2 } from "node:path";
+import { dirname as dirname5, join as join17, relative as relative2, resolve as resolve9, sep as sep2 } from "node:path";
 
 // js/shared/coverblock.ts
 var unquote = (v) => {
@@ -6231,8 +6472,80 @@ function ritualsOf(block) {
 
 // js/shared/covermigrate.ts
 import { spawnSync } from "node:child_process";
-import { existsSync as existsSync4, lstatSync as lstatSync2, readFileSync as readFileSync17, unlinkSync as unlinkSync8, writeFileSync as writeFileSync10 } from "node:fs";
-import { join as join14 } from "node:path";
+import { existsSync as existsSync5, lstatSync as lstatSync2, readFileSync as readFileSync18, unlinkSync as unlinkSync8, writeFileSync as writeFileSync11 } from "node:fs";
+import { join as join16 } from "node:path";
+
+// js/shared/folderreg.ts
+import { existsSync as existsSync4, mkdirSync as mkdirSync8, readFileSync as readFileSync17, realpathSync as realpathSync4, writeFileSync as writeFileSync10 } from "node:fs";
+import { dirname as dirname4, join as join15, resolve as resolve8 } from "node:path";
+function canonFolder(dir) {
+  try {
+    return realpathSync4(dir);
+  } catch {
+    return resolve8(dir);
+  }
+}
+function registryPath(authDir2 = authDirFromEnv(), file = COVER.registryFile) {
+  return join15(authDir2, file);
+}
+function loadStore2(authDir2 = authDirFromEnv(), file = COVER.registryFile) {
+  const path = registryPath(authDir2, file);
+  if (!existsSync4(path)) return {};
+  try {
+    const parsed = JSON.parse(readFileSync17(path, "utf8"));
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+function saveStore2(store, authDir2 = authDirFromEnv(), file = COVER.registryFile) {
+  const path = registryPath(authDir2, file);
+  mkdirSync8(dirname4(path), { recursive: true, mode: 448 });
+  writeFileSync10(path, `${JSON.stringify(store, null, 2)}
+`, { mode: 384 });
+}
+function readRegistryBinding(dir, authDir2 = authDirFromEnv(), file = COVER.registryFile) {
+  const key = canonFolder(dir);
+  const hit = loadStore2(authDir2, file).bindings?.[key];
+  return hit && typeof hit === "object" ? { ...hit } : null;
+}
+function writeRegistryBinding(dir, data, authDir2 = authDirFromEnv(), file = COVER.registryFile) {
+  const store = loadStore2(authDir2, file);
+  const key = canonFolder(dir);
+  store.bindings = { ...store.bindings ?? {}, [key]: { ...data } };
+  saveStore2(store, authDir2, file);
+}
+function isOnboardMuted(dir, authDir2 = authDirFromEnv(), file = COVER.registryFile) {
+  const store = loadStore2(authDir2, file);
+  if (store.muteAll === true) return true;
+  const muted = store.muted;
+  if (!muted) return false;
+  let at3 = canonFolder(dir);
+  for (; ; ) {
+    if (muted[at3] === true) return true;
+    const up = dirname4(at3);
+    if (up === at3) return false;
+    at3 = up;
+  }
+}
+function recordCoverMigrationNotice(dir, dropped, authDir2 = authDirFromEnv(), file = COVER.registryFile) {
+  const store = loadStore2(authDir2, file);
+  store.migratedCover = { ...store.migratedCover ?? {}, [canonFolder(dir)]: { dropped } };
+  saveStore2(store, authDir2, file);
+}
+function consumeCoverMigrationNotice(dir, authDir2 = authDirFromEnv(), file = COVER.registryFile) {
+  const store = loadStore2(authDir2, file);
+  const key = canonFolder(dir);
+  const hit = store.migratedCover?.[key];
+  if (!hit) return null;
+  const next = { ...store.migratedCover ?? {} };
+  delete next[key];
+  store.migratedCover = Object.keys(next).length ? next : void 0;
+  saveStore2(store, authDir2, file);
+  return { dropped: Array.isArray(hit.dropped) ? hit.dropped : [] };
+}
+
+// js/shared/covermigrate.ts
 var GRAPH_RE = /^(?:r\d+|@[\w.-]+\/[\w.-]*\w)$/;
 var SAFE_LEGACY_KEYS = /* @__PURE__ */ new Set([
   "graph",
@@ -6278,7 +6591,7 @@ function originRepository(dir) {
 }
 function isLinkedWorktree(dir) {
   try {
-    return lstatSync2(join14(dir, ".git")).isFile();
+    return lstatSync2(join16(dir, ".git")).isFile();
   } catch {
     return false;
   }
@@ -6338,14 +6651,14 @@ function stripBlock(text4, root) {
   }
   return bom + ["---", ...kept4, "---", ...tail2].join(eol);
 }
-function migrateLegacyCover(dir, cover = COVER) {
+function migrateLegacyCover(dir, cover = COVER, authDir2) {
   if (!cover.bindingFile || cover.noMigrate || isLinkedWorktree(dir)) return false;
-  const target = join14(dir, cover.bindingFile);
-  if (existsSync4(target)) return false;
-  const agentsPath = join14(dir, cover.file);
+  const target = join16(dir, cover.bindingFile);
+  if (existsSync5(target)) return false;
+  const agentsPath = join16(dir, cover.file);
   let text4;
   try {
-    text4 = readFileSync17(agentsPath, "utf8");
+    text4 = readFileSync18(agentsPath, "utf8");
   } catch {
     return false;
   }
@@ -6369,15 +6682,21 @@ function migrateLegacyCover(dir, cover = COVER) {
     ...role2 ? { agent_role: role2 } : {},
     ...rituals !== void 0 ? { rituals } : {}
   };
-  const repository = existsSync4(join14(dir, ".git")) ? originRepository(dir) : null;
+  const repository = existsSync5(join16(dir, ".git")) ? originRepository(dir) : null;
   if (repository && !data.repository) data.repository = repository;
+  const boundSet = new Set(BINDING_FIELDS);
+  const dropped = [...block.keys()].filter((k) => !boundSet.has(k));
   try {
-    writeFileSync10(target, renderBindingYaml(data), { flag: "wx" });
+    writeFileSync11(target, renderBindingYaml(data), { flag: "wx" });
   } catch {
     return false;
   }
   try {
-    writeFileSync10(agentsPath, stripBlock(text4, cover.root));
+    writeFileSync11(agentsPath, stripBlock(text4, cover.root));
+    try {
+      recordCoverMigrationNotice(dir, dropped, authDir2);
+    } catch {
+    }
     return true;
   } catch {
     try {
@@ -6385,60 +6704,6 @@ function migrateLegacyCover(dir, cover = COVER) {
     } catch {
     }
     return false;
-  }
-}
-
-// js/shared/folderreg.ts
-import { existsSync as existsSync5, mkdirSync as mkdirSync8, readFileSync as readFileSync18, realpathSync as realpathSync4, writeFileSync as writeFileSync11 } from "node:fs";
-import { dirname as dirname4, join as join15, resolve as resolve7 } from "node:path";
-function canonFolder(dir) {
-  try {
-    return realpathSync4(dir);
-  } catch {
-    return resolve7(dir);
-  }
-}
-function registryPath(authDir2 = authDirFromEnv(), file = COVER.registryFile) {
-  return join15(authDir2, file);
-}
-function loadStore2(authDir2 = authDirFromEnv(), file = COVER.registryFile) {
-  const path = registryPath(authDir2, file);
-  if (!existsSync5(path)) return {};
-  try {
-    const parsed = JSON.parse(readFileSync18(path, "utf8"));
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
-  } catch {
-    return {};
-  }
-}
-function saveStore2(store, authDir2 = authDirFromEnv(), file = COVER.registryFile) {
-  const path = registryPath(authDir2, file);
-  mkdirSync8(dirname4(path), { recursive: true, mode: 448 });
-  writeFileSync11(path, `${JSON.stringify(store, null, 2)}
-`, { mode: 384 });
-}
-function readRegistryBinding(dir, authDir2 = authDirFromEnv(), file = COVER.registryFile) {
-  const key = canonFolder(dir);
-  const hit = loadStore2(authDir2, file).bindings?.[key];
-  return hit && typeof hit === "object" ? { ...hit } : null;
-}
-function writeRegistryBinding(dir, data, authDir2 = authDirFromEnv(), file = COVER.registryFile) {
-  const store = loadStore2(authDir2, file);
-  const key = canonFolder(dir);
-  store.bindings = { ...store.bindings ?? {}, [key]: { ...data } };
-  saveStore2(store, authDir2, file);
-}
-function isOnboardMuted(dir, authDir2 = authDirFromEnv(), file = COVER.registryFile) {
-  const store = loadStore2(authDir2, file);
-  if (store.muteAll === true) return true;
-  const muted = store.muted;
-  if (!muted) return false;
-  let at3 = canonFolder(dir);
-  for (; ; ) {
-    if (muted[at3] === true) return true;
-    const up = dirname4(at3);
-    if (up === at3) return false;
-    at3 = up;
   }
 }
 
@@ -6482,8 +6747,8 @@ function bindingDataToMap(data) {
 }
 function readDirectBinding(dir, cover = COVER, authDir2) {
   if (!cover.bindingFile) return null;
-  migrateLegacyCover(dir, cover);
-  const file = join16(dir, cover.bindingFile);
+  migrateLegacyCover(dir, cover, authDir2);
+  const file = join17(dir, cover.bindingFile);
   if (existsSync6(file)) {
     try {
       const raw = parseBindingYaml(readFileSync19(file, "utf8"), cover.root);
@@ -6496,9 +6761,9 @@ function readDirectBinding(dir, cover = COVER, authDir2) {
   return reg ? { source: "registry", data: reg, raw: bindingDataToMap(reg) } : null;
 }
 function findBindingUpward(dir, cover = COVER, authDir2, ceiling) {
-  const start = resolve8(dir);
-  const stop = ceiling ? resolve8(ceiling) : null;
-  const home = resolve8(homedir7());
+  const start = resolve9(dir);
+  const stop = ceiling ? resolve9(ceiling) : null;
+  const home = resolve9(homedir7());
   let at3 = start;
   for (; ; ) {
     if (!stop && at3 !== start && (at3 === home || at3 === dirname5(at3))) return null;
@@ -6520,25 +6785,244 @@ function findBindingUpward(dir, cover = COVER, authDir2, ceiling) {
   }
 }
 function writeBindingFile(dir, data, bindingFile = COVER.bindingFile) {
-  const path = join16(dir, bindingFile);
+  const path = join17(dir, bindingFile);
   writeFileSync12(path, renderBindingYaml(data));
   return path;
 }
 function backfillLocalOrigin(gitRoot, authDir2) {
-  const bound = readDirectBinding(gitRoot, COVER, authDir2);
-  if (!bound?.data.graph) return null;
-  const repository = bound.data.repository || originRepository(gitRoot);
+  const bound2 = readDirectBinding(gitRoot, COVER, authDir2);
+  if (!bound2?.data.graph) return null;
+  const repository = bound2.data.repository || originRepository(gitRoot);
   if (!repository) return null;
-  if (!bound.data.repository) {
-    const next = { ...bound.data, repository };
+  if (!bound2.data.repository) {
+    const next = { ...bound2.data, repository };
     try {
-      if (bound.source === "registry") writeRegistryBinding(gitRoot, next, authDir2);
+      if (bound2.source === "registry") writeRegistryBinding(gitRoot, next, authDir2);
       else writeBindingFile(gitRoot, next, COVER.bindingFile);
     } catch {
       return null;
     }
   }
-  return { graph: bound.data.graph, holon: bound.data.holon, repository };
+  return { graph: bound2.data.graph, holon: bound2.data.holon, repository };
+}
+
+// js/shared/realitymigrate.ts
+var C3 = scoped(() => ({ populated: /* @__PURE__ */ new Map() }));
+
+// js/shared/reposigns.ts
+import { readFileSync as readFileSync21, statSync as statSync6 } from "node:fs";
+import { dirname as dirname6, join as join19, resolve as resolve10 } from "node:path";
+
+// js/shared/cover.ts
+import { readFileSync as readFileSync20 } from "node:fs";
+import { join as join18 } from "node:path";
+
+// js/shared/graphslot.ts
+var SLUG = String.raw`@[\w.-]+\/[\w.-]*\w`;
+var ADDRESS = String.raw`(?:${SLUG}(?=[.-]*(?:$|[\s)\x60'",;.:]))|r\d+(?=$|[\s)\x60'",;.:]))`;
+var FRAME = String.raw`[\s\x60'"]*`;
+var HEAD = new RegExp(String.raw`^(${ADDRESS})(?:${FRAME}\(${FRAME}(${ADDRESS})${FRAME}\))?`);
+var ANY = new RegExp(String.raw`${SLUG}|(?<![\w/])r\d+(?!\w)`, "gu");
+var PROSE = new RegExp("^[—–\\-:.(]*\\s*(?!r\\d)\\p{L}", "u");
+var esc2 = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+var listing = (joins) => new RegExp(`^(?:[\\s\`'",;/+&|]${joins.map((j) => `|${esc2(j)}(?=[\\s\`'"])`).join("")})*`, "u");
+var anyIn = (t) => [...t.matchAll(ANY)].map((m) => m[0]);
+function graphOfSlot(value, joins) {
+  const [line = "", ...more] = value.split("\n");
+  const list = listing(joins);
+  const heads = [];
+  let rest = line.replace(new RegExp(`^${FRAME}`), "");
+  for (let head2 = HEAD.exec(rest); head2; head2 = HEAD.exec(rest)) {
+    heads.push(head2.slice(1).filter((x) => !!x));
+    rest = rest.slice(head2[0].length);
+    rest = rest.slice((list.exec(rest)?.[0] ?? "").length);
+  }
+  if (!heads.length) return null;
+  const pair = [...new Set(heads.flat())];
+  const slugs = pair.filter((n2) => n2.startsWith("@"));
+  const doubt = rest !== "" && !PROSE.test(rest) ? anyIn(rest) : [];
+  const after2 = anyIn(more.join("\n"));
+  const apart = heads.some((h) => !h.some((a) => heads[0]?.includes(a)));
+  const strange = doubt.some((a) => !pair.includes(a)) || after2.length > 0;
+  if (slugs.length > 1 || pair.length - slugs.length > 1 || apart || strange)
+    return { many: [.../* @__PURE__ */ new Set([...pair, ...doubt, ...after2])] };
+  return { realm: slugs[0] ?? pair[0] };
+}
+
+// js/shared/cover.ts
+var formsIn = (pairs, cover) => Object.entries(cover.forms).filter(([, f]) => pairs.has(f.graph) || pairs.has(f.role));
+function stampOf2(text4, cover = COVER) {
+  const block = coverBlock(text4, cover.root);
+  if (block && stamped2(block) || Object.values(cover.forms).some((f) => f.stamp.test(text4)))
+    return "own";
+  if (block) return null;
+  return foreignBlock(text4, cover.root) || cover.stampShape.test(text4) ? "foreign" : null;
+}
+function hasCover(text4, cover = COVER) {
+  if (coverBlock(text4, cover.root)) return true;
+  const pairs = frontMatter(text4);
+  return !!pairs && formsIn(pairs, cover).length > 0;
+}
+function formOf2(pairs, cover = COVER) {
+  const W6 = words(ROOT_SEAT);
+  const listed = (keys2) => keys2.map((k) => `'${k}'`).join(", ");
+  const found = formsIn(pairs, cover);
+  if (found.length > 1)
+    return { why: W6.manyForms(cover.file, listed(found.map(([, f]) => f.graph))) };
+  const [lang2, form] = found[0] ?? [];
+  const all = [cover.root, ...Object.values(cover.forms).map((f) => f.graph)];
+  if (!lang2 || !form) return { why: W6.noForm(cover.file, listed(all)) };
+  return { lang: lang2, form };
+}
+var LEAD2 = /^[\s`'"<]*/;
+var esc3 = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+var roleRef = (q, flags = "") => new RegExp(
+  `${flags.includes("g") ? "" : "^"}#(\\d+)\\s*${esc3(q[0])}[\\s\\S]*?${esc3(q[1])}`,
+  flags
+);
+var distinct = (re, v) => [
+  ...new Set([...v.matchAll(re)].map((m) => m[1]))
+];
+function seatOfBlock(block, cover = COVER, flatKeys = false) {
+  const W6 = words(ROOT_SEAT);
+  const key = (f) => flatKeys ? f : `${cover.root}.${f}`;
+  const graph = block.get("graph")?.trim();
+  if (!graph) return { why: W6.noKey(cover.file, key("graph")) };
+  if (!/^(?:r\d+|@[\w.-]+\/[\w.-]*\w)$/.test(graph))
+    return { why: W6.noGraph(cover.file, key("graph")) };
+  const role2 = block.get("agent_role")?.trim();
+  if (!role2) return { why: W6.noKey(cover.file, key("agent_role")) };
+  if (!/^\d+$/.test(role2)) return { why: W6.notNumber(cover.file, key("agent_role")) };
+  return { realm: graph, karta: role2 };
+}
+function seatOfPairs(pairs, cover = COVER) {
+  const W6 = words(ROOT_SEAT);
+  const of = formOf2(pairs, cover);
+  if ("why" in of) return of;
+  const keys2 = of.form;
+  const graph = pairs.get(keys2.graph)?.trim();
+  if (!graph) return { why: W6.noKey(cover.file, keys2.graph) };
+  const role2 = pairs.get(keys2.role)?.trim();
+  if (!role2) return { why: W6.noKey(cover.file, keys2.role) };
+  const g = graphOfSlot(graph.replace(LEAD2, ""), keys2.graphJoins ?? []);
+  if (!g) return { why: W6.noGraph(cover.file, keys2.graph) };
+  if ("many" in g) return { why: W6.manyGraphs(cover.file, keys2.graph, g.many.join(", ")) };
+  const r = role2.replace(LEAD2, "");
+  const roles = distinct(roleRef(keys2.roleQuotes, "g"), r);
+  if (roles.length > 1)
+    return { why: W6.manyRoles(cover.file, keys2.role, roles.map((n2) => `#${n2}`).join(", ")) };
+  const first = roleRef(keys2.roleQuotes).exec(r);
+  if (!first)
+    return {
+      why: W6.noRoleRef(cover.file, keys2.role, `#N ${keys2.roleQuotes[0]}…${keys2.roleQuotes[1]}`)
+    };
+  return { realm: g.realm, karta: first[1] };
+}
+function readCover(dir, cover = COVER) {
+  if (cover.bindingFile) {
+    const bound2 = readDirectBinding(dir, cover, authDirFromEnv());
+    if (bound2) {
+      const file = bound2.source === "file" ? cover.bindingFile : "folders.json";
+      return seatOfBlock(bound2.raw ?? bindingDataToMap(bound2.data), { ...cover, file }, true);
+    }
+  }
+  let text4;
+  try {
+    text4 = readFileSync20(join18(dir, cover.file), "utf8");
+  } catch {
+    return null;
+  }
+  if (stampOf2(text4, cover) === "foreign") return { foreign: true };
+  const block = coverBlock(text4, cover.root);
+  if (block) return seatOfBlock(block, cover);
+  const pairs = frontMatter(text4);
+  if (!pairs) return { why: words(ROOT_SEAT).noFrontmatter(cover.file) };
+  return seatOfPairs(pairs, cover);
+}
+
+// js/shared/reposigns.ts
+var exists = (path) => {
+  try {
+    statSync6(path);
+    return true;
+  } catch {
+    return false;
+  }
+};
+var text3 = (path) => {
+  try {
+    return readFileSync21(path, "utf8");
+  } catch {
+    return null;
+  }
+};
+function repoRoot(dir) {
+  let at3 = resolve10(dir);
+  for (; ; ) {
+    if (exists(join19(at3, ".git"))) return at3;
+    const up = dirname6(at3);
+    if (up === at3) return null;
+    at3 = up;
+  }
+}
+function startHook(settings, mark) {
+  if (settings === null) return false;
+  try {
+    const entries = JSON.parse(settings)?.hooks?.SessionStart;
+    if (!Array.isArray(entries)) return false;
+    return entries.some(
+      (e) => Array.isArray(e?.hooks) && e.hooks.some((h) => {
+        const command = h?.command;
+        return typeof command === "string" && mark.test(command);
+      })
+    );
+  } catch {
+    return false;
+  }
+}
+function scopedBinding(dir, ceiling, cover, authDir2) {
+  if (!cover.bindingFile) return null;
+  if (ceiling) migrateLegacyCover(ceiling, cover, authDir2);
+  return findBindingUpward(dir, cover, authDir2, ceiling);
+}
+function repoSigns(dir, harness, keys2 = REPO_SIGNS, cover = COVER, authDir2) {
+  const root = repoRoot(dir);
+  const hooks = { "claude-code": false, opencode: false };
+  const bound2 = scopedBinding(dir, root, cover, authDir2);
+  if (bound2) {
+    const base = root ?? bound2.dir;
+    const hooked2 = {
+      "claude-code": startHook(text3(join19(base, keys2.settings)), keys2.startMark),
+      opencode: exists(join19(base, keys2.rituals))
+    };
+    const hasGraph = !!bound2.data.graph;
+    const full = hasGraph && !!bound2.data.holon && !!bound2.data.agent_role;
+    return {
+      root: base,
+      cover: hasGraph,
+      stamp: full,
+      hooks: hooked2,
+      verdict: full ? "aligned" : hasGraph ? "partial" : root ? "invite" : "outside"
+    };
+  }
+  if (root === null) return { root, cover: false, stamp: false, hooks, verdict: "outside" };
+  const agents = text3(join19(root, cover.file));
+  const stamped3 = agents === null ? null : stampOf2(agents, cover);
+  const signs = {
+    cover: agents !== null && stamped3 !== "foreign" && hasCover(agents, cover),
+    stamp: stamped3 === "own",
+    hooks: {
+      "claude-code": startHook(text3(join19(root, keys2.settings)), keys2.startMark),
+      opencode: exists(join19(root, keys2.rituals))
+    }
+  };
+  const hooked = signs.hooks["claude-code"] || signs.hooks.opencode;
+  const any = signs.cover || signs.stamp || hooked;
+  const block = agents === null ? null : coverBlock(agents, cover.root);
+  const carried = !!block?.get("graph") && !!block.get("holon") && !!block.get("agent_role");
+  const complete = signs.cover && signs.stamp && (harness === null || harness === "dsh" || harness === "antigravity" || harness === "pi" || harness === "codex" || carried || signs.hooks[harness]);
+  const verdict2 = stamped3 === "foreign" && !hooked ? "foreign" : !any ? cover.bindingFile && isOnboardMuted(dir, authDir2) ? "outside" : "invite" : complete ? "aligned" : "partial";
+  return { root, ...signs, verdict: verdict2 };
 }
 
 // js/shared/standardslice.ts
@@ -6552,11 +7036,11 @@ var fragment2 = (tail2) => {
   const at3 = t.indexOf(" — ");
   return at3 < 0 ? "" : t.slice(at3 + 3);
 };
-var C3 = scoped(() => ({ byRealm: /* @__PURE__ */ new Map() }));
+var C4 = scoped(() => ({ byRealm: /* @__PURE__ */ new Map() }));
 async function standardsSlice(call, realm) {
   const target = realm.trim();
   if (!target) return null;
-  const cached = C3.byRealm.get(target);
+  const cached = C4.byRealm.get(target);
   if (cached && Date.now() < cached.expires) return cached.block;
   try {
     const holons = await call(tool("search"), {
@@ -6576,7 +7060,7 @@ async function standardsSlice(call, realm) {
       }
     }
     if (!holonSeq) {
-      C3.byRealm.set(target, { block: null, expires: Date.now() + 10 * 6e4 });
+      C4.byRealm.set(target, { block: null, expires: Date.now() + 10 * 6e4 });
       return null;
     }
     const rules = await call(tool("search"), {
@@ -6601,7 +7085,7 @@ async function standardsSlice(call, realm) {
       ...rows,
       W6.foot(target, holonSeq, listed >= LIMIT3, LIMIT3)
     ].join("\n") : null;
-    C3.byRealm.set(target, { block, expires: Date.now() + 10 * 6e4 });
+    C4.byRealm.set(target, { block, expires: Date.now() + 10 * 6e4 });
     return block;
   } catch {
     return null;
@@ -6635,7 +7119,8 @@ var N = scoped(() => ({ pending: null }));
 var given = scoped(() => ({
   gen: null,
   standardsGen: null,
-  standardsRealms: /* @__PURE__ */ new Set()
+  standardsRealms: /* @__PURE__ */ new Set(),
+  realityHolons: /* @__PURE__ */ new Set()
 }));
 
 // js/bridge/context-gate.ts
@@ -6781,7 +7266,9 @@ function spawnReceipt(structured, expected, identity) {
 // js/bridge/claimseat.ts
 var S11 = scoped(() => ({
   identities: /* @__PURE__ */ new Map(),
-  receipts: /* @__PURE__ */ new Map()
+  receipts: /* @__PURE__ */ new Map(),
+  /** The seats behind the receipts, as asked. */
+  claimed: /* @__PURE__ */ new Map()
 }));
 
 // js/bridge/spawned-for.ts
@@ -6792,7 +7279,7 @@ var S12 = scoped(() => ({
 }));
 
 // js/bridge/taking.ts
-import { mkdirSync as mkdirSync9, readFileSync as readFileSync20, unlinkSync as unlinkSync9, writeFileSync as writeFileSync13 } from "node:fs";
+import { mkdirSync as mkdirSync9, readFileSync as readFileSync22, unlinkSync as unlinkSync9, writeFileSync as writeFileSync13 } from "node:fs";
 var pathOf = (key) => takingFilePathOf(CFG.authDir, key);
 var alive = (pid) => {
   try {
@@ -6804,7 +7291,7 @@ var alive = (pid) => {
 };
 function takerOf(key) {
   try {
-    const t = JSON.parse(readFileSync20(pathOf(key), "utf8"));
+    const t = JSON.parse(readFileSync22(pathOf(key), "utf8"));
     return typeof t.session === "string" && alive(t.pid) ? t.session : null;
   } catch {
     return null;
@@ -6968,6 +7455,7 @@ var seatLeft2 = () => {
   return !!s && isParked(s.realm, s.karta, s.name ?? "");
 };
 seatLeftJudgedBy(seatLeft2);
+mainSeatIdBy(() => state2.standing ? standingIdIn(state2.standing.realm) : null);
 var R4 = scoped(() => ({ inFlight: null }));
 
 // js/bridge/doorout.ts
@@ -6981,8 +7469,8 @@ function notify(level, data) {
 }
 
 // js/bridge/spool.ts
-import { appendFileSync as appendFileSync3, mkdirSync as mkdirSync10, readFileSync as readFileSync21, unlinkSync as unlinkSync10 } from "node:fs";
-import { dirname as dirname6 } from "node:path";
+import { appendFileSync as appendFileSync3, mkdirSync as mkdirSync10, readFileSync as readFileSync23, unlinkSync as unlinkSync10 } from "node:fs";
+import { dirname as dirname7 } from "node:path";
 var HANDOFF_MS = Number(process.env[envName("BRIDGE_DAEMON_HANDOFF_MS")]) || 12e3;
 var DRAIN_MS = HANDOFF_MS + 5e3;
 function append(path, entry) {
@@ -6995,7 +7483,7 @@ function append(path, entry) {
 }
 function openSpool(path) {
   try {
-    mkdirSync10(dirname6(path), { recursive: true, mode: 448 });
+    mkdirSync10(dirname7(path), { recursive: true, mode: 448 });
   } catch {
   }
   append(path, { open: Date.now() });
@@ -7021,14 +7509,14 @@ function keepUntilEvicted(holder, key, statusUrl2) {
   if (spilled) log(`place ${key}: ${spilled} frame(s) held by the gate go to the handover spool`);
   let timer;
   let over = false;
-  const done2 = new Promise((resolve12) => {
+  const done2 = new Promise((resolve13) => {
     const end = (why, after2) => {
       if (over) return;
       over = true;
       clearTimeout(timer);
       closeSpool(path);
       log(`place ${key} handed over: ${why}`);
-      void Promise.resolve(after2).then(() => resolve12());
+      void Promise.resolve(after2).then(() => resolve13());
     };
     timer = setTimeout(() => {
       const cleared = statusUrl2 ? clearBusy(key, statusUrl2, door) : void 0;
@@ -7083,6 +7571,7 @@ var isParked = (realm, karta, name) => H2.parked && isOwn(realm, karta, name);
 function broadcast(ev) {
   for (const d of doors()) d.broadcast(ev);
 }
+var standingIdIn = (realm) => (extraIn(realm)?.door ?? H2.door)?.standingId ?? null;
 function releaseStanding(reason2, forget2 = false, keepBeside = false, own = false, keepBusy = false, ended2 = false) {
   if (forget2 && H2.currentKey) dropOwnHoldRecord(H2.currentKey, H2.currentUrl);
   if (!keepBeside) dropAllExtras(reason2, forget2, own, ended2);
@@ -7117,7 +7606,7 @@ function releaseStanding(reason2, forget2 = false, keepBeside = false, own = fal
 
 // js/shared/graph-receipt.ts
 import { lstatSync as lstatSync3, realpathSync as realpathSync5 } from "node:fs";
-import { basename as basename4, dirname as dirname7, isAbsolute as isAbsolute2, resolve as resolve9 } from "node:path";
+import { basename as basename4, dirname as dirname8, isAbsolute as isAbsolute2, resolve as resolve11 } from "node:path";
 var receipts = /* @__PURE__ */ new WeakMap();
 function carryGraphReceipt(frame, seen2, root) {
   if (frame && isGraphInbox(frame) && typeof seen2 === "string")
@@ -7129,7 +7618,7 @@ function receiptGraph(frames) {
     const receipt2 = receipts.get(f);
     if (!receipt2) continue;
     const { path, root } = receipt2;
-    if (!isAbsolute2(path) || dirname7(resolve9(path)) !== resolve9(standingsDirOf(root)) || !/^[a-f0-9]{16}(?:\.[a-f0-9]{8})?\.seen$/.test(basename4(path)) || realpathSync5(dirname7(path)) !== resolve9(realpathSync5(root), "standings"))
+    if (!isAbsolute2(path) || dirname8(resolve11(path)) !== resolve11(standingsDirOf(root)) || !/^[a-f0-9]{16}(?:\.[a-f0-9]{8})?\.seen$/.test(basename4(path)) || realpathSync5(dirname8(path)) !== resolve11(realpathSync5(root), "standings"))
       throw new Error("graph receipt outside its bridge standings directory");
     try {
       if (lstatSync3(path).isSymbolicLink()) throw new Error("graph receipt path is a link");
@@ -8036,8 +8525,8 @@ ${rules}` : word2;
     rules = sliceIn(await call(tool("stand"), stand));
   } catch (e) {
     const why = e.message;
-    const join26 = `${tool("case")}(action="join", room="${room}")`;
-    return W6.notSeated(why, l.no, join26);
+    const join27 = `${tool("case")}(action="join", room="${room}")`;
+    return W6.notSeated(why, l.no, join27);
   }
   const place = placeName() || W6.ownSeat();
   try {
@@ -8090,18 +8579,18 @@ async function casesLeft(bridge, realm) {
 }
 
 // js/opencode/leadends.ts
-import { createHash as createHash7 } from "node:crypto";
-import { mkdirSync as mkdirSync11, readFileSync as readFileSync22, unlinkSync as unlinkSync11, writeFileSync as writeFileSync14 } from "node:fs";
-import { join as join17 } from "node:path";
-var fileOf2 = (dir, session) => join17(
+import { createHash as createHash6 } from "node:crypto";
+import { mkdirSync as mkdirSync11, readFileSync as readFileSync24, unlinkSync as unlinkSync11, writeFileSync as writeFileSync14 } from "node:fs";
+import { join as join20 } from "node:path";
+var fileOf2 = (dir, session) => join20(
   dir,
-  `opencode-ended.${createHash7("sha256").update(session).digest("hex").slice(0, 16)}.json`
+  `opencode-ended.${createHash6("sha256").update(session).digest("hex").slice(0, 16)}.json`
 );
 var ended = () => globalThis[`${GLOBAL_PREFIX}Ended`] ??= /* @__PURE__ */ new Set();
 var lifted2 = () => globalThis[`${GLOBAL_PREFIX}EndLiftedAt`] ??= /* @__PURE__ */ new Map();
 function recorded2(file, since) {
   try {
-    const r = JSON.parse(readFileSync22(file, "utf8"));
+    const r = JSON.parse(readFileSync24(file, "utf8"));
     return !r.lifted && !(since !== void 0 && Date.parse(r.at ?? "") <= since);
   } catch (e) {
     return e.code !== "ENOENT";
@@ -8152,9 +8641,9 @@ var channelEnds = (dir, say) => createEnds(
 );
 
 // js/opencode/stopturn.ts
-import { createHash as createHash8 } from "node:crypto";
-import { mkdirSync as mkdirSync12, readFileSync as readFileSync23, unlinkSync as unlinkSync12, writeFileSync as writeFileSync15 } from "node:fs";
-import { join as join18 } from "node:path";
+import { createHash as createHash7 } from "node:crypto";
+import { mkdirSync as mkdirSync12, readFileSync as readFileSync25, unlinkSync as unlinkSync12, writeFileSync as writeFileSync15 } from "node:fs";
+import { join as join21 } from "node:path";
 
 // js/opencode/hook-context.ts
 var record = (x) => typeof x === "object" && x !== null;
@@ -8300,13 +8789,13 @@ var KEPT3 = 1e3;
 var laid = () => globalThis[`${GLOBAL_PREFIX}ChannelTurnsBySession`] ??= /* @__PURE__ */ new Map();
 var running = () => globalThis[`${GLOBAL_PREFIX}ChannelTurnsRunning`] ??= /* @__PURE__ */ new Map();
 var idsOf = (m) => [m.id, checkpoint(m)].filter((x) => typeof x === "string");
-var fileOf3 = (session) => join18(
+var fileOf3 = (session) => join21(
   authDir(),
-  `opencode-stopped-input.${createHash8("sha256").update(session).digest("hex").slice(0, 16)}.json`
+  `opencode-stopped-input.${createHash7("sha256").update(session).digest("hex").slice(0, 16)}.json`
 );
 function loaded(session) {
   try {
-    const r = JSON.parse(readFileSync23(fileOf3(session), "utf8"));
+    const r = JSON.parse(readFileSync25(fileOf3(session), "utf8"));
     if (r.session !== session || !Array.isArray(r.ids)) return void 0;
     const ids2 = new Set(r.ids.filter((x) => typeof x === "string"));
     laid().set(session, ids2);
@@ -9066,7 +9555,7 @@ function createRelist(d) {
 }
 
 // js/opencode/rootseat-tools.ts
-import { readFileSync as readFileSync24 } from "node:fs";
+import { readFileSync as readFileSync26 } from "node:fs";
 var explicitHeld = (slot2) => ({
   logger: LOGGERS.channel,
   data: { kind: "held", key: slot2.key, automatic: false }
@@ -9081,7 +9570,7 @@ function createSeatLife(d) {
   const recorded3 = (slot2, session) => {
     if (!slot2.key) return null;
     try {
-      const rec4 = JSON.parse(readFileSync24(holdFilePathOf(d.authDir(), slot2.key), "utf8"));
+      const rec4 = JSON.parse(readFileSync26(holdFilePathOf(d.authDir(), slot2.key), "utf8"));
       return rec4.session === session && rec4.key === slot2.key && typeof rec4.realm === "string" && typeof rec4.name === "string" ? { name: rec4.name, karta: String(rec4.karta), realm: rec4.realm } : null;
     } catch {
       return null;
@@ -10479,8 +10968,8 @@ function setupChannel(ctx, say, freshestRoot, parents = /* @__PURE__ */ new Map(
 
 // js/opencode/commands.ts
 import { randomUUID as randomUUID2 } from "node:crypto";
-import { readFileSync as readFileSync25, realpathSync as realpathSync6 } from "node:fs";
-import { dirname as dirname8 } from "node:path";
+import { readFileSync as readFileSync27, realpathSync as realpathSync6 } from "node:fs";
+import { dirname as dirname9 } from "node:path";
 function slashOf(markdown) {
   if (!markdown.startsWith("---")) return false;
   const end = markdown.indexOf("\n---", 3);
@@ -10509,13 +10998,13 @@ function skillCommands(list) {
     const id = String(s?.id ?? "");
     const path = typeof s?.path === "string" ? s.path : null;
     if (!id || !path) continue;
-    const root = canon3(dirname8(dirname8(path)));
+    const root = canon3(dirname9(dirname9(path)));
     if (!root || !roots.has(root)) continue;
     const source = roots.get(root);
     if (source && skillLock(root)?.[id]?.source !== source) continue;
     let text4;
     try {
-      text4 = readFileSync25(path, "utf8");
+      text4 = readFileSync27(path, "utf8");
     } catch {
       continue;
     }
@@ -10706,7 +11195,7 @@ var standDirect = (ctx) => ctx.tool.transform((editor) => {
 
 // js/shared/mcp-entry.ts
 import { homedir as homedir8 } from "node:os";
-import { isAbsolute as isAbsolute3, join as join19, resolve as resolve10 } from "node:path";
+import { isAbsolute as isAbsolute3, join as join22, resolve as resolve12 } from "node:path";
 
 // js/shared/regex.ts
 var escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -10729,12 +11218,12 @@ function looksLikeBridge(v) {
 function isDeliveryBridge(v, loaded2, cwd) {
   const suffix = `/skills/${BRIDGE_SKILL}/scripts/${BRIDGE_FILE}`;
   const entryCwd = v?.cwd;
-  const base = typeof entryCwd === "string" && entryCwd ? resolve10(cwd, entryCwd.startsWith("~/") ? join19(homedir8(), entryCwd.slice(2)) : entryCwd) : null;
+  const base = typeof entryCwd === "string" && entryCwd ? resolve12(cwd, entryCwd.startsWith("~/") ? join22(homedir8(), entryCwd.slice(2)) : entryCwd) : null;
   return commandParts(v).some((part) => {
-    const expanded = part.startsWith("~/") ? join19(homedir8(), part.slice(2)) : part;
+    const expanded = part.startsWith("~/") ? join22(homedir8(), part.slice(2)) : part;
     if (!isAbsolute3(expanded) && !base) return false;
-    const path = resolve10(base ?? cwd, expanded);
-    return loaded2 !== null && path === resolve10(loaded2) || path === resolve10(homeBridgePath()) || path.replaceAll("\\", "/").endsWith(suffix);
+    const path = resolve12(base ?? cwd, expanded);
+    return loaded2 !== null && path === resolve12(loaded2) || path === resolve12(homeBridgePath()) || path.replaceAll("\\", "/").endsWith(suffix);
   });
 }
 function mcpEntryKind(v, server2) {
@@ -10817,11 +11306,32 @@ async function sliceBy(bridge, options = {}) {
   };
   const personal = await mindSlice(call, { ...options, cacheKey: bridge });
   const dir = await options.dir;
-  const bound = dir ? findBindingUpward(dir, { ...COVER, noMigrate: true }) : null;
-  const standards = bound?.data.graph ? await standardsSlice(call, bound.data.graph) : null;
-  return standards ? `${standards}
-
-${personal}` : personal;
+  const bound2 = dir ? findBindingUpward(dir, COVER, options.authDir) : null;
+  const standards = bound2?.data.graph ? await standardsSlice(call, bound2.data.graph) : null;
+  const role2 = options.seatedRole?.replace(/^#/, "");
+  const steward = bound2?.data.agent_role ? String(bound2.data.agent_role).replace(/^#/, "") : "";
+  const mig = !options.strict && bound2 && COVER.bindingFile && role2 && role2 === steward ? consumeCoverMigrationNotice(bound2.dir, options.authDir) : null;
+  const migWord = mig && COVER.bindingFile ? words(COVER_MIGRATE).notice(COVER.bindingFile, COVER.file, mig.dropped.join(", ")) : null;
+  return [migWord, standards, personal].filter(Boolean).join("\n\n");
+}
+function createRulesReader(d) {
+  return (s, strict = false) => {
+    if (!d.satellite(s)) {
+      const bridge = d.bridgeOf(s);
+      return bridge ? sliceBy(bridge, {
+        strict,
+        dir: d.directoryOf(s),
+        authDir: d.authDir(),
+        seatedRole: strict ? null : d.heldRole(s)
+      }) : null;
+    }
+    return d.rootOf(s).then((root) => {
+      const bridge = root !== s ? d.bridgeOf(root) : null;
+      if (bridge) return sliceBy(bridge, { strict, dir: d.directoryOf(s) });
+      d.noSatelliteSlice(s);
+      return "";
+    });
+  };
 }
 
 // js/opencode/notice.ts
@@ -10842,222 +11352,6 @@ function annotate(req, nameOf2) {
       const name = nameOf2(child);
       if (name) req.system.push({ type: "text", text: W4().notice(child, name) });
     }
-}
-
-// js/shared/reposigns.ts
-import { readFileSync as readFileSync27, statSync as statSync6 } from "node:fs";
-import { dirname as dirname9, join as join21, resolve as resolve11 } from "node:path";
-
-// js/shared/cover.ts
-import { readFileSync as readFileSync26 } from "node:fs";
-import { join as join20 } from "node:path";
-
-// js/shared/graphslot.ts
-var SLUG = String.raw`@[\w.-]+\/[\w.-]*\w`;
-var ADDRESS = String.raw`(?:${SLUG}(?=[.-]*(?:$|[\s)\x60'",;.:]))|r\d+(?=$|[\s)\x60'",;.:]))`;
-var FRAME = String.raw`[\s\x60'"]*`;
-var HEAD = new RegExp(String.raw`^(${ADDRESS})(?:${FRAME}\(${FRAME}(${ADDRESS})${FRAME}\))?`);
-var ANY = new RegExp(String.raw`${SLUG}|(?<![\w/])r\d+(?!\w)`, "gu");
-var PROSE = new RegExp("^[—–\\-:.(]*\\s*(?!r\\d)\\p{L}", "u");
-var esc2 = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-var listing = (joins) => new RegExp(`^(?:[\\s\`'",;/+&|]${joins.map((j) => `|${esc2(j)}(?=[\\s\`'"])`).join("")})*`, "u");
-var anyIn = (t) => [...t.matchAll(ANY)].map((m) => m[0]);
-function graphOfSlot(value, joins) {
-  const [line = "", ...more] = value.split("\n");
-  const list = listing(joins);
-  const heads = [];
-  let rest = line.replace(new RegExp(`^${FRAME}`), "");
-  for (let head2 = HEAD.exec(rest); head2; head2 = HEAD.exec(rest)) {
-    heads.push(head2.slice(1).filter((x) => !!x));
-    rest = rest.slice(head2[0].length);
-    rest = rest.slice((list.exec(rest)?.[0] ?? "").length);
-  }
-  if (!heads.length) return null;
-  const pair = [...new Set(heads.flat())];
-  const slugs = pair.filter((n2) => n2.startsWith("@"));
-  const doubt = rest !== "" && !PROSE.test(rest) ? anyIn(rest) : [];
-  const after2 = anyIn(more.join("\n"));
-  const apart = heads.some((h) => !h.some((a) => heads[0]?.includes(a)));
-  const strange = doubt.some((a) => !pair.includes(a)) || after2.length > 0;
-  if (slugs.length > 1 || pair.length - slugs.length > 1 || apart || strange)
-    return { many: [.../* @__PURE__ */ new Set([...pair, ...doubt, ...after2])] };
-  return { realm: slugs[0] ?? pair[0] };
-}
-
-// js/shared/cover.ts
-var formsIn = (pairs, cover) => Object.entries(cover.forms).filter(([, f]) => pairs.has(f.graph) || pairs.has(f.role));
-function stampOf2(text4, cover = COVER) {
-  const block = coverBlock(text4, cover.root);
-  if (block && stamped2(block) || Object.values(cover.forms).some((f) => f.stamp.test(text4)))
-    return "own";
-  if (block) return null;
-  return foreignBlock(text4, cover.root) || cover.stampShape.test(text4) ? "foreign" : null;
-}
-function hasCover(text4, cover = COVER) {
-  if (coverBlock(text4, cover.root)) return true;
-  const pairs = frontMatter(text4);
-  return !!pairs && formsIn(pairs, cover).length > 0;
-}
-function formOf2(pairs, cover = COVER) {
-  const W6 = words(ROOT_SEAT);
-  const listed = (keys2) => keys2.map((k) => `'${k}'`).join(", ");
-  const found = formsIn(pairs, cover);
-  if (found.length > 1)
-    return { why: W6.manyForms(cover.file, listed(found.map(([, f]) => f.graph))) };
-  const [lang2, form] = found[0] ?? [];
-  const all = [cover.root, ...Object.values(cover.forms).map((f) => f.graph)];
-  if (!lang2 || !form) return { why: W6.noForm(cover.file, listed(all)) };
-  return { lang: lang2, form };
-}
-var LEAD2 = /^[\s`'"<]*/;
-var esc3 = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-var roleRef = (q, flags = "") => new RegExp(
-  `${flags.includes("g") ? "" : "^"}#(\\d+)\\s*${esc3(q[0])}[\\s\\S]*?${esc3(q[1])}`,
-  flags
-);
-var distinct = (re, v) => [
-  ...new Set([...v.matchAll(re)].map((m) => m[1]))
-];
-function seatOfBlock(block, cover = COVER) {
-  const W6 = words(ROOT_SEAT);
-  const key = (f) => `${cover.root}.${f}`;
-  const graph = block.get("graph")?.trim();
-  if (!graph) return { why: W6.noKey(cover.file, key("graph")) };
-  if (!/^(?:r\d+|@[\w.-]+\/[\w.-]*\w)$/.test(graph))
-    return { why: W6.noGraph(cover.file, key("graph")) };
-  const role2 = block.get("agent_role")?.trim();
-  if (!role2) return { why: W6.noKey(cover.file, key("agent_role")) };
-  if (!/^\d+$/.test(role2)) return { why: W6.notNumber(cover.file, key("agent_role")) };
-  return { realm: graph, karta: role2 };
-}
-function seatOfPairs(pairs, cover = COVER) {
-  const W6 = words(ROOT_SEAT);
-  const of = formOf2(pairs, cover);
-  if ("why" in of) return of;
-  const keys2 = of.form;
-  const graph = pairs.get(keys2.graph)?.trim();
-  if (!graph) return { why: W6.noKey(cover.file, keys2.graph) };
-  const role2 = pairs.get(keys2.role)?.trim();
-  if (!role2) return { why: W6.noKey(cover.file, keys2.role) };
-  const g = graphOfSlot(graph.replace(LEAD2, ""), keys2.graphJoins ?? []);
-  if (!g) return { why: W6.noGraph(cover.file, keys2.graph) };
-  if ("many" in g) return { why: W6.manyGraphs(cover.file, keys2.graph, g.many.join(", ")) };
-  const r = role2.replace(LEAD2, "");
-  const roles = distinct(roleRef(keys2.roleQuotes, "g"), r);
-  if (roles.length > 1)
-    return { why: W6.manyRoles(cover.file, keys2.role, roles.map((n2) => `#${n2}`).join(", ")) };
-  const first = roleRef(keys2.roleQuotes).exec(r);
-  if (!first)
-    return {
-      why: W6.noRoleRef(cover.file, keys2.role, `#N ${keys2.roleQuotes[0]}…${keys2.roleQuotes[1]}`)
-    };
-  return { realm: g.realm, karta: first[1] };
-}
-function readCover(dir, cover = COVER) {
-  if (cover.bindingFile) {
-    const bound = readDirectBinding(dir, cover);
-    if (bound) {
-      const file = bound.source === "file" ? cover.bindingFile : cover.file;
-      return seatOfBlock(bound.raw ?? bindingDataToMap(bound.data), { ...cover, file });
-    }
-  }
-  let text4;
-  try {
-    text4 = readFileSync26(join20(dir, cover.file), "utf8");
-  } catch {
-    return null;
-  }
-  if (stampOf2(text4, cover) === "foreign") return { foreign: true };
-  const block = coverBlock(text4, cover.root);
-  if (block) return seatOfBlock(block, cover);
-  const pairs = frontMatter(text4);
-  if (!pairs) return { why: words(ROOT_SEAT).noFrontmatter(cover.file) };
-  return seatOfPairs(pairs, cover);
-}
-
-// js/shared/reposigns.ts
-var exists = (path) => {
-  try {
-    statSync6(path);
-    return true;
-  } catch {
-    return false;
-  }
-};
-var text3 = (path) => {
-  try {
-    return readFileSync27(path, "utf8");
-  } catch {
-    return null;
-  }
-};
-function repoRoot(dir) {
-  let at3 = resolve11(dir);
-  for (; ; ) {
-    if (exists(join21(at3, ".git"))) return at3;
-    const up = dirname9(at3);
-    if (up === at3) return null;
-    at3 = up;
-  }
-}
-function startHook(settings, mark) {
-  if (settings === null) return false;
-  try {
-    const entries = JSON.parse(settings)?.hooks?.SessionStart;
-    if (!Array.isArray(entries)) return false;
-    return entries.some(
-      (e) => Array.isArray(e?.hooks) && e.hooks.some((h) => {
-        const command = h?.command;
-        return typeof command === "string" && mark.test(command);
-      })
-    );
-  } catch {
-    return false;
-  }
-}
-function scopedBinding(dir, ceiling, cover, authDir2) {
-  if (!cover.bindingFile) return null;
-  if (ceiling) migrateLegacyCover(ceiling, cover);
-  return findBindingUpward(dir, cover, authDir2, ceiling);
-}
-function repoSigns(dir, harness, keys2 = REPO_SIGNS, cover = COVER, authDir2) {
-  const root = repoRoot(dir);
-  const hooks = { "claude-code": false, opencode: false };
-  const bound = scopedBinding(dir, root, cover, authDir2);
-  if (bound) {
-    const base = root ?? bound.dir;
-    const hooked2 = {
-      "claude-code": startHook(text3(join21(base, keys2.settings)), keys2.startMark),
-      opencode: exists(join21(base, keys2.rituals))
-    };
-    const hasGraph = !!bound.data.graph;
-    const full = hasGraph && !!bound.data.holon && !!bound.data.agent_role;
-    return {
-      root: base,
-      cover: hasGraph,
-      stamp: full,
-      hooks: hooked2,
-      verdict: full ? "aligned" : hasGraph ? "partial" : root ? "invite" : "outside"
-    };
-  }
-  if (root === null) return { root, cover: false, stamp: false, hooks, verdict: "outside" };
-  const agents = text3(join21(root, cover.file));
-  const stamped3 = agents === null ? null : stampOf2(agents, cover);
-  const signs = {
-    cover: agents !== null && stamped3 !== "foreign" && hasCover(agents, cover),
-    stamp: stamped3 === "own",
-    hooks: {
-      "claude-code": startHook(text3(join21(root, keys2.settings)), keys2.startMark),
-      opencode: exists(join21(root, keys2.rituals))
-    }
-  };
-  const hooked = signs.hooks["claude-code"] || signs.hooks.opencode;
-  const any = signs.cover || signs.stamp || hooked;
-  const block = agents === null ? null : coverBlock(agents, cover.root);
-  const carried = !!block?.get("graph") && !!block.get("holon") && !!block.get("agent_role");
-  const complete = signs.cover && signs.stamp && (harness === null || harness === "dsh" || harness === "antigravity" || carried || signs.hooks[harness]);
-  const verdict2 = stamped3 === "foreign" && !hooked ? "foreign" : !any ? cover.bindingFile && isOnboardMuted(dir, authDir2) ? "outside" : "invite" : complete ? "aligned" : "partial";
-  return { root, ...signs, verdict: verdict2 };
 }
 
 // js/opencode/onboardstart.ts
@@ -11327,7 +11621,7 @@ function quietCalls(ev, spawned) {
 
 // js/shared/covercontract.ts
 import { readFileSync as readFileSync28 } from "node:fs";
-import { join as join22 } from "node:path";
+import { join as join23 } from "node:path";
 function contractOf(text4, cover = COVER) {
   if (stampOf2(text4, cover) === "foreign") return { kind: "foreign" };
   if (repeatedKeys(text4).length) return { kind: "ambiguous" };
@@ -11361,7 +11655,7 @@ function repoContractWarning(dir, lang2) {
   const root = repoRoot(dir);
   if (!root || readDirectBinding(root)) return null;
   try {
-    return contractWarning(contractOf(readFileSync28(join22(root, COVER.file), "utf8")), lang2);
+    return contractWarning(contractOf(readFileSync28(join23(root, COVER.file), "utf8")), lang2);
   } catch {
     return null;
   }
@@ -11370,7 +11664,7 @@ function repoContractWarning(dir, lang2) {
 // js/shared/memorypath.ts
 import { lstatSync as lstatSync4, readlinkSync } from "node:fs";
 import { homedir as homedir9 } from "node:os";
-import { dirname as dirname10, isAbsolute as isAbsolute4, join as join23, parse } from "node:path";
+import { dirname as dirname10, isAbsolute as isAbsolute4, join as join24, parse } from "node:path";
 var slash = (p) => p.replaceAll("\\", "/");
 var parts = (p) => p.slice(parse(p).root.length).split(/[\\/]+/);
 function real(p, inMemory = () => false) {
@@ -11384,7 +11678,7 @@ function real(p, inMemory = () => false) {
       r = dirname10(r);
       continue;
     }
-    const q = join23(r, c);
+    const q = join24(r, c);
     let link = false;
     try {
       link = lstatSync4(q).isSymbolicLink();
@@ -11406,7 +11700,7 @@ function real(p, inMemory = () => false) {
   return r;
 }
 function inLocalMemory(path, base) {
-  const home = join23(homedir9(), ".claude", "projects");
+  const home = join24(homedir9(), ".claude", "projects");
   const projects = slash(real(home) ?? home).toLowerCase();
   const inMemory = (p) => {
     const x = `${slash(p)}/`.toLowerCase();
@@ -11419,7 +11713,7 @@ function inLocalMemory(path, base) {
 
 // js/shared/ritualcover.ts
 import { readdirSync as readdirSync8, readFileSync as readFileSync29 } from "node:fs";
-import { join as join24 } from "node:path";
+import { join as join25 } from "node:path";
 function headings(text4) {
   const lines = text4.split("\n");
   let i = lines[0]?.trim() === "---" ? lines.findIndex((l, n2) => n2 > 0 && l.trim() === "---") + 1 : 0;
@@ -11446,34 +11740,34 @@ function sectionsOf(text4) {
   return out2;
 }
 function boundInScope(dir, ceiling, cover, authDir2) {
-  if (ceiling) migrateLegacyCover(ceiling, cover);
+  if (ceiling) migrateLegacyCover(ceiling, cover, authDir2);
   return findBindingUpward(dir, cover, authDir2, ceiling);
 }
 function ritualCover(dir, cover = COVER, authDir2) {
   const gitTop = repoRoot(dir);
   if (cover.bindingFile) {
-    const bound = boundInScope(dir, gitTop, cover, authDir2);
-    if (bound) {
-      const graph2 = bound.data.graph;
+    const bound2 = boundInScope(dir, gitTop, cover, authDir2);
+    if (bound2) {
+      const graph2 = bound2.data.graph;
       if (!graph2) return null;
-      const holon2 = bound.data.holon || void 0;
-      const role3 = bound.data.agent_role || void 0;
+      const holon2 = bound2.data.holon || void 0;
+      const role3 = bound2.data.agent_role || void 0;
       let md = "";
       try {
-        md = readFileSync29(join24(bound.dir, cover.file), "utf8");
+        md = readFileSync29(join25(bound2.dir, cover.file), "utf8");
       } catch {
-        if (gitTop && gitTop !== bound.dir) {
+        if (gitTop && gitTop !== bound2.dir) {
           try {
-            md = readFileSync29(join24(gitTop, cover.file), "utf8");
+            md = readFileSync29(join25(gitTop, cover.file), "utf8");
           } catch {
           }
         }
       }
       const lang3 = md ? bodyLang(md) : void 0;
-      const { on: on2 } = ritualsOf(bindingDataToMap(bound.data));
+      const { on: on2 } = ritualsOf(bindingDataToMap(bound2.data));
       const sections2 = md ? sectionsOf(md) : {};
       return {
-        root: bound.dir,
+        root: bound2.dir,
         graph: graph2,
         ...holon2 ? { holon: holon2 } : {},
         ...role3 ? { role: role3 } : {},
@@ -11487,7 +11781,7 @@ function ritualCover(dir, cover = COVER, authDir2) {
   if (!root) return null;
   let text4;
   try {
-    text4 = readFileSync29(join24(root, cover.file), "utf8");
+    text4 = readFileSync29(join25(root, cover.file), "utf8");
   } catch {
     return null;
   }
@@ -11519,7 +11813,7 @@ function startWord(c) {
 }
 function ownRitualsPlugin(root) {
   try {
-    return readdirSync8(join24(root, ".opencode", "plugins")).some((f) => /ritual/i.test(f));
+    return readdirSync8(join25(root, ".opencode", "plugins")).some((f) => /ritual/i.test(f));
   } catch {
     return false;
   }
@@ -11805,7 +12099,7 @@ function heldWord(r, realm, karta) {
 
 // js/opencode/rootseat-again.ts
 import { statSync as statSync7 } from "node:fs";
-import { join as join25 } from "node:path";
+import { join as join26 } from "node:path";
 
 // js/shared/coverin.ts
 import { realpathSync as realpathSync7 } from "node:fs";
@@ -11819,7 +12113,8 @@ function atRepoRoot(where) {
   }
 }
 function coverIn(where) {
-  const align = atRepoRoot(where) || !!readDirectBinding(where);
+  const direct = readDirectBinding(where, COVER, authDirFromEnv());
+  const align = atRepoRoot(where) || !!direct;
   const cover = readCover(where);
   if (cover === null)
     return align ? { why: words(ROOT_SEAT).noFile(COVER.bindingFile), align } : null;
@@ -11829,15 +12124,19 @@ function coverIn(where) {
 
 // js/opencode/rootseat-again.ts
 function stamp2(where) {
-  const statOne = (name) => {
+  const statPath = (fullPath) => {
     try {
-      const st = statSync7(join25(where, name));
+      const st = statSync7(fullPath);
       return `${st.mtimeMs}:${st.size}:${st.ino}`;
     } catch {
       return "";
     }
   };
-  return `${statOne(COVER.bindingFile)}|${statOne(COVER.file)}`;
+  return [
+    statPath(join26(where, COVER.bindingFile)),
+    statPath(join26(where, COVER.file)),
+    statPath(join26(authDirFromEnv(), "folders.json"))
+  ].join("|");
 }
 function createRealign(halted) {
   const waiting2 = /* @__PURE__ */ new Map();
@@ -12795,18 +13094,15 @@ async function setup(ctx) {
     closed
   );
   const started = startWords(rootSeats, (s) => onboard.prompt(s), closed);
-  const rulesOf = (s, strict = false) => {
-    if (!half.satellite(s)) {
-      const bridge = half.bridgeOf(s);
-      return bridge ? sliceBy(bridge, { strict, dir: archive.directoryOf(s) }) : null;
-    }
-    return rootOf(s).then((root) => {
-      const bridge = root !== s ? half.bridgeOf(root) : null;
-      if (bridge) return sliceBy(bridge, { strict, dir: archive.directoryOf(s) });
-      say(W6.satelliteNoSlice(s), "info");
-      return "";
-    });
-  };
+  const rulesOf = createRulesReader({
+    satellite: (s) => half.satellite(s),
+    bridgeOf: (s) => half.bridgeOf(s),
+    heldRole: (s) => half.held(s)?.place?.karta ?? null,
+    rootOf,
+    directoryOf: (s) => archive.directoryOf(s),
+    authDir,
+    noSatelliteSlice: (s) => say(W6.satelliteNoSlice(s), "info")
+  });
   const hookContext = createHookContext(closed);
   cancelContext = () => {
     hookContext.sweep();
