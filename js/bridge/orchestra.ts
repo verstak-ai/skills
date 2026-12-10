@@ -23,7 +23,7 @@ import { orcaAdmission } from "./orchestra-orca.ts";
 import { ownHandle } from "./orchestra-own.ts";
 import { planTact } from "./orchestra-plan.ts";
 import { heldBy, type SeatHolder } from "./orchestra-reap-held.ts";
-import { applyRegistered, proveRegistered } from "./orchestra-register-bind.ts";
+import { noteRegistered, settleRegistrations } from "./orchestra-register-settle.ts";
 import { orchestraStatus } from "./orchestra-status.ts";
 import { switchOrchestra } from "./orchestra-switch.ts";
 import { stepTact } from "./orchestra-tact.ts";
@@ -89,14 +89,11 @@ export function orchestraServe(authDir: string, net?: OrchestraNet): OrchestraSe
   let tacting: Promise<unknown> = Promise.resolve();
   // A headless run's seat bound at its own session's registration: proven then, written in the
   // tact's order (orchestra-register-bind.ts).
+  // Every exit pass and tact settles the proofs in flight first (orchestra-register-settle.ts).
   onRegistered((reg) => {
-    void proveRegistered(authDir, reg).then(
-      (proof) => {
-        const next = tacting.then(() => applyRegistered(authDir, proof));
-        tacting = next.catch(() => {});
-      },
-      () => {},
-    );
+    noteRegistered(authDir, reg);
+    const next = tacting.then(() => settleRegistrations(authDir));
+    tacting = next.catch(() => {});
   });
   // A previously launched client's lifecycle survives `off`; this grants no raising consent.
   let observing = false;
@@ -111,6 +108,7 @@ export function orchestraServe(authDir: string, net?: OrchestraNet): OrchestraSe
         net?.token() ?? null,
         [...new Set([...(readOrchestraFlag(authDir)?.realms ?? []), ...(net?.realms?.() ?? [])])],
         net?.seats,
+        () => settleRegistrations(authDir),
       ),
     );
     tacting = next.catch(() => {});
@@ -128,6 +126,7 @@ export function orchestraServe(authDir: string, net?: OrchestraNet): OrchestraSe
   const stepOnce = async (gone?: { gone: boolean }): Promise<OrchestraAnswer> => {
     const flag = readOrchestraFlag(authDir);
     if (!flag?.on) return { ok: true, said: w().stepEmpty() };
+    await settleRegistrations(authDir);
     const n = net ?? {
       base: (): string => "",
       token: (): string | null => null,

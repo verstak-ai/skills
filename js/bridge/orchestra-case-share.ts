@@ -1,7 +1,20 @@
-// The call's open share at a clean exit, from the case's journal (#10995).
+// The call's open share at a clean exit, from the case's journal (#10995), with the reason the
+// judgment rests on (#12941, case №6456 [50]): the row carries it, so a later case reads it from
+// the registry alone.
 import type { CaseEntry } from "./orchestra-case-read.ts";
+import type { Run } from "./orchestra-run-types.ts";
 
-export function hasOpenShare(entries: CaseEntry[], seats: string[], karta?: string): boolean {
+/** The share's judgment onto the row: open, not, or unknown (not read), and why. */
+export function judgeShare(r: Run, open: boolean | "unknown", why: string): void {
+  r.share_judgment = { open, why, at: new Date().toISOString() };
+}
+
+/** Open or not, and why: the open line, ask or invite by its number, or what closed it. */
+export function shareJudgment(
+  entries: CaseEntry[],
+  seats: string[],
+  karta?: string,
+): { open: boolean; why: string } {
   const own = new Set(seats);
   const progress = new Map<string, CaseEntry>();
   for (const e of entries) {
@@ -10,7 +23,8 @@ export function hasOpenShare(entries: CaseEntry[], seats: string[], karta?: stri
     const previous = progress.get(e.key);
     if (!previous || previous.n < e.n) progress.set(e.key, e);
   }
-  if ([...progress.values()].some((e) => e.verdict === "partial")) return true;
+  const partial = [...progress.values()].find((e) => e.verdict === "partial");
+  if (partial) return { open: true, why: `partial line ${partial.key} open (${partial.n})` };
   for (const e of entries) {
     if (e.kind === "ask") {
       const toUs =
@@ -27,8 +41,9 @@ export function hasOpenShare(entries: CaseEntry[], seats: string[], karta?: stri
             own.has(a.author_standing_id),
         )
       )
-        return true;
-      if (fromUs && !entries.some((a) => a.kind === "answer" && a.in_reply_to === e.n)) return true;
+        return { open: true, why: `ask to the call unanswered (${e.n})` };
+      if (fromUs && !entries.some((a) => a.kind === "answer" && a.in_reply_to === e.n))
+        return { open: true, why: `ask of the call unanswered (${e.n})` };
     }
     if (
       e.kind === "invite" &&
@@ -36,7 +51,14 @@ export function hasOpenShare(entries: CaseEntry[], seats: string[], karta?: stri
       own.has(e.to_standing_id) &&
       !entries.some((a) => a.kind === "joined" && a.in_reply_to === e.n)
     )
-      return true;
+      return { open: true, why: `invite to the seat not joined (${e.n})` };
   }
-  return false;
+  const last = [...progress.values()].sort((a, b) => b.n - a.n)[0];
+  return {
+    open: false,
+    why: last ? `line ${last.key} closed ${last.verdict} (${last.n})` : "no line",
+  };
 }
+
+export const hasOpenShare = (entries: CaseEntry[], seats: string[], karta?: string): boolean =>
+  shareJudgment(entries, seats, karta).open;

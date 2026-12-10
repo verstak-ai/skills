@@ -13,6 +13,7 @@ import { apiBase } from "../shared/api/door.ts";
 import { channelSessionOf } from "./channelnamed.ts";
 import { endedOf, ruleOf, type Stop } from "./deadstop.ts";
 import { seatsEnded } from "./muxlifecheck.ts";
+import { forgetSeat } from "./seatsession.ts";
 import { log } from "./streams.ts";
 
 /** How the agent's session ended, as the harness or the daemon saw it. */
@@ -143,6 +144,8 @@ async function post(
     log(`the end (${said}) reported by the socket's token: ${why}`);
     const ended = endedOf(text);
     const waiting = idsOf(text, "waiting");
+    // Waiting for their holder: their session holds them no more (seatsession.ts, #12941).
+    for (const id of [...ended, ...waiting]) forgetSeat(id);
     if (!ended.length && !waiting.length && session)
       log(
         `the end (${said}) selected no seat of harness session ${session} — its seats lapse by liveness`,

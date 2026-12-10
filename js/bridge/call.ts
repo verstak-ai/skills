@@ -6,6 +6,7 @@ import { rememberMindRealmList } from "../shared/mindslice.ts";
 import { absorbChannelReply } from "./absorb.ts";
 import { hasSettings } from "./capabilities.ts";
 import { claimReply } from "./claimdelivery.ts";
+import { launchSeatHeld } from "./claimseat.ts";
 import { errorMessage } from "./errors.ts";
 import { structuredOf } from "./fields.ts";
 import { holdsChannel, ledKey } from "./hold.ts";
@@ -203,7 +204,7 @@ export const callTool = async (name: string, args: Record<string, unknown>): Pro
   } catch (e) {
     if (name === tool("channel") && args.action === "register" && args.spawned_for) {
       const text = `${words(SPAWNED_FOR).echo()} ${errorMessage(e)}`;
-      refuseClaim(text);
+      if (!launchSeatHeld()) refuseClaim(text);
       return { text, isError: true };
     }
     throw e;
@@ -215,7 +216,7 @@ async function answer(name: string, args: Record<string, unknown>): Promise<Answ
   const { msg, got: reply } = await ask(name, args);
   let got = reply;
   if (!got) {
-    if (args.spawned_for) refuseClaim(words(SPAWNED_FOR).echo());
+    if (args.spawned_for && !launchSeatHeld()) refuseClaim(words(SPAWNED_FOR).echo());
     return { text: words(CALL).noReply(), isError: true };
   }
   got = claimReply(msg, got);

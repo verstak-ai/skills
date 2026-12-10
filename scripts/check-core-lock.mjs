@@ -12,7 +12,7 @@ import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const CORE_DIRS = ["bridge", "shared", "opencode", "extension", "watchdog", "cli"];
+const CORE_DIRS = ["bridge", "shared", "opencode", "extension", "watchdog", "cli", "dsh"];
 
 const args = process.argv.slice(2);
 const at = args.indexOf("--root");

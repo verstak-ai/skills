@@ -14,5 +14,5 @@
     "forceConsistentCasingInFileNames": true,
     "noUncheckedIndexedAccess": false
   },
-  "include": ["delivery/**/*.ts", "shared/**/*.ts", "bridge/**/*.ts", "watchdog/**/*.ts", "cli/**/*.ts", "extension/**/*.ts", "opencode/**/*.ts"]
+  "include": ["delivery/**/*.ts", "shared/**/*.ts", "bridge/**/*.ts", "watchdog/**/*.ts", "cli/**/*.ts", "extension/**/*.ts", "opencode/**/*.ts", "dsh/**/*.ts"]
 }

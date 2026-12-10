@@ -43,6 +43,7 @@ export async function realityMigrationSlice(
         q: "",
         node_type: "kriya",
         context_holon: `#${holon}`,
+        transitive: false,
         attrs_filter: "slice:reality",
         limit: PAGE,
         ...(offset > 0 ? { offset } : {}),

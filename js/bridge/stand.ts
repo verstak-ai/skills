@@ -158,7 +158,7 @@ async function standOnce(msg: JsonRpcMessage): Promise<JsonRpcMessage> {
   const parts = asked || sat ? null : deriveParts(model, cwd);
   const fitted = parts ? fitName(parts) : null;
   const derived = asked || sat ? "" : (fitted?.name ?? "");
-  let name = asked || sat?.name || provisional.derivedSeat(derived, auto);
+  let name = asked || sat?.name || provisional.derivedSeat(derived, auto, basis);
   const base = sat ? "" : name; // base of a seat beside: the derived or explicit name (#6706)
   karta = seatKarta(realm, karta, name); // "agent" — the own seat's role, before any check (hearing.ts)
   // The bridge already stands on a separate seat of this name — go there (#5407); take=true calls the name itself.

@@ -1,0 +1,3 @@
+- insert:
+    - id: verstak-dsh
+      name: '@verstak/dsh-plugin'

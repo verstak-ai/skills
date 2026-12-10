@@ -72,8 +72,15 @@ export async function runProcess(r: Run, io: ProcIo = PROC_IO): Promise<ProcStat
   const child = childOf(d);
   if (child) {
     if (!d.born && child.born) d.born = child.born;
-    // A recorded birth is read as before: a ps that did not answer is unknown, for dsh too.
-    if (d.born) return stateOf({ pid: d.pid, born: d.born }, io);
+    // A recorded birth is read as before: a ps that did not answer is unknown, for dsh too. A
+    // reading of gone while the child is still unreaped (its exit event not run, its pid nobody
+    // else's) is a ps that did not list it — a zombie, a birth read another way: it is alive
+    // until its own exit event says how it ended (#12946).
+    if (d.born) {
+      const now = await stateOf({ pid: d.pid, born: d.born }, io);
+      const unreaped = children.get(d.pid) === child;
+      return "gone" in now && unreaped ? { alive: { pid: d.pid, born: d.born } } : now;
+    }
     // Our own unreaped child whose birth was not read: read now. Seen exit meanwhile — its
     // reading may be of another process: gone. Not read — a headless run has no pair to act by
     // (R2); dsh keeps its reading: alive.

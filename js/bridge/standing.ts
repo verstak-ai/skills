@@ -7,7 +7,7 @@ import { endedSince } from "./endedseats.ts";
 import { errorMessage } from "./errors.ts";
 import { standBesideAgain } from "./evicted.ts";
 import { seatField, structuredOf } from "./fields.ts";
-import { addPlace, isParked, noteStandingId, releaseStanding } from "./hold.ts";
+import { addPlace, isParked, noteStandingId, releaseStanding, standingIdIn } from "./hold.ts";
 import { normKarta, normName } from "./names.ts";
 import { besideSeats, dropExtra, keyOfPlace, rememberPlace } from "./places.ts";
 import {
@@ -23,6 +23,7 @@ import { type Refusal, refusalOf } from "./refusal.ts";
 import { registered } from "./register-hook.ts";
 import { registerRaw } from "./registergate.ts";
 import { movesSettled } from "./seatmoves.ts";
+import { mainSeatIdBy, seatBoundIn } from "./seatsession.ts";
 import { noteSkills } from "./skillwatch.ts";
 import { launchPairOf } from "./spawned-for.ts";
 import { debug, log } from "./streams.ts";
@@ -38,6 +39,8 @@ const seatLeft = (): boolean => {
 };
 // transport.ts cannot import this module back: the judge of its question is handed down at load.
 seatLeftJudgedBy(seatLeft);
+// The session a seat is bound in, for the orchestrator's own revoke of a dead run's seat (#12941).
+mainSeatIdBy(() => (state.standing ? standingIdIn(state.standing.realm) : null));
 
 // Remember a registration the harness made, so it can be replayed into the next
 // session. Only a call the server ACCEPTED is remembered: a refused one names no
@@ -57,6 +60,7 @@ export function noteStanding(msg: JsonRpcMessage, reply: JsonRpcMessage): void {
   const seatId = standingIdOf(reply);
   noteStandingId(place.realm, seatId); // for frames and busyness (#5838)
   state.standingSession = state.sessionId;
+  seatBoundIn(state.sessionId, seatId);
   // A launched session's register, told to the daemon's orchestrator at once (register-hook.ts).
   const pair = inSessionScope() ? launchPairOf(a) : undefined;
   if (seatId && pair)
@@ -152,6 +156,7 @@ async function rebind(move: RegisterMove): Promise<void> {
     const whole = await replayBeside(move);
     if (move.stopped()) return;
     if (whole) state.standingSession = state.sessionId;
+    seatBoundIn(state.sessionId);
     log(`standing re-registered on the new session (${state.standing?.name ?? "unnamed"})`);
   } else if (seatIsGone(got)) {
     // The seat itself is gone (expired while we were away) — say so and let

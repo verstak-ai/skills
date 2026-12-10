@@ -34,7 +34,7 @@ export function endCause(r: Run): EndCause {
     return "stopped_by_person";
   if (why === "dormant_share_claimed") return "claimed_lost";
   if (NEED_DONE.has(why)) return "need_exhausted";
-  if (why.startsWith("dormant_wake_")) return "session_lost";
+  if (why.startsWith("dormant_wake_") || why.startsWith("wake_failed_")) return "session_lost";
   const seated = !!r.standing_id || !!r.dormant?.seats?.length;
   if (r.state !== "ended" || NO_SEAT.has(why) || !seated) return "no_seat";
   const sent = lastSent(r);

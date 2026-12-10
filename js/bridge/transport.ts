@@ -22,6 +22,7 @@ import { loginPublished } from "./oauth/flow.ts";
 import { repeatable } from "./repeat.ts";
 import { withRestoredCarrier } from "./restoredmark.ts";
 import { throughGate } from "./returngate.ts";
+import { boundByHeaderSign } from "./seatsession.ts";
 import { closeSession, noteOpened } from "./sessionclose.ts";
 import { hearLater } from "./statusheard.ts";
 import { loadStore, saveServerCache } from "./store.ts";
@@ -219,10 +220,7 @@ async function postOnceInner(
     if (standingHeader() !== boundByHeader || state.places.length > 0) return;
     if (seatLeft()) return;
     if (!answerSession || state.sessionId !== answerSession) return;
-    state.standingSession = state.sessionId;
-    log(
-      `standing bound by the handshake header (${state.standing?.name ?? "unnamed"}) — no register replay`,
-    );
+    boundByHeaderSign(state);
   };
   const onMessage = (m: JsonRpcMessage): void => {
     carrier.answer(m);

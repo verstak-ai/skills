@@ -3,7 +3,7 @@
 #
 #   scripts/sync-core.sh <sibling-repo-dir> <ref>
 #
-# The core (js/{bridge,shared,opencode,extension,watchdog,cli}) is copied byte for
+# The core (js/{bridge,shared,opencode,extension,watchdog,cli,dsh}) is copied byte for
 # byte from <ref>, its component READMEs excluded (they are the sibling's docs);
 # js/core.lock records the commit and a sha256 per file, and `make check-core`
 # fails on any local edit. A core change is made upstream and synced here, never
@@ -13,7 +13,7 @@ set -euo pipefail
 repo="${1:?usage: scripts/sync-core.sh <sibling-repo-dir> <ref>}"
 ref="${2:?usage: scripts/sync-core.sh <sibling-repo-dir> <ref>}"
 root="$(cd "$(dirname "$0")/.." && pwd)"
-dirs=(bridge shared opencode extension watchdog cli)
+dirs=(bridge shared opencode extension watchdog cli dsh)
 
 sha="$(git -C "$repo" rev-parse --verify "$ref^{commit}")"
 tmp="$(mktemp -d)"
