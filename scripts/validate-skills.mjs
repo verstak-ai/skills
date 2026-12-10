@@ -178,11 +178,11 @@ for (const name of skillNames.sort()) validateSkill(name);
 //     product-roadmap, and the references and templates they point to;
 //     check-bundles holds the sync.
 const HOME_SKILLS = [
-  "agents-template", "align", "align-delegation", "align-harness-surfaces", "align-hooks",
-  "align-migrations", "align-superpowers-interop", "architect", "assembly", "assistant", "autonomous", "code-work",
-  "collaborate", "collaborate-channel", "design", "door-menu", "door-phrasebook", "door-start", "entry",
-  "establish-mcp", "establish-mcp-orca", "feedback", "foreman", "forgetting", "help", "inquiry", "intake", "integrity", "lead", "minding", "minding-intake-target", "minding-launcher",
-  "onboarding", "reality-audit", "reality-template", "reconcile", "verstak", "weaving", "writing",
+  "architect", "assembly", "assistant", "autonomous", "code-work",
+  "collaborate", "collaborate-channel", "collaborate-delegation", "design", "door-menu", "door-phrasebook",
+  "door-cases", "door-repo-setup", "door-start", "entry", "establish-mcp", "establish-mcp-harness-surfaces",
+  "establish-mcp-hooks", "establish-mcp-orca", "feedback", "foreman", "forgetting", "help", "inquiry", "intake", "integrity", "lead", "minding", "minding-intake-target", "minding-launcher",
+  "onboarding", "reality-audit", "reconcile", "verstak", "weaving", "writing",
   "writing-batch", "writing-given-as", "writing-modes",
 ];
 const MAP_BUDGET = 1500;
@@ -389,7 +389,18 @@ const methodNames = (existsSync(methodsDir) ? readdirSync(methodsDir) : [])
   .filter((name) => name.endsWith(".md")).map((name) => name.slice(0, -3)).sort();
 const doorPath = join(skillsDir, "verstak/SKILL.md");
 const door = existsSync(doorPath) ? readFileSync(doorPath, "utf8") : "";
-for (const file of contentFiles) {
+// The committed JS outputs under skills/verstak/scripts/ are a release build, written only by the
+// release job: a pointer renamed in the corpus reaches them at the next release. Their pointers
+// are checked at the source instead — the delivery layer they are built from (js/delivery).
+const deliverySources = [];
+(function walkDelivery(dir) {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) walkDelivery(path);
+    else if (/\.(?:ts|mjs)$/.test(entry.name)) deliverySources.push(path.slice(root.length + 1));
+  }
+})(join(root, "js", "delivery"));
+for (const file of [...contentFiles.filter((f) => !f.startsWith("skills/verstak/scripts/")), ...deliverySources]) {
   const text = readFileSync(join(root, file), "utf8");
   if (/^skills\/verstak\/(methods|references)\//.test(file)
       && /^\uFEFF?---\s*\r?\n/.test(text)) {

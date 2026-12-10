@@ -34,7 +34,31 @@ type Cache = {
 const C = scoped(() => ({
   entries: new WeakMap<object, Cache>(),
   listing: null as Listing | null,
+  realms: new Map<string, string>(),
 }));
+
+function rememberListedRealms(text: string): void {
+  const shorts: [string, string][] = [];
+  const slugs = new Map<string, string[]>();
+  for (const [, canon, short] of text.matchAll(
+    /^\s{4}(@[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)\s{2}(r\d+)\s{2}/gm,
+  )) {
+    shorts.push([short, canon]);
+    const slug = canon.replace(/^@[^/]+\//, "");
+    slugs.set(slug, [...new Set([...(slugs.get(slug) ?? []), canon])]);
+  }
+  if (!shorts.length) return;
+  C.realms.clear();
+  for (const [short, canon] of shorts) C.realms.set(short, canon);
+  for (const [slug, cs] of slugs) if (cs.length === 1) C.realms.set(slug, cs[0]);
+}
+
+/** Canonical @owner/slug when the personal-slice realm list already named this short id or unique slug. */
+export function resolveMindListedRealm(r: string): string {
+  const t = r.trim();
+  if (!t || t.startsWith("@")) return t;
+  return C.realms.get(t) ?? t;
+}
 const cacheFor = (key: object): Cache => {
   let cache = C.entries.get(key);
   if (!cache) {
@@ -46,6 +70,7 @@ const cacheFor = (key: object): Cache => {
 
 /** Reuse a list already obtained during this stand; never infer ownership from a slug alone. */
 export function rememberMindRealmList(text: string, structured?: unknown): void {
+  rememberListedRealms(text);
   C.listing = { text, structured, at: Date.now() };
 }
 
@@ -74,6 +99,7 @@ async function ownMind(
     cache.listing = listing;
   }
   const { text, structured } = cache.listing;
+  rememberListedRealms(text);
   C.listing = null;
   cache.listing = null;
   const data = structured as { action?: unknown; realms?: unknown } | undefined;

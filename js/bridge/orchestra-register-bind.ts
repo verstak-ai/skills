@@ -10,6 +10,7 @@ import { bornOfSession } from "./bridge-births.ts";
 import { isHeadless } from "./orchestra-headless.ts";
 import { bindSeat, OPEN } from "./orchestra-headless-seat.ts";
 import { runProcess } from "./orchestra-own-proof.ts";
+import { markDue } from "./orchestra-own-revoke.ts";
 import { PROC_IO, type ProcIo, same, subtreeOf } from "./orchestra-proc-state.ts";
 import { readRuns, type Run, runIdentity, writeRuns } from "./orchestra-runs.ts";
 import type { Registered } from "./register-hook.ts";
@@ -68,6 +69,15 @@ export function applyRegistered(authDir: string, proof: RegisterProof | null): b
   if (!r || r.standing_id || runIdentity(r) !== proof.identity) return false;
   if (!OPEN.has(r.state)) {
     const what = "seat" in proof ? `seat ${proof.seat}` : proof.unknown;
+    // Proven while its process lived, laid after its exit ended the row unseated (#12941): the
+    // seat is the run's still — bound, its own revoke due; the end itself stands.
+    if ("seat" in proof && r.state === "ended" && r.dsh?.exit && !r.foreign_stop) {
+      r.standing_id = proof.seat;
+      markDue(r);
+      log(`late registration for ${proof.key} (${what}): the ended row binds it, its revoke due`);
+      writeRuns(authDir, runs);
+      return true;
+    }
     log(`late registration for ${proof.key} (${what}): the row is ${r.state} — not bound`);
     return false;
   }

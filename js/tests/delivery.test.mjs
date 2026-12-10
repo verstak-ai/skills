@@ -88,8 +88,14 @@ test("the satellite entry code launches this delivery's home bridge", () => {
   );
 });
 
-test("this delivery ships no dsh profile: a launcher description must name its patch", () => {
-  assert.equal(DSH_PROFILE, null);
+test("the dsh profile ships in the door's references, our bridge and variables only (graph @nks/nks-dev, node #10777)", () => {
+  assert.equal(DSH_PROFILE, "references/dsh-profile.yml");
+  const profile = readFileSync(
+    join(import.meta.dirname, "..", "..", "skills", "verstak", DSH_PROFILE),
+    "utf8",
+  );
+  assert.match(profile, /\.verstak-bridge\/verstak-bridge\.mjs/);
+  assert.match(profile, /VERSTAK_BRIDGE_TOKEN/);
 });
 
 test("the names our skills write stay the bridge's names", () => {
@@ -129,9 +135,9 @@ test("the launch line has this delivery's own word: the sibling's line does not 
   for (const f of [
     "skills/verstak/SKILL.md",
     ...readdirSync(join(REPO, "skills/verstak/methods")).map((n) => `skills/verstak/methods/${n}`),
-    ...readdirSync(join(REPO, "skills/verstak/references")).map(
-      (n) => `skills/verstak/references/${n}`,
-    ),
+    ...readdirSync(join(REPO, "skills/verstak/references"))
+      .filter((n) => n.endsWith(".md"))
+      .map((n) => `skills/verstak/references/${n}`),
     ".claude/settings.json",
   ]) {
     for (const m of read(f).matchAll(

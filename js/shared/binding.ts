@@ -76,7 +76,7 @@ export function readDirectBinding(
   authDir?: string,
 ): { source: "file" | "registry"; data: FolderBindingData; raw?: Map<string, string> } | null {
   if (!cover.bindingFile) return null;
-  migrateLegacyCover(dir, cover);
+  migrateLegacyCover(dir, cover, authDir);
   const file = join(dir, cover.bindingFile);
   if (existsSync(file)) {
     try {

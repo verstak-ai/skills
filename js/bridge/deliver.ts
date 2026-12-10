@@ -84,16 +84,17 @@ import { takeNotice } from "./update.ts";
 import { isUsageCall, runUsage } from "./usage.ts";
 import { returnLater, syntheticError } from "./verdict.ts";
 
-// After a reopen the tool list is rechecked against the harness's copy, unless the
-// harness's own tools/list is in flight (graph @nks/nks-dev, node #5405).
+// After a reopen the tool list is rechecked against the harness's copy, unless the harness's own tools/list is in flight (#5405).
 onReinitialized(() => {
   if (harnessListing()) return;
   return recheckTools(async () => {
     const id = `${ID_PREFIX}bridge-tools-${++state.reinitCounter}`;
     let got: JsonRpcMessage | null = null;
-    await post({ jsonrpc: "2.0", id, method: "tools/list", params: {} }, (m) => {
+    const msg = { jsonrpc: "2.0" as const, id, method: "tools/list", params: {} };
+    const take = (m: JsonRpcMessage) => {
       if (m.id === id) got = m;
-    });
+    };
+    await post(msg, take, true);
     const reply = got as JsonRpcMessage | null;
     if (!reply?.result) return reply;
     annotateToolList(reply); // the cache keeps the full annotated list
@@ -221,10 +222,7 @@ async function deliverOne(msg: JsonRpcMessage): Promise<void> {
         return;
       }
       if (!isInit && !state.sessionId && state.initParams) {
-        // The harness's own initialize was answered by us, not the server (a
-        // deferred login, a refused token): upstream has no session for this
-        // call, and a call without Mcp-Session-Id is refused outright. Open the
-        // session now, with the params the harness gave — it will not ask again.
+        // Deferred initialize: open the upstream session now with the harness's params.
         log("no upstream session yet — initializing before the call");
         await notPast(reinitialize());
       }

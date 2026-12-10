@@ -219,7 +219,7 @@ test("after a compaction the personal slice comes back with the seat's answer, a
   }
 });
 
-test("a compacted session is told its role and the door; a root without a cover is told to align", () => {
+test("a compacted session is told its role and the door; a root without a cover is told to attach the folder", () => {
   const keep = COMPACTION.en.keep("931", "s.dev", "@x/dev");
   assert.match(keep, /^Verstak: this summary keeps role #931 in @x\/dev, seat s\.dev/);
   assert.match(keep, /the live cases \(number, what each waits for\)/);
@@ -240,7 +240,10 @@ test("a compacted session is told its role and the door; a root without a cover 
   assert.equal(ROOT_SEAT.en.noFile("AGENTS.md"), "there is no AGENTS.md");
   const realign = ROOT_SEAT.en.realign("there is no AGENTS.md", "AGENTS.md");
   assert.match(realign, /^Verstak: the session is not seated — there is no AGENTS\.md\. /);
-  assert.match(realign, /Align the repository by the verstak skill's align method/);
+  assert.match(
+    realign,
+    /Attach the folder by the verstak skill's onboarding \(or prepare --ensure\)/,
+  );
   assert.match(realign, /do not guess the graph or the role/);
   assert.match(realign, /Seating repeats by itself once the cover AGENTS\.md is unambiguous\.$/);
   assert.doesNotMatch(realign, FOREIGN);

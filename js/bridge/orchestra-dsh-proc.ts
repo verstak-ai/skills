@@ -58,6 +58,10 @@ export async function dshExit(r: Run): Promise<string | undefined> {
   const seen = exitOf(r.dsh);
   if (seen) return seen;
   const now = await runProcess(r);
+  // The child's own exit event may land while the reading runs (#12946, CI under load): its code,
+  // not an unknown exit read off a ps taken after the reap.
+  const after = exitOf(r.dsh);
+  if (after) return after;
   if ("alive" in now || ("unknown" in now && isHeadless(r.harness))) return undefined;
   return "unknown";
 }

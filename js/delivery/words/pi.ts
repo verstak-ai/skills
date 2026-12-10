@@ -6,6 +6,7 @@ export interface PiWords {
   broken: (list: string) => string;
   channelPart: (message: string) => string;
   toolsPart: (message: string) => string;
+  lifecyclePart: (message: string) => string;
   needLogin: (message: string) => string;
   notUp: (name: string) => string;
   calling: (name: string) => string;
@@ -28,6 +29,7 @@ export const PI: Readonly<Record<Lang, PiWords>> = {
   en: {
     broken: (list) => `Verstak: did not come up — ${list}`,
     channelPart: (message) => `channel: ${message}`,
+    lifecyclePart: (message) => `lifecycle: ${message}`,
     toolsPart: (message) => `tools: ${message}`,
     needLogin: (message) => `Verstak: sign-in needed — ${message}`,
     notUp: (name) => `${name}: the bridge is not up in this session`,

@@ -26,6 +26,8 @@ outputs=(
   extensions/verstak.js
   hooks/onboard.mjs
   hooks/rituals.mjs
+  skills/verstak/references/dsh-plugin/index.js
+  skills/verstak/references/agy-plugin/hook.mjs
 )
 release_branch() { [[ "$1" == release-please--* ]]; }
 release_commit() {

@@ -3,7 +3,7 @@
 // Code's rituals hook, dsh's plugin. The outcome is judged by ritualjudge.ts; a push to the trunk
 // shipped and speaks the merge word (#8362); a repeated push into an open PR — one line (#11443);
 // a kind the cover's rituals field leaves out is silent.
-import { RITES } from "../delivery/index.ts";
+import { RITES } from "../delivery/words/rites.ts";
 import { wordsIn } from "./lang.ts";
 import { mergeHeads, type RitualCover } from "./ritualcover.ts";
 import { merged, pushedAgain, pushedTo, type ShellCall } from "./ritualjudge.ts";

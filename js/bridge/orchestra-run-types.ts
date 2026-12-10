@@ -31,6 +31,9 @@ export interface Run {
     /** An OpenCode run slept on such a failure before its exit stop: the live state it
      * returns to, so a confirmed read without an open share still stops the seat. */
     exit_from?: RunState;
+    /** The waking word whose continuations failed after the harness started, and how many
+     * times in a row (orchestra-wake-fail.ts, #12946). */
+    wake_fails?: { word: number; count: number };
   };
   tree?: RunTree;
   exec?: {
@@ -140,8 +143,15 @@ export interface Run {
    * then — the tree cleanup rewrites `why`, never this. */
   end?: { cause: string; at: string; why?: string };
   /** Our own stop orders as sent: the seat id each named and the reason it was issued with
-   * (composition_empty, no_join, client_exited). */
+   * (composition_empty, no_join, client_exited); and our own revoke of a gone process's seat by
+   * the seat's own session, with no order (own_revoke, #12941). */
   sent?: { order?: string; seat: string; reason: string }[];
+  /** The last judgment of the call's share at an exit or a sleep (orchestra-case-share.ts,
+   * #12941): open, not, or unknown when not read, why, and when — the registry tells it alone. */
+  share_judgment?: { open: boolean | "unknown"; why: string; at: string };
+  /** The one revoke of a gone process's seat by its own session (#12941): revoked, gone,
+   * refused_<status>, failed …, no_seat_session — never repeated. */
+  own_revoke?: string;
   standing_id?: string;
   /** A headless run's seats the tape named with its pair but not yet proven its own (#12904):
    * by seat id, each with its composition so far. A bridge of the run's own process tree seen

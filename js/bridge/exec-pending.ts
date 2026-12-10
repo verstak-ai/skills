@@ -9,7 +9,9 @@ export function execPending(authDir: string): boolean {
         ((r.state === "ended" || (r.state === "refused" && !!r.dsh?.exit)) &&
           r.tree?.state === "ready") ||
         // A headless stop sent and not yet seen through (#12904): the observer confirms it.
-        (!!r.dsh?.signalled && !r.dsh.terminated),
+        (!!r.dsh?.signalled && !r.dsh.terminated) ||
+        // An ended row's own revoke not yet sent (#12941): the observer sends it.
+        r.own_revoke === "due",
     );
   } catch {
     return true;

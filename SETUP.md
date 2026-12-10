@@ -25,8 +25,8 @@ No harness login command and no connector button is involved.
 
 From release 3.37.0, installing verstak changes nothing in a repository you haven't chosen for it: no
 invitation, the skill isn't loaded, no file is written, and nothing of that repository goes
-into your personal memory. A repository is chosen by its `AGENTS.md` cover (the `align`
-method writes it), or by asking for verstak in it. So some repositories can run on
+into your personal memory. A folder is chosen by its binding `.verstak.yaml` (onboarding writes
+it through the bridge's `prepare`; an older `AGENTS.md` cover is carried into it by the bridge), or by asking for verstak in it. So some repositories can run on
 verstak, some on another delivery, some on your own setup — verstak for your own projects,
 say, while your employer's repositories stay untouched. One limit of this release: until
 the shared bridge core's per-session opt-in ships, the harness still starts the bridge
@@ -42,7 +42,8 @@ why something failed.
 ## 0. Detect your harness
 
 Identify which agent you are running as — Claude Code (terminal or desktop-hosted),
-Claude Desktop chat, Codex, OpenCode, pi, Cursor, or other — and follow that branch below.
+Claude Desktop chat, Codex, OpenCode, pi, Antigravity (`agy`), DeepSeek Harness (`dsh`), Cursor,
+or other — and follow that branch below.
 
 ## 1. Install the skill
 
@@ -67,7 +68,7 @@ codex plugin marketplace add https://github.com/verstak-ai/skills
 codex plugin add verstak@verstak-ai
 ```
 
-**Cursor, any other agent** (flat install; Codex without the plugin too):
+**Antigravity (`agy`), DeepSeek Harness (`dsh`), Cursor, any other agent** (flat install; Codex without the plugin too):
 
 ```sh
 npx skills add verstak-ai/skills --all --global
@@ -163,6 +164,14 @@ without a grant answers with the sign-in address (the bridge also prints it and 
 open a browser); after sign-in the next call goes through. Nothing to copy or register; a
 plugin update brings the new bridge.
 
+**Lifecycle hooks.** Codex gets the start word, push and merge words, the memory guard and the refusal of the blocking question tool from the bridge's daemon, by the folder's `.verstak.yaml`, once the hooks are installed into `$CODEX_HOME/hooks.json` (machine-local, never in the repository; entries of others kept):
+
+```sh
+node "$HOME/.verstak-bridge/verstak-bridge.mjs" codex-hook --install
+```
+
+Run it under the same `CODEX_HOME` the sessions use.
+
 **The Codex app and `spawn node ENOENT`.** The app, started outside a terminal, doesn't see
 the shell's `PATH`, so a `node` installed by nvm or the like isn't found. Start Codex from a
 shell where `node` is found — `doctor` names the same fix. The plugin's entry takes no
@@ -220,6 +229,14 @@ sandbox that admits `~/.verstak-bridge`. Then the watchdog lives inside one comm
 (`node "BRIDGE" watchdog-codex KEY & sleep 90; kill %1`) — a separate `nohup … &` is killed
 with its command. Holding the seat: the `verstak` skill, its `collaborate` method. Without
 the daemon, `watchdog-exit` remains.
+
+### Antigravity (`agy`)
+
+The skill by the flat install of step 1 (or a copy in `~/.gemini/config/skills/`), the home bridge `verstak-bridge` in `~/.gemini/config/mcp_config.json` (`mcpServers.verstak-bridge` → `node ~/.verstak-bridge/verstak-bridge.mjs`), and the global hook plugin in `~/.gemini/config/plugins/verstak-agy/`, copied from `references/agy-plugin` of the installed skill (`plugin.json`, `hooks.json`, `hook.mjs` — it hands the bridge's daemon `SessionStart`, the refusal of `ask_question` once the folder is attached, `PreInvocation`, `PostInvocation` (push and merge) and `Stop`, with a local fallback while the daemon is cold); no hook file goes into the repository. `node ~/.verstak-bridge/verstak-bridge.mjs doctor` checks all three.
+
+### DeepSeek Harness (`dsh`)
+
+The skill by the flat install of step 1 (dsh reads `~/.agents/skills/`), the bridge as the home copy, and the delivery's profile patch `references/dsh-profile.yml` of the installed skill: `dsh headless --patch <file>`, or its entries in `$DSH_HOME/profiles/<profile>/cordis.patch.yml` (`settings.yaml` isn't applied headless). The patch carries the bridge's MCP entry — dsh clears the MCP process's environment of names with `TOKEN`, `KEY`, `SECRET` (observed), so `HOME`, `VERSTAK_BRIDGE_TOKEN` and `VERSTAK_BRIDGE_URL` go explicitly from dsh's own; the tools come as `mcp__verstak__verstak_*`, the same `verstak_*` — the skill catalogue uncut (dsh cuts descriptions at 500 characters) and `AGENTS.md` whole (cut at 64 KB). Hearing and rituals are the delivery's plugin `references/dsh-plugin`, into the same profile: `dsh plugin --profile <profile> add "$SKILL_DIR/references/dsh-plugin"` — it seats the binding's role on this session's bridge before the first request, refuses `ask_user_question` once the folder is attached, puts a case's word to the seat as the next turn, and fills `repository` on the first push; without it no case frames arrive — check your cases by `read`.
 
 ### OpenCode
 
@@ -382,7 +399,7 @@ Remove the token and the bridge returns to OAuth. Never put it in a committed fi
 The bridge updates itself: at each start it compares its version with the home copy
 `~/.verstak-bridge/verstak-bridge.mjs` — a newer self goes into the home, a newer home runs
 instead; every six hours it asks this repository's releases and, if there is a newer one,
-downloads the bridge, the OpenCode plugin (if installed) and this file into the home, and
+downloads the bridge, the OpenCode plugin (if installed) and this file into the home, and lays the home set of subagent role files without a model pin (`~/.claude/agents/`, `~/.config/opencode/agents/`; alone: `node ~/.verstak-bridge/verstak-bridge.mjs prepare --roles`), and
 tells the agent with a `DELIVERY BEHIND` line in a tool response. On demand:
 
 ```sh
@@ -434,20 +451,20 @@ own words. The agent checks the connection — `verstak_realm(action="list")` an
 the graphs — and tells the person in plain words what now holds: the `verstak` skill's
 `establish-mcp` method, `Once the graph answers`, carries those three lines, not the setup's
 mechanics (blocked tools, entry names), which read as "Verstak is off".
-"Connect this project to Verstak" runs the `align` method: it brings the repository to the
-verstak standard (`AGENTS.md` + session rituals) and seeds the graph with the structure the
-codebase already shows. Nothing does it unasked.
+"Connect this project to Verstak" runs onboarding's working-folder branch: one choice of graph
+and mode, then `prepare --ensure` writes `.verstak.yaml` and finds or creates the folder's area
+and its agent role, `AGENTS.md` untouched. Nothing does it unasked; an `AGENTS.md` is set up only
+when the person asks for one.
 
 ## 6. Optional: refuse the blocking question tool outside covered repositories
 
 Not part of the install or its report: for the person reading this page, or when they ask
-about the harness's picker or question tool. In a repository under the verstak cover, Claude
-Code's `AskUserQuestion` is refused by the plugin's hook, and by `.claude/settings.json` once
-`align` writes it on the way to contract 16; OpenCode's `question` by the delivered OpenCode
-plugin and by the project policy `align` writes there. The agent asks by an `ask` card in the
+about the harness's picker or question tool. In a folder attached by `.verstak.yaml`, Claude
+Code's `AskUserQuestion` is refused by the plugin's hook, OpenCode's `question` by the delivered
+OpenCode plugin, Codex's and pi's by the bridge's daemon through their hooks. The agent asks by an `ask` card in the
 case. Outside the cover neither plugin touches the tool or the harness's permission decision. To refuse it everywhere, the
 person changes their own config — offered, changed only on their word, never by the plugin or
-`align`:
+`prepare`:
 
 - **Claude Code** — `"AskUserQuestion"` added to `permissions.deny` in `~/.claude/settings.json`,
   every other entry kept.

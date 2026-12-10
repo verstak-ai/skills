@@ -1,0 +1,30 @@
+# Verstak in DeepSeek Harness (dsh) — a patch layer over a profile.
+# Run: dsh headless --patch <this file>, or put these entries into the profile's patch layer
+# ($DSH_HOME/profiles/<profile>/cordis.patch.yml).
+# No model here: the person chooses it.
+- insert:
+    - id: mcp-verstak
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: verstak
+        transport: stdio
+        command: node
+        args:
+          - !!js '`${process.env.HOME}/.verstak-bridge/verstak-bridge.mjs`'
+        # dsh clears the MCP process's environment (names with TOKEN, KEY, SECRET — observed),
+        # so HOME and the bridge's variables go explicitly from dsh's own environment;
+        # the bridge reads an empty value as unset.
+        env:
+          HOME: !!js process.env.HOME
+          VERSTAK_BRIDGE_TOKEN: !!js process.env.VERSTAK_BRIDGE_TOKEN ?? ''
+          VERSTAK_BRIDGE_URL: !!js process.env.VERSTAK_BRIDGE_URL ?? ''
+        toolCallTimeoutMs: 120000
+# Skill descriptions run to ~900 bytes; by default the catalogue cuts them at 500 characters,
+# triggers in the tail included.
+- id: tool-skill
+  config:
+    catalogDescriptionMaxLength: 1024
+# The project's AGENTS.md whole: by default instructions are cut at 64 KB.
+- id: agent-instructions
+  config:
+    maxBytes: 262144

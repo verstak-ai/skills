@@ -17,6 +17,7 @@ import { isAntigravityClient } from "../shared/clients.ts";
 import { words } from "../shared/lang.ts";
 import { sessionParentPid } from "../shared/scope.ts";
 import { SERVICE_ID } from "../shared/serviceid.ts";
+import type { SpawnedFor } from "../shared/spawned-for.ts";
 import { readsOnly } from "../shared/toolreads.ts";
 import { harnessName } from "./client.ts";
 import {
@@ -38,9 +39,25 @@ export function name(base: string, id: string = randomBytes(6).toString("hex")):
   return (base || "root").slice(0, NAME_MAX - suffix.length).replace(/[.-]+$/, "") + suffix;
 }
 
-/** A derived name as stood: a provisional seat's fresh suffix, an agy session's own one. */
-export const derivedSeat = (derived: string, auto: boolean): string =>
-  auto ? name(derived) : agySeatName(derived);
+/** A derived name as stood: a provisional seat's fresh suffix, a launch's own one, an agy
+ * session's own one. `pair` — the session's launch pair (spawned_for). */
+export const derivedSeat = (derived: string, auto: boolean, pair?: SpawnedFor): string =>
+  auto ? name(derived) : pair && derived ? launchSeatName(derived, pair) : agySeatName(derived);
+
+/**
+ * Runs of one role over one repo and model derive one host.repo.model (#12942): a dormant run in
+ * another case held it, and a new run of the role got 409 spawned_for_held on every call. A
+ * session raised for a launch takes its pair's own suffix — another call stands another seat;
+ * the same call's continuation (the same pair) derives the same name and returns to its seat.
+ */
+export function launchSeatName(derived: string, pair: SpawnedFor): string {
+  const id = createHash("sha256")
+    .update(`${pair.room.toLowerCase()}|${pair.invite}`)
+    .digest("hex")
+    .slice(0, 12);
+  const suffix = `.run-${id}`;
+  return derived.slice(0, NAME_MAX - suffix.length).replace(/[.-]+$/, "") + suffix;
+}
 
 /**
  * Parallel Antigravity sessions over one repo derive one host.repo.model (#11593): a derived

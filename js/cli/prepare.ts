@@ -5,11 +5,18 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { COVER, LANGS, PREPARE, type PrepareLeft } from "../delivery/index.ts";
+import {
+  COVER,
+  COVER_MIGRATE,
+  envName,
+  LANGS,
+  PREPARE,
+  type PrepareLeft,
+} from "../delivery/index.ts";
 import { bindingDataToMap } from "../shared/binding.ts";
 import { coverBlock, ritualsOf } from "../shared/coverblock.ts";
 import { repoContractWarning } from "../shared/covercontract.ts";
-import { setOnboardMuted } from "../shared/folderreg.ts";
+import { consumeCoverMigrationNotice, setOnboardMuted } from "../shared/folderreg.ts";
 import { setLang, words } from "../shared/lang.ts";
 import {
   deriveFolderTitle,
@@ -22,7 +29,12 @@ import {
 } from "./preparefiles.ts";
 import { fromGraph } from "./preparegraph.ts";
 import { type Outcome } from "./preparehooks.ts";
-import { checkOpencode, foreignCoverRefusal, reportLegacyClaudeHooks } from "./preparelegacy.ts";
+import {
+  cleanLegacyClaudeHooks,
+  cleanOpencodeRituals,
+  foreignCoverRefusal,
+} from "./preparelegacy.ts";
+import { projectHomeRoles } from "./prepareroles.ts";
 
 const FORMS: Record<string, RegExp> = {
   "--dir": /./,
@@ -41,6 +53,7 @@ type Args = {
   json: boolean;
   help: boolean;
   ensure: boolean;
+  roles: boolean;
   mute: "mute" | "unmute" | null;
   global: boolean;
   exclude: boolean;
@@ -52,6 +65,7 @@ function parse(argv: string[]): Args | { bad: string } {
     json: false,
     help: false,
     ensure: false,
+    roles: false,
     mute: null,
     global: false,
     exclude: false,
@@ -62,6 +76,7 @@ function parse(argv: string[]): Args | { bad: string } {
     if (f === "--json") a.json = true;
     else if (f === "--help" || f === "-h") a.help = true;
     else if (f === "--ensure") a.ensure = true;
+    else if (f === "--roles") a.roles = true;
     else if (f === "--mute-onboard") a.mute = "mute";
     else if (f === "--unmute-onboard") a.mute = "unmute";
     else if (f === "--global") a.global = true;
@@ -128,6 +143,7 @@ export async function runPrepare(argv: string[]): Promise<void> {
   const warning = repoContractWarning(rootOrDir);
   if (
     warning &&
+    !a.ensure &&
     !f["--graph"] &&
     !f["--contract"] &&
     !existsSync(join(rootOrDir, COVER.bindingFile))
@@ -138,8 +154,8 @@ export async function runPrepare(argv: string[]): Promise<void> {
       legacyBlock = coverBlock(readFileSync(join(rootOrDir, COVER.file), "utf8"), COVER.root);
     } catch {}
     const legacyCover = Object.fromEntries(legacyBlock ?? []);
-    reportLegacyClaudeHooks(rootOrDir, ritualsOf(legacyBlock ?? new Map()).on, out);
-    checkOpencode(rootOrDir, out);
+    cleanLegacyClaudeHooks(rootOrDir, ritualsOf(legacyBlock ?? new Map()).on, out, false);
+    cleanOpencodeRituals(rootOrDir, out, false);
     const listed = (ks?: string[]) => ks?.map((k) => `'${k}'`).join(", ");
     const left = out.left.map((item: PrepareLeft) => ({
       item,
@@ -200,9 +216,29 @@ export async function runPrepare(argv: string[]): Promise<void> {
     mode,
   );
   const out: Outcome = { done: [], kept: [], left: [] };
+  if (a.roles && !f["--graph"] && !a.ensure && !existsSync(join(geom.dir, COVER.bindingFile))) {
+    projectHomeRoles(rootOrDir, out);
+    return say(json, 0, {
+      repo: rootOrDir,
+      dir: geom.dir,
+      done: out.done,
+      kept: out.kept,
+      left: [],
+    });
+  }
   persistBinding(geom, finalData, mode, out);
-  reportLegacyClaudeHooks(geom.gitTop ?? geom.dir, ritualsOf(bindingDataToMap(finalData)).on, out);
-  checkOpencode(geom.gitTop ?? geom.dir, out);
+  cleanLegacyClaudeHooks(rootOrDir, ritualsOf(bindingDataToMap(finalData)).on, out);
+  cleanOpencodeRituals(rootOrDir, out);
+  if (a.roles || !process.env[envName("BRIDGE_NO_UPDATE")]) {
+    projectHomeRoles(rootOrDir, out);
+  }
+  const mig = consumeCoverMigrationNotice(geom.dir) ?? consumeCoverMigrationNotice(rootOrDir);
+  const warnings = [
+    ...(warning ? [warning] : []),
+    ...(mig && COVER.bindingFile
+      ? [words(COVER_MIGRATE).notice(COVER.bindingFile, COVER.file, mig.dropped.join(", "))]
+      : []),
+  ];
 
   const listed = (ks?: string[]) => ks?.map((k) => `'${k}'`).join(", ");
   const left = out.left.map((item: PrepareLeft) => ({
@@ -212,13 +248,13 @@ export async function runPrepare(argv: string[]): Promise<void> {
       : W.left(item, listed(item === "cover.rituals" ? out.rituals : out.repeated)),
   }));
   say(json, left.length ? 3 : 0, {
-    repo: geom.gitTop ?? geom.dir,
+    repo: rootOrDir,
     dir: geom.dir,
     mode,
     repository: geom.repository,
     ...(geom.subpath ? { subpath: geom.subpath } : {}),
     derived,
-    ...(warning ? { warnings: [warning] } : {}),
+    ...(warnings.length ? { warnings } : {}),
     cover: finalData,
     done: out.done,
     kept: out.kept,

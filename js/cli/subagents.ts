@@ -28,7 +28,7 @@ const BRIDGE_RE = new RegExp(
   `${escapeRe(BRIDGE_NAME)}|(^|[\\\\/"'\\s])${PRODUCT_PATTERN}[^\\\\/"'\\s]*\\.mjs`,
 );
 /** Graph server prefixes of the projection template, removed whenever none of our own were found. */
-const TEMPLATE_PARENTS = [
+export const TEMPLATE_PARENTS = [
   `mcp__${BRIDGE_NAME}`,
   `mcp__plugin_${PLUGIN_NAME}_${PRODUCT}`,
   `mcp__${PRODUCT}`,
@@ -142,7 +142,7 @@ export function graphServer(url: string): boolean {
 }
 
 /** Bridge servers the subagent inherits from its caller: their tools must go into disallowedTools. */
-function parentBridges(root: string): string[] {
+export function parentBridges(root: string): string[] {
   const found = new Set<string>();
   const scan = (servers: unknown, prefix: (n: string) => string) => {
     if (!servers || typeof servers !== "object") return;
@@ -231,21 +231,33 @@ interface Report {
 
 export async function subagentsReport(out: Out): Promise<void> {
   const root = projectRoot();
-  const userDir = join(homedir(), ".claude", "agents");
+  const home = process.env.HOME || homedir();
+  const userDir = join(home, ".claude", "agents");
   // doctor is most often called from home: home is not a project, its agents are the user's.
-  const atHome = resolve(root) === resolve(homedir());
+  const atHome = resolve(root) === resolve(home);
   const project = atHome ? [] : agentFiles(join(root, ".claude", "agents"), "project");
   const shadowed = new Set(project.map((f) => f.agent));
   const user = agentFiles(userDir, "user");
   const claude = [...project, ...user.filter((f) => !shadowed.has(f.agent))];
-  const opencode = [
-    ...agentFiles(join(root, ".opencode", "agents"), "project"),
-    ...agentFiles(join(root, ".opencode", "agent"), "project"),
+  const ocHome =
+    process.env.OPENCODE_CONFIG_DIR ||
+    join(process.env.XDG_CONFIG_HOME || join(home, ".config"), "opencode");
+  const ocProject = atHome
+    ? []
+    : [
+        ...agentFiles(join(root, ".opencode", "agents"), "project"),
+        ...agentFiles(join(root, ".opencode", "agent"), "project"),
+      ];
+  const ocShadowed = new Set(ocProject.map((f) => f.agent));
+  const ocUser = [
+    ...agentFiles(join(ocHome, "agents"), "user"),
+    ...agentFiles(join(ocHome, "agent"), "user"),
   ];
+  const opencode = [...ocProject, ...ocUser.filter((f) => !ocShadowed.has(f.agent))];
   const osNote = process.env[PLATFORM_ENV] ? sw().osJudged(platform()) : platform();
   out(sw().header(root, osNote));
   if (!claude.length && !opencode.length) {
-    const dirs = `${join(root, ".claude", "agents")}, ${userDir}, ${join(root, ".opencode", "agents")}`;
+    const dirs = `${join(root, ".claude", "agents")}, ${userDir}, ${join(root, ".opencode", "agents")}, ${join(ocHome, "agents")}`;
     out(sw().noFiles(dirs));
     return;
   }

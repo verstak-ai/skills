@@ -10,7 +10,7 @@ harvest milestones + issues + PRs  →  weigh by author  →  write to the graph
 assembly (transformations: figure on ground)  →  render (graph + markdown + HTML)  →  verify
 ```
 
-Composes `methods/align.md` (read the codebase, set up graph and holon), `methods/intake.md` (the spine of Step 5) and `methods/assembly.md` (the heart of Step 6); adds the GitHub **adapter** (Steps 3–4) and the **render** (Step 7). `references/product-roadmap-self-checks.md` is the gate Step 8 runs; nothing is published without it.
+Composes `methods/entry.md` and `methods/writing.md` (read the codebase, set up graph and holon), `methods/intake.md` (the spine of Step 5) and `methods/assembly.md` (the heart of Step 6); adds the GitHub **adapter** (Steps 3–4) and the **render** (Step 7). `references/product-roadmap-self-checks.md` is the gate Step 8 runs; nothing is published without it.
 
 ## Commitments — hold them through every step
 
@@ -91,7 +91,7 @@ Raise for engagement and `accepted`/`roadmap` labels; lower duplicates, `wontfix
 
 | Source item | Node |
 |---|---|
-| a merged contributor PR | what it changed: the phenomenon it produced or changed, the modes of the kriya it moved; a new **kriya** only for a repeatable transition (the door's test, `One-off task`) — never one per PR (`methods/reconcile.md`, pass 2) |
+| a merged contributor PR | what it changed: the phenomenon it produced or changed, the modes of the kriya it moved; a new **kriya** only for a repeatable transition (the test of `references/door-cases.md`, `One-off task`) — never one per PR (`methods/reconcile.md`, pass 2) |
 | an open contributor PR | the change it proposes, on the node it changes, `anagata`; a new kriya by the same test |
 | a low-weight drive-by PR | skip it — or a low-priority phenomenon, marked |
 

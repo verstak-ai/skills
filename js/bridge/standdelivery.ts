@@ -2,6 +2,7 @@
 import { serialized } from "./call.ts";
 import { forHarness } from "./fields.ts";
 import { noteHarnessSession } from "./holdrecord.ts";
+import { launchSeatAnswer } from "./launchstand.ts";
 import { isResumeCall, runCheck, runResume } from "./resume.ts";
 import { withCallOrigin, withSeatOrigin } from "./seatorigin.ts";
 import { runStand } from "./stand.ts";
@@ -18,7 +19,9 @@ export const standForHarness = async (
   notice: (r: JsonRpcMessage) => JsonRpcMessage,
 ) => {
   noteNamed(msg);
-  return forHarness(notice(await serialized(() => withCallOrigin(msg.id, () => runStand(msg)))));
+  // The agent's stand inside a launch whose seat is held: that seat, nothing sent (#12942).
+  const stand = async (): Promise<JsonRpcMessage> => (await launchSeatAnswer(msg)) ?? runStand(msg);
+  return forHarness(notice(await serialized(() => withCallOrigin(msg.id, stand))));
 };
 export const resumeByOrigin = (msg: JsonRpcMessage) =>
   serialized(() =>

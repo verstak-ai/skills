@@ -4,11 +4,13 @@
 // repository or below its root — no file is silence and a defective one the plain "not seated".
 import { realpathSync } from "node:fs";
 
-import { COVER, ROOT_SEAT } from "../delivery/index.ts";
+import { COVER } from "../delivery/patterns/cover.ts";
+import { ROOT_SEAT } from "../delivery/words/rootseat.ts";
 import { readDirectBinding } from "./binding.ts";
 import { type Cover, readCover } from "./cover.ts";
 import { words } from "./lang.ts";
 import { repoRoot } from "./reposigns.ts";
+import { authDirFromEnv } from "./standings.ts";
 
 /** The cover of a session's directory; a reason says whether it leads to the alignment. */
 export type Found =
@@ -27,7 +29,8 @@ function atRepoRoot(where: string): boolean {
 
 /** Whether the directory is a repository's root is asked before any defect: else — main's reading. */
 export function coverIn(where: string): Found {
-  const align = atRepoRoot(where) || !!readDirectBinding(where);
+  const direct = readDirectBinding(where, COVER, authDirFromEnv());
+  const align = atRepoRoot(where) || !!direct;
   const cover = readCover(where);
   if (cover === null)
     return align ? { why: words(ROOT_SEAT).noFile(COVER.bindingFile), align } : null;

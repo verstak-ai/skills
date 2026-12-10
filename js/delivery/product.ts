@@ -33,9 +33,9 @@ export const BRIDGE_SKILL = PRODUCT;
 export const BRIDGE_FILE = `${BRIDGE_NAME}.mjs`;
 /**
  * The delivery's dsh profile patch inside the bridge-carrying skill of a flat install: the orchestrator raises dsh with it
- * when a launcher description names no `patch`. This delivery ships no dsh profile, so `patch` in the description is required.
+ * when a launcher description names no `patch` (graph @nks/nks-dev, node #10777).
  */
-export const DSH_PROFILE: string | null = null;
+export const DSH_PROFILE: string | null = "references/dsh-profile.yml";
 /** The OpenCode plugin in the delivery (beside the bridge) and its copy's name in OpenCode's `plugins/`. */
 /**
  * The delivery's pi extension in `extensions/` of its root — the set's pi git package and a working
@@ -77,6 +77,7 @@ export const CLIENTS = {
   pi: `pi-${PRODUCT}`,
   doctor: `${PRODUCT}-doctor`,
   watchdog: `${PRODUCT}-watchdog`,
+  dsh: `dsh-${PRODUCT}`,
 } as const;
 
 /**

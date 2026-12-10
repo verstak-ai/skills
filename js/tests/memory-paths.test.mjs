@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 
 const root =
   process.env.MEMORY_GUARD_ROOT || join(dirname(fileURLToPath(import.meta.url)), "../..");
-const text = readFileSync(join(root, "skills/verstak/references/align-hooks.md"), "utf8");
+const text = readFileSync(join(root, "skills/verstak/references/establish-mcp-hooks.md"), "utf8");
 const source = JSON.parse(text.split("## Memory guard")[1].match(/```json\n([\s\S]*?)\n```/)[1]);
 const settings = JSON.parse(readFileSync(join(root, ".claude/settings.json"), "utf8"));
 const commands = {

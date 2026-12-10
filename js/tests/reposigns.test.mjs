@@ -6,6 +6,7 @@ import { spawnSync } from "node:child_process";
 import {
   chmodSync,
   copyFileSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -38,7 +39,7 @@ const BLOCK = (root, stamp = "  contract: 10\n  stamp: 2026-11-02\n") =>
   `---\n${root}:\n  graph: r1\n  holon: 3\n  agent_role: 7\n${stamp}---\n# x\n`;
 const session = (command) =>
   JSON.stringify({ hooks: { SessionStart: [{ hooks: [{ type: "command", command }] }] } });
-// Start hooks as align writes them (references/align-hooks.md): the full form prepare writes from
+// Start hooks as align writes them (references/establish-mcp-hooks.md): the full form prepare writes from
 // the cover, the full form aligned repositories already carry (with the owner role) and the
 // initial form.
 const envelope = (text) =>
@@ -54,7 +55,7 @@ const STARTS = [
     "Load the verstak skill first (/verstak) and read its Start section before any other action. Onboarding in progress: graph @tester/work; no holon or roles yet. Continue the onboarding method from the first missing sign.",
   ),
 ];
-// The forms align writes today (references/align-hooks.md, prepare's start word); the older ones
+// The forms align writes today (references/establish-mcp-hooks.md, prepare's start word); the older ones
 // above stay recognised as signs.
 const STARTS_NOW = [
   envelope(
@@ -234,9 +235,12 @@ test("repo signs: each form of align's start hook carries the mark", (t) => {
 });
 
 test("repo signs: the start mark is the shipped hook text", () => {
-  const hooks = readFileSync(join(REPO, "skills/verstak/references/align-hooks.md"), "utf8");
+  const hooks = readFileSync(
+    join(REPO, "skills/verstak/references/establish-mcp-hooks.md"),
+    "utf8",
+  );
   const ritual = readFileSync(
-    join(REPO, "skills/verstak/references/align-harness-surfaces.md"),
+    join(REPO, "skills/verstak/references/establish-mcp-harness-surfaces.md"),
     "utf8",
   );
   for (const text of STARTS_NOW.map((s) => /"additionalContext":"([^.]*\.)/.exec(s)[1]))
@@ -244,11 +248,13 @@ test("repo signs: the start mark is the shipped hook text", () => {
   assert.ok(ritual.includes(`// ${RITUALS} — OpenCode 2`), "the rituals plugin's path");
 });
 
-test("repo signs: the template carries no cover — the binding is .verstak.yaml", () => {
-  const template = readFileSync(join(REPO, "skills/verstak/templates/agents-template.md"), "utf8");
-  assert.ok(!template.startsWith("---\n"), "no front matter: the addresses live in .verstak.yaml");
-  assert.match(template, /addresses of `\.verstak\.yaml`/);
-  assert.ok(!template.includes("(verstak align: contract"), "no stamp line at the end");
+test("repo signs: align and its templates are gone — the binding is .verstak.yaml", () => {
+  for (const gone of [
+    "methods/align.md",
+    "templates/agents-template.md",
+    "templates/reality-template.md",
+  ])
+    assert.ok(!existsSync(join(REPO, "skills/verstak", gone)), gone);
 });
 
 test("repo signs: the root is the nearest .git upward, read from a subdirectory", (t) => {

@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import { BUILD_MARK, CHANNEL_MARK, VERSION } from "../delivery/index.ts";
+import { BUILD_MARK, CHANNEL_MARK, VERSION } from "../delivery/version.ts";
 
 export { VERSION };
 

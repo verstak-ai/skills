@@ -27,8 +27,12 @@ const PLUGIN = "skills/verstak/scripts/opencode-plugin.js";
 const EXTENSION = "extensions/verstak.js";
 const ONBOARD_HOOK = "hooks/onboard.mjs";
 const RITUALS_HOOK = "hooks/rituals.mjs";
+// The harness plugins beside their package files under the door's references/ (graph @nks/nks-dev,
+// nodes #12926, #11703): the dsh hearing plugin and the Antigravity (agy) hook.
+const DSH_PLUGIN = "skills/verstak/references/dsh-plugin/index.js";
+const AGY_HOOK = "skills/verstak/references/agy-plugin/hook.mjs";
 /** Build outputs — paths from the repo root (committed) and from dist/dev (dev). */
-const OUTPUTS = [BRIDGE, EXTENSION, PLUGIN, ONBOARD_HOOK, RITUALS_HOOK];
+const OUTPUTS = [BRIDGE, EXTENSION, PLUGIN, ONBOARD_HOOK, RITUALS_HOOK, DSH_PLUGIN, AGY_HOOK];
 /**
  * An output no release has carried yet: until the release of this version (by the committed
  * bridge's VERSION) it is absent from its committed path — the release job writes it first,
@@ -37,6 +41,8 @@ const OUTPUTS = [BRIDGE, EXTENSION, PLUGIN, ONBOARD_HOOK, RITUALS_HOOK];
 const PENDING = new Map([
   [ONBOARD_HOOK, [3, 10, 0]],
   [RITUALS_HOOK, [3, 27, 0]],
+  [DSH_PLUGIN, [4, 15, 0]],
+  [AGY_HOOK, [4, 15, 0]],
 ]);
 
 const common = {
@@ -81,6 +87,12 @@ async function produce() {
   // The Claude Code plugin's rituals (start, push, merge, the turn's end) by the repository's
   // cover — one entry for the events of hooks/hooks.json (graph @nks/nks-dev, node #9341).
   outputs.set(RITUALS_HOOK, await bundleNode("js/cli/rituals-hook.ts"));
+  // The dsh (DeepSeek Harness) hearing plugin — a cordis bundle exporting apply(ctx), no imports;
+  // its package files (package.json, cordis.patch.yml) beside it are source.
+  outputs.set(DSH_PLUGIN, await bundleNode("js/dsh/plugin.ts"));
+  // The Antigravity (agy) hook: a small file of its own for the plugin's hooks.json, talking only
+  // to the bridge daemon's local socket, no network (graph @nks/nks-dev, node #11537).
+  outputs.set(AGY_HOOK, await bundleNode("js/cli/agy-hook.ts"));
   return outputs;
 }
 

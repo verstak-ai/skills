@@ -3,7 +3,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { DEFAULT_LANG, envName, type Lang, langOfServer, LANGS } from "../delivery/index.ts";
+import { DEFAULT_LANG, type Lang, langOfServer, LANGS } from "../delivery/lang.ts";
+import { envName } from "../delivery/product.ts";
 import { envOf, scoped } from "./scope.ts";
 import { authDirFromEnv } from "./standings.ts";
 

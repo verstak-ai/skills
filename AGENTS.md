@@ -1,5 +1,5 @@
 # `verstak-ai/skills`
-The `verstak` skill — one door and its methods, `align` among them, which bootstraps any repo to this standard — plus the bundled `verstak-bridge`; consumed by agents in other repos.
+The `verstak` skill — one door and its methods, onboarding among them, which attaches any folder by `.verstak.yaml` — plus the bundled `verstak-bridge`; consumed by agents in other repos.
 
 ## Project
 - **Nature**: library — a reusable skill corpus consumed by agents in other repos; relaxed vs production: the prose has no behavioural tests (gate = format + surface lint, substance by human review of the diff); the bundled verstak-bridge is the exception and carries a behavioural suite (make test)
@@ -13,7 +13,7 @@ The `verstak` skill — one door and its methods, `align` among them, which boot
 
 **Load the `verstak` skill first, every session, before any action**, and do the door's `Start` with the addresses of `.verstak.yaml` (graph `r5`, holon #844, role #8498). Code work follows its `methods/code-work.md`. This file holds only this repository's own facts; a line contradicting the method → the door, `Start`, `Alignment`.
 
-**Refused tools:** `AskUserQuestion` (Claude Code) and `question` (OpenCode) — the blocking question tool (why, and how to ask instead: `methods/collaborate.md`, `Asking the user`): ask in words someone answering now, and a question that outlives the turn as an `ask` card in the case. Held, not by this line alone, by: whatever the harness — `.claude/settings.json` `permissions.deny` and the `question` policy in `.opencode/opencode.json`; where the Claude Code plugin is loaded — the verstak plugin's hook; where the delivered OpenCode plugin is loaded — its refusal of `question`.
+**Refused tools:** `AskUserQuestion` (Claude Code) and `question` (OpenCode) — the blocking question tool (why, and how to ask instead: `methods/collaborate.md`, `Asking the user`): ask in words someone answering now, and a question that outlives the turn as an `ask` card in the case. Held, not by this line alone, by: in Claude Code — `.claude/settings.json` `permissions.deny`, and where the plugin is loaded its hook through the daemon, by the binding; in OpenCode — the delivered plugin's refusal of `question`, by the binding.
 
 Owned there, not restated here: start and the #8498 inbox (door, `Start`), branch and worktree, self- and cold review, the after-merge acts, asking in prose never a picker (`methods/code-work.md`), ending questions by axis (`methods/inquiry.md`).
 
@@ -21,7 +21,7 @@ Owned there, not restated here: start and the #8498 inbox (door, `Start`), branc
 - State lives in the repo or the graph. The harness's built-in memory is forbidden entirely; what a finished piece leaves behind — scratch, worktrees, caches, cases you no longer owe a move — is cleaned up with it (`methods/code-work.md`, `Cleanup`). Only committed files and the project graph configure agents.
 - The memory directory (`~/.claude/projects/-Users-...-skills/memory/`) does not exist here; don't create it — not for a project fact, a preference or a note on working style. The harness's own memory instruction says it exists and invites a `project` category; this file overrides it, and the `PreToolUse` guard in `.claude/settings.json` blocks the write (exit 2). Where a fact goes: the door, `Routes`, Keep — here work state and questions are vimarshas in `r5`, this project's servers and dated duties are `r5` nodes with the date in `attrs`.
 - `skills/verstak/` is the source of truth. `verstak.skill`, `~/.claude/skills/` and the plugin cache are derived: never read one as the method or edit it.
-- The start, push and merge hooks and the guard sit in `.claude/settings.json` for the transition (`Local overrides`); add beside other suites' entries. Hook text is English.
+- The start, push and merge rituals come from the delivery by the binding; `.claude/settings.json` keeps only the memory guard and the static refusal; add beside other suites' entries. Hook text is English.
 
 ## Where things live
 | Concern | Home |
@@ -51,7 +51,7 @@ Touching one obliges checking the others. Found by graph traversal, not by grep 
 
 | Surface | Consumers | Note |
 |---|---|---|
-| `skills/verstak/templates/agents-template.md` | every repo align will ever bootstrap | changing a section changes configs already generated; align runs only on the person's word, so a generated file stays as it was until they ask |
+| `js/delivery/roles.ts` (the home role files) and `skills/verstak/references/door-repo-setup.md` | every machine `prepare --roles` lays roles on; every `AGENTS.md` set up on request | a role body changed reaches machines on their next `update` or `prepare --roles`; an `AGENTS.md` already written stays as it was until its person asks |
 | Frontmatter contract (`scripts/validate-skills.mjs`) | the one `SKILL.md` door | three keys and no others; methods, references and templates have no frontmatter |
 | Client output limit (`scripts/validate-skills.mjs`, section 5) | OpenCode, which cuts every tool's output at 2000 lines / 51 200 bytes: the skill tool on the door, the read tool on methods, references and templates; the read tool also cuts each line at 2000 characters | the tail past the cut never reaches the model; a line over 2000 characters in the door, a method, reference or template is split into paragraphs at sentence boundaries; an overgrown file is recomposed — mechanics verbatim into `references/` with a mandatory pointer in place — never trimmed; `SKILL_OUTPUT_SIZES=1` prints the sizes (#7597) |
 | `methods/assistant.md`'s `## Map`, every method but `product-roadmap`, the door and the references and templates they point to, their descriptions in `scripts/build-home.mjs` | the verstak.ai conversation home, which reads `home/` by name and lifts the Map into its prompt | one `## Map` heading, at most 1500 code points; `load_skill` opens one file by name and the home reads no other, so every pointer becomes a catalogue name (a method **X**, a reference or template `X`, the door `verstak`) or a rewrite in `build-home.mjs`, else the build fails; a new reference or template a method points to joins the catalogue there and in `HOME_SKILLS` (`scripts/validate-skills.mjs`) |
@@ -116,8 +116,8 @@ The code map: `docs/STRUCTURE.md`.
 - `fixtures/surface.json` — the tool surface renames, drops or adds a name, parameter or enum: the refresh row in `Commands`, review the diff, commit.
 - `README.md` — the skill and method tables, whenever the set changes.
 - `DERIVATION.md` — walk it after any methodology-canon change; extend it when a new canon landmark is projected into a skill.
-- `methods/align.md` + `templates/agents-template.md` — improving the bootstrap for all future repos; a change that makes generated files wrong is named in the release notes — there is no counter to raise.
-- `references/align-superpowers-interop.md`, `references/align-delegation.md`, `references/align-harness-surfaces.md` — when superpowers, the harnesses' agent-file surfaces, or where a harness reads instructions and fires automation change (re-verify checklists: `DERIVATION.md`, Extra sync obligations).
+- `methods/onboarding.md` + `references/door-repo-setup.md` — improving how a folder is attached and an `AGENTS.md` set up on request; a change that makes written files wrong is named in the release notes.
+- `references/collaborate-delegation.md` + `js/delivery/roles.ts`, `references/establish-mcp-harness-surfaces.md`, `references/establish-mcp-hooks.md` — when the harnesses' agent-file surfaces, or where a harness reads instructions and fires automation, change (re-verify checklists: `DERIVATION.md`, Extra sync obligations).
 - `methods/collaborate.md` — when the bridge that relays a human onto an agent's channel changes its address line (`re #SEQ vVERSION`; `Shared surfaces`, the `collaborate` row): a field added, dropped or renamed lands here in the same breath.
 - `r5`, #844 — every merge: both halves of every touched method to the shipped state (`Graph work here`), then the after-merge acts (`methods/code-work.md`, `After merge`).
 
@@ -153,7 +153,7 @@ The code map: `docs/STRUCTURE.md`.
 
 ## Local overrides
 - **Graph access:** `r5` lives on the sibling deployment and is reached through that deployment's bridge and door; its tools carry that deployment's prefix instead of `verstak_`. Read the prefix off your own tool list: the tool whose name ends in `_orient` (and `_case`, `_stand`, `_look`…) — whatever stands before that suffix replaces `verstak_` in every call the door and methods name. No such tool listed → the bridge isn't connected: `methods/establish-mcp.md`. Names written into `skills/` stay `verstak_*`.
-- **This repository's own start, push and merge hooks stay** in `.claude/settings.json` for the transition (`methods/align.md`, Step 4): the Claude Code delivery installed here now carries `hooks/rituals.mjs`, but the transition's live sign in a scratch repository needs a `claude` login on this machine (graph @nks/nks-dev, node #10157); once seen, take them off and keep the memory guard.
-- **OpenCode rituals come from the delivery**: no `.opencode/plugins/verstak-rituals.js` here; from 3.27.0 the delivered plugin speaks the start, guard, push and merge by the binding, before it an OpenCode session here gets none. `js/tests/reposigns.test.mjs` pins this repository as aligned in both harnesses (the cover names graph, holon and role).
+- **Rituals come from the delivery in both harnesses**: no repository-local start, push or merge hook and no `.opencode/plugins/verstak-rituals.js` here; the Claude Code plugin's `hooks/rituals.mjs` and the delivered OpenCode plugin speak them by the binding `.verstak.yaml`, through the bridge's daemon.
+- `js/tests/reposigns.test.mjs` pins this repository as attached in both harnesses (the binding names graph, holon and role).
 - **Full-gate exception — this repository only**: by the owner's grant (graph @nks/nks-dev, node #864), retain the full `make check` locally and for PR/main CI, without affected-module selection or a result cache; repeating checks across local/CI is allowed. Revisit when a measurement shows a substantial CI-cost increase. This grants no exception to other repositories.
 - **Shared surfaces** are listed although the method lists none: their consumers sit where a traversal from #844 doesn't reach — another graph's copy of a contract, a separate instance.

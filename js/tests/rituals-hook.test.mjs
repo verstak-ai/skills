@@ -30,17 +30,20 @@ test("hooks.json: the rituals entry on start (not compact), on writes, after Bas
     ["Bash"],
   );
   assert.equal(ritesOf("Stop").length, 1);
-  // The memory guard rides the delivery on writes, by the binding; AskUserQuestion has its own entry.
+  // The question refusal and the memory guard ride the delivery's rituals hook, by the binding.
   assert.deepEqual(
     ritesOf("PreToolUse").map((e) => e.matcher),
-    ["Write|Edit|MultiEdit|NotebookEdit"],
+    ["AskUserQuestion", "Write|Edit|MultiEdit|NotebookEdit"],
   );
 });
 
 test("the words are the samples' text: align-hooks.md and align-harness-surfaces.md", () => {
-  const hooks = readFileSync(join(REPO, "skills/verstak/references/align-hooks.md"), "utf8");
+  const hooks = readFileSync(
+    join(REPO, "skills/verstak/references/establish-mcp-hooks.md"),
+    "utf8",
+  );
   const surfaces = readFileSync(
-    join(REPO, "skills/verstak/references/align-harness-surfaces.md"),
+    join(REPO, "skills/verstak/references/establish-mcp-harness-surfaces.md"),
     "utf8",
   );
   const w = RITES.en;

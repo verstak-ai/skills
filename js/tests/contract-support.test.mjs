@@ -10,7 +10,7 @@
 // VERSTAK_BRIDGE_PATH and VERSTAK_RITUALS_HOOK point the probes at any copy (a past release).
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { after, test } from "node:test";
@@ -23,7 +23,7 @@ import { COVER, repo, start } from "./rites-kit.mjs";
 
 const BRIDGE = process.env.VERSTAK_BRIDGE_PATH || BUILT_BRIDGE;
 const WARNING =
-  "The folder carries an old cover (contract 10); old hooks have not been removed. The folder's binding is .verstak.yaml: `prepare --ensure` and the bridge carry the old block over themselves; verstak align only at the person's word";
+  "The folder carries an old cover (contract 10); old hooks have not been removed. The folder's binding is .verstak.yaml: `prepare --ensure` carries the old block over and takes the old local hooks off";
 const OLD = COVER.replace("contract: 11", "contract: 10");
 const OWN_START = {
   hooks: {
@@ -67,13 +67,11 @@ const home = () => {
   return h;
 };
 
-test("the door and align carry no contract counter: the binding replaced it", () => {
+test("no contract counter: the door names none and align is dissolved", () => {
   const door = readFileSync(join(REPO, "skills/verstak/SKILL.md"), "utf8");
-  const align = readFileSync(join(REPO, "skills/verstak/methods/align.md"), "utf8");
   assert.doesNotMatch(door, /CONTRACT: \d+/);
-  assert.doesNotMatch(align, /\*\*Contract: `\d+`/);
-  assert.match(align, /\*\*No contract counter\.\*\*/);
   assert.match(door, /\.verstak\.yaml/);
+  assert.ok(!existsSync(join(REPO, "skills/verstak/methods/align.md")));
 });
 
 test("the Claude Code start ritual warns once in our words, keeping the repository's own start hook", () => {

@@ -22,6 +22,7 @@ import { CFG } from "./config.ts";
 import { onAnswered } from "./downwindow.ts";
 import { DownError, errorMessage } from "./errors.ts";
 import { throughGate } from "./returngate.ts";
+import { sessionEnded } from "./seatsession.ts";
 import { grantLog, loadDown, sleep } from "./store.ts";
 import { log } from "./streams.ts";
 import { throughWindow } from "./windowfetch.ts";
@@ -64,6 +65,7 @@ export function noteOpened(id: string): void {
 
 /** Close a session upstream — on this session's server, under its scope; the leave awaits it. */
 export function closeSession(s: HeldSession, why: string): Promise<void> {
+  sessionEnded(s.id); // its seats are no longer held in it (seatsession.ts, #12941)
   const p = gated({ s, why, server: CFG.serverUrl, scope: currentScope() });
   flying.add(p);
   void p.finally(() => flying.delete(p));

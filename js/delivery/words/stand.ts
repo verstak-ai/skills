@@ -25,6 +25,8 @@ export interface StandWords {
   modelNotCleared: (why: string) => string;
   howBeside: (led: string) => string;
   howReturned: () => string;
+  /** The orchestrator's launch seat already stands for this session (#12942): another name, role or model doesn't move it. */
+  howLaunch: () => string;
   howOwnSession: () => string;
   otherHolder: (holder: string) => string;
   howRegister: () => string;
@@ -92,6 +94,8 @@ export const STAND: Readonly<Record<Lang, StandWords>> = {
       `a seat of another graph — stands beside on the channel this bridge holds (${led}): register`,
     howReturned: () =>
       "back to the seat the bridge had left — the socket reopened at the same address, register",
+    howLaunch: () =>
+      "the launch seat already stands for this session — the orchestrator sets the launch's name: another name, role or model doesn't move it, no second register; work on it",
     howOwnSession: () =>
       "this session's own seat — taken back: a former bridge of this same harness session held it, connect (the socket is now this bridge's, the former one got 4000) and register",
     otherHolder: (holder) =>

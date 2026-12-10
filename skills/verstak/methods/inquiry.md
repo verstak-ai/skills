@@ -6,7 +6,7 @@ A vimarsha — an open question — records a *tension with reality* to be disch
 
 ## An assignment is not a vimarsha
 
-A one-off task lives as a message in a case and ends there with an outcome, not with `visarjana` (→ door, `One-off task`). A vimarsha that is a task underneath is a reconciliation debt: record what the task changes as nodes, hand what's unfinished as an assignment in a case on the subject's node, and release the vimarsha with a reasoning line (`methods/reconcile.md`, pass 2).
+A one-off task lives as a message in a case and ends there with an outcome, not with `visarjana` (→ `references/door-cases.md`, `One-off task`). A vimarsha that is a task underneath is a reconciliation debt: record what the task changes as nodes, hand what's unfinished as an assignment in a case on the subject's node, and release the vimarsha with a reasoning line (`methods/reconcile.md`, pass 2).
 
 ## 1. Anchoring is mandatory
 

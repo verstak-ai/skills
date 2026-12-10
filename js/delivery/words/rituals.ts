@@ -19,7 +19,7 @@ export interface RitualWords {
 }
 
 const ruleEn = (section: string): string =>
-  `the rule is the verstak skill's align method, "${section}"; the sample is its references/align-harness-surfaces.md`;
+  `the rule is the verstak skill's establish-mcp method, "${section}"; the sample is its references/establish-mcp-harness-surfaces.md`;
 
 export const RITUALS: Readonly<Record<Lang, RitualWords>> = {
   en: {

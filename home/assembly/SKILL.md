@@ -88,7 +88,7 @@ Say in one line what quality the telos promised, and what stands today on what g
 
 ### 2. Facts to the steward, the decision to the owner
 
-A missing fact about a holon's state goes to its steward (**architect**, step 2). Need, acceptance of the quality and limits are the owner's: an `ask` card in the transformation's case (none → open one on it, `verstak`, `One-off task`), form `choice`, each option's cost in its `context`, a recommendation with its ground (**collaborate**, `Asking the user`). One card, one transformation — a batch is several cards on their own keys. The text stands alone: the telos verbatim; what works — the `anga` kriyas and what was observed on the carrier; the substantial gap, if any; what is not attested, named. The options:
+A missing fact about a holon's state goes to its steward (**architect**, step 2). Need, acceptance of the quality and limits are the owner's: an `ask` card in the transformation's case (none → open one on it, `door-cases`, `One-off task`), form `choice`, each option's cost in its `context`, a recommendation with its ground (**collaborate**, `Asking the user`). One card, one transformation — a batch is several cards on their own keys. The text stands alone: the telos verbatim; what works — the `anga` kriyas and what was observed on the carrier; the substantial gap, if any; what is not attested, named. The options:
 
 | Outcome | The graph after `ack` |
 |---|---|
@@ -98,7 +98,7 @@ A missing fact about a holon's state goes to its steward (**architect**, step 2)
 | continues to an end sign | stays under way; the end sign is the answer condition of a driving vimarsha |
 | deferred with a return condition | modes unchanged (not `upeksha`, above); the condition in its seed (**writing**, Decision 5) |
 
-The answer counts once you `ack` it and the graph changes (`verstak`, `Waiting on an answer`); unanswered, the transformation stays as it was. Narrowing the telos until "reached" fits is a rename only the owner makes (**writing**, Decision 4); a risk is never accepted on their behalf (**inquiry**, §5).
+The answer counts once you `ack` it and the graph changes (`door-cases`, `Waiting on an answer`); unanswered, the transformation stays as it was. Narrowing the telos until "reached" fits is a rename only the owner makes (**writing**, Decision 4); a risk is never accepted on their behalf (**inquiry**, §5).
 
 ### 3. Volume to a bounded reader
 
@@ -120,6 +120,6 @@ The decision is a work event: landed, moved, released (**weaving**, `Ways into w
 
 ### 5. Re-read against the owner's decision
 
-Read back states, links and semantic edits — yours and the subagent's — against the acked answer: the reached quality reads as the meaning of the kriyas that carry it, not only as the parent's terminal mode. Graph acceptance doesn't replace observing the system's behaviour (**reality-audit**). Then end your share in the case (`verstak`, `Case laws`); another notification is not the next substantive move.
+Read back states, links and semantic edits — yours and the subagent's — against the acked answer: the reached quality reads as the meaning of the kriyas that carry it, not only as the parent's terminal mode. Graph acceptance doesn't replace observing the system's behaviour (**reality-audit**). Then end your share in the case (`door-cases`, `Case laws`); another notification is not the next substantive move.
 
 **Counter-cases:** a substantial promised quality unconfirmed → don't propose "reached" for tidiness; a large coherent transformation is not split for the count (Protocol, step 3, "name the middle level"); an unanswered card decides nothing; a standalone risk isn't fixed by closing its parent.

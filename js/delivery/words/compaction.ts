@@ -15,7 +15,11 @@ export interface CompactionWords {
   /** The tail of `back` in Claude Code: the hook stays offline — the verstak_stand answer carries the human's rules (#9817). */
   restand: (karta: string, name: string, realm: string) => string;
   returned: (sessionID: string) => string;
+  /** The tail in Antigravity (agy), against the summary's footer pointing to transcript.jsonl (#12141, #12944). */
+  agyTail: () => string;
 }
+
+const AGY_TAIL = `In Antigravity the summary points to transcript.jsonl — recover decision grounds, plans and work history from the graph (entry's Recalling, ${tool("look")}, ${tool("history")}) and the cases (${tool("case")}), not from transcript.jsonl.`;
 
 const role = (karta: string, none: string): string => {
   const seq = karta.replace(/^#/, "");
@@ -36,7 +40,17 @@ export const COMPACTION: Readonly<Record<Lang, CompactionWords>> = {
       `First load the verstak skill, the methods its door names for the role (only those) and writing. With no seat, read the user's personal slice yourself (the door's Start) before your next word to them; a standing word of theirs on how agents work that only the summary holds goes to their mind from where they said it, else confirmed where they alone read — never from the summary alone (minding, Write). The summary points, it isn't the record: re-read in the graph what you lean on (entry, Recalling).`,
     restand: (karta, name, realm) =>
       ` As the first move call ${tool("stand")}(realm="${realm}", context_restored=true) — the bridge and the server learn of the compaction — then ${tool("stand")}(realm="${realm}", karta="${role(karta, "<role>")}", name="${name}") without take: the seat stays, and its answer carries the human's rules.`,
+    agyTail: () => AGY_TAIL,
     returned: (sessionID) =>
       `Verstak: the role word after the compaction went into the system of the current request of session ${sessionID}`,
   },
+};
+
+export interface AgyCompactBareWords {
+  bare: () => string;
+}
+
+/** Antigravity's offline compaction word: the bare word plus its tail (#12944). */
+export const AGY_COMPACT_BARE: Readonly<Record<Lang, AgyCompactBareWords>> = {
+  en: { bare: () => `${COMPACTION.en.bare()} ${AGY_TAIL}` },
 };

@@ -177,6 +177,7 @@ async function postRegister(
         if (settleMark({ ...arguments_ }, ok, ...said)) markRefused.add(m);
       }
     },
+    true,
   );
   return reply as JsonRpcMessage | null;
 }

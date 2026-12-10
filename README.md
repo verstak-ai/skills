@@ -14,7 +14,6 @@ The door selects methods for reading, writing, designing and weaving through the
 
 | Method | What it does |
 |---|---|
-| `align` | Bootstrap or refresh a repo's agent contract. |
 | `architect` | Hold the system's form across holons: contracts, integrity, decisions for the owner. |
 | `assembly` | Discern transformations and assemble the map. |
 | `assistant` | Bring the person's agenda and decisions together. |
@@ -33,7 +32,7 @@ The door selects methods for reading, writing, designing and weaving through the
 | `integrity` | Trace a transformation's impact and dependencies. |
 | `lead` | Lead a case: set work by references, accept by a run, hand over, close with evidence. |
 | `minding` | Recall and record user facts in their personal graph. |
-| `onboarding` | Lead a person with no working graph to working on their own, one step at a time. |
+| `onboarding` | Lead a person with no working graph to working on their own, one step at a time; attach a working folder by `.verstak.yaml`. |
 | `product-roadmap` | Derive product directions from verified ground and GitHub issues. |
 | `reality-audit` | Exercise acceptance falsifiers against the canonical deliverable. |
 | `reconcile` | Compare code and graph in both directions. |
@@ -44,7 +43,7 @@ The door selects methods for reading, writing, designing and weaving through the
 
 From release 3.37.0, installed verstak stays quiet in every repository you haven't chosen: no invitation, the
 skill isn't loaded, no file written, nothing of that repository in your personal memory. A
-repository is chosen by its `AGENTS.md` cover (written by `align`) or by asking for verstak
+folder is chosen by its binding `.verstak.yaml` (written by onboarding through the bridge's `prepare`) or by asking for verstak
 in it — your own projects on verstak, your employer's untouched. Until the shared bridge
 core's per-session opt-in ships, the harness still starts the bridge process in every
 session (it lists its tools and may connect). Details: [`SETUP.md`](SETUP.md).

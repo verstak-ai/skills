@@ -5,7 +5,7 @@
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
-import { COVER } from "../delivery/index.ts";
+import { COVER } from "../delivery/patterns/cover.ts";
 import { authDirFromEnv } from "./standings.ts";
 
 export interface FolderBindingData {
@@ -21,6 +21,7 @@ interface RegistryStore {
   bindings?: Record<string, FolderBindingData>;
   muted?: Record<string, boolean>;
   muteAll?: boolean;
+  migratedCover?: Record<string, { dropped: string[] }>;
 }
 
 export function canonFolder(dir: string): string {
@@ -115,4 +116,31 @@ export function setOnboardMuted(
     store.muted = next;
   }
   saveStore(store, authDir, file);
+}
+
+export function recordCoverMigrationNotice(
+  dir: string,
+  dropped: string[],
+  authDir = authDirFromEnv(),
+  file = COVER.registryFile,
+): void {
+  const store = loadStore(authDir, file);
+  store.migratedCover = { ...(store.migratedCover ?? {}), [canonFolder(dir)]: { dropped } };
+  saveStore(store, authDir, file);
+}
+
+export function consumeCoverMigrationNotice(
+  dir: string,
+  authDir = authDirFromEnv(),
+  file = COVER.registryFile,
+): { dropped: string[] } | null {
+  const store = loadStore(authDir, file);
+  const key = canonFolder(dir);
+  const hit = store.migratedCover?.[key];
+  if (!hit) return null;
+  const next = { ...(store.migratedCover ?? {}) };
+  delete next[key];
+  store.migratedCover = Object.keys(next).length ? next : undefined;
+  saveStore(store, authDir, file);
+  return { dropped: Array.isArray(hit.dropped) ? hit.dropped : [] };
 }

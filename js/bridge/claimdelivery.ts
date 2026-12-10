@@ -2,7 +2,13 @@
 import { SPAWNED_FOR, tool } from "../delivery/index.ts";
 import { words } from "../shared/lang.ts";
 import { parseSpawn, spawnReceipt } from "../shared/spawned-for.ts";
-import { claimIdentity, claimReceipt, noteClaimReceipt, noteClaimSeat } from "./claimseat.ts";
+import {
+  claimIdentity,
+  claimReceipt,
+  launchSeatHeld,
+  noteClaimReceipt,
+  noteClaimSeat,
+} from "./claimseat.ts";
 import { structuredOf } from "./fields.ts";
 import { refusalOf } from "./refusal.ts";
 import { claimRefusal, launchBasis, refuseClaim } from "./spawned-for.ts";
@@ -86,7 +92,8 @@ export function claimResult(
     if (receipt) noteClaimReceipt(a, receipt);
     else m = refused(reply.id, words(SPAWNED_FOR).echo());
   } else if (replay && claimReceipt(a) && passing(m)) return m;
-  if (m.error || m.result?.isError) refuseClaim(replyText(m));
+  // A session holding its confirmed launch seat is not shut by one refused register (#12942).
+  if ((m.error || m.result?.isError) && !launchSeatHeld()) refuseClaim(replyText(m));
   return m;
 }
 

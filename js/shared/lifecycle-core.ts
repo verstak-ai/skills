@@ -1,23 +1,25 @@
 // Core stateless lifecycle hook evaluation shared by the daemon and thin standalone hook bundles
 // (graph @nks/nks-dev, nodes #12882, #12883, #11719): SessionStart start/invite, PreToolUse
 // native question gate, and PostToolUse/PostInvocation push/merge rituals + origin backfill.
-import {
-  COVER,
-  LANGS,
-  ONBOARD_START,
-  QUESTION_SCOPE,
-  QUESTIONS,
-  REPO_SIGNS,
-} from "../delivery/index.ts";
-import { backfillLocalOrigin } from "./binding.ts";
+import { LANGS } from "../delivery/lang.ts";
+import { COVER } from "../delivery/patterns/cover.ts";
+import { REPO_SIGNS } from "../delivery/patterns/reposigns.ts";
+import { QUESTION_SCOPE } from "../delivery/questions.ts";
+import { ONBOARD_START } from "../delivery/words/onboardstart.ts";
+import { QUESTION_GUARD } from "../delivery/words/question-guard.ts";
 import { type Lang, wordsIn } from "./lang.ts";
-import { type HookHarness, repoRoot, repoSigns } from "./reposigns.ts";
+import { type HookHarness, repoSigns } from "./reposigns.ts";
 import { shellNotes, type ShellRite } from "./ritenotes.ts";
 import { ritualCover, startWord } from "./ritualcover.ts";
 import { pushed } from "./ritualjudge.ts";
 import type { SeamHookResponse, SeamLifecycleHookRequest } from "./seam.ts";
 
-export const QUESTION_TOOLS = new Set(["AskUserQuestion", "question", "ask_question"]);
+export const QUESTION_TOOLS = new Set([
+  "AskUserQuestion",
+  "question",
+  "ask_question",
+  "ask_user_question",
+]);
 
 const isKnownLang = (v: string | undefined): v is Lang =>
   (LANGS as readonly string[]).includes(v ?? "");
@@ -25,6 +27,7 @@ const isKnownLang = (v: string | undefined): v is Lang =>
 export interface LifecycleCoreDeps {
   authDir?: string;
   skipRite?: (root: string, sourceOrTool: string, kind: "start" | ShellRite) => boolean;
+  onPush?: (dir: string) => void;
 }
 
 export function evaluateLifecycleCore(
@@ -43,7 +46,7 @@ export function evaluateLifecycleCore(
     const blocked = QUESTION_SCOPE === "all" || signs.cover;
     if (!blocked) return { decision: "allow" };
     const cover = ritualCover(dir, COVER, authDir);
-    return { decision: "deny", reason: wordsIn(QUESTIONS, cover?.lang ?? reqLang).guard() };
+    return { decision: "deny", reason: wordsIn(QUESTION_GUARD, cover?.lang ?? reqLang).guard() };
   }
 
   if (req.event === "SessionStart") {
@@ -63,8 +66,7 @@ export function evaluateLifecycleCore(
 
   if (req.event === "PostToolUse" || req.event === "PostInvocation") {
     if (req.shell_calls?.some((c) => pushed(c, dir))) {
-      const top = repoRoot(dir);
-      if (top) backfillLocalOrigin(top, authDir);
+      deps.onPush?.(dir);
     }
     const cover = ritualCover(dir, COVER, authDir);
     if (!cover || !req.shell_calls?.length) return {};

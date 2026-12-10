@@ -16,7 +16,10 @@ const provenNow = (r: Run): boolean =>
   r.why === "dormant_seat_left" ||
   (r.why === "dormant_share_claimed" && !!r.dsh?.exit) ||
   (!!r.dsh?.exit && !r.standing_id) ||
-  (!!r.dormant && !!r.dsh?.exit);
+  (!!r.dormant && !!r.dsh?.exit) ||
+  // The daemon's own end of a seat whose process its pair proved gone (#12941): whatever the
+  // revoke's outcome, the client is over.
+  (!!r.own_revoke && !!r.dsh?.exit);
 
 /** Proven now, or proven before for this very run; another run's proof proves nothing. */
 export const clientGone = (r: Run): boolean =>

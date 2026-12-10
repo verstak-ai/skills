@@ -11,7 +11,7 @@ import { ORCHESTRA } from "../delivery/index.ts";
 import { words } from "../shared/lang.ts";
 import { continueOpenCode } from "./exec-continue.ts";
 import { type CaseEntry, readCaseHistory, readCaseStatus } from "./orchestra-case-read.ts";
-import { hasOpenShare } from "./orchestra-case-share.ts";
+import { judgeShare, shareJudgment } from "./orchestra-case-share.ts";
 import {
   callSeats,
   claimedOnPage,
@@ -22,11 +22,13 @@ import {
 import { entryCursor, wakesBy } from "./orchestra-dsh-wake.ts";
 import { launchBridged } from "./orchestra-headless-run.ts";
 import type { Launchers } from "./orchestra-launcher-types.ts";
+import { markDue } from "./orchestra-own-revoke.ts";
 import { homeLine } from "./orchestra-raise-gates.ts";
 import { resolveInvite } from "./orchestra-resolve.ts";
 import { roleRefusal } from "./orchestra-role.ts";
 import { readRuns, type Run, runIdentity } from "./orchestra-runs.ts";
 import { sessionSleepable } from "./orchestra-sleepable.ts";
+import { wakeFailed } from "./orchestra-wake-fail.ts";
 import { DORMANT_WINDOW_MS } from "./orchestra-window.ts";
 
 export { dshSleepable } from "./orchestra-sleepable.ts";
@@ -60,12 +62,14 @@ export async function goDormant(
   boundary?: string[],
 ): Promise<boolean> {
   if (!sessionSleepable(r) || r.tree?.state !== "ready") return false;
-  if (boundary && !boundary.includes(r.realm)) return false;
+  if (boundary && !boundary.includes(r.realm))
+    return (judgeShare(r, "unknown", "graph outside the boundary"), false);
   // A foreign stop, once read, is sticky (#10995 review 5): no sleep arms under it — the
   // row's end stands whatever the case says.
-  if (r.foreign_stop) return false;
+  if (r.foreign_stop) return (judgeShare(r, "unknown", "a stop order of another hand"), false);
   const seats = callSeats(r);
   const sleepOnError = (e: unknown): boolean => {
+    judgeShare(r, "unknown", `read failed: ${(e as Error).message}`);
     // A transient refusal names neither open nor closed: only a definitive closed|abandoned,
     // or a confirmed read without an open share, may end the run — for an OpenCode run too,
     // whose exit stop waits on this answer (PR #999 review). The row sleeps on the invite floor with the error named, the tree
@@ -86,13 +90,14 @@ export async function goDormant(
   };
   let read: { entries: CaseEntry[]; cursor: number };
   try {
-    if ((await readCaseStatus(base, token, r.room)) !== "open") return false;
+    if ((await readCaseStatus(base, token, r.room)) !== "open")
+      return (judgeShare(r, false, "case closed"), false);
     read = await readCaseHistory(base, token, r.room);
   } catch (e) {
     if (r.foreign_stop) return false;
     return sleepOnError(e);
   }
-  if (r.foreign_stop) return false;
+  if (r.foreign_stop) return (judgeShare(r, "unknown", "a stop order of another hand"), false);
   // The seat walked out of the case by itself: a left with reason leave after the call's
   // last joined is the agent's own farewell, and a leave does not end the standing (#4929) —
   // our stop after it may even answer stopped. No sleep either way; our own exit stop's left
@@ -117,6 +122,7 @@ export async function goDormant(
     )
   ) {
     r.why = "dormant_seat_left";
+    judgeShare(r, false, "the seat left the case");
     return false;
   }
   // The call's ownerless invite already holds another live seat — the platform's 409
@@ -124,6 +130,7 @@ export async function goDormant(
   const own = ownInvite(read.entries, seats);
   if (own && "claimed" in own) {
     r.why = SHARE_CLAIMED;
+    judgeShare(r, false, "the share went on with another seat");
     return false;
   }
   // The cursor lands on the seat's own last word that is not a left: a said that came after
@@ -142,7 +149,11 @@ export async function goDormant(
       asks[e.n] = e.author_standing_id;
   const karta = read.entries.find((e) => e.n === r.invite)?.to_karta_node_id;
   try {
-    if (!hasOpenShare(read.entries, seats, karta ?? r.dormant?.karta)) return false;
+    const share = shareJudgment(read.entries, seats, karta ?? r.dormant?.karta);
+    // No seat of the run known: no line of it can be read — not «no line» (#12941).
+    if (!share.open && !seats.length) judgeShare(r, "unknown", "the run's seat is not known");
+    else judgeShare(r, share.open, share.why);
+    if (!share.open) return false;
   } catch (e) {
     return sleepOnError(e);
   }
@@ -239,9 +250,18 @@ function judge(entries: CaseEntry[], from: number, r: Run): Verdict {
  * entry; while the continuation lives, the journal is not read (the row is no longer dormant).
  * The launcher's slot taken or gone holds the cursor where it lay. A closed case, a revoked
  * seat, a passed window ends the sleep, and the ordinary tree cleanup takes the tree. A failed
- * read leaves the cursor standing and names itself in the row.
+ * read leaves the cursor standing and names itself in the row. A sleep this tact ended — any end
+ * but a hand's (a person's stop, a revoked seat) — is «session not returnable» (#12741): its
+ * seat's own revoke is due (orchestra-own-revoke.ts, #12941).
  */
-export async function stepDormant(
+export async function stepDormant(...args: Parameters<typeof stepSleeps>): Promise<string[]> {
+  const sleeping = Object.values(args[3]).filter((r) => r.state === "dormant");
+  const out = await stepSleeps(...args);
+  for (const r of sleeping) markDue(r);
+  return out;
+}
+
+async function stepSleeps(
   authDir: string,
   base: string,
   token: string,
@@ -285,7 +305,9 @@ export async function stepDormant(
       if (sleep.share_pending) {
         const history = await readCaseHistory(base, token, r.room);
         const karta = history.entries.find((e) => e.n === r.invite)?.to_karta_node_id;
-        if (!hasOpenShare(history.entries, sleep.seats ?? [], karta ?? sleep.karta)) {
+        const share = shareJudgment(history.entries, sleep.seats ?? [], karta ?? sleep.karta);
+        judgeShare(r, share.open, share.why);
+        if (!share.open) {
           r.why = "dormant_no_open_share";
           // An OpenCode run slept before its exit stop goes back to it: the confirmed read
           // permits the stop the failed one could not (PR #999 review).
@@ -325,6 +347,7 @@ export async function stepDormant(
       claimed = await claimedOnPage(base, token, r, entries);
     } catch (e) {
       r.why = readErrorWhy(e);
+      if (sleep.share_pending) judgeShare(r, "unknown", `read failed: ${(e as Error).message}`);
       out.push(w().leadRow(r.realm, r.room, r.invite, `${r.why} (${(e as Error).message})`));
       continue;
     }
@@ -450,6 +473,8 @@ export async function stepDormant(
       // The cursor lands on the waking entry only when the continuation truly launched: a
       // refused one keeps the sleep, and the same word is tried again next tact (#10995).
       if (why === "launched") r.dormant = { ...r.dormant, cursor: verdict.wake.n };
+      // A return the harness refused, or the third failed one of this word, ends the run (#12946).
+      else wakeFailed(r, verdict.wake.n, why);
       out.push(w().leadRow(r.realm, r.room, r.invite, `dormant_woken_${verdict.wake.n}, ${why}`));
       continue;
     }
