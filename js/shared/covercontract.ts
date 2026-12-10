@@ -45,7 +45,7 @@ export function contractOf(text: string, cover: CoverKeys = COVER): CoverContrac
 /** One warning at an explicit entry, never from per-tool or frame handlers. */
 export function contractWarning(c: CoverContract, lang?: Lang): string | null {
   return c.kind === "known" && c.contract < CONTRACT_SUPPORT.minimum
-    ? wordsIn(CONTRACT_WORDS, lang).unsupported(c.contract, CONTRACT_SUPPORT.target)
+    ? wordsIn(CONTRACT_WORDS, lang).unsupported(c.contract)
     : null;
 }
 

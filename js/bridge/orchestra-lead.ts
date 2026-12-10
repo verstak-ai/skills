@@ -18,6 +18,7 @@ import { raiseRows } from "./orchestra-raise.ts";
 import { reapOwn } from "./orchestra-reap.ts";
 import { markAbsent } from "./orchestra-reap-absent.ts";
 import { type Held, noHeld } from "./orchestra-reap-held.ts";
+import { accountOfLaunchers, caseRefuser, refuseCall, refuseTaken } from "./orchestra-refuse.ts";
 import { roleRefusal } from "./orchestra-role.ts";
 import { readRuns, syncClosed, writeRuns } from "./orchestra-runs.ts";
 import { withoutRealms } from "./orchestra-runs-delta.ts";
@@ -124,6 +125,8 @@ export function leadAct(
       for (const r of launchers.refused)
         said.push(w().leadDescription(r.what, r.code, r.nodes?.join(", ")));
       const canon = realmCanon(base, token);
+      const account = accountOfLaunchers(launchers);
+      const post = refuseCall(base, token);
       // A frozen graph's live rows still hold their launchers' limit slots: in sight while
       // raising (never written — out of this view's delta), out of sight again after it.
       for (const [key, r] of frozen) runs[key] ??= r;
@@ -138,11 +141,14 @@ export function leadAct(
             (row) => roleRefusal(base, token, row, Object.values(runs)),
             gone,
             takeCall(base, token),
+            caseRefuser(account, post),
           )),
         );
       } finally {
         for (const [key, r] of frozen) if (runs[key] === r) delete runs[key];
       }
+      // A launch refused after its take names its code in the case too (#12929).
+      await refuseTaken(runs, account, post, led);
       // The dormant rows take their turn after the new calls: a word in the case wakes the
       // continuation, a closed case or a passed window ends the sleep (#10995).
       said.push(

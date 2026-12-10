@@ -1,6 +1,6 @@
 import { SEAT_GONE_RE, STANDING, tool, UNATTRIBUTED_RE } from "../delivery/index.ts";
 import { words } from "../shared/lang.ts";
-import { scoped } from "../shared/scope.ts";
+import { currentScope, inSessionScope, scoped, sessionPid } from "../shared/scope.ts";
 import { FORM } from "./board.ts";
 import { deafPlaceIn, deafSeatTaken } from "./deaf.ts";
 import { endedSince } from "./endedseats.ts";
@@ -20,8 +20,11 @@ import {
 } from "./ratelimit.ts";
 import { otherRealm } from "./realms.ts";
 import { type Refusal, refusalOf } from "./refusal.ts";
+import { registered } from "./register-hook.ts";
 import { registerRaw } from "./registergate.ts";
+import { movesSettled } from "./seatmoves.ts";
 import { noteSkills } from "./skillwatch.ts";
+import { launchPairOf } from "./spawned-for.ts";
 import { debug, log } from "./streams.ts";
 import { seatLeftJudgedBy, type Standing, state } from "./transport.ts";
 import { type JsonRpcMessage } from "./types.ts";
@@ -51,8 +54,19 @@ export function noteStanding(msg: JsonRpcMessage, reply: JsonRpcMessage): void {
     rememberPlace(place);
     addPlace(place);
   } else state.standing = place;
-  noteStandingId(place.realm, standingIdOf(reply)); // for frames and busyness (#5838)
+  const seatId = standingIdOf(reply);
+  noteStandingId(place.realm, seatId); // for frames and busyness (#5838)
   state.standingSession = state.sessionId;
+  // A launched session's register, told to the daemon's orchestrator at once (register-hook.ts).
+  const pair = inSessionScope() ? launchPairOf(a) : undefined;
+  if (seatId && pair)
+    registered({
+      realm: place.realm,
+      seat: seatId,
+      pair,
+      pid: sessionPid(),
+      session: currentScope().id,
+    });
   debug(`standing remembered: ${a.name ?? "(unnamed)"} at karta ${a.karta} in ${a.realm}`);
 }
 
@@ -93,9 +107,16 @@ export async function ensureStanding(): Promise<string | null> {
   return replayStanding();
 }
 
-function replayStanding(): Promise<string | null> {
-  if (!state.standing || !state.sessionId) return Promise.resolve(null);
-  if (state.standingSession === state.sessionId) return Promise.resolve(null);
+const bound = (): boolean =>
+  !state.standing || !state.sessionId || state.standingSession === state.sessionId;
+
+async function replayStanding(): Promise<string | null> {
+  if (bound()) return null;
+  // A seat move under way binds the session itself — a stand between its connect and its
+  // register: a call meanwhile (pi's turn word on the seat held) waits for it, never registers
+  // beside it; the api refuses the second register of a seat (registerlock.ts).
+  await movesSettled();
+  if (bound()) return null;
   if (R.inFlight) return R.inFlight; // wait for the replay already running
   R.inFlight = (async () => {
     // One move: the main seat and every seat beside (#7439, #11030); a re-registration — the return gate.

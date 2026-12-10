@@ -6,6 +6,7 @@ import { CFG } from "./config.ts";
 import { liftCut } from "./endedseats.ts";
 import { reportHoldEnd } from "./endreport.ts";
 import { H } from "./holdstate.ts";
+import { boundHeadless } from "./orchestra-headless-order.ts";
 import { boundStop } from "./order-client.ts";
 import { type Order } from "./orderack.ts";
 import { awaitHalt, confirmsHalts, SILENT } from "./orderhalt.ts";
@@ -23,6 +24,8 @@ import { log } from "./streams.ts";
 export async function stopOf(o: Order, entry: OrderEntry, cut: string[]): Promise<OrderEntry> {
   const confirms = confirmsHalts();
   const endClient = boundStop(o.standing_id);
+  // A headless run of this daemon on the seat (#7522): its stop is its process tree gone.
+  const headless = boundHeadless(o.standing_id);
   let seat: "main" | "beside" | null;
   try {
     seat = stopSeatByOrder(o.standing_id, o.by ?? "", o.id, o);
@@ -34,6 +37,11 @@ export async function stopOf(o: Order, entry: OrderEntry, cut: string[]): Promis
   }
   if (seat === null) return { ...entry, state: "unknown", reason: "seat_gone_before_stop" };
   if (seat === "beside") return { ...entry, state: "stopped", reason: "seat_beside" };
+  if (headless) {
+    const got = await headless();
+    if (got.state === "failed") log(`stop order ${o.id}: the run's process — ${got.reason}`);
+    return { ...entry, state: got.state, reason: got.reason };
+  }
   if (!confirms) return { ...entry, state: "stopped", reason: "word_given" };
   const phase = await awaitHalt(o.id);
   const code = await endClient(phase);

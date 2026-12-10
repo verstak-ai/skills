@@ -38,6 +38,7 @@ import {
 } from "../shared/seam-host.ts";
 import { compareVersions } from "../shared/semver.ts";
 import { VERSION, versionIn } from "../shared/version.ts";
+import { forgetBridge, noteBridge } from "./bridge-births.ts";
 import { BUILD } from "./build.ts";
 import { parseArgs } from "./config.ts";
 import { idleWatch } from "./daemon-idle.ts";
@@ -311,7 +312,7 @@ export async function daemonMain(argv: string[]): Promise<void> {
         },
         end: (why) => {
           attached.delete(id);
-          bridgePids.delete(id);
+          forgetBridge(bridgePids, id);
           bridgeBuilds.delete(id);
           return s.end(why).then(() => {
             if (sessions.get(id) !== traced) return;
@@ -334,7 +335,7 @@ export async function daemonMain(argv: string[]): Promise<void> {
         },
       };
       sessions.set(id, traced);
-      bridgePids.set(id, hello.pid);
+      noteBridge(bridgePids, id, hello.pid); // and its birth: a seat holder is its pair
       bridgeBuilds.set(id, hello.build);
       if (opened) engines.set(id, opened);
       idle.hold();

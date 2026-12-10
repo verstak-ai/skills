@@ -1,6 +1,7 @@
 // The run's lasting end cause (graph @nks/nks-dev, node #11556): written once, when the row
 // first lies terminal in the registry, before the tree cleanup overwrites `why` with the tree's
 // reason. The cause is the class of the end; `why` beside it is the reason as it stood then.
+import { OWN_TAGS } from "./orchestra-headless.ts";
 import type { Run } from "./orchestra-run-types.ts";
 
 export type EndCause =
@@ -19,7 +20,10 @@ const NEED_DONE = new Set([
   "dormant_no_open_share",
   "dormant_seat_left",
 ]);
-const NO_SEAT = new Set(["dsh_no_seat_terminated", "dsh_no_session"]);
+// The bridge's own process ended with no seat — dsh's or a headless harness's (#12904).
+const NO_SEAT = new Set(
+  OWN_TAGS.flatMap((tag) => [`${tag}_no_seat_terminated`, `${tag}_no_session`]),
+);
 
 /** The reason our own last stop order was issued with: composition_empty, no_join, client_exited. */
 const lastSent = (r: Run): string | undefined => r.sent?.[r.sent.length - 1]?.reason;

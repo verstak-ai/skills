@@ -10,6 +10,8 @@ import { readFile } from "node:fs/promises";
 /** A live session of this daemon: its thin bridge's pid and the seats it stands. */
 export interface SeatHolder {
   pid: number;
+  /** The bridge's birth (bridge-births.ts): with the pid, its pair; absent — not read. */
+  born?: string;
   seats: string[];
   /** The seats' standing ids, null where not known; absent — not read. */
   ids?: (string | null)[];

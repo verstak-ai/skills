@@ -43,7 +43,9 @@ export interface Run {
     /** Observed exact-client exit, not proof of durable halt. */
     exit?: string;
   };
-  /** A dsh process the bridge started itself (#10777): its pid, its event file, what it said. */
+  /** A process the bridge started itself (#10777): dsh's, or a headless harness's as `harness`
+   * names it (#12904) — the field keeps its name for the rows on disk. Its pid, its event file,
+   * what it said. */
   dsh?: {
     pid: number;
     /** The process's birth time from ps (#12752): with the pid it names the process; a pid
@@ -52,12 +54,38 @@ export interface Run {
     events: string;
     /** This run's model overlay: its path in the command line proves the pid ours. */
     model?: string;
+    /** A headless launch's own mark, the token after its harness's marker flag in the command
+     * line: proves the pid ours — never as a substring, never the session id (#12904). */
+    mark?: string;
     session?: string;
-    /** The `final` event's reason kind. */
+    /** The session id a headless launch assigned (#12904): `session` is recorded only when the
+     * events name this one. */
+    assigned?: string;
+    /** Another session the events named than the one assigned: the run ends with
+     * `<harness>_session_mismatch` and is never resumed. */
+    mismatch?: string;
+    /** The turn's end: dsh's `final` reason kind; a headless harness's "completed" for a clean
+     * turn end, else its own word for it (#12904). */
     final?: string;
+    /** When a failed turn's end was first seen with the process still alive (agy, #12907). */
+    final_at?: string;
+    /** The process outlived its failed turn past the grace and its stop was sent (#12907). */
+    hung?: boolean;
     /** Observed exit: its code, or "unknown" when not proven ours after a restart. */
     exit?: string;
+    /** Our stop done: the process (a headless run's whole captured tree) gone by it. */
     terminated?: string;
+    /** A headless run's stop sent (#12904): why, when, and the tree captured for it — pids with
+     * their birth times; `terminated` follows once every one of them is gone. */
+    signalled?: { why: string; at: string; tree: { pid: number; born: string }[] };
+    /** The pids whose signal was refused, `<pid> <code>`. */
+    signal_failed?: string;
+    /** The survivors of SIGTERM past the grace and their descendants, killed (#7522, #12906). */
+    forced?: { at: string; pids: number[]; skipped?: number[]; unknown?: string[] };
+    /** Why the last pass bound no seat: a reading that was unknown (R2) — tried again. */
+    bind_unknown?: string;
+    /** The confirmation of the stop not read — `<pid> <reason>`: not done until read (#12904). */
+    confirm_unread?: string;
     /** Why the stop left the process alive: it serves another live session, or that was not
      * read (#12817) — the session alone stopped; tried again each observation. */
     spared?: string;
@@ -106,6 +134,8 @@ export interface Run {
   state: RunState;
   at: string;
   why?: string;
+  /** The refusal code named in the call's case after the take (#12929): never named again. */
+  case_refused?: string;
   /** The lasting end (#11556): its class, when it was first seen terminal, and `why` as it was
    * then — the tree cleanup rewrites `why`, never this. */
   end?: { cause: string; at: string; why?: string };
@@ -113,6 +143,10 @@ export interface Run {
    * (composition_empty, no_join, client_exited). */
   sent?: { order?: string; seat: string; reason: string }[];
   standing_id?: string;
+  /** A headless run's seats the tape named with its pair but not yet proven its own (#12904):
+   * by seat id, each with its composition so far. A bridge of the run's own process tree seen
+   * holding one binds it as `standing_id` (orchestra-headless-seat.ts); the rest are not ours. */
+  seat_claims?: Record<string, { n?: number; rooms?: number; sat?: boolean; idle_due?: boolean }>;
   n?: number;
   rooms?: number;
   sat?: boolean;

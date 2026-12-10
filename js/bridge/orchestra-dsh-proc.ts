@@ -1,53 +1,30 @@
-// What a run's own dsh process says and whether it lives (graph @nks/nks-dev, node #10777):
-// its NDJSON event file, its exit, its end by its own process group — never another's pid.
-// A pid alone proves nothing after a restart: the process is ours only as a child this daemon
-// started, or by its command line carrying this run's model overlay, unique per run.
-import { execFile } from "node:child_process";
+// What a run's own process says and whether it lives (graph @nks/nks-dev, nodes #10777, #12904):
+// its NDJSON event file, its exit, its end — dsh's by its own process group, a headless
+// harness's by its process tree — never another's pid. A pid alone proves nothing after a
+// restart: whether the process is ours is orchestra-own-proof.ts's to say.
 import { readFileSync } from "node:fs";
 
-import { servesOther } from "./orchestra-dsh-group.ts";
+import { checkedTree, servesOther } from "./orchestra-dsh-group.ts";
+import { headlessTurn, isHeadless, ownTag } from "./orchestra-headless.ts";
+import { confirmStop, stopTree } from "./orchestra-headless-stop.ts";
+import type { TurnRead } from "./orchestra-headless-types.ts";
+import { exitOf, runProcess } from "./orchestra-own-proof.ts";
+import type { ProcState } from "./orchestra-proc-state.ts";
 import type { SeatHolder } from "./orchestra-reap-held.ts";
 import type { Run } from "./orchestra-runs.ts";
 
 export { servesOther } from "./orchestra-dsh-group.ts";
+export { confirmStop } from "./orchestra-headless-stop.ts";
+export { children, exits } from "./orchestra-own-proof.ts";
+export { birthOf } from "./orchestra-proc-tree.ts";
 
-/** Exits this process saw, by pid: a restarted daemon finds the pid gone instead. */
-export const exits = new Map<number, string>();
-/** Children this process started and has not yet seen exit. */
-export const children = new Set<number>();
-
-const commandOf = (pid: number): Promise<string | null> =>
-  new Promise((done) =>
-    execFile(
-      "ps",
-      ["-o", "command=", "-p", String(pid)],
-      { windowsHide: true, timeout: 5_000 },
-      (e, out) => done(e ? null : String(out)),
-    ),
-  );
-
-/** The process's birth time as ps tells it (#12752): pid and birth time name one process; null —
- * no such process or no ps. */
-export const birthOf = (pid: number): Promise<string | null> =>
-  new Promise((done) =>
-    execFile(
-      "ps",
-      ["-o", "lstart=", "-p", String(pid)],
-      { windowsHide: true, timeout: 5_000 },
-      (e, out) => done(e ? null : String(out).trim() || null),
-    ),
-  );
-
-/** Proven ours and alive; no ps, another command, another birth time, an error — not ours. */
-async function ours(r: Run): Promise<boolean> {
-  const d = r.dsh;
-  if (!d || exits.has(d.pid)) return false;
-  // A row that carries the birth time: a pid born at another time is another process (#12752).
-  if (d.born && (await birthOf(d.pid)) !== d.born) return false;
-  if (children.has(d.pid)) return true;
-  if (!d.model) return false;
-  return (await commandOf(d.pid))?.includes(d.model) ?? false;
-}
+/** What the run's event file said so far, read as its harness writes it. */
+export const runEvents = (r: Run): TurnRead =>
+  !r.dsh
+    ? {}
+    : isHeadless(r.harness)
+      ? headlessTurn(r.harness, r.dsh.events)
+      : dshEvents(r.dsh.events);
 
 /** What the event file said so far: the first session id and the final reason. */
 export function dshEvents(path: string): { session?: string; final?: string } {
@@ -74,22 +51,44 @@ export function dshEvents(path: string): { session?: string; final?: string } {
 }
 
 /** The exit of the run's own process, or undefined while it is proven ours and alive; a process
- * not proven ours is an unknown exit. */
+ * not proven ours is an unknown exit. A headless run's unknown reading claims no exit (R2): the
+ * next observation reads again (#12904). dsh, as before: an unknown reading is an unknown exit. */
 export async function dshExit(r: Run): Promise<string | undefined> {
   if (!r.dsh) return undefined;
-  const seen = exits.get(r.dsh.pid);
+  const seen = exitOf(r.dsh);
   if (seen) return seen;
-  return (await ours(r)) ? undefined : "unknown";
+  const now = await runProcess(r);
+  if ("alive" in now || ("unknown" in now && isHeadless(r.harness))) return undefined;
+  return "unknown";
 }
 
-/** End the run's own process group — only while it is proven ours and alive, and, given the
- * daemon's seat holders, only while it serves no other live session (#12817). */
+/** The run's process now (orchestra-proc-state.ts): alive with its pair, gone, or unknown. */
+export const processState = (r: Run): Promise<ProcState> => runProcess(r);
+
+/** End the run's own process group — a headless harness's process tree (#12904) — only while it
+ * is proven ours and alive, and, given the daemon's seat holders, only while it serves no other
+ * live session (#12817). A headless reading that is unknown sends nothing and names its reason. */
 export async function dshTerminate(
   r: Run,
   why: string,
   holders?: () => SeatHolder[],
 ): Promise<void> {
-  if (!r.dsh || r.dsh.terminated || !(await ours(r))) return;
+  if (!r.dsh || r.dsh.terminated) return;
+  // A headless stop already sent is confirmed, not sent again: its root may be gone by now.
+  if (r.dsh.signalled) return void (await confirmStop(r));
+  const now = await runProcess(r);
+  if ("unknown" in now && isHeadless(r.harness)) r.dsh.spared = `process_unknown ${now.unknown}`;
+  if (!("alive" in now)) return;
+  if (isHeadless(r.harness)) {
+    // One snapshot for the check and the signal: what the check judged is all that is signalled.
+    const checked = holders ? await checkedTree(r, holders) : null;
+    if (checked && "kept" in checked) {
+      r.dsh.spared = checked.kept;
+      return;
+    }
+    delete r.dsh.spared;
+    return stopTree(r, why, undefined, checked?.tree);
+  }
   const kept = holders ? await servesOther(r, holders) : null;
   if (kept) {
     r.dsh.spared = kept;
@@ -108,8 +107,11 @@ export async function dshTerminate(
  * when its exit is newly seen — the caller records it as the client's exit. */
 export async function observeDsh(r: Run, holders?: () => SeatHolder[]): Promise<boolean> {
   if (!r.dsh || r.dsh.exit) return false;
-  const seen = dshEvents(r.dsh.events);
-  if (seen.session && !r.dsh.session) r.dsh.session = seen.session;
+  const seen = runEvents(r);
+  // A headless launch assigned its session: another one named is a mismatch, never the run's.
+  const d = r.dsh;
+  if (seen.session && d.assigned && seen.session !== d.assigned) d.mismatch ??= seen.session;
+  else if (seen.session && !d.session && !d.mismatch) d.session = seen.session;
   if (seen.final) r.dsh.final = seen.final;
   if (r.stop_outcome === "stopped") await dshTerminate(r, "stopped", holders);
   const exit = await dshExit(r);
@@ -119,19 +121,22 @@ export async function observeDsh(r: Run, holders?: () => SeatHolder[]): Promise<
 }
 
 /** A run gone wrong after its session: its final not completed, or a non-zero exit — never
- * our own termination nor an unknown exit. */
+ * our own termination nor an unknown exit; a headless run whose events named another session
+ * than assigned (#12904). Named by the run's harness (dsh_…, pi_…, claude_…). */
 export function dshFailure(r: Run): string | undefined {
   const d = r.dsh;
-  if (!d?.session || !d.exit || d.terminated) return undefined;
-  if (d.final && d.final !== "completed") return `dsh_final_${d.final}`;
-  return d.exit === "0" || d.exit === "unknown" ? undefined : `dsh_exit_${d.exit}`;
+  if (d?.mismatch && d.exit) return `${ownTag(r)}_session_mismatch`;
+  if (d?.hung && d.exit) return `${ownTag(r)}_result_error_hung`;
+  if (!d?.session || !d.exit || d.terminated || d.signalled) return undefined;
+  if (d.final && d.final !== "completed") return `${ownTag(r)}_final_${d.final}`;
+  return d.exit === "0" || d.exit === "unknown" ? undefined : `${ownTag(r)}_exit_${d.exit}`;
 }
 
-/** Our dsh process exited and the tape, read after it, shows no seat: the run ends, nothing
+/** Our own process exited and the tape, read after it, shows no seat: the run ends, nothing
  * to stop (#10777). True — ended here. */
 export function endDshUnseated(r: Run, live: boolean): boolean {
   if (!r.dsh?.exit || !r.tree?.exit || r.standing_id || !live) return false;
   r.state = "ended";
-  r.why = dshFailure(r) ?? `dsh_ended_${r.dsh.final ?? "no_final"}`;
+  r.why = dshFailure(r) ?? `${ownTag(r)}_ended_${r.dsh.final ?? "no_final"}`;
   return true;
 }

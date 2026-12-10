@@ -6,9 +6,12 @@ import { execExited } from "./exec-client-exit.ts";
 import { execBound, importAttempt } from "./exec-launch.ts";
 import { bindExecRaised } from "./exec-raised.ts";
 import { goDormant } from "./orchestra-dsh-dormant.ts";
-import { endDshUnseated, observeDsh } from "./orchestra-dsh-proc.ts";
+import { confirmStop, endDshUnseated, observeDsh } from "./orchestra-dsh-proc.ts";
 import { cleanDshExit, ownStopExpired } from "./orchestra-exit-settle.ts";
 import { foreignStops } from "./orchestra-foreign.ts";
+import { endHung } from "./orchestra-headless-hang.ts";
+import { stopUnserved } from "./orchestra-headless-order.ts";
+import { bindOwnSeats } from "./orchestra-headless-seat.ts";
 import { processEnd } from "./orchestra-process-end.ts";
 import type { SeatHolder } from "./orchestra-reap-held.ts";
 import { LIVE, readRuns, type Run, runIdentity, writeRuns } from "./orchestra-runs.ts";
@@ -33,7 +36,18 @@ export async function observeExec(
   holders?: () => SeatHolder[],
 ): Promise<void> {
   let runs = readRuns(authDir);
+  // A headless run's seat is the one a bridge of its own tree holds, not the pair's (#12904).
+  if (await bindOwnSeats(runs, holders)) writeRuns(authDir, runs);
   for (const [key, r] of Object.entries(runs)) {
+    // A headless stop sent is done once its whole captured tree is gone, whatever the row's state.
+    // What a pass learned — pairs escalation found, kills, unread readings — stays on the row
+    // even unconfirmed: the next pass waits for the whole set, never only the old one.
+    if (r.dsh?.signalled && !r.dsh.terminated) {
+      const before = JSON.stringify(r.dsh);
+      if ((await confirmStop(r)) || JSON.stringify(r.dsh) !== before) writeRuns(authDir, runs);
+    }
+    // An order on a headless run's own seat that nobody carried out: the daemon's force stop.
+    if (await stopUnserved(r, holders)) writeRuns(authDir, runs);
     if (!(r.exec || r.tree) || !LIVE.includes(r.state)) continue;
     if (r.exec) importAttempt(r, authDir);
     if (r.exec?.session && !execBound(r, authDir)) {
@@ -57,6 +71,8 @@ export async function observeExec(
       r.process_end ??= processEnd(r, at);
       writeRuns(authDir, runs);
     }
+    // A failed turn whose process stays (agy, #12907): ended past a grace.
+    if (r.dsh && !r.tree?.exit && (await endHung(r, holders))) writeRuns(authDir, runs);
   }
   await cleanupEndedTrees(authDir, readRuns(authDir));
   if (!base || !token) return;

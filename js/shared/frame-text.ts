@@ -19,7 +19,7 @@ const W = () => wordsOf(ROOM);
 const T = () => wordsOf(FRAME_TEXT);
 
 /** These kinds already name their reference in the structured caption (#4957). */
-const CAPTION_REPLY = new Set(["body", "answer", "ack", "retract"]);
+const CAPTION_REPLY = new Set(["body", "answer", "ack", "retract", "taken", "refused"]);
 
 type Rec = Record<string, unknown>;
 const rec = (v: unknown): Rec => (v && typeof v === "object" ? (v as Rec) : {});

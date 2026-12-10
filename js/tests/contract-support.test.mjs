@@ -23,7 +23,7 @@ import { COVER, repo, start } from "./rites-kit.mjs";
 
 const BRIDGE = process.env.VERSTAK_BRIDGE_PATH || BUILT_BRIDGE;
 const WARNING =
-  "Contract 10 is no longer supported; old hooks have not been removed. The folder's binding is .verstak.yaml now; ask for verstak align to take the old hooks off once the delivery's rituals are verified";
+  "The folder carries an old cover (contract 10); old hooks have not been removed. The folder's binding is .verstak.yaml: `prepare --ensure` and the bridge carry the old block over themselves; verstak align only at the person's word";
 const OLD = COVER.replace("contract: 11", "contract: 10");
 const OWN_START = {
   hooks: {

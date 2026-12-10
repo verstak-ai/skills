@@ -1,9 +1,10 @@
-// The harnesses of one launcher description (graph @nks/nks-dev, nodes #10096, #10777): each
-// offer's models, and the keys of the description's own adapter — dsh's under "bridge", exec of
-// opencode under "orca". A harness of the other adapter stays a bare offer: its calls are refused
-// (harness_adapter_mismatch), not the whole description.
+// The harnesses of one launcher description (graph @nks/nks-dev, nodes #10096, #10777, #12904):
+// each offer's models, and the keys of the description's own adapter — dsh's and the headless
+// harnesses' under "bridge", exec of opencode under "orca". A harness of the other adapter stays a
+// bare offer: its calls are refused (harness_adapter_mismatch), not the whole description.
 import { parseExec } from "./exec-spec.ts";
 import { parseDsh } from "./orchestra-dsh.ts";
+import { isHeadless, parseHeadless } from "./orchestra-headless.ts";
 import { type Adapter, HARNESS_ADAPTER, type HarnessOffer } from "./orchestra-launcher-types.ts";
 
 const str = (v: unknown): v is string => typeof v === "string" && v.trim() !== "";
@@ -23,6 +24,10 @@ export function parseHarnesses(
       const dsh = parseDsh(x);
       if (!dsh) return { code: "dsh_invalid" };
       harnesses[name].dsh = dsh;
+    } else if (isHeadless(name)) {
+      const headless = parseHeadless(name, x);
+      if (!headless) return { code: `${name}_invalid` };
+      harnesses[name].headless = headless;
     } else if (Object.hasOwn(x, "exec")) {
       const exec = name === "opencode" ? parseExec(x.exec, harnesses[name].models) : null;
       if (!exec) return { code: "exec_invalid" };

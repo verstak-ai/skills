@@ -1,9 +1,9 @@
 // The adapters consume the same admitted row and tree; only explicit exec selects the Orca
-// exec path, and the harness dsh the bridge's own process (#10777).
+// exec path, and the harness dsh or a headless one the bridge's own process (#10777, #12904).
 import { ORCHESTRA, SPAWN_LINE } from "../delivery/index.ts";
 import { words } from "../shared/lang.ts";
 import { launchExec } from "./exec-launch.ts";
-import { launchDsh } from "./orchestra-dsh-run.ts";
+import { launchBridged } from "./orchestra-headless-run.ts";
 import type { Launcher } from "./orchestra-launchers.ts";
 import { launchArgv, orcaLaunch } from "./orchestra-orca.ts";
 import { bindTerminal } from "./orchestra-orca-bind.ts";
@@ -55,8 +55,9 @@ export async function startRun(
   const prompt =
     `${SPAWN_LINE} ${JSON.stringify(pair)} ` +
     words(ORCHESTRA).brief(run.realm, run.karta, run.room, run.invite);
-  const { exec, dsh } = own.harnesses[run.harness];
-  if (!exec && !dsh && prompt.length > BRIEF_MAX) return "brief_too_long";
+  const { exec, dsh, headless } = own.harnesses[run.harness];
+  const bridged = dsh ?? headless;
+  if (!exec && !bridged && prompt.length > BRIEF_MAX) return "brief_too_long";
   // The call is taken before its tree and launch (#12742): not ours — the row stays refused
   // with the api's code, no tree; an api without the door — launched as before.
   const notOurs = (await take?.(run.realm, run.room, run.invite)) ?? null;
@@ -90,12 +91,12 @@ export async function startRun(
   }
   // The pair rides the environment; the brief names the role and the case (#10777); a role
   // raised in its home opens the task with the pair and the role (#11076).
-  if (dsh)
-    return launchDsh(
+  if (bridged)
+    return launchBridged(
       authDir,
       runs,
       key,
-      dsh,
+      bridged,
       homeLine(own, run) + words(ORCHESTRA).dshBrief(run.realm, run.karta, run.room),
     );
   if (exec) {

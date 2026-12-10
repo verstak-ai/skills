@@ -3,7 +3,6 @@
 import { CALL, SPAWNED_FOR, tool } from "../delivery/index.ts";
 import { words } from "../shared/lang.ts";
 import { rememberMindRealmList } from "../shared/mindslice.ts";
-import { scoped } from "../shared/scope.ts";
 import { absorbChannelReply } from "./absorb.ts";
 import { hasSettings } from "./capabilities.ts";
 import { claimReply } from "./claimdelivery.ts";
@@ -246,15 +245,5 @@ async function answer(name: string, args: Record<string, unknown>): Promise<Answ
 
 export const short = (s: string, n = 300): string => (s.length > n ? `${s.slice(0, n)}…` : s);
 
-// Seat moves (stand, resume, check) run one at a time, per session
-// (graph @nks/nks-dev, node #5140): a stand colliding with a watchdog tick would give two
-// holdStanding and a stray released. Daemon sessions do not wait for each other.
-const Q = scoped(() => ({ chain: Promise.resolve() as Promise<unknown> }));
-export function serialized<T>(fn: () => Promise<T>): Promise<T> {
-  const p = Q.chain.then(fn, fn);
-  Q.chain = p.then(
-    () => undefined,
-    () => undefined,
-  );
-  return p;
-}
+// Seat moves run one at a time, per session (seatmoves.ts).
+export { serialized } from "./seatmoves.ts";

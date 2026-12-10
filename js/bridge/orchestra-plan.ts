@@ -12,10 +12,12 @@ import { runtimeOver, specOf } from "./orchestra-cloning.ts";
 import { readDemands } from "./orchestra-demands.ts";
 import type { OrchestraAnswer } from "./orchestra-door.ts";
 import { dshReady } from "./orchestra-dsh.ts";
+import { headlessReady } from "./orchestra-headless.ts";
 import { type Launchers, readLaunchers } from "./orchestra-launchers.ts";
 import { type OnlyInvite, selectInvite } from "./orchestra-only.ts";
 import { planLine } from "./orchestra-plan-line.ts";
 import { checkoutFor, coverRefusal, homeOf } from "./orchestra-raise-gates.ts";
+import { accountOfLaunchers, refusedAlready } from "./orchestra-refuse.ts";
 import { resolveInvite } from "./orchestra-resolve.ts";
 import { roleRefusal } from "./orchestra-role.ts";
 import { readClones, readRuns, runKey } from "./orchestra-runs.ts";
@@ -91,12 +93,18 @@ async function planResolved(
   const runs = structuredClone(readRuns(authDir));
   const clones = readClones(authDir);
   const rows = ls.refused.map((r) => w().leadDescription(r.what, r.code, r.nodes?.join(", ")));
+  const account = accountOfLaunchers(ls);
   for (const source of selected ? [selected] : demands.start) {
     let row = source;
     const realm = String(row.realm);
     const room = String(row.room);
     const invite = Number(row.invite);
     const say = (what: string): number => rows.push(w().leadRow(realm, room, invite, what));
+    // Nothing is posted: a refusal of ours with this code already in the case is said so.
+    const refuse = (code: string): number =>
+      say(
+        w().planRefuse(refusedAlready(source, code, account) ? w().caseRefusedAlready(code) : code),
+      );
     const key = runKey(realm, room, invite);
     const had = runs[key];
     if (had) {
@@ -105,7 +113,7 @@ async function planResolved(
     }
     const roleWhy = await roleRefusal(base, token, row, Object.values(runs));
     if (roleWhy) {
-      say(w().planRefuse(roleWhy));
+      refuse(roleWhy);
       continue;
     }
     // Orca is not asked in a dry run: an Orca description is judged able to name the checkout.
@@ -118,7 +126,7 @@ async function planResolved(
         typeof checkoutFor(l, repo, () => ({ code: "no_checkout" })) === "string",
     );
     if ("code" in resolved) {
-      say(w().planRefuse(resolved.code));
+      refuse(resolved.code);
       continue;
     }
     if (resolved.choice) say(resolved.choice);
@@ -126,19 +134,24 @@ async function planResolved(
     const own = resolved.own;
     const repository = String(row.repository ?? "").trim();
     const home = homeOf(own, realm, Number(row.karta));
-    // A dsh call is never Orca's (#10777): only the description's checkouts or homes.
-    const offer = own.harnesses[String(row.harness).trim()].dsh;
-    const dsh = !!offer;
-    const ready = offer ? dshReady(offer) : null;
+    // A dsh or headless call is never Orca's (#10777, #12904): only the description's checkouts
+    // or homes.
+    const offer = own.harnesses[String(row.harness).trim()];
+    const dsh = !!(offer.dsh ?? offer.headless);
+    const ready = offer.dsh
+      ? dshReady(offer.dsh)
+      : offer.headless
+        ? headlessReady(offer.headless)
+        : null;
     if (ready && "code" in ready) {
-      say(w().planRefuse(ready.code));
+      refuse(ready.code);
       continue;
     }
     const got = checkoutFor(own, repository, () => ({ code: dsh ? "no_checkout" : ORCA }), home);
     if (typeof got === "string") {
       const uncovered = await coverRefusal(got, realm, Number(row.karta), canon, !!home);
       if (uncovered) {
-        say(w().planRefuse(uncovered));
+        refuse(uncovered);
         continue;
       }
     } else if (got.code === ORCA) {
@@ -157,7 +170,7 @@ async function planResolved(
         else say(w().planClone(c.url, c.destination));
       }
     } else {
-      say(w().planRefuse(got.code));
+      refuse(got.code);
       continue;
     }
     const worktree = `<own detached tree of ${repository}>`;

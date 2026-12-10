@@ -14,6 +14,8 @@ import { execPending, observeExec } from "./exec-exit.ts";
 import { readDemands } from "./orchestra-demands.ts";
 import { type OrchestraAnswer, type OrchestraServe } from "./orchestra-door.ts";
 import { envAdmitted, orchestraAdmitted, readOrchestraFlag } from "./orchestra-flag.ts";
+import { setServedServer } from "./orchestra-headless-bridge.ts";
+import { setSeatHolders } from "./orchestra-holders.ts";
 import { leadAct } from "./orchestra-lead.ts";
 import { type Notify, tellFailures } from "./orchestra-notify.ts";
 import { parseOnly, selectedStep } from "./orchestra-only.ts";
@@ -21,10 +23,12 @@ import { orcaAdmission } from "./orchestra-orca.ts";
 import { ownHandle } from "./orchestra-own.ts";
 import { planTact } from "./orchestra-plan.ts";
 import { heldBy, type SeatHolder } from "./orchestra-reap-held.ts";
+import { applyRegistered, proveRegistered } from "./orchestra-register-bind.ts";
 import { orchestraStatus } from "./orchestra-status.ts";
 import { switchOrchestra } from "./orchestra-switch.ts";
 import { stepTact } from "./orchestra-tact.ts";
 import { openOrchestraWatch } from "./orchestra-watch.ts";
+import { onRegistered } from "./register-hook.ts";
 
 const w = (): OrchestraWords => words(ORCHESTRA);
 
@@ -77,8 +81,23 @@ export async function openOrchestra(
  * from its sessions when it reads the queue — it arrives with the raising slice.
  */
 export function orchestraServe(authDir: string, net?: OrchestraNet): OrchestraServe {
+  // A stop order's force stop of a headless run spares another live seat's process (#7522).
+  if (net?.seats) setSeatHolders(net.seats);
+  // A headless run's bridge is handed this server outright, never left to a default (#12904).
+  if (net?.mcp) setServedServer(net.mcp);
   // One tact at a time: the timer's and a caller's step never interleave their launches.
   let tacting: Promise<unknown> = Promise.resolve();
+  // A headless run's seat bound at its own session's registration: proven then, written in the
+  // tact's order (orchestra-register-bind.ts).
+  onRegistered((reg) => {
+    void proveRegistered(authDir, reg).then(
+      (proof) => {
+        const next = tacting.then(() => applyRegistered(authDir, proof));
+        tacting = next.catch(() => {});
+      },
+      () => {},
+    );
+  });
   // A previously launched client's lifecycle survives `off`; this grants no raising consent.
   let observing = false;
   setInterval(() => {
