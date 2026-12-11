@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.15.1](https://github.com/verstak-ai/skills/compare/v4.15.0...v4.15.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* the bridge core synced to the sibling's 8.27.1 — prepare keeps a project's post-push gates and works in a linked worktree; writing to the person names who is entitled to answer, delivery is not reading, a product graph's vimarsha has no human addressee ([#492](https://github.com/verstak-ai/skills/issues/492)) ([0b32ecb](https://github.com/verstak-ai/skills/commit/0b32ecbcf3163b645c10d255e70121ef20252e2b))
+
 ## [4.15.0](https://github.com/verstak-ai/skills/compare/v4.14.0...v4.15.0) (2026-12-10)
 
 
