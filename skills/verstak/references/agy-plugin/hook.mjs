@@ -828,7 +828,8 @@ function stripBlock(text2, root) {
   return bom + ["---", ...kept, "---", ...tail].join(eol);
 }
 function migrateLegacyCover(dir, cover = COVER, authDir) {
-  if (!cover.bindingFile || cover.noMigrate || isLinkedWorktree(dir)) return false;
+  if (!cover.bindingFile || cover.noMigrate || !cover.allowLinkedWorktree && isLinkedWorktree(dir))
+    return false;
   const target = join7(dir, cover.bindingFile);
   if (existsSync2(target)) return false;
   const agentsPath = join7(dir, cover.file);
@@ -842,7 +843,7 @@ function migrateLegacyCover(dir, cover = COVER, authDir) {
   const block = coverBlock(text2, cover.root);
   if (!block) return false;
   const contractRaw = block.get("contract")?.trim();
-  if (contractRaw && /^\d+$/.test(contractRaw) && Number(contractRaw) < CONTRACT_SUPPORT.minimum) {
+  if (!cover.allowUnsupportedContract && contractRaw && /^\d+$/.test(contractRaw) && Number(contractRaw) < CONTRACT_SUPPORT.minimum) {
     return false;
   }
   const graph = block.get("graph")?.trim();
@@ -1466,7 +1467,7 @@ function sendHook(socketPath, cwd, build, req, timeoutMs) {
 }
 
 // js/delivery/version.ts
-var VERSION = "4.15.0";
+var VERSION = "4.15.1";
 
 // js/cli/agy-hook.ts
 var SOCKET_TIMEOUT_MS = Number(process.env[envName("AGY_HOOK_TIMEOUT_MS")]) || 300;

@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 // js/delivery/version.ts
-var VERSION = "4.15.0";
+var VERSION = "4.15.1";
 var BUILD_MARK = "verstak-build";
 var CHANNEL_MARK = "verstak-build:release";
 
@@ -1587,7 +1587,7 @@ var STAND = {
     badAction: () => "Refused: stand has no action values; omit the action parameter.",
     badRole: () => "Refused: specify karta as a role number, #N or N, not a role name.",
     needRealmKarta: (tail2) => `Refused (bridge): ${tool("stand")} needs realm and karta — the graph and the role from AGENTS.md or the launch line.` + tail2,
-    badCwd: (cwd, relative4) => `Refused (bridge): cwd must be an existing absolute directory — got "${cwd}"${relative4 ? " (a relative path would resolve against the bridge's cwd, not the session's)" : ""}.`,
+    badCwd: (cwd, relative5) => `Refused (bridge): cwd must be an existing absolute directory — got "${cwd}"${relative5 ? " (a relative path would resolve against the bridge's cwd, not the session's)" : ""}.`,
     badName: (asked3, fault, max) => `Refused (bridge): name "${asked3}" — ${fault}; the name rule: lowercase latin letters, digits, dot, underscore, hyphen, the first sign a letter or digit, at most ${max} signs. A name is never cut silently: a shorter name would address another seat.`,
     cutPart: (k) => k === "repo" ? "repo" : k === "host" ? "host" : "model",
     nameCut: (full, max, name2, what) => `the derived name ${full} is longer than the ${max}-sign limit — cut to ${name2} (dropped: ${what}); want another — pass name`,
@@ -13306,7 +13306,8 @@ function stripBlock(text13, root) {
   return bom + ["---", ...kept5, "---", ...tail2].join(eol);
 }
 function migrateLegacyCover(dir2, cover = COVER, authDir) {
-  if (!cover.bindingFile || cover.noMigrate || isLinkedWorktree(dir2)) return false;
+  if (!cover.bindingFile || cover.noMigrate || !cover.allowLinkedWorktree && isLinkedWorktree(dir2))
+    return false;
   const target = join23(dir2, cover.bindingFile);
   if (existsSync7(target)) return false;
   const agentsPath = join23(dir2, cover.file);
@@ -13320,7 +13321,7 @@ function migrateLegacyCover(dir2, cover = COVER, authDir) {
   const block = coverBlock(text13, cover.root);
   if (!block) return false;
   const contractRaw = block.get("contract")?.trim();
-  if (contractRaw && /^\d+$/.test(contractRaw) && Number(contractRaw) < CONTRACT_SUPPORT.minimum) {
+  if (!cover.allowUnsupportedContract && contractRaw && /^\d+$/.test(contractRaw) && Number(contractRaw) < CONTRACT_SUPPORT.minimum) {
     return false;
   }
   const graph = block.get("graph")?.trim();
@@ -18288,18 +18289,21 @@ import { join as join40 } from "node:path";
 
 // js/cli/preparescripts.ts
 import { readFileSync as readFileSync41, statSync as statSync9 } from "node:fs";
-import { isAbsolute as isAbsolute3, join as join39 } from "node:path";
+import { isAbsolute as isAbsolute3, join as join39, relative as relative3 } from "node:path";
 var SCRIPT = /\.(sh|bash|zsh|js|cjs|mjs|ts|py|rb|pl)$/;
-var PROJECT = /\$\{?CLAUDE_PROJECT_DIR\}?/g;
+var PROJECT = /\$\{?(?:CLAUDE_PROJECT_DIR|top|root|repo)\}?/g;
+var REPO_SCRIPTS = /(?:^|[/$({;&|])scripts\/[\w.-]+/;
 var INTERPRETER = /(^|\/)(sh|bash|zsh|dash|node|bun|deno|tsx|python3?|ruby|perl)$/;
 function scriptsOf(root, command) {
-  const words3 = command.split(/\s+/).map((t) => t.replace(/["']/g, ""));
+  const words3 = command.split(/\s+/).map(
+    (t) => t.replace(/["']/g, "").replace(/^(?:\w+=\$\(|\$\(|`)/, "").replace(/[);`]+$/, "")
+  );
   const at4 = (t) => {
     const p = t.replace(PROJECT, root);
     return isAbsolute3(p) ? p : join39(root, p);
   };
   return words3.filter(
-    (t, i) => SCRIPT.test(t) || t.includes("CLAUDE_PROJECT_DIR") || i > 0 && INTERPRETER.test(words3[i - 1] ?? "") && /^[\w.~]/.test(t) || t.includes("/") && isFile(at4(t))
+    (t, i) => SCRIPT.test(t) || t.includes("CLAUDE_PROJECT_DIR") || REPO_SCRIPTS.test(t) || i > 0 && INTERPRETER.test(words3[i - 1] ?? "") && /^[\w.~]/.test(t) || t.includes("/") && isFile(at4(t))
   ).map(at4);
 }
 function isFile(path2) {
@@ -18316,8 +18320,14 @@ function text7(path2) {
     return "";
   }
 }
+function isRepoScriptPath(root, path2) {
+  const rel = relative3(root, path2);
+  return !rel.startsWith("..") && /^scripts(?:[\\/]|$)/.test(rel);
+}
 function knownHook(root, command, known2) {
-  return known2(command) || scriptsOf(root, command).some((p) => known2(text7(p)));
+  const files = scriptsOf(root, command);
+  if (files.some((p) => isRepoScriptPath(root, p))) return false;
+  return known2(command) || files.some((p) => known2(text7(p)));
 }
 function runsOn(matcher, tool2) {
   try {
@@ -18344,7 +18354,7 @@ var KNOWN = {
   },
   "hook.push": {
     event: "PostToolUse",
-    known: (c) => c.includes("git(?: -C [^ ]+)* push"),
+    known: (c) => c.includes("git(?: -C [^ ]+)* push") && !/(?:^|[\s"'`$(=/])scripts\/[\w.-]+/.test(c),
     on: onAny("Bash")
   },
   "hook.merge": {
@@ -30579,7 +30589,7 @@ function which(cmd2, cwd) {
 }
 function graphServer(url) {
   const norm = (u) => u.trim().replace(/\/+$/, "").toLowerCase();
-  return isProductionServer(url) || norm(url) === norm(CFG.serverUrl);
+  return isProductionServer(url) || !!CFG.serverUrl && norm(url) === norm(CFG.serverUrl);
 }
 function parentBridges(root) {
   const found = /* @__PURE__ */ new Set();
@@ -31659,7 +31669,7 @@ import { join as join75 } from "node:path";
 // js/cli/preparefiles.ts
 import { spawnSync as spawnSync3 } from "node:child_process";
 import { existsSync as existsSync36, mkdirSync as mkdirSync32, readFileSync as readFileSync68, statSync as statSync18, unlinkSync as unlinkSync25, writeFileSync as writeFileSync30 } from "node:fs";
-import { basename as basename9, dirname as dirname25, isAbsolute as isAbsolute15, join as join72, relative as relative3, resolve as resolve18, sep as sep5 } from "node:path";
+import { basename as basename9, dirname as dirname25, isAbsolute as isAbsolute15, join as join72, relative as relative4, resolve as resolve18, sep as sep5 } from "node:path";
 
 // js/cli/preparequestions.ts
 function object3(value) {
@@ -31702,7 +31712,7 @@ function inspectGeometry(dir2) {
   const parent = up !== abs ? findBindingUpward(up, { ...COVER, noMigrate: true }) : null;
   const within = parent && (!gitTop || canonFolder(parent.dir).startsWith(gitTop)) ? parent : null;
   const relFrom = !atGitRoot && gitTop ? gitTop : within ? canonFolder(within.dir) : null;
-  const subpath = relFrom ? relative3(relFrom, abs).split(sep5).join("/") : void 0;
+  const subpath = relFrom ? relative4(relFrom, abs).split(sep5).join("/") : void 0;
   return {
     dir: abs,
     gitTop,
@@ -31719,7 +31729,7 @@ function isGitExcluded(dir2, gitTop, bindingFile = COVER.bindingFile) {
   if (!common) return false;
   const excludePath = join72(isAbsolute15(common) ? common : resolve18(dir2, common), "info", "exclude");
   if (!existsSync36(excludePath)) return false;
-  const relDir = relative3(canonFolder(gitTop), canonFolder(dir2)).split(sep5).join("/");
+  const relDir = relative4(canonFolder(gitTop), canonFolder(dir2)).split(sep5).join("/");
   const entry = relDir ? `/${relDir}/${bindingFile}` : `/${bindingFile}`;
   const lines = readFileSync68(excludePath, "utf8").split(/\r?\n/).map((l) => l.trim());
   return lines.includes(entry) || lines.includes(bindingFile);
@@ -31736,7 +31746,7 @@ function ensureGitExclude(dir2, gitTop, bindingFile = COVER.bindingFile) {
   if (!common) return false;
   const infoDir = join72(isAbsolute15(common) ? common : resolve18(dir2, common), "info");
   const excludePath = join72(infoDir, "exclude");
-  const relDir = relative3(canonFolder(gitTop), canonFolder(dir2)).split(sep5).join("/");
+  const relDir = relative4(canonFolder(gitTop), canonFolder(dir2)).split(sep5).join("/");
   const entry = relDir ? `/${relDir}/${bindingFile}` : `/${bindingFile}`;
   mkdirSync32(infoDir, { recursive: true });
   const existing = existsSync36(excludePath) ? readFileSync68(excludePath, "utf8") : "";
@@ -31747,8 +31757,23 @@ function ensureGitExclude(dir2, gitTop, bindingFile = COVER.bindingFile) {
   );
   return true;
 }
-function mergeBinding(dir2, given2, mode = "repo") {
-  const prev = readDirectBinding(dir2, mode === "registry" ? { ...COVER, noMigrate: true } : COVER)?.data ?? {};
+function mergeBinding(dir2, given2, mode = "repo", allowUnsupportedContract = false) {
+  const cover = mode === "registry" ? { ...COVER, noMigrate: true } : { ...COVER, allowLinkedWorktree: true, allowUnsupportedContract };
+  let prev = readDirectBinding(dir2, cover)?.data ?? {};
+  if (!prev.graph && !prev.agent_role) {
+    let brokenBlock = false;
+    try {
+      const text13 = readFileSync68(join72(dir2, COVER.file), "utf8");
+      brokenBlock = !!coverBlock(text13, COVER.root) || repeatedKeys(text13).length > 0;
+    } catch {
+    }
+    if (!brokenBlock) {
+      const legacy = readCover(dir2, { ...COVER, noMigrate: true });
+      if (legacy && "realm" in legacy) {
+        prev = { ...prev, graph: legacy.realm, agent_role: legacy.karta };
+      }
+    }
+  }
   const merged2 = {};
   for (const k of BINDING_FIELDS) {
     const val = given2[k] ?? prev[k];
@@ -32012,7 +32037,21 @@ function tryRmdirEmpty(dir2) {
 function isPureGeneratedRitualsPlugin(src) {
   const ourIdRe = new RegExp(`id:\\s*["']${escapeRe(PRODUCT)}-rituals["']`);
   if (!ourIdRe.test(src)) return false;
-  const stripped = src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/[^\n]*/g, "$1");
+  const stripped = src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:\\])\/\/[^\n]*/g, "$1");
+  if ((stripped.match(/child_process/g) ?? []).length > 1) return false;
+  if ([...stripped.matchAll(/\b(?:import|require)\(\s*([^)]+)/g)].some(
+    (m) => !/^["']node:[\w/]+["']$/.test((m[1] ?? "").trim())
+  )) {
+    return false;
+  }
+  if (/(?<!-)\b(?:scripts\/|execFile|exec|execSync|spawn|spawnSync|fork)\b/.test(stripped))
+    return false;
+  if (/\.(?:sh|mjs|cjs|py|rb|pl)\b/.test(stripped)) return false;
+  if ([...stripped.matchAll(/\bexecFileSync\(\s*([^,)]+)/g)].some(
+    (m) => !/^["']git["']$/.test((m[1] ?? "").trim())
+  )) {
+    return false;
+  }
   const hooks = [...stripped.matchAll(/ctx\.tool\.hook\(\s*["']([^"']+)["']/g)].map((m) => m[1]);
   const befores = hooks.filter((h) => h === "execute.before").length;
   const afters = hooks.filter((h) => h === "execute.after").length;
@@ -32021,7 +32060,7 @@ function isPureGeneratedRitualsPlugin(src) {
   const subIdx = stripped.search(/ctx\.event\.subscribe\(/);
   const beforeEnd = afterIdx >= 0 ? afterIdx : subIdx >= 0 ? subIdx : stripped.length;
   const beforePart = stripped.slice(0, beforeEnd);
-  if (/\b(?:merge|pulls|scripts\/|execFile|spawn)\b/i.test(beforePart)) return false;
+  if (/\b(?:merge|pulls)\b/i.test(beforePart)) return false;
   if (/["'](?:shell|bash)["']/.test(beforePart) && !/\bisShell\b/.test(beforePart)) return false;
   if (afterIdx >= 0) {
     const afterEnd = subIdx > afterIdx ? subIdx : stripped.length;
@@ -32298,6 +32337,10 @@ function say2(json3, code2, body) {
   process.exitCode = code2;
 }
 async function runPrepare(argv2) {
+  try {
+    setConfig(readArgs([]));
+  } catch {
+  }
   const lang2 = argv2.indexOf("--lang");
   setLang(lang2 >= 0 ? argv2[lang2 + 1] : void 0);
   let W4 = words(PREPARE);
@@ -32354,6 +32397,7 @@ ${W4.usage()}` });
       left: left4
     });
   }
+  const allowUnsupported = a.ensure || !!f["--graph"] || !!f["--contract"];
   const mode = f["--mode"] ?? (a.exclude ? "stealth" : detectExistingMode(geom));
   const initial = mergeBinding(
     geom.dir,
@@ -32364,7 +32408,8 @@ ${W4.usage()}` });
       holon: f["--holon"],
       agent_role: f["--agent-role"]
     },
-    mode
+    mode,
+    allowUnsupported
   );
   const needLookup = !!initial.graph && (!initial.holon || !initial.agent_role) && (!!geom.repository || !!geom.subpath || a.ensure);
   const derived = needLookup ? await fromGraph({
@@ -32386,7 +32431,8 @@ ${W4.usage()}` });
       ...derived,
       ...initial.agent_role ? { agent_role: initial.agent_role } : {}
     },
-    mode
+    mode,
+    allowUnsupported
   );
   const out7 = { done: [], kept: [], left: [] };
   if (a.roles && !f["--graph"] && !a.ensure && !existsSync39(join75(geom.dir, COVER.bindingFile))) {
@@ -32406,8 +32452,9 @@ ${W4.usage()}` });
     projectHomeRoles(rootOrDir, out7);
   }
   const mig = consumeCoverMigrationNotice(geom.dir) ?? consumeCoverMigrationNotice(rootOrDir);
+  const stillWarn = repoContractWarning(rootOrDir);
   const warnings = [
-    ...warning ? [warning] : [],
+    ...stillWarn ? [stillWarn] : [],
     ...mig && COVER.bindingFile ? [words(COVER_MIGRATE).notice(COVER.bindingFile, COVER.file, mig.dropped.join(", "))] : []
   ];
   const listed2 = (ks) => ks?.map((k) => `'${k}'`).join(", ");
