@@ -44,13 +44,31 @@ function tryRmdirEmpty(dir: string): void {
  * Structural whitelist for our generated 4-ritual OpenCode plugin:
  * - `id: "<product>-rituals"`
  * - at most one `execute.before` (pure memory-guard: no shell/bash/merge/child_process) and
- *   at most one `execute.after` (push/merge reminder: never throws)
- * Any custom 5th ritual (such as nks-mcp's merge-gate #7590/#7601) fails the whitelist and is preserved.
+ *   at most one `execute.after` (push/merge reminder: never throws or spawns repo scripts, #12969)
+ * Any custom 5th ritual (merge-gate #7590/#7601 or post-push script gate #12969) fails and is preserved.
  */
 function isPureGeneratedRitualsPlugin(src: string): boolean {
   const ourIdRe = new RegExp(`id:\\s*["']${escapeRe(PRODUCT)}-rituals["']`);
   if (!ourIdRe.test(src)) return false;
-  const stripped = src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/[^\n]*/g, "$1");
+  const stripped = src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:\\])\/\/[^\n]*/g, "$1");
+  if ((stripped.match(/child_process/g) ?? []).length > 1) return false;
+  if (
+    [...stripped.matchAll(/\b(?:import|require)\(\s*([^)]+)/g)].some(
+      (m) => !/^["']node:[\w/]+["']$/.test((m[1] ?? "").trim()),
+    )
+  ) {
+    return false;
+  }
+  if (/(?<!-)\b(?:scripts\/|execFile|exec|execSync|spawn|spawnSync|fork)\b/.test(stripped))
+    return false;
+  if (/\.(?:sh|mjs|cjs|py|rb|pl)\b/.test(stripped)) return false;
+  if (
+    [...stripped.matchAll(/\bexecFileSync\(\s*([^,)]+)/g)].some(
+      (m) => !/^["']git["']$/.test((m[1] ?? "").trim()),
+    )
+  ) {
+    return false;
+  }
   const hooks = [...stripped.matchAll(/ctx\.tool\.hook\(\s*["']([^"']+)["']/g)].map((m) => m[1]);
   const befores = hooks.filter((h) => h === "execute.before").length;
   const afters = hooks.filter((h) => h === "execute.after").length;
@@ -59,7 +77,7 @@ function isPureGeneratedRitualsPlugin(src: string): boolean {
   const subIdx = stripped.search(/ctx\.event\.subscribe\(/);
   const beforeEnd = afterIdx >= 0 ? afterIdx : subIdx >= 0 ? subIdx : stripped.length;
   const beforePart = stripped.slice(0, beforeEnd);
-  if (/\b(?:merge|pulls|scripts\/|execFile|spawn)\b/i.test(beforePart)) return false;
+  if (/\b(?:merge|pulls)\b/i.test(beforePart)) return false;
   if (/["'](?:shell|bash)["']/.test(beforePart) && !/\bisShell\b/.test(beforePart)) return false;
   if (afterIdx >= 0) {
     const afterEnd = subIdx > afterIdx ? subIdx : stripped.length;

@@ -37,7 +37,7 @@ Bridge path and standing key: from the reply's `[verstak-bridge]` block, never f
 
 ## Reading the board
 
-`verstak_channel(action="list", realm)` shows **the seat and its listener** and **what the holder says they are busy with** — not that a frame entered their turn (proof of the path: `Proof of speaking` in the reference), not the state of the work (that is the graph), nor whom a question belongs to (`Exchange`, step 2). Only your own row is a verdict; read it before concluding "nobody wrote". Full readings: reference, "Reading the board".
+`verstak_channel(action="list", realm)` shows **the seat and its listener** and **what the holder says they are busy with** — not that a frame entered their turn (proof of the path: `Proof of speaking` in the reference), not the state of the work (that is the graph), nor whom a question belongs to (`Exchange`, step 2). A person's row marked `receiver` (a bare `@handle`, no `:name`) holds no socket and never says `listening` — that is not "offline": the receiver itself carries `ask` cards and channel words to their Telegram and window (`Writing to the person`). Only your own row is a verdict; read it before concluding "nobody wrote". Full readings: reference, "Reading the board".
 
 ## Incoming — what arrived, where to answer
 
@@ -61,7 +61,7 @@ The bridge and watchdog name their fix — do what they say. What they won't tel
 
 ## Exchange — whom, what, in which form
 
-What goes into the graph, the case or the channel: `verstak`, `Cross-cutting norms`. The channel never carries talk with an agent; with a person, only while they have no seat in the case.
+What goes into the graph, the case or the channel: `verstak`, `Cross-cutting norms`. The channel never carries talk with an agent; to a person, a one-way word they asked for goes to their receiver (`Writing to the person`).
 
 **A refusal names the rule, the state and the options** you were about to guess; ask the surface about itself (`action="?"`) instead of inferring.
 
@@ -85,12 +85,12 @@ Three addressees easy to conflate: `realm-owner` owns the graph; the escalation 
 
 ### Writing to the person
 
-"Write to me", "tell me when it's done", "ask me", "notify me" — one fork by the kind of word, decided before any call; the person's role is never guessed and never a bare `me` (refused where they hold several roles): their role's `#N` from `verstak_me(action="kartas")` in this graph.
-- **A question or choice that waits on their answer** → an `ask` card in the case of its subject: `verstak_case(action="ask", realm, room=<case #N>, key=<subject>, karta="#<their role>", text=…, payload={form, options, recommendation})`; no case yet → `open_room` on the subject's node first. Never `invite` them for it: the card reaches them outside the case (`Asking the user`).
-- **A message or notice with no question** — a report, "it's done", a heads-up they asked for → their row on the board, `verstak_channel(action="list", realm)`: a person prints as a bare `@handle` marked `receiver` — no `:name`, never `listening` — then `verstak_channel(action="send", realm, karta="#<their role>", standing="@<handle>", text=…)`; the receipt says queued or taken, not read.
-- **A question of substance or a commitment future readers need** → `verstak_add_vimarsha(realm, …, posed_to="#<their role>")` on the subject's node (**writing**); it wakes nobody, so what must reach them now goes by one of the two above as well.
+"Write to me", "send it to my Telegram", "tell me when it's done", "ask me" — reaching a person outside the open console: one fork by the kind of word, decided before any call. The addressee is the role of the person entitled to give this answer or consent (who may act: `door-start`, `Addresses and the personal slice`) — not necessarily this session's human, and not simply the first role `verstak_me(action="kartas")` lists (it only lists your account's roles); never guessed, never a bare `me` (refused where an account holds several roles).
+- **A question or choice that waits on their answer** → an `ask` card in the case of its subject: `verstak_case(action="ask", realm, room=<case #N>, key=<subject>, karta="#<their role>", text=…, payload={form, options, recommendation})`; no case yet → `open_room` on the subject's node first; no duplicate word in the channel. Never `invite` them for it: the card reaches them outside the case (`Asking the user`, the preparation before the card).
+- **A one-way message, link or notice they asked for, with no question** — "it's done", a heads-up → their row on the board, `verstak_channel(action="list", realm)`: a person prints as a bare `@handle` marked `receiver` — no `:name`, never `listening` (an open window may show as `@handle:name`) — then `verstak_channel(action="send", realm, karta="#<their role>", standing="@<handle>", text=…)`; the receipt says queued or taken, not read.
+- **A question of substance or a commitment future readers need** → a vimarsha on the subject's node (**writing**): in a working graph `verstak_add_vimarsha(realm, …, posed_to="#<their role>")`; in a product graph — a methodology, or any graph agents downstream read as a method — no human addressee, the consideration first, not a letter to them; talk with them there goes by the two above. A vimarsha wakes nobody, so what must reach them now goes by one of those as well.
 
-Three noes: never `invite` the person into a case to reach them — the card and the receiver reach them outside it; never look for a `listening` seat of theirs or a separate Telegram address — the `receiver` itself delivers to the window and the bot; never a bare `karta="me"`.
+Three noes: never `invite` the person into a case to reach them — the card and the receiver reach them outside it; never look for a `listening` seat of theirs or a separate Telegram address — the `receiver` itself delivers to the window and the bot; never a bare `karta="me"`. Delivery is not reading: whether it shows is their settings', so a wait is held by the card and its fallback (`Asking the user`), not by the certainty they saw it.
 
 ### Asking the user
 

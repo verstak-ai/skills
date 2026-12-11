@@ -18,7 +18,7 @@ import { after, test } from "node:test";
 
 import { envName, PREPARE } from "../delivery/index.ts";
 import { parseBindingYaml } from "../shared/binding.ts";
-import { BUILT_BRIDGE } from "./built.mjs";
+import { BUILT_BRIDGE, REPO } from "./built.mjs";
 
 const BRIDGE = process.env.VERSTAK_BRIDGE_PATH || BUILT_BRIDGE;
 const FOREIGN = new RegExp("\\p{Script=Cyrillic}|is" + "kron", "iu");
@@ -184,4 +184,88 @@ test("prepare: another delivery's cover in AGENTS.md is refused, no binding writ
   const { status } = prepare(dir, ADDR);
   assert.equal(status, 1);
   assert.equal(existsSync(join(dir, ".verstak.yaml")), false);
+});
+
+test("prepare: in a linked git worktree, beside a foreign HTTP MCP entry in ~/.claude.json, an older cover still moves into .verstak.yaml without --graph (graph @nks/nks-dev, node #12966)", () => {
+  const main = repo();
+  writeFileSync(
+    join(main, "AGENTS.md"),
+    "---\nverstak:\n  graph: r5\n  holon: 36\n  agent_role: 363\n  contract: 16\n  stamp: 2026-12-01\n---\n# App\n",
+  );
+  const git = (...a) =>
+    spawnSync("git", ["-C", main, "-c", "user.name=t", "-c", "user.email=t@e", ...a]);
+  git("add", "AGENTS.md");
+  git("commit", "-q", "-m", "init");
+  const wt = join(scratch, `wt${n++}`);
+  git("worktree", "add", "-q", "-b", "chore/yaml", wt, "HEAD");
+  const home = join(scratch, `home${n++}`);
+  mkdirSync(home, { recursive: true });
+  // The observed Claude Code surface: ~/.claude.json mcpServers.<name>.url.
+  writeFileSync(
+    join(home, ".claude.json"),
+    JSON.stringify({ mcpServers: { externalHttp: { url: "https://example.com/mcp" } } }),
+  );
+  const r = spawnSync(process.execPath, [BRIDGE, "prepare", "--dir", wt, "--json"], {
+    env: { ...ENV, HOME: home, [envName("BRIDGE_URL")]: "http://127.0.0.1:18080/mcp" },
+    encoding: "utf8",
+    timeout: 10000,
+    input: "",
+  });
+  assert.equal(r.status, 0, `${r.stderr}\n${r.stdout}`);
+  assert.ok(JSON.parse(r.stdout));
+  assert.equal(read(wt, "AGENTS.md"), "# App\n");
+  assert.deepEqual(Object.fromEntries(parseBindingYaml(read(wt, ".verstak.yaml"))), {
+    graph: "r5",
+    repository: "github.com/acme/widget",
+    holon: "36",
+    agent_role: "363",
+  });
+});
+
+test("prepare: a project's own gate after a push stays — an OpenCode rituals plugin running a repository script in execute.after, a Claude Code hook running scripts/… (graph @nks/nks-dev, node #12969)", () => {
+  const surfaces = read(REPO, "skills/verstak/references/establish-mcp-harness-surfaces.md");
+  const sample = surfaces.match(/```js\n([\s\S]*?)```/)[1];
+  const gated = sample.replace(
+    "input.result = {",
+    [
+      'const { execFile } = await import("node:child_process");',
+      'const run = (f, a) => new Promise((res) => execFile(f, a, (_, so = "", se = "") => res(String(so) + String(se))));',
+      'const gateOut = pushed ? await run(`${own}/scripts/check-repo-map.sh`, []) : "";',
+      "input.result = { _gate: gateOut,",
+    ].join("\n      "),
+  );
+  assert.notEqual(gated, sample, "the sample's result line moved: re-anchor this probe");
+  const dir = repo();
+  mkdirSync(join(dir, ".opencode", "plugins"), { recursive: true });
+  writeFileSync(join(dir, ".opencode", "plugins", "verstak-rituals.js"), gated);
+  const ritualPush =
+    'jq -e "git(?: -C [^ ]+)* push" >/dev/null && echo \'{"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":"A push shipped nothing"}}\' || true';
+  const gateSh =
+    'p=$(cat); printf %s "$p" | jq -e "git(?: -C [^ ]+)* push" >/dev/null || exit 0; top=$(git rev-parse --show-toplevel); out=$("$top/scripts/check-repo-map.sh" 2>&1); exit 2';
+  const gateBin =
+    'p=$(cat); printf %s "$p" | jq -e "git(?: -C [^ ]+)* push" >/dev/null || exit 0; "$top/scripts/check-repo-map" >&2; exit 2';
+  mkdirSync(join(dir, ".claude"), { recursive: true });
+  writeFileSync(
+    join(dir, ".claude", "settings.json"),
+    JSON.stringify({
+      hooks: {
+        PostToolUse: [
+          {
+            matcher: "Bash",
+            hooks: [ritualPush, gateSh, gateBin].map((command) => ({ type: "command", command })),
+          },
+        ],
+      },
+    }),
+  );
+  const r = prepare(dir, ADDR);
+  assert.equal(r.status, 3, JSON.stringify(r.out));
+  assert.equal(read(dir, ".opencode/plugins/verstak-rituals.js"), gated);
+  assert.deepEqual(items(r.out.left), ["opencode.rituals"]);
+  assert.ok(r.out.done.includes("hook.push.cleaned"), JSON.stringify(r.out.done));
+  assert.deepEqual(JSON.parse(read(dir, ".claude/settings.json")).hooks.PostToolUse[0].hooks, [
+    { type: "command", command: gateSh },
+    { type: "command", command: gateBin },
+  ]);
+  assert.doesNotMatch(r.stdout, FOREIGN);
 });

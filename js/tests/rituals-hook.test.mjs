@@ -7,7 +7,7 @@
 // align-harness-surfaces.md print. Temporary repositories only (rites-kit.mjs).
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -104,6 +104,42 @@ test("claude code: a kind the repository holds itself keeps the delivery silent 
   assert.equal(bash(pushing, "gh pr merge 3")?.additionalContext, RITES.en.merge());
   const writing = repo({ settings: own("PostToolUse", pushHook, "Write") });
   assert.ok(bash(writing, "git push origin HEAD", PUSHED), "another matcher holds nothing");
+});
+
+test("claude code: a project's post-push gate running a repository script does not silence the push word (graph @nks/nks-dev, node #12969)", () => {
+  const own = (command) => ({
+    hooks: { PostToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command }] }] },
+  });
+  const inline =
+    'p=$(cat); printf %s "$p" | jq -e \'git(?: -C [^ ]+)* push\' >/dev/null || exit 0; out=$("$top/scripts/check-repo-map.sh" 2>&1); exit 2';
+  assert.equal(
+    bash(repo({ settings: own(inline) }), "git push origin HEAD", PUSHED)?.additionalContext,
+    RITES.en.push(),
+  );
+  const scripted = repo({ settings: own("sh scripts/post-push-gate.sh") });
+  mkdirSync(join(scripted, "scripts"), { recursive: true });
+  writeFileSync(
+    join(scripted, "scripts", "post-push-gate.sh"),
+    "#!/bin/sh\njq -e 'git(?: -C [^ ]+)* push' >/dev/null || exit 0\nexit 2\n",
+  );
+  assert.equal(bash(scripted, "git push origin HEAD", PUSHED)?.additionalContext, RITES.en.push());
+  // An inline start hook of the repository's own naming a .mjs file still silences the start word.
+  const startOwn = {
+    hooks: {
+      SessionStart: [
+        {
+          hooks: [
+            {
+              type: "command",
+              command:
+                "echo 'read the verstak door Start (verstak-bridge.mjs in $CLAUDE_PROJECT_DIR)'",
+            },
+          ],
+        },
+      ],
+    },
+  };
+  assert.equal(start(repo({ settings: startOwn })), null);
 });
 
 test("claude code: only the rituals the cover's field lists speak; empty — none", () => {

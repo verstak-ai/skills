@@ -50,7 +50,8 @@ export const KNOWN: Record<RiteKind, { event: string; known: (c: string) => bool
   },
   "hook.push": {
     event: "PostToolUse",
-    known: (c) => c.includes("git(?: -C [^ ]+)* push"),
+    known: (c) =>
+      c.includes("git(?: -C [^ ]+)* push") && !/(?:^|[\s"'`$(=/])scripts\/[\w.-]+/.test(c),
     on: onAny("Bash"),
   },
   "hook.merge": {
