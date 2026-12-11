@@ -91,9 +91,9 @@ Still unresolved → ask the user in one line, naming both readings and what you
 **Gets:** a live channel — reachable, visibly listening, writes signed. "are you there?" · "messages stuck undelivered" · "your writes have no author" · "drop the seat" (a bare release; handing over the watch is autonomous)
 **Elsewhere:** "task the agents" → foreman · "the tools won't connect" → establish-mcp · "how is their work going" → not on the board.
 
-### collaborate, `Writing to the person` — "write to me", "let me know"
+### collaborate, `Writing to the person` — "write to me", "send it to my Telegram"
 
-**Gets:** the word where they'll see it, by kind: a choice as an `ask` card in the subject's case, a notice as a channel word to their seat, a question of substance as a vimarsha posed to their role. "ping me when it's merged" · "ask me before you deploy" · "send me the summary"
+**Gets:** the word carried where they read — Telegram and the window; whether it shows is their settings' — with no blocked console and no needless invitation into a case, by kind: a choice as an `ask` card in the subject's case, a notice they asked for as a channel word to their `receiver` (`@handle`), a question of substance as a vimarsha. "ping me in Telegram when it's merged" · "send me the link" · "ask me if it forks" · "tell me whether to ship" · "report back when you're done"
 **Elsewhere:** "ask the other agent" → `Exchange` · "you can't hear me" → collaborate's repair tree · "what's on my plate" → assistant.
 
 ### collaborate, `Exchange` — "ask the other one"

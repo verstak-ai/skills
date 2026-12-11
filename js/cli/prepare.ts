@@ -5,6 +5,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { readArgs, setConfig } from "../bridge/config.ts";
 import {
   COVER,
   COVER_MIGRATE,
@@ -108,6 +109,9 @@ function say(json: boolean, code: number, body: Record<string, unknown>): void {
 }
 
 export async function runPrepare(argv: string[]): Promise<void> {
+  try {
+    setConfig(readArgs([]));
+  } catch {}
   const lang = argv.indexOf("--lang");
   setLang(lang >= 0 ? argv[lang + 1] : undefined);
   let W = words(PREPARE);
@@ -173,6 +177,7 @@ export async function runPrepare(argv: string[]): Promise<void> {
       left,
     });
   }
+  const allowUnsupported = a.ensure || !!f["--graph"] || !!f["--contract"];
   const mode: PrepareMode =
     (f["--mode"] as PrepareMode | undefined) ?? (a.exclude ? "stealth" : detectExistingMode(geom));
   const initial = mergeBinding(
@@ -185,6 +190,7 @@ export async function runPrepare(argv: string[]): Promise<void> {
       agent_role: f["--agent-role"],
     },
     mode,
+    allowUnsupported,
   );
 
   const needLookup =
@@ -214,6 +220,7 @@ export async function runPrepare(argv: string[]): Promise<void> {
       ...(initial.agent_role ? { agent_role: initial.agent_role } : {}),
     },
     mode,
+    allowUnsupported,
   );
   const out: Outcome = { done: [], kept: [], left: [] };
   if (a.roles && !f["--graph"] && !a.ensure && !existsSync(join(geom.dir, COVER.bindingFile))) {
@@ -233,8 +240,9 @@ export async function runPrepare(argv: string[]): Promise<void> {
     projectHomeRoles(rootOrDir, out);
   }
   const mig = consumeCoverMigrationNotice(geom.dir) ?? consumeCoverMigrationNotice(rootOrDir);
+  const stillWarn = repoContractWarning(rootOrDir);
   const warnings = [
-    ...(warning ? [warning] : []),
+    ...(stillWarn ? [stillWarn] : []),
     ...(mig && COVER.bindingFile
       ? [words(COVER_MIGRATE).notice(COVER.bindingFile, COVER.file, mig.dropped.join(", "))]
       : []),

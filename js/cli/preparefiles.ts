@@ -15,7 +15,8 @@ import {
   renderBindingYaml,
   writeBindingFile,
 } from "../shared/binding.ts";
-import { ritualsOf } from "../shared/coverblock.ts";
+import { readCover } from "../shared/cover.ts";
+import { coverBlock, repeatedKeys, ritualsOf } from "../shared/coverblock.ts";
 import { originRepository } from "../shared/covermigrate.ts";
 import { canonFolder, writeRegistryBinding } from "../shared/folderreg.ts";
 import { type Outcome } from "./preparehooks.ts";
@@ -137,9 +138,26 @@ export function mergeBinding(
   dir: string,
   given: FolderBindingData,
   mode: PrepareMode = "repo",
+  allowUnsupportedContract = false,
 ): FolderBindingData {
-  const prev =
-    readDirectBinding(dir, mode === "registry" ? { ...COVER, noMigrate: true } : COVER)?.data ?? {};
+  const cover =
+    mode === "registry"
+      ? { ...COVER, noMigrate: true }
+      : { ...COVER, allowLinkedWorktree: true, allowUnsupportedContract };
+  let prev = readDirectBinding(dir, cover)?.data ?? {};
+  if (!prev.graph && !prev.agent_role) {
+    let brokenBlock = false;
+    try {
+      const text = readFileSync(join(dir, COVER.file), "utf8");
+      brokenBlock = !!coverBlock(text, COVER.root) || repeatedKeys(text).length > 0;
+    } catch {}
+    if (!brokenBlock) {
+      const legacy = readCover(dir, { ...COVER, noMigrate: true });
+      if (legacy && "realm" in legacy) {
+        prev = { ...prev, graph: legacy.realm, agent_role: legacy.karta };
+      }
+    }
+  }
   const merged: FolderBindingData = {};
   for (const k of BINDING_FIELDS) {
     const val = given[k] ?? prev[k];

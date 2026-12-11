@@ -138,7 +138,7 @@ export function which(cmd: string, cwd: string): string | null {
 /** The address is a graph server: a production one or the one this machine's bridge looks at. */
 export function graphServer(url: string): boolean {
   const norm = (u: string) => u.trim().replace(/\/+$/, "").toLowerCase();
-  return isProductionServer(url) || norm(url) === norm(CFG.serverUrl);
+  return isProductionServer(url) || (!!CFG.serverUrl && norm(url) === norm(CFG.serverUrl));
 }
 
 /** Bridge servers the subagent inherits from its caller: their tools must go into disallowedTools. */
