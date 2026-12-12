@@ -22,6 +22,7 @@ interface HookInput {
   hook_event_name?: unknown;
   source?: unknown;
   cwd?: unknown;
+  prompt?: unknown;
   tool_name?: unknown;
   tool_input?: Record<string, unknown>;
   tool_response?: unknown;
@@ -48,10 +49,18 @@ function printed(r: unknown): { output: string; exit: number | null } {
 
 function inferEvent(input: HookInput): SeamLifecycleHookRequest["event"] {
   const raw = typeof input.hook_event_name === "string" ? input.hook_event_name : "";
-  if (raw === "PreToolUse" || raw === "SessionStart" || raw === "PostToolUse" || raw === "Stop")
+  if (
+    raw === "PreToolUse" ||
+    raw === "SessionStart" ||
+    raw === "UserPromptSubmit" ||
+    raw === "PostToolUse" ||
+    raw === "Stop" ||
+    raw === "SessionEnd"
+  )
     return raw;
   const tool = String(input.tool_name ?? "");
-  return tool === "AskUserQuestion" || /^(?:Write|Edit|MultiEdit|NotebookEdit)$/.test(tool)
+  return tool === "AskUserQuestion" ||
+    /^(?:Write|Edit|MultiEdit|NotebookEdit|Skill|Read|Bash|Grep|Glob)$/.test(tool)
     ? "PreToolUse"
     : "SessionStart";
 }
@@ -81,6 +90,7 @@ async function main(): Promise<void> {
       cwd: dir,
       source,
       ...(lang ? { lang } : {}),
+      ...(typeof input.prompt === "string" ? { user_prompt: input.prompt } : {}),
       ...(typeof input.tool_name === "string" ? { tool_name: input.tool_name } : {}),
       ...(input.tool_input && typeof input.tool_input === "object"
         ? { tool_input: input.tool_input }

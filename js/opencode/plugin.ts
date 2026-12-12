@@ -83,13 +83,15 @@ async function setup(ctx: Context): Promise<() => Promise<void>> {
     overflow: (s, n) => say(W.pulseOverflow(s, n), "warning"),
   });
   // The session rituals by the repository's cover: start word, memory guard, push and merge (rites.ts).
-  const rites = createRites(ctx);
+  const rites = createRites(ctx, authDir);
   // A frame's turn that left its word in the console is woken once (turnend.ts, #9342) — unless
   // the cover's rituals field leaves `turn` out.
   const turns = createTurnEnds(ctx, {
     skip: (s) => parents.has(s) || (roots.has(s) && roots.get(s) !== s) || closed(s),
     on: (s) => rites.turnOn(s),
     say: (text) => say(text, "warning"),
+    onHumanPrompt: (s, text, prev) => void rites.memorySync(s, "user_word", text, prev),
+    onSessionEnd: (s, user, asst) => void rites.memorySync(s, "session_end", user, asst),
   });
   try {
     // The owner's stop goes by seats (#7440): every instance of the process takes its children's seats down.
@@ -347,6 +349,7 @@ async function setup(ctx: Context): Promise<() => Promise<void>> {
   // `still` — the end still stands when the last usage snapshot is answered: an archived session
   // taken out of the archive meanwhile is live again (archive.ts revives it), its end is dropped.
   function ended(id: string, event: EndEvent, still = () => true): void {
+    turns.flushEnd(id);
     for (const x of [hookContext, spawnStarts, commands, pulse, turns, compaction, rootSeats])
       x.forget(id);
     for (const x of [onboard, rites]) x.forget(id);

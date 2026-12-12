@@ -13,10 +13,12 @@ import {
   tool,
   TOOL_PREFIX,
 } from "../delivery/index.ts";
+import { devOracleCapabilities } from "../shared/dev-oracle.ts";
 import { setServerLang } from "../shared/lang.ts";
-import { envOf, scoped } from "../shared/scope.ts";
+import { envOf, scoped, sessionCwd } from "../shared/scope.ts";
 import { selectedServer, serverChoicePath } from "../shared/server-choice.ts";
 import { BUILD } from "./build.ts";
+import { parseCapabilities } from "./capabilities.ts";
 import { log } from "./streams.ts";
 import { type Config } from "./types.ts";
 
@@ -111,15 +113,35 @@ export function readArgs(argv: string[]): Config {
     // and stand as a full seat with a hold record.
     satellite: false,
     tools: null,
+    capabilities: null,
   };
+  const envCaps = envOf(envName("BRIDGE_CAPABILITIES"))?.trim();
+  if (envCaps) {
+    const parsed = parseCapabilities(envCaps);
+    if (!parsed)
+      throw new ArgsError(
+        `invalid ${envName("BRIDGE_CAPABILITIES")}: ${envCaps} (expected oracle, graph, case, settings)`,
+        2,
+      );
+    cfg.capabilities = parsed;
+  }
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (["--timeout", "--tools", "--auth-dir", "--client-name"].includes(a)) {
+    if (["--timeout", "--tools", "--capabilities", "--auth-dir", "--client-name"].includes(a)) {
       const value = argv[i + 1];
       if (!value || value.startsWith("--")) throw new ArgsError(`${a} needs a value`, 2);
     }
     if (a === "--timeout") cfg.timeoutMs = Number(argv[++i]);
-    else if (a === "--tools") {
+    else if (a === "--capabilities") {
+      const raw = argv[++i] ?? "";
+      const parsed = parseCapabilities(raw);
+      if (!parsed)
+        throw new ArgsError(
+          `--capabilities expects comma-separated groups from oracle, graph, case, settings (got ${raw})`,
+          2,
+        );
+      cfg.capabilities = parsed;
+    } else if (a === "--tools") {
       // Harness tool set (narrow.ts): comma-separated names, the tool prefix optional.
       const names = (argv[++i] ?? "")
         .split(",")
@@ -137,6 +159,10 @@ export function readArgs(argv: string[]): Config {
     else if (a === "--version") throw new ArgsError("--version", 0, BUILD + "\n");
     else if (!a.startsWith("--") && !cfg.serverUrl) cfg.serverUrl = a;
     else throw new ArgsError(`unknown argument: ${a}`, 2);
+  }
+  if (!cfg.capabilities && !cfg.satellite && !cfg.tools) {
+    const devCaps = devOracleCapabilities(sessionCwd(), cfg.authDir);
+    if (devCaps) cfg.capabilities = parseCapabilities(devCaps);
   }
   if (!cfg.serverUrl) {
     const selected = selectedServer(cfg.authDir);

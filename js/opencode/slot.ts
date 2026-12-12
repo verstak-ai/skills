@@ -18,6 +18,7 @@ export const REAP_MS = Number(process.env[envName("BRIDGE_REAP_MS")] || 60_000);
 
 /** One session's bridge. */
 export interface Slot extends KeptSlot, SatelliteSlot {
+  childArgs?: string[];
   /** The handshake passed — tools may be called. */
   ready: Promise<unknown>;
   /** The root session the bridge belongs to; null — not given to anyone yet. */

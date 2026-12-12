@@ -14,7 +14,7 @@ import { isAbsolute } from "node:path";
 import { tool } from "../delivery/index.ts";
 import { mcpSession } from "../shared/mcpsession.ts";
 import { nodeBody } from "./node-body.ts";
-import { readAccount, UUID } from "./orchestra-account.ts";
+import { accountId, readAccount, UUID } from "./orchestra-account.ts";
 import { parseClone } from "./orchestra-clone.ts";
 import { parseHarnesses } from "./orchestra-harnesses.ts";
 import type { Adapter, Launcher, Launchers } from "./orchestra-launcher-types.ts";
@@ -98,7 +98,7 @@ export async function readLaunchers(serverUrl: string, token: string): Promise<L
     await throughGate(serverUrl, () => s.open(), "open"); // every upstream initialize (#11375)
     const account = await readAccount(s);
     out.account = account.handle;
-    out.accountId = account.id;
+    out.accountId = account.id || (await accountId(serverUrl, token));
     const found = await s.call(tool("search"), {
       realm: "mind",
       q: "",

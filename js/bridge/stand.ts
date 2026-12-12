@@ -79,7 +79,7 @@ import { isDirectory } from "./standcwd.ts";
 import { besideHoldsMain, ledIn, refusedWord, releasePrior } from "./standmoves.ts";
 import { standTail } from "./standtail.ts";
 import { connectInMove, heldAddress, registerRefused, stopGuard } from "./standundo.ts";
-import { boardHeaders, guardStand, needRealmKarta, sw } from "./standwords.ts";
+import { boardHeaders, guardStand, needRealmKarta, standRealm, sw } from "./standwords.ts";
 import { busyLine, publishStatus, standStatusOnly, TAKE_PATH, TURNED_GUIDANCE } from "./status.ts";
 import { state } from "./transport.ts";
 import { type JsonRpcMessage } from "./types.ts";
@@ -110,7 +110,7 @@ async function standOnce(msg: JsonRpcMessage): Promise<JsonRpcMessage> {
   const auto = provisional.takesProvisional(msg);
   const stopsBefore = stopsNow(); // an owner's 4001 met by this call's own return ends it (#7439)
   const move = registerMove("returns", () => stoppedDuring(stopsBefore)); // its return's move begins here
-  let realm = typeof a.realm === "string" ? a.realm.trim() : "";
+  let realm = standRealm(msg);
   let karta = a.karta != null ? normKarta(a.karta) : "";
   const lines: string[] = [];
   let createdHere = false;

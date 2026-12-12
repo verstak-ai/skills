@@ -19,6 +19,7 @@ The door selects methods for reading, writing, designing and weaving through the
 | `assistant` | Bring the person's agenda and decisions together. |
 | `autonomous` | Work on a live channel through integration. |
 | `code-work` | Carry implementation work through its gates. |
+| `collab` | Coordinate cases, choice cards, peer assignments and shielded channel triage through `verstak_collab`. |
 | `collaborate` | Agree and hand work across boundaries. |
 | `design` | Project systems from goals and risks. |
 | `entry` | Orient, search and deepen in a realm. |
@@ -33,10 +34,12 @@ The door selects methods for reading, writing, designing and weaving through the
 | `lead` | Lead a case: set work by references, accept by a run, hand over, close with evidence. |
 | `minding` | Recall and record user facts in their personal graph. |
 | `onboarding` | Lead a person with no working graph to working on their own, one step at a time; attach a working folder by `.verstak.yaml`. |
+| `oracle` | Query and record graph knowledge, personal memory and reality rules through three-part `verstak_oracle` calls in narrow mode. |
 | `product-roadmap` | Derive product directions from verified ground and GitHub issues. |
 | `reality-audit` | Exercise acceptance falsifiers against the canonical deliverable. |
 | `reconcile` | Compare code and graph in both directions. |
 | `weaving` | Complete an existing graph's semantics. |
+| `work` | Run the main agent's narrow-mode task, verification, post-merge closure and watch loop over `verstak_oracle` and `verstak_collab`. |
 | `writing` | Write typed nodes, modes and meaningful edges. |
 
 ## Install

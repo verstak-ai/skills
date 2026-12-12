@@ -6,7 +6,14 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-import { PRODUCT, ROLES, type RoleSpec, SUB_ENTRY_PREFIX } from "../delivery/index.ts";
+import {
+  PRODUCT,
+  ROLES,
+  type RoleSpec,
+  SUB_ENTRY_PREFIX,
+  tool,
+  TOOL_PREFIX,
+} from "../delivery/index.ts";
 import { type Lang, lang } from "../shared/lang.ts";
 import { type Outcome } from "./preparehooks.ts";
 import { readyEntry } from "./satform.ts";
@@ -20,7 +27,7 @@ export function renderClaudeRole(role: RoleSpec, l: Lang, disallowed: string[]):
     "---",
     `name: ${role.name}`,
     `description: ${JSON.stringify(role.description[l])}`,
-    readyEntry(entryName, disallowed),
+    readyEntry(entryName, disallowed, role.tail ? [...role.tail] : []),
     "---",
     "",
     ROLE_MARK(),
@@ -34,6 +41,14 @@ export function renderOpencodeRole(role: RoleSpec, l: Lang): string {
     "---",
     `description: ${JSON.stringify(role.description[l])}`,
     "mode: subagent",
+    ...(role.tail?.includes("--capabilities") && role.tail.includes("oracle")
+      ? [
+          "tools:",
+          `  "${TOOL_PREFIX}*": false`,
+          `  ${tool("oracle")}: true`,
+          `  ${tool("stand")}: true`,
+        ]
+      : []),
     "---",
     "",
     ROLE_MARK(),

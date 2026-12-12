@@ -16,6 +16,12 @@ import { type JsonRpcMessage } from "./types.ts";
 
 const LIST_CHANGED = "notifications/tools/list_changed";
 
+export interface CachedToolSchema {
+  name: string;
+  description?: string;
+  inputSchema?: Record<string, unknown>;
+}
+
 const T = scoped(() => ({
   served: null as string | null, // each harness session has its own list
   told: false, // list_changed said, and the harness has not reread yet
@@ -24,19 +30,36 @@ const T = scoped(() => ({
   heldBack: new WeakSet<JsonRpcMessage>(), // …in whose answer the server said list_changed
   live: new WeakSet<JsonRpcMessage>(), // …answered to the harness with the server's live list
   actions: new Set<string>(), // known schemas in this session, never a process-wide help list
+  schemas: new Map<string, CachedToolSchema>(), // upstream tool schemas before narrowing
 }));
 
 /** An already received list (live or cached), before narrowing; later pages add to it. */
 export function noteToolSchemas(result: unknown, append = false): void {
-  const tools = (result as { tools?: { name?: unknown; inputSchema?: unknown }[] } | null)?.tools;
+  const tools = (
+    result as {
+      tools?: { name?: unknown; description?: unknown; inputSchema?: unknown }[];
+    } | null
+  )?.tools;
   if (!Array.isArray(tools)) return;
-  if (!append) T.actions.clear();
+  if (!append) {
+    T.actions.clear();
+    T.schemas.clear();
+  }
   for (const t of tools) {
     if (typeof t?.name !== "string") continue;
     if (declaresAction(t.inputSchema)) T.actions.add(t.name);
     else T.actions.delete(t.name);
+    T.schemas.set(t.name, {
+      name: t.name,
+      ...(typeof t.description === "string" ? { description: t.description } : {}),
+      ...(t.inputSchema && typeof t.inputSchema === "object"
+        ? { inputSchema: t.inputSchema as Record<string, unknown> }
+        : {}),
+    });
   }
 }
+
+export const upstreamToolSchemas = (): Map<string, CachedToolSchema> => T.schemas;
 
 export const toolDeclaresAction = (name: string): boolean => T.actions.has(name);
 

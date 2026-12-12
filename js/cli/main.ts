@@ -6,9 +6,11 @@ import { parseArgs } from "../bridge/config.ts";
 import { daemonMain } from "../bridge/daemon.ts";
 import { runExecPrepare } from "../bridge/exec-prepare.ts";
 import { bridgeMain } from "../bridge/main.ts";
+import { runMemorySyncCli } from "../bridge/memory-sync.ts";
 import { versionLines } from "../bridge/probe.ts";
 import { reexec, syncHome, updatesDisabled } from "../bridge/update.ts";
 import { CLI, type CliWords, envName } from "../delivery/index.ts";
+import { devOracleCapabilities, setDevOracleMode } from "../shared/dev-oracle.ts";
 import { words } from "../shared/lang.ts";
 import { parseWatchdogArgs } from "../watchdog/client.ts";
 import { runWatchdogCodex } from "../watchdog/codex.ts";
@@ -54,6 +56,8 @@ const longLived =
       "prepare",
       "exec-prepare",
       "codex-hook",
+      "memory-sync",
+      "dev-oracle",
       "update",
       "use",
       "check-rituals",
@@ -99,6 +103,20 @@ function dispatch(): void {
     case "codex-hook":
       void runCodexHook(rest);
       break;
+    case "memory-sync":
+      void runMemorySyncCli(rest);
+      break;
+    case "dev-oracle": {
+      const global = rest.includes("--global");
+      const modeArg = rest.find((a) => !a.startsWith("--"))?.toLowerCase() ?? "status";
+      if (modeArg === "on" || modeArg === "off" || modeArg === "collab" || modeArg === "command") {
+        const res = setDevOracleMode(modeArg, { dir: process.cwd(), global });
+        process.stdout.write(`${res}\n`);
+      } else {
+        process.stdout.write(`${devOracleCapabilities(process.cwd()) ?? "off"}\n`);
+      }
+      break;
+    }
     case "watchdog":
       runWatchdog(rest);
       break;

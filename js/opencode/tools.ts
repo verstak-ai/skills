@@ -1,6 +1,14 @@
 // The "tools" half: a bridge per session, server tools under their own names (#4283).
 // The cached list and status do not wait for sign-in; ctx.tool.reload replaces the list in the background.
-import { LOGGERS, method, OPENCODE, PLUGIN, SPAWNED_FOR_ENV } from "../delivery/index.ts";
+import { oracleTool } from "../bridge/oracle-tool.ts";
+import {
+  LOGGERS,
+  method,
+  OPENCODE,
+  PLUGIN,
+  SPAWNED_FOR_ENV,
+  tool as toolName,
+} from "../delivery/index.ts";
 import { Bridge, toParameters } from "../shared/bridge-client.ts";
 import { words } from "../shared/lang.ts";
 import { createAdopt } from "./adopt.ts";
@@ -22,6 +30,7 @@ import { createLogin } from "./login.ts";
 import { takeLostMarker } from "./marker.ts";
 import { createModels } from "./models.ts";
 import { createMoves } from "./moves.ts";
+import { resolveOracleExecution } from "./oracle-guard.ts";
 import type { Context } from "./plugin.ts";
 import { type EndEvent, type PutDown } from "./putdown.ts";
 import { startReaper } from "./reaper.ts";
@@ -41,7 +50,6 @@ export type Say = (text: string, level: "info" | "warning" | "error") => void;
 /* eslint-disable @typescript-eslint/no-explicit-any -- bridge answers come without a schema */
 
 export type { Slot } from "./slot.ts";
-
 export async function setupTools(
   ctx: Context,
   say: Say,
@@ -65,16 +73,13 @@ export async function setupTools(
   const builds = buildsLine(path, import.meta.url);
   const hostEnv = await hostEnvOf(ctx); // OpenCode's version and the set's root — once per plugin
   await wireNotes(ctx); // the plugin's own words ride the next tool reply (replynotes.ts)
-
   const slots = new OwnedSlots(); // a dropped root's slot takes its reservation along (reserve.ts)
   const unasked = new WeakSet<Slot>(); // a root's slot that has not asked for its seat from disk yet
   let spare: Slot | null = null;
   let stopped = false;
-
   // The human in the browser — one sign-in for all the plugin's bridges (login.ts).
   const login = createLogin(say);
   const { shake, readyFor } = slotReady<Slot>(login);
-
   function spawn(args: string[] = []): Slot {
     const slot: Slot = {
       bridge: null as unknown as Bridge,
@@ -132,7 +137,6 @@ export async function setupTools(
     shake(slot);
     return slot;
   }
-
   const mv = createMoves(ctx, say);
   const { home, directoryOf, canReturn } = mv;
   const relay = mv.relay(onChannel, say);
@@ -212,7 +216,6 @@ export async function setupTools(
     const own = (r: Reservation) => slotOf(sessionID, root, touch, r);
     return holder.rootSlot(root, slots, home, own, touch).then((s) => (seats.guard(sessionID), s));
   }
-
   async function slotOf(sessionID: string, root: string, touch: boolean, r: Reservation | null) {
     // A child that stood as its own satellite goes by its own bridge (#5154); the root's is read-only to it (#6550 item 2).
     if (root !== sessionID && !slots.has(sessionID)) {
@@ -261,30 +264,28 @@ export async function setupTools(
     if (touch) slot.lastCall = Date.now();
     return slot;
   }
-
   // A silent session's bridge without a standing does not live forever: `opencode run` breeds sessions (reaper.ts).
   const reap = startReaper(
     slots,
     { get: () => spare, set: (s) => (spare = s) },
     () => state.serverSeen,
   );
-
   const state = {
     listed: readCache() ?? ([] as any[]),
     source: W.fromCache(),
     askedAt: 0, // when the catalog's list was asked (bridge-io.ts applyList)
     serverSeen: false,
   };
-
   const [reload, live] = [() => ctx.tool.reload(), () => !stopped];
   // Relisting and this instance's one publish queue (relist.ts, #12111).
   const relists = createRelist({ slots, spare: () => spare, rootOf, state, reload, say, live });
   const statusText = (): string =>
     statusLines(path, builds, login, state, slots.size, spare ? 1 : 0);
-
   await ctx.tool.transform((editor) => {
     editor.add(statusTool(statusText));
-    for (const t of state.listed) {
+    const has = (k: string) => state.listed.some((t) => t.name === toolName(k));
+    const listed = has("collab") && !has("oracle") ? [...state.listed, oracleTool()] : state.listed;
+    for (const t of listed) {
       const name = String(t.name);
       const asks = declaresAction(t.inputSchema); // "?" is help only for a tool with action
       editor.add({
@@ -319,7 +320,22 @@ export async function setupTools(
             if (word) return { content: word };
             await children.settled(String(tool.sessionID)); // a marker's child: its slot is still coming up
             runEnds.guard(String(tool.sessionID), name, input ?? {}, asks); // not through the root's bridge (#6361)
-            const slot = await slotFor(String(tool.sessionID));
+            const initial = await slotFor(String(tool.sessionID));
+            const root = await rootOf(caller);
+            const resolved = await resolveOracleExecution({
+              root,
+              caller,
+              agent: String(tool.agent ?? ""),
+              name,
+              slot: initial,
+              rootSlot: slots.get(root),
+              rootDir: async () => slots.get(root)?.dir ?? (await directoryOf(root)),
+              auth: authDir(),
+              hasOracleListed: has("oracle"),
+              children,
+            });
+            if (resolved.refusal) return { content: resolved.refusal };
+            const slot = resolved.slot;
             // A child through the root's bridge only reads; it stands by its own satellite in callThrough (#6550 item 2).
             if (slot.session !== caller && !standsBy(name, input ?? {})) {
               const no = childWriteRefusal(slot.place?.name ?? null, name, input ?? {}, asks);
@@ -338,10 +354,8 @@ export async function setupTools(
       });
     }
   });
-
   /** The slot's handshake raced against the sign-in: the call does not wait for the human, the address is the answer. */
   const awaitReady = (slot: Slot): Promise<void> => login.race(() => readyFor(slot));
-
   /** One tool call through the slot's bridge. */
   async function callThrough(
     slot: Slot,
@@ -406,7 +420,6 @@ export async function setupTools(
   }
   const cold = !state.listed.length;
   if (!cold) say(W.cached(state.listed.length), "info");
-
   let missed = false;
   const firstListed = listInBackground({
     spawn,
@@ -418,9 +431,7 @@ export async function setupTools(
     say,
     missed: () => (missed = true),
   });
-
   if (lost) void keeper.resumeLost(lost.entries, lost.wordFor); // each one — about its own seats
-
   // The launch line with a case (launch.ts): the same call as execute, with its busy count.
   const launcher = createLauncher<Slot>({
     rootOf,
@@ -432,17 +443,14 @@ export async function setupTools(
     call: (slot, name, args, sessionID) =>
       inSlot(slot, async () => (await callThrough(slot, name, args, sessionID, true)).content),
   });
-
   function forget(session: string, word: PutDown | null = null, event?: EndEvent): void {
     runEnds.clear(session); // a deleted session takes its run-end mark along
     launcher.forget(session);
     keeper.forget(session);
     seats.forget(session, word, event);
   }
-
   // No cached list: the first prompt would get no graph tools without the server's (firstlist.ts).
   if (cold) await waitListed(firstListed, () => login.pending || missed);
-
   return {
     launch: launcher.launch,
     ...seats.half,

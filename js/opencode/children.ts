@@ -39,19 +39,30 @@ export interface ChildDoors {
 
 export function createChildren(d: ChildDoors) {
   const coming = new Map<string, Promise<unknown>>(); // marker children whose slot is still coming up
+  const narrowing = new Map<string, Promise<Slot>>();
   /**
    * A child session's bridge for its own standing — one per session: a live one is returned,
    * a dead one replaced with its seat memory; get→set is synchronous, so two standing calls of
    * one batch take one bridge. back — a previous instance's marker record: memory from it, a silent return.
    */
-  function childSlot(sessionID: string, parent?: Slot | null, back?: LostEntry): Slot {
+  function childSlot(
+    sessionID: string,
+    parent?: Slot | null,
+    back?: LostEntry,
+    extraArgs: string[] = [],
+  ): Slot {
     const have = d.slots.get(sessionID);
     if (have && !have.bridge.failure) return have;
     const was =
       have ?? (back && { satelliteOf: back.of, dir: back.dir, key: back.key, stood: true });
     // The root holds a seat — the child's bridge is its satellite (satellite.ts).
     const of = was?.satelliteOf ?? parent?.place ?? null;
-    const own = d.spawn(of ? ["--satellite"] : []);
+    const args =
+      have?.childArgs ?? (back?.capabilities ? ["--capabilities", back.capabilities] : extraArgs);
+    const own = d.spawn([...(of || args.length ? ["--satellite"] : []), ...args]);
+    own.childArgs = args;
+    const capsIndex = args.indexOf("--capabilities");
+    own.capabilities = capsIndex >= 0 ? args[capsIndex + 1] : undefined;
     own.satelliteOf = of;
     own.session = sessionID;
     own.child = true;
@@ -63,6 +74,60 @@ export function createChildren(d: ChildDoors) {
       own.resume = d.keeper
         .resume(own, sessionID, !!back, back ? BACK_MS : undefined)
         .finally(() => (own.resume = null));
+    return own;
+  }
+
+  async function narrowOracle(sessionID: string, parent?: Slot | null): Promise<Slot> {
+    const pending = narrowing.get(sessionID);
+    if (pending) return pending;
+    const transition = doNarrowOracle(sessionID, parent);
+    narrowing.set(sessionID, transition);
+    try {
+      return await transition;
+    } finally {
+      narrowing.delete(sessionID);
+    }
+  }
+
+  async function doNarrowOracle(sessionID: string, parent?: Slot | null): Promise<Slot> {
+    const have = d.slots.get(sessionID);
+    if (!have || have.bridge.failure)
+      return childSlot(sessionID, parent, undefined, ["--capabilities", "oracle"]);
+    if (have.capabilities === "oracle") return have;
+    const deadline = Date.now() + 5_000;
+    while (have.busy > 0 && Date.now() < deadline) await sleep(20);
+    if (have.busy > 0) throw new Error("Cannot narrow a busy child bridge");
+    const was = {
+      satelliteOf: have.satelliteOf ?? parent?.place ?? null,
+      dir: have.dir,
+      key: have.key,
+      stood: have.stood,
+      place: have.place,
+    };
+    if (have.holding && have.key)
+      await have.bridge
+        .request(method("suspend"), {}, { timeoutMs: PAUSE_MS, service: true })
+        .catch(() => {});
+    have.ownStop = true;
+    have.bridge.stop();
+    d.slots.delete(sessionID);
+    const own = childSlot(
+      sessionID,
+      parent,
+      was.key
+        ? {
+            session: sessionID,
+            dir: was.dir,
+            key: was.key,
+            child: true,
+            of: was.satelliteOf,
+            capabilities: "oracle",
+          }
+        : undefined,
+      ["--capabilities", "oracle"],
+    );
+    own.stood = was.stood;
+    own.place = was.place;
     return own;
   }
 
@@ -126,8 +191,9 @@ export function createChildren(d: ChildDoors) {
   /** A marker child's slot is coming up — wait for it (errors are not here). */
   const settled = async (session: string): Promise<unknown> => {
     await handedOver(session); // the child's satellite is still on its way from the previous folder (handoff.ts)
+    await narrowing.get(session)?.catch(() => {});
     return coming.get(session)?.catch(() => {});
   };
 
-  return { childSlot, back, pause, settled };
+  return { childSlot, narrowOracle, back, pause, settled };
 }

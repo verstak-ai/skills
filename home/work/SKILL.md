@@ -1,0 +1,77 @@
+---
+name: work
+slash: true
+description: "Only for sessions where verstak_oracle replaces raw graph tools (do not load in ordinary sessions): the main agent's full task and watch loop — start, post-compaction recovery, isolated worktree, red-before-code, subagents, terminal reality ladder, five-step post-merge closure, and watch tacts through the oracle and case secretary. Triggers: 'work loop via the oracle', 'watch via verstak_oracle', 'code in narrow mode', narrow work loop, mediated watch."
+---
+
+# work — main-agent task and watch loop in narrow mediator mode
+
+> **Mode condition:** use this method **only** in sessions where `verstak_oracle` replaces the raw graph read and write tools (with `verstak_collab` or `verstak_case` for cases, and `verstak_stand` for taking a seat). If `verstak_oracle` is not in your tool list, follow `verstak`, **code-work**, and **autonomous**.
+
+This method runs the complete engineering, product, and watch loop of a narrow main session over **oracle** (graph knowledge, personal memory, reality rules, and tool feedback) and **collab** (cases, cards, and shielded channel listening), without loading raw ontological or case-ledger references.
+
+## 1. Session start and two-step post-compaction recovery
+
+1. **Binding and seat.** Read `.verstak.yaml` (`graph`, `holon`, `agent_role`). Before your first graph write, case move, or watch round, call `verstak_stand(realm=..., karta=..., model=...)` once per session:
+   - the bridge registers your seat (under case-secretary protection when `verstak_collab` is open) and returns the **human's personal rules and ways** (`mind`, `agents` and `ways` slices) alongside **graph engineering standards** (precedence: explicit repository rules and linters → graph standards → personal preferences);
+   - if `verstak_stand` prints a background watchdog command for your harness (Claude Code, Antigravity `agy`), launch it in the background; never run `sleep` polling loops in your main turn — they deafen the session.
+2. **Orient before acting.** Start from the graph, not code guesses:
+   - ask `verstak_oracle` for the subject area map, prior decisions, rejected paths, affected neighbors, and active reality-verification rules;
+   - check active cases, assignments, and open questions for your role via `verstak_collab` (or `verstak_case` when open directly).
+3. **Two-step recovery after context compaction.** A compaction summary is a pointer, never evidence:
+   - reload `verstak` and read **oracle** and **work** (plus **collab** when `verstak_collab` is open);
+   - lift the local post-compaction write gate with `verstak_stand(realm=..., context_restored=true)`, then immediately call regular `verstak_stand(realm=..., karta=..., name=...)` on your held seat **without `take`** so its answer restores the human's personal rules slice into context;
+   - re-verify load-bearing decision grounds via `verstak_oracle` and active cases via `verstak_collab` before your first edit.
+
+## 2. Before code: five questions, personal way check, live blocker probe, and red-before-code
+
+Hold five answers from `verstak_oracle` and the codebase before editing files:
+1. **Where the seam runs:** which surface changes and which neighboring areas or roles depend on it.
+2. **The "before → after" transition:** what concretely changes in behavior or state; if you cannot state it in one line, the task is not yet understood.
+3. **Failure cost:** what breaks if this is wrong, and how loudly.
+4. **Reversibility and sanction:** a branch, commit, or graph record rolls back cheaply; data resets, migrations, `--force`, public releases, and any action outside the repository require **prior human permission** (place a choice card via `verstak_collab` while proceeding with reversible independent work).
+5. **Project direction:** which goal or transformation of the area this work advances.
+
+Three mandatory moves before the first code edit:
+- **Check the human's personal way:** if `verstak_stand` (or a `verstak_oracle(realm="mind", ...)` check) surfaced a step-by-step way for this kind of task, show the steps where only the human reads them — *"you usually do this as: 1, 2, 3 — shall I follow that?"* (repository rules outrank personal ways).
+- **Probe any claimed blocker live:** never call work "blocked" from an older note without one live probe; if the blocker holds, place a wait on the responsible neighbor via `verstak_collab`.
+- **Mark transitions in the graph and see red before code:**
+  - record planned transitions and surfaced risks via `verstak_oracle` before editing code so neighbors see work in flight (keep the one-off task itself in its case via `verstak_collab`, never as a task node);
+  - for any promised behavior (bug fix or feature), name an executable falsifier **before writing code** and watch it fail red on the old build (or explicitly record why no red state existed).
+
+## 3. Worktree, iteration, subagents, and consequence-based review triage
+
+- **Dedicated worktree per batch:** from a fresh `git fetch origin main`, create an isolated branch and worktree `.worktrees/<branch>`; carry one coherent batch in one branch and one PR. Iterate only affected module checks while editing, and run the full repository gate (`make check` or the gate in `AGENTS.md`) once on the merge candidate.
+- **Delegate volume to subagents, keeping decisions and acceptance yourself:**
+  - **`worker`** — volume code, builds, or background waiting on slow CI/rollouts; when the errand writes to a case, open a child case via `verstak_collab` and start the brief with `verstak <graph> <role> case #N`, target nodes, and positive plus negative verification probes;
+  - **`oracle-architect`** (on a strong harness model, with its `--satellite --capabilities oracle` bridge) — cross-holon design, affected-neighbor wavefront checks, and heavy two-way code-to-graph reconciliation at the end of a large wave (never delegate owner-will acts; check its synthesis and updated nodes via `verstak_oracle`);
+  - **`reviewer`** — one cold review of the finished batch against the branch diff and touched nodes;
+  - **`verifier`** — independent cold reality acceptance on the canonical carrier (never self-accept your own non-trivial behavioral claims).
+- **Self-review and consequence-based review triage before merge:**
+  - before opening or updating a PR, read `git diff origin/main...HEAD` yourself (dead pointers, tool-surface drift, fragile error handling, edits outside scope, files growing past `150` lines);
+  - triage every review finding **by its real-world consequence**, not its severity label: a defect in what a person sees or production data corruption is fixed and verified **before merge**; a narrow edge window with no user-visible harm may be recorded as a bounded risk via `verstak_oracle`; a stylistic preference without a defect holds no merge (record via `verstak_oracle` if worth keeping).
+
+## 4. Terminal reality ladder
+
+Before saying "done", "works", or "verified", climb four rungs (full protocol: **reality-audit**):
+
+1. **Freeze load-bearing claims** by contract precedence: latest owner correction → accepted specification → public API / schema / tests → doer's paraphrase (a paraphrase is never the contract).
+2. **Name each claim's canonical carrier and falsifier:** query `verstak_oracle` for the area's reality-verification rules (and `REALITY.md` where kept); cover boundary equivalence classes (`empty`, `missing`, `malformed`, both sides of thresholds). Record any new verification way via `verstak_oracle`.
+3. **Run the ladder, stopping at the first failure:** build or deploy the canonical shipped artifact first (scratch builds and mocks cap at `provisional`), then exercise the changed public path, the exact prior falsifier, and affected regressions. Any non-zero exit code is not `verified`, even on mixed green output; any edit after building requires re-running the tail. **For deployed services with background loops** (delivery queues, workers, timers), always inspect post-startup background-pass logs to confirm the loop actually ticks without errors.
+4. **One honest verdict per claim:** `verified` (always naming the observation ceiling), `provisional`, `contradicted`, or `blocked` (quoting the blocker verbatim). Pass the executed run, cold `verifier` verdict, and ceiling into `verstak_oracle`'s `provenance`.
+
+## 5. Five-step post-merge closure and watch cycle
+
+**A push or open PR shipped nothing** — graph states describe what `main` and live carriers actually carry. Immediately after merge (and rollout, when in scope), run all five closure steps:
+
+1. **Reconcile code and graph via `verstak_oracle`** (assisted by `oracle-architect` on large batches): update touched transitions, advance statuses only as far as witnessed on carriers, close answered questions, and ensure rejected branches are recorded.
+2. **Deliver and tidy cases via `verstak_collab`:** record the outcome line naming carrier and observation ceiling, propose closing cases you led, and leave every case where no move of yours is awaited.
+3. **Clean up only your own machine traces:** remove your worktree (`git worktree remove`) and merged branch (`git branch -D` after confirming `MERGED` and matching head), and delete your own named temp/scratch files. **Strict ban:** never touch orchestrator worktrees `.worktrees/orchestra-*` (sibling agents live there!) and never run unfiltered `docker system/image/volume prune` or `git clean` outside your own tree.
+4. **Tool and method reflection:** if a method, tool description, or mediator slipped or misstated the surface, record a reproducible five-part counterexample via `verstak_oracle` per **oracle** §5 (zero entries on a smooth run is normal).
+5. **Report in the human's domain language:** concise summary citing node/case refs, branch/PR, and walked relations, free of wire jargon.
+
+### Watch tacts under `verstak_collab`
+
+When standing watch on a live channel shielded by `verstak_collab`:
+- **Urgent signal (`steer` from the secretary, direct human word, blocking peer answer or divergence, CI or live failure)** switches immediately into a **work tact**: restate uptake via `verstak_collab`, mark intent via `verstak_oracle`, and drive to a verified outcome — a signaled turn never ends as a plan without action.
+- **Quiet duty tact (attention wake or non-urgent digest)** spends **at most one bounded quality step** on the first non-empty rung: (1) open answers or lines in your cases via `verstak_collab` → (2) graph lag behind code via `verstak_oracle` → (3) health of live carriers in your area → (4) recording a deferred tool counterexample. If all four are clean, re-arm channel listening and stay silent — never post "nothing changed" status noise.

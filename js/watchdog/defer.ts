@@ -8,7 +8,8 @@
 import { envName } from "../delivery/index.ts";
 import { askFromPerson } from "../shared/asks.ts";
 import { classifyOrigin, type Frame } from "../shared/channel.ts";
-import { deferredMine } from "../shared/room-kinds.ts";
+import { deferredDirect, deferredMine, digestSender } from "../shared/room-kinds.ts";
+import { deliveryKeys } from "../shared/seen.ts";
 
 /** The window; the variable is the bridge's batch seam (roomstack.ts), not a human knob. */
 export const DEFER_MS = Number(process.env[envName("BRIDGE_ROOM_BATCH_MS")]) || 60_000;
@@ -16,6 +17,7 @@ export const DEFER_MS = Number(process.env[envName("BRIDGE_ROOM_BATCH_MS")]) || 
 export interface Carrier {
   frame: Frame;
   raw: string;
+  supersededKeys?: string[];
 }
 
 /** Waits out the turn: deferred to the seat, and not a human's word, which goes now (#6081). */
@@ -36,6 +38,15 @@ export class DeferHold {
   hold(c: Carrier): boolean {
     const id = c.frame.id;
     if (typeof id === "string" && this.held.some((h) => h.frame.id === id)) return false;
+    if (deferredDirect(c.frame)) {
+      const i = this.held.findIndex(
+        (h) => deferredDirect(h.frame) && digestSender(h.frame) === digestSender(c.frame),
+      );
+      if (i !== -1) {
+        const old = this.held.splice(i, 1)[0];
+        c.supersededKeys = [...(old.supersededKeys ?? []), ...deliveryKeys(old.frame)];
+      }
+    }
     this.held.push(c);
     this.timer ??= setTimeout(() => this.flush(this.take()), DEFER_MS);
     return true;

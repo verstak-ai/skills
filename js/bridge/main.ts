@@ -32,7 +32,11 @@
 //                  bridge to the machine daemon, thin.ts), BRIDGE_NO_DAEMON=1 (the same)
 //
 // No dependencies. Node >= 22.
-import { envName } from "../delivery/index.ts";
+import { homedir } from "node:os";
+import { join } from "node:path";
+
+import { envName, HOME_DIR } from "../delivery/index.ts";
+import { devOracleCapabilities } from "../shared/dev-oracle.ts";
 import { BUILD } from "./build.ts";
 import { parseArgs } from "./config.ts";
 import { fullBridgeSigint, installCrashWords, startEngine } from "./engine.ts";
@@ -41,10 +45,27 @@ import { openSession } from "./session.ts";
 import { guardStream } from "./streams.ts";
 import { daemonWanted, thinMain } from "./thin.ts";
 
+function narrowMediatorInProcess(argv: string[]): boolean {
+  if (process.env[envName("BRIDGE_DAEMON")]?.trim() === "1") return false;
+  if (argv.includes("--satellite")) return false;
+  const authIdx = argv.indexOf("--auth-dir");
+  const authDir =
+    (authIdx >= 0 ? argv[authIdx + 1] : undefined) ||
+    process.env[envName("BRIDGE_AUTH_DIR")] ||
+    join(homedir(), HOME_DIR);
+  const idx = argv.indexOf("--capabilities");
+  const explicit = `${idx >= 0 ? (argv[idx + 1] ?? "") : ""},${process.env[envName("BRIDGE_CAPABILITIES")] ?? ""}`;
+  const raw =
+    explicit.replace(/^,+|,+$/g, "") || devOracleCapabilities(process.cwd(), authDir) || "";
+  return raw
+    .split(",")
+    .some((c) => ["oracle", "secretary", "collab"].includes(c.trim().toLowerCase()));
+}
+
 export function bridgeMain(argv: string[]): void {
   guardStream(process.stdout); // before the first write: a broken pipe is news, not a crash
   guardStream(process.stderr);
-  if (daemonWanted()) {
+  if (daemonWanted() && !narrowMediatorInProcess(argv)) {
     thinMain(argv);
     return;
   }

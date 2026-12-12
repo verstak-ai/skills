@@ -52,7 +52,14 @@ export function parseBindingYaml(text: string, rootKey: string = COVER.root): Ma
 
 export function mapToBindingData(map: Map<string, string>): FolderBindingData {
   const out: FolderBindingData = {};
-  for (const k of ["graph", "repository", "subpath", "holon", "agent_role"] as const) {
+  for (const k of [
+    "graph",
+    "repository",
+    "subpath",
+    "holon",
+    "agent_role",
+    "experimental",
+  ] as const) {
     const v = map.get(k)?.trim();
     if (v) out[k] = v;
   }
@@ -63,7 +70,15 @@ export function mapToBindingData(map: Map<string, string>): FolderBindingData {
 
 export function bindingDataToMap(data: FolderBindingData): Map<string, string> {
   const map = new Map<string, string>();
-  for (const k of ["graph", "repository", "subpath", "holon", "agent_role", "rituals"] as const) {
+  for (const k of [
+    "graph",
+    "repository",
+    "subpath",
+    "holon",
+    "agent_role",
+    "rituals",
+    "experimental",
+  ] as const) {
     if (data[k] !== undefined) map.set(k, data[k] as string);
   }
   return map;

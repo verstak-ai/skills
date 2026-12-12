@@ -124,6 +124,7 @@ export interface HelloStanding {
   karta_seq?: number;
   pending?: number;
   realm?: string;
+  secretary?: string | null;
   standing?: string;
   standing_id?: string;
 }

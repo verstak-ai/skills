@@ -4,6 +4,8 @@
 // the handle of the author's seat address. Own is a matching id; a handle decides only where an
 // id is missing on either side.
 import { tool } from "../delivery/index.ts";
+import { apiBase } from "../shared/api/door.ts";
+import { whoami } from "../shared/api/people.ts";
 import type { McpSession } from "../shared/mcpsession.ts";
 
 export interface Account {
@@ -31,6 +33,37 @@ export function accountOf(address: unknown): string | null {
 export async function readAccount(s: McpSession): Promise<Account> {
   const me = await s.call(tool("me"), { action: "whoami" });
   return accountOfWhoami(me);
+}
+
+const identity = new Map<string, Promise<string>>();
+const retryAfter = new Map<string, number>();
+
+/** Cache only a confirmed UUID for this server and token; failures leave whoami's handle intact. */
+export function accountId(serverUrl: string, token: string): Promise<string> {
+  const key = `${serverUrl}\n${token}`;
+  const existing = identity.get(key);
+  if (existing) return existing;
+  if ((retryAfter.get(key) ?? 0) > Date.now()) return Promise.resolve("");
+  const request = (async () => {
+    try {
+      const answer = await whoami(apiBase(serverUrl), {
+        headers: { authorization: `Bearer ${token}` },
+        signal: AbortSignal.timeout(5000),
+      });
+      const id = answer.ok ? await answer.json() : null;
+      return id && UUID.test(id) ? id.toLowerCase() : "";
+    } catch {
+      return "";
+    }
+  })();
+  identity.set(key, request);
+  void request.then((id) => {
+    if (!id && identity.get(key) === request) {
+      retryAfter.set(key, Date.now() + 10 * 60_000);
+      identity.delete(key);
+    }
+  });
+  return request;
 }
 
 /** The account a whoami text names; neither id nor handle — throws account_unknown. */

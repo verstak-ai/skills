@@ -6,11 +6,18 @@ import { backfillLocalOrigin } from "./binding.ts";
 import { repoContractWarning } from "./covercontract.ts";
 import { type Lang, wordsIn } from "./lang.ts";
 import { evaluateLifecycleCore, type LifecycleCoreDeps } from "./lifecycle-core.ts";
+import {
+  evaluateMediatorLifecycle,
+  isNarrowMediatorCaps,
+  resolveEffectiveCaps,
+} from "./mediator-lifecycle.ts";
+import { spawnDetachedMemorySync } from "./memory-hook-spawn.ts";
 import { inLocalMemory } from "./memorypath.ts";
 import { type HookHarness, repoRoot, repoSigns } from "./reposigns.ts";
 import { ritualCover } from "./ritualcover.ts";
 import type { SeamHookResponse, SeamLifecycleHookRequest } from "./seam.ts";
 import { seatByDir } from "./seatbydir.ts";
+import { resolveSessionCapabilities } from "./session-caps.ts";
 import { authDirFromEnv } from "./standings.ts";
 import { TURN_RITE } from "./turnend.ts";
 
@@ -47,6 +54,8 @@ function writePathsOf(toolName: string, input: Record<string, unknown> | undefin
 
 export interface LifecycleEvalDeps extends LifecycleCoreDeps {
   turnLost?: (transcriptPath: string) => boolean;
+  /** True inside the live daemon, which dispatches background memory sync itself (#12994). */
+  inDaemon?: boolean;
 }
 
 export function evaluateLifecycleHook(
@@ -60,16 +69,19 @@ export function evaluateLifecycleHook(
     ? (req.lang as Lang)
     : undefined;
 
-  const core = evaluateLifecycleCore(req, {
-    ...deps,
-    authDir,
-    onPush:
-      deps.onPush ??
-      ((d) => {
-        const top = repoRoot(d);
-        if (top) backfillLocalOrigin(top, authDir);
-      }),
-  });
+  const mediator = evaluateMediatorLifecycle(req, { ...deps, authDir }, reqLang);
+  const core =
+    mediator ??
+    evaluateLifecycleCore(req, {
+      ...deps,
+      authDir,
+      onPush:
+        deps.onPush ??
+        ((d) => {
+          const top = repoRoot(d);
+          if (top) backfillLocalOrigin(top, authDir);
+        }),
+    });
   if (core !== null) {
     if (req.event === "SessionStart" && (req.source || "startup") !== "compact") {
       const cover = ritualCover(dir, COVER, authDir);
@@ -108,6 +120,42 @@ export function evaluateLifecycleHook(
     }
     const { verdict } = repoSigns(dir, harness, REPO_SIGNS, COVER, authDir);
     return verdict === "aligned" || verdict === "partial" ? { messages: [W.bare()] } : {};
+  }
+
+  if (
+    !deps.inDaemon &&
+    isNarrowMediatorCaps(
+      resolveSessionCapabilities(
+        req.session_id?.trim() || req.conversation_id?.trim() || undefined,
+        () => resolveEffectiveCaps(req.capabilities, dir, authDir),
+        authDir,
+      ),
+    )
+  ) {
+    if (
+      req.event === "UserPromptSubmit" ||
+      (req.event === "PreInvocation" && req.transcript_path)
+    ) {
+      spawnDetachedMemorySync({
+        cwd: dir,
+        authDir,
+        trigger: "user_word",
+        ...(req.user_prompt ? { userPrompt: req.user_prompt } : {}),
+        ...(req.transcript_path ? { transcriptPath: req.transcript_path } : {}),
+      });
+    } else if (
+      (req.event === "Stop" || req.event === "SessionEnd") &&
+      !req.stop_hook_active &&
+      !req.continuation_active &&
+      req.transcript_path
+    ) {
+      spawnDetachedMemorySync({
+        cwd: dir,
+        authDir,
+        trigger: "session_end",
+        transcriptPath: req.transcript_path,
+      });
+    }
   }
 
   if (req.event === "Stop") {

@@ -6,6 +6,25 @@ export { DEFAULT_SERVER_URL } from "./config.ts";
 export { CONTEXT_DOOR, CONTEXT_GATE, type ContextGateWords } from "./context-gate.ts";
 export { CONTRACT_SUPPORT } from "./contract.ts";
 export { DEFAULT_LANG, type Lang, langOfServer, LANGS } from "./lang.ts";
+export {
+  ORACLE_AGENT_CAPSULES,
+  ORACLE_ATTENTIONS,
+  ORACLE_PROMPTS,
+  ORACLE_SKILL_SLICES,
+  type OracleAgentCapsule,
+  type OracleAttention,
+  type OraclePromptWords,
+  type OracleSkillSlice,
+  SECRETARY_PROMPTS,
+  type SecretaryPromptWords,
+} from "./mediator-prompts.ts";
+export {
+  extractCaseRefs,
+  ORACLE_PATTERNS,
+  resolveShowRefs,
+  sanitizeMediatorProse,
+  stripSurfaceRefs,
+} from "./oracle-surface.ts";
 export { BOARD_FORM, BOARD_HEADER } from "./patterns/board.ts";
 export { CASE_EXIT_CLOSED } from "./patterns/caseexit.ts";
 export { ACTION_LIST_RE, SEAT_GONE_RE, UNATTRIBUTED_RE } from "./patterns/channel.ts";
@@ -121,6 +140,12 @@ export {
 export { ONBOARD_START, type OnboardStartWords } from "./words/onboardstart.ts";
 export { OPENCODE, type OpencodeWords } from "./words/opencode.ts";
 export { OPENCODE_KEEP, type OpencodeKeepWords } from "./words/opencode-keep.ts";
+export {
+  ORACLE_WORDS,
+  type OraclePendulum,
+  type OracleStartAddr,
+  type OracleToolWords,
+} from "./words/oracle.ts";
 export { ORCHESTRA, type OrchestraWords } from "./words/orchestra.ts";
 export { OWNER, type OwnerWords } from "./words/owner.ts";
 export { PI, type PiWords } from "./words/pi.ts";
@@ -152,6 +177,7 @@ export { ROOT_SEAT, type RootSeatWords } from "./words/rootseat.ts";
 export { RUN_END, type RunEndWords } from "./words/runend.ts";
 export { SATELLITE, type SatelliteWords } from "./words/satellite.ts";
 export { SAT_PROBE, type SatProbeWords } from "./words/satprobe.ts";
+export { SECRETARY_WORDS, type SecretaryToolWords } from "./words/secretary.ts";
 export { type Kin, SEPARATE, type SeparateWords } from "./words/separate.ts";
 export { SESSION_CHANGE } from "./words/sessionchange.ts";
 export { SKILL_CATCHUP, type SkillCatchupWords } from "./words/skillcatchup.ts";

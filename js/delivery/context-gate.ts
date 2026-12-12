@@ -11,6 +11,8 @@ export const CONTEXT_DOOR = BRIDGE_SKILL;
 export interface ContextGateWords {
   /** A write refused while the recovery mark stands. */
   refused: string;
+  /** A call refused in narrow mediator mode while the recovery mark stands. */
+  narrowRefused: string;
   /** The explicit confirmation accepted. */
   confirmed: string;
   /** The description of verstak_stand's context_restored parameter. */
@@ -29,6 +31,10 @@ export const CONTEXT_GATE: Readonly<Record<Lang, ContextGateWords>> = {
       "Context may have been compacted (the context fill dropped by half or more). The write was not sent; reads stay available. " +
       "Reread the verstak skill and the role's methods, then confirm the reread explicitly: " +
       `${tool("stand")}(realm=<your graph>, context_restored=true). Then repeat the write.`,
+    narrowRefused:
+      "Context may have been compacted (the context fill dropped by half or more). The call was not sent. " +
+      "Load the verstak skill and read methods/oracle.md and methods/work.md, then retry. " +
+      `If loading is not observable, confirm the reread explicitly: ${tool("stand")}(realm=<your graph>, context_restored=true).`,
     confirmed:
       "The reread is confirmed for this seat and this recovery generation; writes are allowed again.",
     field:

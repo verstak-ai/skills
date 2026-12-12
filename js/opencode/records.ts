@@ -12,6 +12,7 @@ export interface LostEntry {
   dir: string | null;
   key: string | null;
   child?: boolean;
+  capabilities?: string;
   /** A record of the session's move to another folder (moves.ts), not of an instance stop. */
   moved?: boolean;
   of?: { realm: string; karta: string; name: string } | null;
@@ -38,6 +39,7 @@ export const entryOf = (e: LostEntry): LostEntry => ({
   ...(e.child
     ? {
         of: e.of ?? null,
+        ...(e.capabilities ? { capabilities: e.capabilities } : {}),
         ...(e.noted ? { noted: true } : {}),
         ...(e.name ? { name: e.name } : {}),
         ...(e.leaving ? { leaving: e.leaving } : {}),

@@ -21,13 +21,19 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const surface = JSON.parse(readFileSync(join(root, "fixtures/surface.json"), "utf8"));
 const tools = new Set(surface.tools);
 // Tools the delivery itself registers, not the server: the OpenCode plugin's
-// status tool. They never appear in a server snapshot.
-for (const t of ["verstak_bridge"]) tools.add(t);
+// status tool, plus the bridge's narrow-mode mediators (js/bridge/oracle-tool.ts,
+// js/bridge/secretary-tool.ts) synthesized under oracle/collab capabilities.
+for (const t of ["verstak_bridge", "verstak_oracle", "verstak_collab"]) tools.add(t);
 // Top-level argument names per tool, as the bridge lists them to a harness:
-// the server's schema plus the bridge's own tool (verstak_stand) and minus the
-// channel fields the bridge narrows away (the export applies the bridge's own layer).
-// The plugin's verstak_bridge takes none.
-const params = { verstak_bridge: [], ...surface.params };
+// the server's schema plus the bridge's own tools (verstak_stand, verstak_oracle,
+// verstak_collab) and minus the channel fields the bridge narrows away (the export
+// applies the bridge's own layer). The plugin's verstak_bridge takes none.
+const params = {
+  verstak_bridge: [],
+  verstak_oracle: ["provenance", "realm", "show_refs", "what", "why"],
+  verstak_collab: ["provenance", "realm", "room", "show_refs", "what", "why"],
+  ...surface.params,
+};
 
 // verstak_-prefixed tokens that are NOT tool names (credential/hook prefixes shown
 // in examples). Extend deliberately; every entry is a claim that the token is

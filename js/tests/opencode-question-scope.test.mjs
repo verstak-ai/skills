@@ -9,9 +9,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
-import { probeScope } from "../cli/ritualprobe.ts";
 import { envName, QUESTION_SCOPE } from "../delivery/index.ts";
 import { BUILT_PLUGIN } from "./built.mjs";
+
+// Warm Node's lazy undici globalDispatcher symbols before ritualprobe snapshots globalThis.
+let probeScopePromise;
+const loadProbeScope = () =>
+  (probeScopePromise ??= fetch("data:,")
+    .then(() => import("../cli/ritualprobe.ts"))
+    .then((m) => m.probeScope));
 
 const scratch = mkdtempSync(join(tmpdir(), "verstak-oc-question-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
@@ -42,6 +48,7 @@ test("OpenCode plugin: the question scope is ours, repo", () => {
 });
 
 test("OpenCode plugin: under our cover question is removed and refused, another action allowed", async () => {
+  const probeScope = await loadProbeScope();
   const own = dir("own", "---\nverstak:\n  graph: r7\n  holon: 12\n  agent_role: 34\n---\n# x\n");
   const q = (await probeScope(PLUGIN, own, foreign)).questions;
   assert.deepEqual(q, { removed: true, denied: true, caseAllowed: true });
@@ -53,6 +60,7 @@ for (const [kind, agents] of [
   ["another delivery's cover", "---\nother:\n  graph: r5\n---\n# x\n"],
 ])
   test(`OpenCode plugin: with ${kind} question and its permission are left alone`, async () => {
+    const probeScope = await loadProbeScope();
     const own = dir(kind.replace(/\W+/g, "-"), agents);
     const q = (await probeScope(PLUGIN, own, foreign)).questions;
     assert.deepEqual(q, { removed: false, denied: false, caseAllowed: true });

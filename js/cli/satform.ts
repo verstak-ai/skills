@@ -49,9 +49,11 @@ export function toolsTail(e: SatEntry): string[] {
         .split(/\s+/)
         .map((w) => w.replace(/^["']|["']$/g, ""))
     : e.args;
-  const at = words.indexOf("--tools");
-  const v = at >= 0 ? words[at + 1] : undefined;
-  return isToolList(v) ? ["--tools", v] : [];
+  return ["--tools", "--capabilities"].flatMap((flag) => {
+    const at = words.indexOf(flag);
+    const v = at >= 0 ? words[at + 1] : undefined;
+    return isToolList(v) ? [flag, v] : [];
+  });
 }
 
 export function formOf(e: SatEntry): SatForm {
@@ -65,8 +67,18 @@ export function formOf(e: SatEntry): SatForm {
     if (!(spliced ? after : after.slice(1)).includes("--satellite")) return "eval-session";
     // Only the reference form counts as working. After --satellite: nothing or `--tools a,b,c` (bridge/narrow.ts).
     const tail = after.slice(1);
-    const known =
-      !tail.length || (tail.length === 2 && tail[0] === "--tools" && isToolList(tail[1]));
+    const flags = new Set<string>();
+    let known = tail.length % 2 === 0;
+    for (let i = 0; i < tail.length; i += 2) {
+      const flag = tail[i];
+      if (
+        !["--tools", "--capabilities"].includes(flag) ||
+        flags.has(flag) ||
+        !isToolList(tail[i + 1])
+      )
+        known = false;
+      flags.add(flag);
+    }
     return e.args[1] === SATELLITE_CODE && after[0] === "--satellite" && known
       ? "eval"
       : "eval-other";

@@ -5,31 +5,28 @@
 // refusal vetoes, a push of tags only is no branch for review; a quiet push is judged by the
 // state of git in the session's directory; a push to the trunk ships (trunkpush.ts, #8362); a
 // repeated push into an open PR wakes with one line (#11443).
+import { segments } from "./ritualsegments.ts";
 import { git, isTrunk, namesTrunk, refFlags, toTrunk, unreadRefLines, words } from "./trunkpush.ts";
 
-/** A shell argument run: whole quotes are one word — a flag inside them is text. */
-const ARG = String.raw`(?:>&|\\.|'[^']*'|"(?:[^"\\]|\\.)*"|[^;&|)\n'"\\])*`;
 const ENV = String.raw`(?:env +)?(?:[A-Za-z_]+=\S+ +)*`;
 const PUSH = String.raw`${ENV}git(?: -C \S+)* push`;
-const at = (head: string, noop: string): string =>
-  String.raw`(?:^|[;&|(\n] *)${head}(?=[ ;&|)\n]|$)(?!${ARG} (?:${noop})(?:[ ;&|)\n]|$))`;
-const PULL = new RegExp(
-  at(String.raw`${ENV}git(?: -C \S+)* (?:checkout|switch)`, "-h|--help") +
-    String.raw` (?:main|master)(?=[ ;&|)\n]|$)` +
-    String.raw`(?:${ARG}(?:&&|;|\n))+ *${ENV}git(?: -C \S+)* pull(?=[ ;&|)\n]|$)`,
-);
 const REFUSED = /^(?:fatal:|error:| ! \[(?:remote )?rejected\])/m;
 /** git's report of a push that updated a ref. */
 const PUSH_REPORT = /To [^\n]+(?:\n [!=] .*)*\n [ *+-]/;
 const HELD = /^(?:[Ee]rror:|fatal:|GraphQL:|X )|not mergeable|merge failed/m;
 const TAGS_OUT = /^(?=[\s\S]*\n [*] \[new tag\])(?![\s\S]*\n (?:[ +-] |\* (?!\[new tag\])))/;
-const QUIET = new RegExp(
-  String.raw`^(?:${ARG}[;&|(\n] *)*` +
-    PUSH +
-    String.raw`(?=[ ;&|)\n]|$)(?!${ARG} (?:-h|--help)(?:[ ;&|)\n]|$))` +
-    ARG +
-    String.raw` (?:-q|--quiet)(?=[ ;&|)\n]|$)`,
+const pushHead = new RegExp(String.raw`^${PUSH}(?=[ \t]|$)`);
+const checkoutHead = new RegExp(
+  String.raw`^${ENV}git(?: -C \S+)* (?:checkout|switch) (?:main|master)(?=[ \t]|$)`,
 );
+const pullHead = new RegExp(String.raw`^${ENV}git(?: -C \S+)* pull(?=[ \t]|$)`);
+const quiet = (c: ShellCall): boolean =>
+  pushRuns(c).some((args) => {
+    const ws = words(args);
+    return (
+      !ws.some((w) => w === "-h" || w === "--help") && ws.some((w) => w === "-q" || w === "--quiet")
+    );
+  });
 
 /** One shell call as the hook sees it: the command, what it printed, its exit status if known. */
 export interface ShellCall {
@@ -39,8 +36,14 @@ export interface ShellCall {
 }
 
 function ran(c: ShellCall, head: string, noop: string, said: RegExp): boolean {
-  if (!new RegExp(at(head, noop)).test(c.command)) return false;
-  const last = new RegExp(at(head, noop) + ARG + String.raw`\s*(?:&&|$)`).test(c.command);
+  const re = new RegExp(String.raw`^${head}(?=[ \t]|$)`);
+  const noops = new Set(noop.split("|"));
+  const found = segments(c.command.trimEnd()).filter((s) => {
+    const m = re.exec(s.text);
+    return m && !words(s.text.slice(m[0].length)).some((w) => noops.has(w));
+  });
+  if (!found.length) return false;
+  const last = found.some((s) => s.next === "&&" || s.next === "");
   return ((c.exit ?? 0) === 0 && last) || said.test(c.output);
 }
 
@@ -77,8 +80,11 @@ function tagOnly(args: string): "tag" | "bare" | "no" {
 
 /** The argument runs of every push in the command. */
 const pushRuns = (c: ShellCall): string[] => {
-  const all = new RegExp(String.raw`(?:^|[;&|(\n] *)${PUSH}(?=[ ;&|)\n]|$)(${ARG})`, "g");
-  return [...c.command.matchAll(all)].map((m) => m[1] ?? "");
+  if (!c.command.includes("push")) return [];
+  return segments(c.command).flatMap(({ text }) => {
+    const m = pushHead.exec(text);
+    return m ? [text.slice(m[0].length)] : [];
+  });
 };
 
 function tagsOnly(c: ShellCall): boolean {
@@ -109,21 +115,30 @@ function quietLanded(c: ShellCall, cwd: string | null): boolean {
  * report, then a failed `gh pr create`, is no refusal (case №2774 [19]).
  */
 function exitRefused(c: ShellCall): boolean {
-  const last = new RegExp(at(PUSH, "-h|--help") + ARG + String.raw`\s*$`);
-  return c.exit != null && c.exit !== 0 && last.test(c.command) && !PUSH_REPORT.test(c.output);
+  return (
+    c.exit != null &&
+    c.exit !== 0 &&
+    segments(c.command.trimEnd()).some(
+      (s) =>
+        s.next === "" &&
+        pushHead.test(s.text) &&
+        !words(s.text).some((w) => w === "-h" || w === "--help"),
+    ) &&
+    !PUSH_REPORT.test(c.output)
+  );
 }
 
 /** Whether the call pushed a branch; cwd — the session's directory for a quiet push. */
 export function pushed(c: ShellCall, cwd: string | null): boolean {
   if (REFUSED.test(c.output) || tagsOnly(c) || exitRefused(c)) return false;
   if (ran(c, PUSH, "-h|--help", PUSH_REPORT)) return true;
-  return QUIET.test(c.command) && !c.command.includes("<<") && quietLanded(c, cwd);
+  return !c.command.includes("<<") && quiet(c) && quietLanded(c, cwd);
 }
 
 /** What the call pushed: the trunk — it shipped, the merge word speaks (#8362); a branch; nothing. */
 export function pushedTo(c: ShellCall, cwd: string | null): "trunk" | "branch" | null {
   if (!pushed(c, cwd)) return null;
-  const to = toTrunk(pushRuns(c), c.output, cwd, QUIET.test(c.command));
+  const to = toTrunk(pushRuns(c), c.output, cwd, quiet(c));
   return to === null ? null : to ? "trunk" : "branch";
 }
 
@@ -147,6 +162,21 @@ export function merged(c: ShellCall): boolean {
   return (
     ran(c, "gh pr merge", noop, /(Merged|Squashed and merged|Rebased and merged) pull request/) ||
     ran(c, "fj pr merge", noop, /Merged PR #/) ||
-    ((c.exit ?? 0) === 0 && PULL.test(c.command))
+    ((c.exit ?? 0) === 0 &&
+      c.command.includes("pull") &&
+      (() => {
+        let checkout = false;
+        for (const s of segments(c.command)) {
+          if (checkout && pullHead.test(s.text)) return true;
+          const match = checkoutHead.exec(s.text);
+          if (
+            match &&
+            !words(s.text.slice(match[0].length)).some((w) => w === "-h" || w === "--help")
+          )
+            checkout = true;
+          if (!["&&", ";", "\n"].includes(s.next)) checkout = false;
+        }
+        return false;
+      })())
   );
 }

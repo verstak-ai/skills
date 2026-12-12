@@ -23,6 +23,7 @@ interface HookInput {
   hook_event_name?: unknown;
   source?: unknown;
   cwd?: unknown;
+  prompt?: unknown;
   tool_name?: unknown;
   tool_input?: Record<string, unknown>;
   tool_response?: unknown;
@@ -93,7 +94,13 @@ export async function runCodexHook(argv: string[]): Promise<void> {
     const input = readInput();
     const raw = typeof input.hook_event_name === "string" ? input.hook_event_name : "SessionStart";
     const event: SeamLifecycleHookRequest["event"] =
-      raw === "PreToolUse" || raw === "PostToolUse" || raw === "Stop" ? raw : "SessionStart";
+      raw === "PreToolUse" ||
+      raw === "UserPromptSubmit" ||
+      raw === "PostToolUse" ||
+      raw === "Stop" ||
+      raw === "SessionEnd"
+        ? raw
+        : "SessionStart";
     const dir = typeof input.cwd === "string" && input.cwd ? input.cwd : process.cwd();
     const authDir = authDirFromEnv();
     const toolName = typeof input.tool_name === "string" ? input.tool_name : "";
@@ -105,6 +112,7 @@ export async function runCodexHook(argv: string[]): Promise<void> {
       cwd: dir,
       source: typeof input.source === "string" ? input.source : "startup",
       ...(lang ? { lang } : {}),
+      ...(typeof input.prompt === "string" ? { user_prompt: input.prompt } : {}),
       ...(toolName ? { tool_name: toolName } : {}),
       ...(input.tool_input && typeof input.tool_input === "object"
         ? { tool_input: input.tool_input }
