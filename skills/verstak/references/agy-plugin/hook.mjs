@@ -637,13 +637,13 @@ function repeatedKeys(text2) {
   let block = null;
   for (const line of f ? f.lines.slice(1, f.end) : []) {
     const kv = PAIR.exec(line);
-    const at2 = line.search(/\S/);
-    if (!kv || line[at2] === "-") continue;
+    const at = line.search(/\S/);
+    if (!kv || line[at] === "-") continue;
     const name = unquote(kv[1]);
-    if (at2 === 0) block = TOP.test(line) ? { root: name, at: -1 } : null;
-    else if (!block || block.at >= 0 && block.at !== at2) continue;
-    else block.at = at2;
-    const key = at2 === 0 ? name : `${block?.root}.${name}`;
+    if (at === 0) block = TOP.test(line) ? { root: name, at: -1 } : null;
+    else if (!block || block.at >= 0 && block.at !== at) continue;
+    else block.at = at;
+    const key = at === 0 ? name : `${block?.root}.${name}`;
     (seen.has(key) ? twice : seen).add(key);
   }
   return [...twice];
@@ -707,12 +707,12 @@ function isOnboardMuted(dir, authDir = authDirFromEnv(), file = COVER.registryFi
   if (store.muteAll === true) return true;
   const muted = store.muted;
   if (!muted) return false;
-  let at2 = canonFolder(dir);
+  let at = canonFolder(dir);
   for (; ; ) {
-    if (muted[at2] === true) return true;
-    const up = dirname(at2);
-    if (up === at2) return false;
-    at2 = up;
+    if (muted[at] === true) return true;
+    const up = dirname(at);
+    if (up === at) return false;
+    at = up;
   }
 }
 function recordCoverMigrationNotice(dir, dropped, authDir = authDirFromEnv(), file = COVER.registryFile) {
@@ -750,6 +750,7 @@ function renderBindingYaml(data) {
   const lines = BINDING_FIELDS.filter(
     (k) => k === "rituals" ? data.rituals !== void 0 : data[k] !== void 0 && data[k] !== ""
   ).map((k) => `${k}: ${yamlScalar(data[k])}`);
+  if (data.experimental) lines.push(`experimental: ${yamlScalar(data.experimental)}`);
   return `${lines.join("\n")}
 `;
 }
@@ -907,7 +908,14 @@ ${text2.replace(/^---\r?\n|\r?\n---\s*$/g, "")}
 }
 function mapToBindingData(map) {
   const out = {};
-  for (const k of ["graph", "repository", "subpath", "holon", "agent_role"]) {
+  for (const k of [
+    "graph",
+    "repository",
+    "subpath",
+    "holon",
+    "agent_role",
+    "experimental"
+  ]) {
     const v = map.get(k)?.trim();
     if (v) out[k] = v;
   }
@@ -917,7 +925,15 @@ function mapToBindingData(map) {
 }
 function bindingDataToMap(data) {
   const map = /* @__PURE__ */ new Map();
-  for (const k of ["graph", "repository", "subpath", "holon", "agent_role", "rituals"]) {
+  for (const k of [
+    "graph",
+    "repository",
+    "subpath",
+    "holon",
+    "agent_role",
+    "rituals",
+    "experimental"
+  ]) {
     if (data[k] !== void 0) map.set(k, data[k]);
   }
   return map;
@@ -941,24 +957,24 @@ function findBindingUpward(dir, cover = COVER, authDir, ceiling) {
   const start = resolve5(dir);
   const stop = ceiling ? resolve5(ceiling) : null;
   const home = resolve5(homedir3());
-  let at2 = start;
+  let at = start;
   for (; ; ) {
-    if (!stop && at2 !== start && (at2 === home || at2 === dirname2(at2))) return null;
-    const stepCover = !stop && at2 !== start ? { ...cover, noMigrate: true } : cover;
-    const hit = readDirectBinding(at2, stepCover, authDir);
+    if (!stop && at !== start && (at === home || at === dirname2(at))) return null;
+    const stepCover = !stop && at !== start ? { ...cover, noMigrate: true } : cover;
+    const hit = readDirectBinding(at, stepCover, authDir);
     if (hit) {
-      const rel = at2 === start ? "" : relative(at2, start).split(sep).join("/");
+      const rel = at === start ? "" : relative(at, start).split(sep).join("/");
       return {
-        dir: at2,
+        dir: at,
         source: hit.source,
         data: hit.data,
         ...rel ? { inheritedSubpath: rel } : {}
       };
     }
-    if (stop && at2 === stop) return null;
-    const up = dirname2(at2);
-    if (up === at2) return null;
-    at2 = up;
+    if (stop && at === stop) return null;
+    const up = dirname2(at);
+    if (up === at) return null;
+    at = up;
   }
 }
 
@@ -1002,12 +1018,12 @@ var text = (path) => {
   }
 };
 function repoRoot(dir) {
-  let at2 = resolve6(dir);
+  let at = resolve6(dir);
   for (; ; ) {
-    if (exists(join9(at2, ".git"))) return at2;
-    const up = dirname3(at2);
-    if (up === at2) return null;
-    at2 = up;
+    if (exists(join9(at, ".git"))) return at;
+    const up = dirname3(at);
+    if (up === at) return null;
+    at = up;
   }
 }
 function startHook(settings, mark) {
@@ -1206,6 +1222,69 @@ function startWord(c) {
   return holon && role2 ? wordsIn(RITUAL_START, lang2).start({ graph, holon, role: role2 }) : wordsIn(RITES, lang2).early(graph);
 }
 
+// js/shared/ritualsegments.ts
+function segments(command) {
+  const out = [];
+  let cur = "";
+  let quote = "";
+  const substitutions = [];
+  for (let i = 0; i < command.length; i++) {
+    const c = command[i] ?? "";
+    if (quote === "'") {
+      if (c === "'") quote = "";
+      cur += c;
+      continue;
+    }
+    if (c === "\\") {
+      cur += c + (command[++i] ?? "");
+      continue;
+    }
+    if (c === "$" && command[i + 1] === "(") {
+      substitutions.push({ cur, quote, depth: 0 });
+      cur = "";
+      quote = "";
+      i++;
+      continue;
+    }
+    if (quote === '"') {
+      if (c === '"') quote = "";
+      cur += c;
+      continue;
+    }
+    if (c === "'" || c === '"') {
+      quote = c;
+      cur += c;
+      continue;
+    }
+    const substitution = substitutions.at(-1);
+    if (substitution && c === "(") substitution.depth++;
+    if (substitution && c === ")") {
+      if (substitution.depth === 0) {
+        out.push({ text: cur.trimStart(), next: ")" });
+        cur = substitution.cur + "$()";
+        quote = substitution.quote;
+        substitutions.pop();
+        continue;
+      }
+      substitution.depth--;
+    }
+    if (c === "&" && command[i - 1] === ">" && command[i - 2] !== "\\" || !";&|()\n".includes(c)) {
+      cur += c;
+      continue;
+    }
+    const next = (c === "&" || c === "|") && command[i + 1] === c ? c + c : c;
+    out.push({ text: cur.trimStart(), next });
+    i += next.length - 1;
+    cur = "";
+  }
+  out.push({ text: cur.trimStart(), next: "" });
+  while (substitutions.length) {
+    const frame = substitutions.pop();
+    if (frame) out.push({ text: (frame.cur + "$()").trimStart(), next: "" });
+  }
+  return out;
+}
+
 // js/shared/trunkpush.ts
 import { execFileSync } from "node:child_process";
 var TRUNK = /^(?:refs\/heads\/)?(?:main|master)$/;
@@ -1245,34 +1324,41 @@ var namesTrunk = (runs) => runs.some((args) => (targets(args) ?? []).some((r) =>
 var refFlags = (output) => [...output.matchAll(REF_LINE)].map((m) => m[1] ?? "");
 var REF_LIKE = /^ ?[ *+\-!=][\t ](?=.* -> |\s*\[|\s*[0-9a-f]{4,}\.\.)/;
 var unreadRefLines = (output) => output.split("\n").filter((l) => REF_LIKE.test(l) && !new RegExp(REF_LINE.source).test(l)).length;
-function toTrunk(runs, output, cwd, quiet = false) {
+function toTrunk(runs, output, cwd, quiet2 = false) {
   const printed = [...output.matchAll(REF_LINE)].map((m) => m[2] ?? "");
   if (printed.length) return printed.some((r) => TRUNK.test(r));
   const branch = () => cwd ? git(cwd, "symbolic-ref", "--short", "-q", "HEAD") : "";
-  if (quiet) return namesTrunk(runs) ? true : isTrunk(branch()) ? null : false;
+  if (quiet2) return namesTrunk(runs) ? true : isTrunk(branch()) ? null : false;
   return runs.some(
     (args) => (targets(args) ?? []).some((r) => TRUNK.test(r === "HEAD" ? branch() : r))
   );
 }
 
 // js/shared/ritualjudge.ts
-var ARG = String.raw`(?:>&|\\.|'[^']*'|"(?:[^"\\]|\\.)*"|[^;&|)\n'"\\])*`;
 var ENV = String.raw`(?:env +)?(?:[A-Za-z_]+=\S+ +)*`;
 var PUSH = String.raw`${ENV}git(?: -C \S+)* push`;
-var at = (head, noop) => String.raw`(?:^|[;&|(\n] *)${head}(?=[ ;&|)\n]|$)(?!${ARG} (?:${noop})(?:[ ;&|)\n]|$))`;
-var PULL = new RegExp(
-  at(String.raw`${ENV}git(?: -C \S+)* (?:checkout|switch)`, "-h|--help") + String.raw` (?:main|master)(?=[ ;&|)\n]|$)` + String.raw`(?:${ARG}(?:&&|;|\n))+ *${ENV}git(?: -C \S+)* pull(?=[ ;&|)\n]|$)`
-);
 var REFUSED = /^(?:fatal:|error:| ! \[(?:remote )?rejected\])/m;
 var PUSH_REPORT = /To [^\n]+(?:\n [!=] .*)*\n [ *+-]/;
 var HELD = /^(?:[Ee]rror:|fatal:|GraphQL:|X )|not mergeable|merge failed/m;
 var TAGS_OUT = /^(?=[\s\S]*\n [*] \[new tag\])(?![\s\S]*\n (?:[ +-] |\* (?!\[new tag\])))/;
-var QUIET = new RegExp(
-  String.raw`^(?:${ARG}[;&|(\n] *)*` + PUSH + String.raw`(?=[ ;&|)\n]|$)(?!${ARG} (?:-h|--help)(?:[ ;&|)\n]|$))` + ARG + String.raw` (?:-q|--quiet)(?=[ ;&|)\n]|$)`
+var pushHead = new RegExp(String.raw`^${PUSH}(?=[ \t]|$)`);
+var checkoutHead = new RegExp(
+  String.raw`^${ENV}git(?: -C \S+)* (?:checkout|switch) (?:main|master)(?=[ \t]|$)`
 );
+var pullHead = new RegExp(String.raw`^${ENV}git(?: -C \S+)* pull(?=[ \t]|$)`);
+var quiet = (c) => pushRuns(c).some((args) => {
+  const ws = words2(args);
+  return !ws.some((w) => w === "-h" || w === "--help") && ws.some((w) => w === "-q" || w === "--quiet");
+});
 function ran(c, head, noop, said) {
-  if (!new RegExp(at(head, noop)).test(c.command)) return false;
-  const last = new RegExp(at(head, noop) + ARG + String.raw`\s*(?:&&|$)`).test(c.command);
+  const re = new RegExp(String.raw`^${head}(?=[ \t]|$)`);
+  const noops = new Set(noop.split("|"));
+  const found = segments(c.command.trimEnd()).filter((s) => {
+    const m = re.exec(s.text);
+    return m && !words2(s.text.slice(m[0].length)).some((w) => noops.has(w));
+  });
+  if (!found.length) return false;
+  const last = found.some((s) => s.next === "&&" || s.next === "");
   return (c.exit ?? 0) === 0 && last || said.test(c.output);
 }
 function tagOnly(args) {
@@ -1303,8 +1389,11 @@ function tagOnly(args) {
   return refs.length === 1 && !tags && /^(?!refs\/|tag$)[^:+]+$/.test(refs[0] ?? "") ? "bare" : "no";
 }
 var pushRuns = (c) => {
-  const all = new RegExp(String.raw`(?:^|[;&|(\n] *)${PUSH}(?=[ ;&|)\n]|$)(${ARG})`, "g");
-  return [...c.command.matchAll(all)].map((m) => m[1] ?? "");
+  if (!c.command.includes("push")) return [];
+  return segments(c.command).flatMap(({ text: text2 }) => {
+    const m = pushHead.exec(text2);
+    return m ? [text2.slice(m[0].length)] : [];
+  });
 };
 function tagsOnly(c) {
   const kinds = pushRuns(c).map(tagOnly);
@@ -1318,17 +1407,18 @@ function quietLanded(c, cwd) {
   return head !== "" && head === git(cwd, "rev-parse", "@{push}") && (!trunk || namesTrunk(pushRuns(c)));
 }
 function exitRefused(c) {
-  const last = new RegExp(at(PUSH, "-h|--help") + ARG + String.raw`\s*$`);
-  return c.exit != null && c.exit !== 0 && last.test(c.command) && !PUSH_REPORT.test(c.output);
+  return c.exit != null && c.exit !== 0 && segments(c.command.trimEnd()).some(
+    (s) => s.next === "" && pushHead.test(s.text) && !words2(s.text).some((w) => w === "-h" || w === "--help")
+  ) && !PUSH_REPORT.test(c.output);
 }
 function pushed(c, cwd) {
   if (REFUSED.test(c.output) || tagsOnly(c) || exitRefused(c)) return false;
   if (ran(c, PUSH, "-h|--help", PUSH_REPORT)) return true;
-  return QUIET.test(c.command) && !c.command.includes("<<") && quietLanded(c, cwd);
+  return !c.command.includes("<<") && quiet(c) && quietLanded(c, cwd);
 }
 function pushedTo(c, cwd) {
   if (!pushed(c, cwd)) return null;
-  const to = toTrunk(pushRuns(c), c.output, cwd, QUIET.test(c.command));
+  const to = toTrunk(pushRuns(c), c.output, cwd, quiet(c));
   return to === null ? null : to ? "trunk" : "branch";
 }
 function pushedAgain(c) {
@@ -1339,7 +1429,17 @@ function pushedAgain(c) {
 function merged(c) {
   if (HELD.test(c.output)) return false;
   const noop = "-h|--help|--auto|--disable-auto";
-  return ran(c, "gh pr merge", noop, /(Merged|Squashed and merged|Rebased and merged) pull request/) || ran(c, "fj pr merge", noop, /Merged PR #/) || (c.exit ?? 0) === 0 && PULL.test(c.command);
+  return ran(c, "gh pr merge", noop, /(Merged|Squashed and merged|Rebased and merged) pull request/) || ran(c, "fj pr merge", noop, /Merged PR #/) || (c.exit ?? 0) === 0 && c.command.includes("pull") && (() => {
+    let checkout = false;
+    for (const s of segments(c.command)) {
+      if (checkout && pullHead.test(s.text)) return true;
+      const match = checkoutHead.exec(s.text);
+      if (match && !words2(s.text.slice(match[0].length)).some((w) => w === "-h" || w === "--help"))
+        checkout = true;
+      if (!["&&", ";", "\n"].includes(s.next)) checkout = false;
+    }
+    return false;
+  })();
 }
 
 // js/shared/ritenotes.ts
@@ -1467,7 +1567,7 @@ function sendHook(socketPath, cwd, build, req, timeoutMs) {
 }
 
 // js/delivery/version.ts
-var VERSION = "4.15.1";
+var VERSION = "4.16.0";
 
 // js/cli/agy-hook.ts
 var SOCKET_TIMEOUT_MS = Number(process.env[envName("AGY_HOOK_TIMEOUT_MS")]) || 300;
