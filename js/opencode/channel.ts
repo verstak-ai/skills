@@ -11,12 +11,14 @@ import { hinted, markFrame } from "../shared/frame-text.ts";
 import { carryGraphReceipt } from "../shared/graph-receipt.ts";
 import { words } from "../shared/lang.ts";
 import { cardFrame } from "../shared/open-cards.ts";
+import { deferredDirect } from "../shared/room-kinds.ts";
 import { carryGraphMarks, deliveryKeys, isLifeCheck } from "../shared/seen.ts";
 import { separateGraphBatch } from "../shared/softbatch.ts";
 import { authDir } from "./bridge-io.ts";
 import { laidEnds, noteEnds, rideEnds } from "./childendride.ts";
 import { createCuts } from "./cuts.ts";
 import { processDescendants, processParent, shareLineage } from "./cutwait.ts";
+import { digestHolds } from "./digests.ts";
 import { createHolds, live } from "./endgate.ts";
 import { createHalts, descendantsOf } from "./halts.ts";
 import { archiver } from "./host.ts";
@@ -67,15 +69,10 @@ export interface Channel {
   stopWord(session: string): string | null;
 }
 
-/** The case pile window; the variable is a probe seam. */
 const CASE_BATCH_MS = Number(process.env[envName("OPENCODE_BATCH_MS")]) || 5_000;
-/** A full pile leaves without waiting for the window. */
 const CASE_BATCH_CAP = 20;
-/** A pile prompt whose taking OpenCode keeps silent about longer is counted taken. */
 const PENDING_MAX_MS = Number(process.env[envName("OPENCODE_PENDING_MS")]) || 120_000;
-/** How many unaddressed records wait for a passing prompt at most; older ones go. */
 const RIDERS_MAX = 500;
-
 const MARKS_KEPT = 500;
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- bridge notifications without a schema */
@@ -103,7 +100,6 @@ export function setupChannel(
   const ends = channelEnds(authDir, say);
   const holds = createHolds(ctx, say, W);
 
-  // Every delivery is a log line with the address and the frame, a refusal is loud (#4355).
   async function deliver(
     session: string | null,
     text: string,
@@ -148,9 +144,6 @@ export function setupChannel(
       return null;
     }
   }
-
-  // Case piles by the addressee bridge: gathered by the window, and while the previous pile
-  // prompt waits in the session's queue — until it is taken.
   const piles = new Map<string, Pile>();
   const wakes = createWakeAcks((s) => leads.bridgeOf?.(s));
   const takenEarly = new Set<string>();
@@ -162,7 +155,6 @@ export function setupChannel(
     say,
   );
   const tact = tacts.offer;
-
   function schedule(p: Pile): void {
     if (p.timer) clearTimeout(p.timer);
     const wait = p.pending
@@ -175,7 +167,6 @@ export function setupChannel(
     }, wait);
     (p.timer as { unref?: () => void }).unref?.();
   }
-
   async function flush(p: Pile, ask = true): Promise<void> {
     if (p.timer) clearTimeout(p.timer);
     p.timer = null;
@@ -195,7 +186,6 @@ export function setupChannel(
       if (p.held.length) schedule(p);
     });
   }
-
   function pile(session: string | null, child: boolean, frame: Frame): void {
     // A stopped session gathers neither piles nor counts to ride until it stands again (#7440).
     if (session && halts.halted(session)) {
@@ -223,28 +213,26 @@ export function setupChannel(
     if (!p.pending && p.held.length >= CASE_BATCH_CAP) return void flush(p);
     if (!p.timer) schedule(p);
   }
-
-  /** What entered the session as text — into its pile's marks. Only its own session. */
+  const digests = digestHolds(
+    piles,
+    tacts.occupied,
+    noteOwn,
+    (id, { frame, raw, hints, child }, p) => {
+      const text = ridingOf([p], frame, raw, hints);
+      void deliver(id, text, W.frameId(String(frame.id ?? "?")), "queue", child);
+    },
+  );
   function noteOwn(p: Pile | undefined, keys: string[] | undefined): void {
     if (!p) return;
     for (const k of keys ?? []) p.marks.add(k);
     for (const old of p.marks) if (p.marks.size > MARKS_KEPT) p.marks.delete(old);
   }
-
-  /** The pile's frames whose event has not entered the session yet (seen.ts eventIn). */
   const fresh = freshRiders;
-
   function loud(session: string | null, text: string, child = false): void {
     say(text, "error");
     void deliver(session, text, W.frame(), "steer", child);
   }
-
-  /**
-   * A stale or wake-up batch — one prompt per pile, queued or held as a tact. The launcher's word
-   * gathered into it steers its lead's turn, the batch with it (#7505): queued, it would wait past
-   * the turn's end and wake an ended lead. The single frame and the case pile take that word by
-   * the same predicate (onEvent "frame"), so no queued path carries it.
-   */
+  /** A batch containing the launcher's word steers its lead; other batches queue (#7505). */
   function batch(session: string | null, child: boolean, ev: ChannelEvent, what: string): void {
     const parts = separateGraphBatch(ev);
     for (const frame of parts.graph) pile(session, child, frame);
@@ -266,7 +254,6 @@ export function setupChannel(
     if (lead) void deliver(session, b.text, what, "steer", child);
     else if (!tact(session, child, b, what)) void deliver(session, b.text, what, "queue", child);
   }
-
   const launcherWordIn = (
     session: string | null,
     child: boolean,
@@ -275,13 +262,11 @@ export function setupChannel(
     const launcher = child ? leads.launcherOf(session ?? "") : null;
     return !!frames?.some((f) => fromLauncher(f, launcher));
   };
-
   function dropPile(key: string): void {
     const p = piles.get(key);
     if (p?.timer) clearTimeout(p.timer);
     piles.delete(key);
   }
-
   const session = (): any => ctx.session;
   const cuts = createCuts({
     stopOf: (id) => halts.stopOf(id),
@@ -297,12 +282,12 @@ export function setupChannel(
     archive: archiver(ctx, (text) => say(text, "warning")),
   });
   const cut = cuts.cut;
-
   /** Owner stop cuts covered turns, drops pending deliveries and persists until an explicit stand. */
   function stopped(session: string | null, text: string, child: boolean, ev: ChannelEvent): void {
     say(text, "error");
     dropPile(`${child ? "child" : "root"}:${session ?? ""}`);
     if (!session) return;
+    digests.gone(session);
     ends.end(session);
     // A child's end goes to its parent (leads.ts): no word is laid into the child.
     const alone = ev.reason === "revoked:silent";
@@ -317,7 +302,6 @@ export function setupChannel(
     cutBelow(session);
     onStop(session);
   }
-
   /** Of these descendants, the ones a stop covers: a stop alone (case #1046) covers none. */
   const covered = (of: Iterable<string>): string[] => [...of].filter((d) => halts.halted(d));
   const cutBelow = (session: string): void => {
@@ -331,6 +315,7 @@ export function setupChannel(
       else this.taken(session);
     },
     gone(session) {
+      digests.gone(session);
       ends.end(session);
       holds.gone(session);
       for (const k of ["child", "root"]) dropPile(`${k}:${session}`);
@@ -360,6 +345,7 @@ export function setupChannel(
     taken(session, inbox, how) {
       if (inbox) wakes.taken(session, inbox, how === "session.inbox.cancelled");
       tacts.taken(session, inbox);
+      if (!inbox && !tacts.occupied(session)) digests.flush(session);
       let matched = false;
       for (const p of piles.values()) {
         if (!p.pending || (inbox ? p.pending.inbox !== inbox : p.pending.session !== session))
@@ -374,6 +360,7 @@ export function setupChannel(
     },
     stop() {
       unshare();
+      digests.stop();
       holds.stop();
       tacts.stop();
       cuts.stop();
@@ -426,6 +413,16 @@ export function setupChannel(
           // The frame's path (#5851): with event_kind — the kind's rule, without — its own stack (#4957).
           // The launcher's word to its working lead steers its turn whatever its stack (#7505).
           const steers = !!frame && launcherWordIn(session, child, [frame]);
+          if (frame && !steers && deferredDirect(frame)) {
+            const id = session ?? freshestRoot();
+            if (id && halts.halted(id))
+              return say(
+                W.halted(frame.id != null ? W.frameId(String(frame.id)) : W.frameNoId(), id),
+                "warning",
+              );
+            if (id) digests.offer(id, child, frame, ev);
+            return;
+          }
           if (frame && !steers && toPile(frame)) return pile(session, child, hinted(frame, ev));
           const own = piles.get(`${child ? "child" : "root"}:${session ?? ""}`);
           noteOwn(own, deliveryKeys(frame)); // the frame enters as text — the pile's count skips it

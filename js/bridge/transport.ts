@@ -19,6 +19,7 @@ import { closedUnder, DownError, errorCode, errorMessage, UpstreamError } from "
 import { boundByHandshake } from "./handshake.ts";
 import { withHintsAsked } from "./hints.ts";
 import { loginPublished } from "./oauth/flow.ts";
+import { awaitPreinitialize } from "./preinitialize.ts";
 import { repeatable } from "./repeat.ts";
 import { withRestoredCarrier } from "./restoredmark.ts";
 import { throughGate } from "./returngate.ts";
@@ -176,22 +177,22 @@ export const seatLeftJudgedBy = (judge: () => boolean): void => {
 
 const NO_CARRIER = { carry: () => false, answer: () => {} };
 
-// One POST to the server for one JSON-RPC message. A satellite's initialize names its tool
-// groups (capabilities.ts, #12111); a refusal of them goes back named — never a retry
-// without the header, which would hand a satellite all groups. `internal` skips the
-// context-restoration carrier so background seat/tool maintenance never spends the agent's mark.
-export const post = (
+// One POST; satellite capabilities stay on initialize (#12111). Internal skips the restored carrier.
+// The pre-initialize wait here is only the backstop: the upstream-bound tool call waits in
+// deliver.ts, before the standing is ensured (as does the deferred re-initialize, #13086), and
+// what answers in its own turn waits only at this exit it actually reaches.
+export const post = async (
   msg: JsonRpcMessage,
   heard: (m: JsonRpcMessage) => void,
   internal = false,
-): Promise<void> =>
-  withCapabilities(msg, heard, (m, h, caps) =>
+): Promise<void> => {
+  if (msg.method !== "initialize" && !unnamedSeatRefusal(msg)) await awaitPreinitialize();
+  return withCapabilities(msg, heard, (m, h, caps) =>
     internal ? postOnceInner(m, h, caps, NO_CARRIER) : postOnce(m, h, caps),
   );
+};
 
-// One POST for one message. Forwards every message the
-// server answers with (JSON body or a per-request SSE stream) via onMessage —
-// except tools/list_changed, which goes to the harness whoever asked (toolsync.ts, #6819).
+// Answers go through onMessage; tools/list_changed goes to the harness (#6819).
 async function postOnce(
   msg: JsonRpcMessage,
   heard: (m: JsonRpcMessage) => void,

@@ -19,6 +19,7 @@ import { confirmsHalts } from "./orderhalt.ts";
 import { markFor, trackedFor } from "./personmark.ts";
 import { extraIn } from "./places.ts";
 import { otherRealm } from "./realms.ts";
+import { secretaryFor } from "./secretary-seat.ts";
 import { installedSkills } from "./skillwatch.ts";
 import { log } from "./streams.ts";
 import { state } from "./transport.ts";
@@ -127,6 +128,7 @@ export function placeFields(
   locale?: string;
   person_said_at?: string;
   person_tracked?: true;
+  secretary?: "auto";
   attrs: Record<string, unknown>;
 } {
   const harness = harnessName();
@@ -139,6 +141,8 @@ export function placeFields(
     ...(move === "register" ? markFor(place) : {}),
     // The client reports the human's word: once per seat, until the server took it (personmark.ts).
     ...(move === "register" ? trackedFor(place) : {}),
+    // Server-screened seat under the house secretary in narrow collab mode (#12999 v3).
+    ...(move === "register" ? secretaryFor(place) : {}),
     ...(model ? { model } : {}),
     // Seat language (#6080): asked only where the layer names a locale; otherwise the server default decides.
     ...(locale ? { locale } : {}),

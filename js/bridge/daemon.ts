@@ -52,6 +52,7 @@ import { foldInto } from "./journal-fold.ts";
 import { handleDaemonHook } from "./lifecycle-hook-host.ts";
 import { openOrchestra, orchestraLeading, orchestraServe } from "./orchestra.ts";
 import { seatNotify } from "./orchestra-notify-seat.ts";
+import { flushRefusals } from "./orchestra-refusal-store.ts";
 import { pauseForHandover } from "./pauserecord.ts";
 import { extraPlaces, seatHolders } from "./places.ts";
 import { endDeadRun, endUnreturnedPause } from "./runend.ts";
@@ -158,6 +159,7 @@ export async function daemonMain(argv: string[]): Promise<void> {
     IDLE_MS,
     () => draining || sessions.size > 0 || dying.size > 0 || orchestraLeading(authDir),
     () => {
+      flushRefusals(authDir);
       server?.close();
       process.exit(0);
     },
@@ -188,10 +190,8 @@ export async function daemonMain(argv: string[]): Promise<void> {
     }
     await Promise.allSettled([...sessions.values()].map((s) => s.end(`daemon handover: ${why}`)));
     await Promise.allSettled([...answering]); // handover pause answers go out before the cut
-    // The cut makes thin bridges settle verdicts, resend unacked requests and reattach.
     for (const so of sockets) so.end();
-    // Seat sockets are kept until the successor evicts them; frames arriving meanwhile are
-    // spooled to it (graph @nks/nks-dev, node #6586).
+    // Seat sockets stay until the successor evicts them; frames are spooled (#6586).
     await handoffsSettled();
     await Promise.allSettled([...answering]); // pauses asked after the cut, too
     // A bridge gone during handover without returning ends its paused run (runend.ts).
@@ -199,6 +199,7 @@ export async function daemonMain(argv: string[]): Promise<void> {
       paused.map(([scope, pid]) => runIn(scope, () => endUnreturnedPause(pid, RETURN_WAIT_MS))),
     );
     await closeKept([...handed.values(), ...dying.values()], `daemon handover: ${why}`);
+    flushRefusals(authDir);
     log("handed over — leaving");
     setTimeout(() => process.exit(0), 300);
   };
@@ -468,7 +469,10 @@ export async function daemonMain(argv: string[]): Promise<void> {
         return handoffsSettled();
       })
       .then(() => closeKept([...kept, ...dying.values()], `daemon ${sig}`))
-      .then(() => process.exit(0));
+      .then(() => {
+        flushRefusals(authDir);
+        process.exit(0);
+      });
   };
   process.on("SIGTERM", () => stop("SIGTERM"));
   process.on("SIGINT", () => stop("SIGINT"));

@@ -26,7 +26,7 @@ import { isGraphInbox } from "../shared/graph-inbox.ts";
 import { carryGraphReceipt, receiptGraph } from "../shared/graph-receipt.ts";
 import { words } from "../shared/lang.ts";
 import { cardFrame } from "../shared/open-cards.ts";
-import { byKind, roomKind, stackOf } from "../shared/room-kinds.ts";
+import { byKind, deferredDirect, digestSender, roomKind, stackOf } from "../shared/room-kinds.ts";
 import {
   carryGraphMarks,
   deliveryKeys,
@@ -64,6 +64,7 @@ export function setupChannel(pi: ExtensionAPI): (params: any) => void {
     ended = true;
     ctxRef = null;
     dropTact();
+    dropDigests();
     if (asideTimer) clearTimeout(asideTimer);
     asideTimer = null;
     aside.splice(0);
@@ -87,6 +88,31 @@ export function setupChannel(pi: ExtensionAPI): (params: any) => void {
   let asideTimer: ReturnType<typeof setTimeout> | null = null;
   /** Marks of what entered the turn as text (seen.ts deliveryKeys): the fold's count skips them. */
   const marks = new Set<string>();
+  const digests = new Map<string, { frame: Frame; raw: string }>();
+  let digestPoll: ReturnType<typeof setInterval> | null = null;
+  function dropDigests(): void {
+    if (digestPoll) clearInterval(digestPoll);
+    digestPoll = null;
+    digests.clear();
+  }
+  function flushDigests(): void {
+    if (digestPoll) clearInterval(digestPoll);
+    digestPoll = null;
+    const held = [...digests.values()];
+    digests.clear();
+    for (const { frame, raw } of held) {
+      noteText(deliveryKeys(frame));
+      pi.sendMessage(
+        {
+          customType: LOGGERS.channel,
+          content: markFrame(frameToText(frame, raw)),
+          display: true,
+          details: frame,
+        },
+        { triggerTurn: true, deliverAs: "followUp" },
+      );
+    }
+  }
   function noteText(keys: string[] | undefined): void {
     for (const k of keys ?? []) marks.add(k);
     for (const old of marks) if (marks.size > 500) marks.delete(old);
@@ -199,7 +225,10 @@ export function setupChannel(pi: ExtensionAPI): (params: any) => void {
     }, TACT_POLL_MS);
     (tactPoll as { unref?: () => void }).unref?.();
   }
-  pi.on("agent_end", async () => releaseTact());
+  pi.on("agent_end", async () => {
+    releaseTact();
+    flushDigests();
+  });
 
   // The owner took the seat off (#7439): the running turn is aborted, what waited is dropped,
   // and the stop word goes to the human and into the history — without raising a turn. Nothing
@@ -208,6 +237,7 @@ export function setupChannel(pi: ExtensionAPI): (params: any) => void {
   let halted = false;
   function stopped(text: string): void {
     halted = true;
+    dropDigests();
     graphHandoff = null;
     if (tactPoll) clearInterval(tactPoll);
     tactPoll = null;
@@ -251,6 +281,20 @@ export function setupChannel(pi: ExtensionAPI): (params: any) => void {
         }
         if (frame?.type === "status") return;
         if (frame && eventIn(frame, (k) => marks.has(k))) return;
+        if (frame && deferredDirect(frame)) {
+          const sender = digestSender(frame);
+          const old = digests.get(sender);
+          if (old) noteText(deliveryKeys(old.frame));
+          digests.set(sender, { frame, raw });
+          if (ctxRef?.isIdle?.() !== false) flushDigests();
+          else {
+            digestPoll ??= setInterval(() => {
+              if (ctxRef?.isIdle?.() !== false) flushDigests();
+            }, TACT_POLL_MS);
+            (digestPoll as { unref?: () => void }).unref?.();
+          }
+          return;
+        }
         if (frame?.type === "message")
           for (let i = aside.length - 1; i >= 0; i--)
             if (aside[i].type === "hello") aside.splice(i, 1);
@@ -298,6 +342,18 @@ export function setupChannel(pi: ExtensionAPI): (params: any) => void {
         return;
       case "stale":
       case "backlog":
+        if (ev.secretaryDelivery === "followUp" && ev.text) {
+          pi.sendMessage(
+            {
+              customType: LOGGERS.channel,
+              content: markFrame(ev.text),
+              display: true,
+              details: { secretaryDelivery: "followUp" },
+            },
+            { triggerTurn: true, deliverAs: "followUp" },
+          );
+          return;
+        }
         {
           const parts = separateGraphBatch(ev);
           aside.push(...parts.graph.filter((f) => !eventIn(f, (k) => marks.has(k))));

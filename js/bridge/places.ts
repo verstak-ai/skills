@@ -23,6 +23,7 @@ import { H, handoverReason } from "./holdstate.ts";
 import { normKarta, normName } from "./names.ts";
 import type { SeatHolder } from "./orchestra-reap-held.ts";
 import { canonRealm, learnRealm, sameRealm } from "./realms.ts";
+import { noteServerSecretary } from "./secretary-seat.ts";
 import { standingLog } from "./store.ts";
 import { emit } from "./streams.ts";
 import { type Standing, state } from "./transport.ts";
@@ -263,6 +264,7 @@ export function learnFromHello(hello: Frame | null, primary: Place | null): void
       p.door.address = e.standing;
       p.door.addressDerived = false;
     }
+    noteServerSecretary(p.standing, typeof e.secretary === "string" ? e.secretary : null);
   }
 }
 

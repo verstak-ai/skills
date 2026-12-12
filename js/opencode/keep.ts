@@ -43,6 +43,7 @@ export interface KeptSlot {
   resume: Promise<unknown> | null;
   /** A child session's bridge (its own standing, #5154): its record is no hint for the root. */
   child?: boolean;
+  capabilities?: string;
   /** The root's seat the child stood as a satellite of — the new instance's bridge stands the same (#6625). */
   satelliteOf?: { realm: string; karta: string; name: string } | null;
   /** The child's first turn was already told to the parent — a new instance does not repeat it. */

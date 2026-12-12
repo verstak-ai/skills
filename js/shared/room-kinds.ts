@@ -3,7 +3,7 @@
 // rules are code (RULES, stackOf), words come from the delivery layer.
 import { CASE_LINE, ROOM, ROOM_AUTO, ROOM_REL, VERDICT } from "../delivery/index.ts";
 import { addressedMine, ASK_KINDS, askedMine, askText, askValues } from "./asks.ts";
-import { classifyOrigin, type Frame } from "./channel.ts";
+import { classifyOrigin, type Frame, isDirectWord } from "./channel.ts";
 import { words } from "./lang.ts";
 import { signedAuthor, signKey, signOf } from "./on-behalf.ts";
 import {
@@ -318,6 +318,21 @@ export function roomKind(frame: Frame | null | undefined): RoomKind | null {
 
 export const byKind = (frame: Frame | null | undefined): boolean => roomKind(frame) !== null;
 
+export function deferredDirect(frame: Frame | null | undefined): boolean {
+  return (
+    !!frame &&
+    isDirectWord(frame) &&
+    (frame.origin ?? classifyOrigin(frame)) !== "human" &&
+    typeof frame.body === "string" &&
+    /^\[stack:defer\]\r?\n/.test(frame.body)
+  );
+}
+
+export function digestSender(frame: Frame): string {
+  const p = frame.provenance ?? {};
+  return JSON.stringify([frame.realm ?? "", p.from_standing ?? "", p.from_karta_seq ?? ""]);
+}
+
 /**
  * A word the server deferred or a question asked of my seat (graph @nks/nks-dev, nodes
  * #6655, #11421): "do not interrupt the running turn", not "wait for the batch window".
@@ -325,6 +340,7 @@ export const byKind = (frame: Frame | null | undefined): boolean => roomKind(fra
  * hands it to a watchdog at once, once the frame is addressed to the seat at all.
  */
 export function deferredMine(frame: Frame | null | undefined): boolean {
+  if (deferredDirect(frame)) return true;
   const rk = roomKind(frame);
   if (!rk || rk.phase || rk.aside) return false;
   const f = frame as Rec;
@@ -334,5 +350,9 @@ export function deferredMine(frame: Frame | null | undefined): boolean {
 
 /** Frame path: with event_kind — the kind's rule; otherwise the frame's own stack (defer — batch). */
 export const stackOf = (frame: Frame | null | undefined): Stack =>
-  roomKind(frame)?.rule ??
-  ((frame as Rec | null | undefined)?.stack === "defer" ? "batch" : "interrupt");
+  isDirectWord(frame)
+    ? deferredDirect(frame)
+      ? "batch"
+      : "interrupt"
+    : (roomKind(frame)?.rule ??
+      ((frame as Rec | null | undefined)?.stack === "defer" ? "batch" : "interrupt"));

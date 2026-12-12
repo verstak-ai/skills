@@ -75,7 +75,7 @@ const sameServer = (server: unknown): boolean =>
  * the address saved for this server, the freshest hold record of this server. A source that fails
  * does not win: the next one is tried before the list counts as unread.
  */
-function apisOf(): string[] {
+export function apisOf(): string[] {
   const out: string[] = [];
   if (H.currentUrl) out.push(apiBase(H.currentUrl));
   if (seen.url) out.push(apiBase(seen.url));

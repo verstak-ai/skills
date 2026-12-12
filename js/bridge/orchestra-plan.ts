@@ -103,7 +103,11 @@ async function planResolved(
     // Nothing is posted: a refusal of ours with this code already in the case is said so.
     const refuse = (code: string): number =>
       say(
-        w().planRefuse(refusedAlready(source, code, account) ? w().caseRefusedAlready(code) : code),
+        w().planRefuse(
+          refusedAlready(source, code, account, authDir, base)
+            ? w().caseRefusedAlready(code)
+            : code,
+        ),
       );
     const key = runKey(realm, room, invite);
     const had = runs[key];

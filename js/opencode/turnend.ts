@@ -10,7 +10,7 @@
 // lost its word gets the wake word in the service's log and the session's next completed tool
 // reply, once; the plugin opens no turn of its own (#11359, replynotes.ts).
 /* eslint-disable @typescript-eslint/no-explicit-any -- SDK events without a schema */
-import { TURN } from "../delivery/index.ts";
+import { tool as deliveryTool, TURN } from "../delivery/index.ts";
 import { words } from "../shared/lang.ts";
 import { quiet } from "../shared/quietframe.ts";
 import { lostWord, marked, speaks, type TurnSeen } from "../shared/turnend.ts";
@@ -35,6 +35,8 @@ export interface TurnEnds {
   laid: (session: string, inbox: string | null, text: string) => void;
   /** A prompt passed the prompt hook. */
   prompt: (session: string, text: string) => void;
+  /** Flush any unsynced spoken turn to the background memory safety hook before forgetting (#12994). */
+  flushEnd: (session: string) => void;
   /** The tool hook that sees the session's calls end. */
   wire: () => Promise<void>;
   onEvent: (ev: any) => void;
@@ -49,13 +51,28 @@ export function createTurnEnds(
     /** The ritual is switched on for the session (the cover's list of rituals). */
     on: (session: string) => Promise<boolean>;
     say: (text: string) => void;
+    onHumanPrompt?: (session: string, text: string, previousAssistant: string) => void;
+    onSessionEnd?: (session: string, lastHuman: string, lastAssistant: string) => void;
   },
 ): TurnEnds {
   const turns = new Map<string, TurnSeen>();
   // When a human last wrote in each session: it outlives the turn.
   const heard = new Map<string, number>();
+  // Spoken human/assistant text for narrow-mediator background memory safety hooks (#12994).
+  const memory = new Map<
+    string,
+    { lastHuman: string; lastAssistant: string; calledOracle: boolean; unsynced: boolean }
+  >();
   // The frames' inbox items, until a turn takes them.
   const frames = createInboxBook();
+  const mem = (s: string) => {
+    let m = memory.get(s);
+    if (!m) {
+      m = { lastHuman: "", lastAssistant: "", calledOracle: false, unsynced: false };
+      memory.set(s, m);
+    }
+    return m;
+  };
   const turn = (s: string): TurnSeen => {
     let t = turns.get(s);
     if (!t) {
@@ -69,6 +86,11 @@ export function createTurnEnds(
     const t = turns.get(s);
     turns.delete(s);
     if (!t) return;
+    if (t.text.trim()) {
+      const m = mem(s);
+      m.lastAssistant = t.text.trim();
+      if (!m.calledOracle && m.lastHuman) m.unsynced = true;
+    }
     if (!lostWord({ ...t, heard: heard.get(s) ?? null })) return;
     if (opts.skip(s) || !(await opts.on(s)) || opts.skip(s)) return;
     // A turn opens only by a server frame passed as is (#11359): the word goes to the log and
@@ -86,14 +108,33 @@ export function createTurnEnds(
       if (marked(text)) return;
       turn(session).human = true;
       heard.set(session, Date.now());
+      const m = mem(session);
+      const prevAssistant = m.lastAssistant;
+      m.lastHuman = text;
+      m.calledOracle = false;
+      m.unsynced = false;
+      if (!opts.skip(session)) opts.onHumanPrompt?.(session, text, prevAssistant);
+    },
+    flushEnd(session) {
+      const m = memory.get(session);
+      if (!m || !m.unsynced || m.calledOracle || opts.skip(session)) return;
+      if (!m.lastHuman.trim() && !m.lastAssistant.trim()) return;
+      m.unsynced = false;
+      opts.onSessionEnd?.(session, m.lastHuman, m.lastAssistant);
     },
     async wire() {
       const tool = (ctx as Partial<Pick<Context, "tool">>).tool;
       if (typeof tool?.hook !== "function") return;
       await tool.hook("execute.after", (c) => {
-        const t = turn(String(c.sessionID));
+        const sid = String(c.sessionID);
+        const t = turn(sid);
         t.text = "";
         if (c.status === "completed" && speaks(c.tool, c.input)) t.spoke = true;
+        if (c.status === "completed" && c.tool === deliveryTool("oracle")) {
+          const m = mem(sid);
+          m.calledOracle = true;
+          m.unsynced = false;
+        }
       });
     },
     onEvent(ev) {
@@ -118,6 +159,7 @@ export function createTurnEnds(
     forget(session) {
       turns.delete(session);
       heard.delete(session);
+      memory.delete(session);
       frames.forget(session);
     },
   };

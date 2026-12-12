@@ -27,8 +27,8 @@ const methodsDir = join(root, "skills", "verstak", "methods");
 const referencesDir = join(root, "skills", "verstak", "references");
 const homeDir = join(root, "home");
 const surfaceTools = new Set(JSON.parse(readFileSync(join(root, "fixtures", "surface.json"), "utf8")).tools);
-// The delivery's own status tool, as scripts/check-surface.mjs adds it.
-surfaceTools.add("verstak_bridge");
+// The delivery's own status tool and narrow-mode mediators, as scripts/check-surface.mjs adds them.
+for (const t of ["verstak_bridge", "verstak_oracle", "verstak_collab"]) surfaceTools.add(t);
 
 // The companion's own skills (assistant, minding, onboarding) keep the reading
 // inline instead of a hop to **entry**: the companion acts on them directly.
@@ -118,6 +118,11 @@ const SKILLS = {
     description:
       "Change code in a folder attached to a graph: before the first edit, tests and CI, self-review before a push, the cold review tier, after a merge. Triggers: 'fix this', 'implement', 'build it', 'refactor', 'we've decided, do it', 'review the branch', 'merged', 'shipped', 'tidy after the merge'. Needs the verstak_* tools.",
   },
+  collab: {
+    slash: true,
+    description:
+      "Only for sessions where verstak_collab replaces raw verstak_case and verstak_channel (do not load in ordinary sessions): cases, choice cards, peer assignments, answer acceptance, and cleanup through the case secretary without background channel noise. Triggers: 'through the case secretary', 'via verstak_collab', 'case via collab', 'card via verstak_collab', verstak_collab, case secretary.",
+  },
   collaborate: {
     description:
       "Hold your role's seat, listen and talk in cases: a seat that stops hearing or speaking, authorless writes, a cut frame, leaving a seat; work beyond your mandate, another agent's answer, the user's choice, two agents about to build one thing. Triggers: 'I can't be heard', 'writes have no author', 'ask the other agent', 'this isn't my area', 'escalate to the owner', 'don't both build it'. Needs the verstak_* tools.",
@@ -171,6 +176,11 @@ const SKILLS = {
     description:
       "Witnessing by reality before saying verified, done, green or works: freeze the claims, name each one's canonical carrier and falsifier, climb the ladder to the first failure, one verdict per claim; scratch evidence stays provisional. Triggers: 'reality audit', 'does it really work', 'check the canonical artifact', 'tests passed'; after an owner correction or a failed falsifier; a non-zero exit code or mixed output. Needs the verstak_* tools.",
   },
+  oracle: {
+    slash: true,
+    description:
+      "Only for sessions where verstak_oracle replaces raw graph read and write tools (do not load in ordinary sessions with verstak_orient and verstak_add_*): graph knowledge, personal memory, and reality-verification rules via three-part what / why / provenance inquiries, reality safety net, and escalation to oracle-architect. Triggers: 'through the oracle', 'via verstak_oracle', 'orient via verstak_oracle', 'record via the oracle', 'reality rule via the oracle', verstak_oracle, graph oracle.",
+  },
   reconcile: {
     description:
       "Two-way reconciliation of code and graph at the end of a material task: what the work made true the graph says, what stopped being true it no longer does, comments that retell the graph go. Triggers: 'reconcile', 'check the code against the graph', 'tidy the graph', 'weave your area', 'pay the graph's debts', 'does the graph match the code', 'the graph lies about the code'. Needs the verstak_* tools.",
@@ -178,6 +188,11 @@ const SKILLS = {
   weaving: {
     description:
       "Complete an existing graph whose structure stands but whose meaning is incomplete: close lifecycles, sense on arrows, split kriyas with two actors, re-link after a phenomenon is distinguished. Triggers: 'weave', 'stitch', 'close the lifecycle', 'fix the tensions', 'links aren't drawn', 'where does this come from'; leaked, relay-gap or orphan tensions piling up; a stage done or decided and the graph behind. Needs the verstak_* tools.",
+  },
+  work: {
+    slash: true,
+    description:
+      "Only for sessions where verstak_oracle replaces raw graph tools (do not load in ordinary sessions): the main agent's full task and watch loop — start, post-compaction recovery, isolated worktree, red-before-code, subagents, terminal reality ladder, five-step post-merge closure, and watch tacts through the oracle and case secretary. Triggers: 'work loop via the oracle', 'watch via verstak_oracle', 'code in narrow mode', narrow work loop, mediated watch.",
   },
   writing: {
     description:

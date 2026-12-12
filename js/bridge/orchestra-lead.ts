@@ -18,6 +18,7 @@ import { raiseRows } from "./orchestra-raise.ts";
 import { reapOwn } from "./orchestra-reap.ts";
 import { markAbsent } from "./orchestra-reap-absent.ts";
 import { type Held, noHeld } from "./orchestra-reap-held.ts";
+import { flushRefusals } from "./orchestra-refusal-store.ts";
 import { accountOfLaunchers, caseRefuser, refuseCall, refuseTaken } from "./orchestra-refuse.ts";
 import { roleRefusal } from "./orchestra-role.ts";
 import { readRuns, syncClosed, writeRuns } from "./orchestra-runs.ts";
@@ -52,6 +53,7 @@ export function leadAct(
     gone?: { gone: boolean },
     invited?: TactInvites,
   ): Promise<string[]> {
+    flushRefusals(authDir);
     // The leading half's start: the terminal-absent check starts nothing 10 s past it.
     const begun = Date.now();
     const disk = readRuns(authDir);
@@ -141,14 +143,14 @@ export function leadAct(
             (row) => roleRefusal(base, token, row, Object.values(runs)),
             gone,
             takeCall(base, token),
-            caseRefuser(account, post),
+            caseRefuser(account, post, authDir, base),
           )),
         );
       } finally {
         for (const [key, r] of frozen) if (runs[key] === r) delete runs[key];
       }
       // A launch refused after its take names its code in the case too (#12929).
-      await refuseTaken(runs, account, post, led);
+      await refuseTaken(runs, account, post, led, authDir, base);
       // The dormant rows take their turn after the new calls: a word in the case wakes the
       // continuation, a closed case or a passed window ends the sleep (#10995).
       said.push(

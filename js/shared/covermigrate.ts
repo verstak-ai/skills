@@ -65,6 +65,7 @@ export function renderBindingYaml(data: FolderBindingData): string {
   const lines = BINDING_FIELDS.filter((k) =>
     k === "rituals" ? data.rituals !== undefined : data[k] !== undefined && data[k] !== "",
   ).map((k) => `${k}: ${yamlScalar(data[k] as string)}`);
+  if (data.experimental) lines.push(`experimental: ${yamlScalar(data.experimental)}`);
   return `${lines.join("\n")}\n`;
 }
 

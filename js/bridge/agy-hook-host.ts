@@ -2,7 +2,7 @@
 // Matches every hook request strictly by BOTH the server standing_id UUID AND the latest holder
 // generation (sha256 of the socket URL, rotated on every take/reissue, ordered by monotonic seq):
 // evicted or superseded holders, dropped sessions, and new holders of the same name never cross-bind.
-import { COMPACTION } from "../delivery/index.ts";
+import { COMPACTION, ORACLE_WORDS } from "../delivery/index.ts";
 import { isAntigravityClient } from "../shared/clients.ts";
 import { setLang, words } from "../shared/lang.ts";
 import { runIn } from "../shared/scope.ts";
@@ -12,6 +12,7 @@ import {
   type SeamHookRequest,
   type SeamHookResponse,
 } from "../shared/seam.ts";
+import { hasOracle, hasSecretary } from "./capabilities.ts";
 import { harnessName } from "./client.ts";
 import { currentHolderGen, H } from "./holdstate.ts";
 import { confirmHookStop, hookStoppedRef, markHookHalts, takeHookStop } from "./orderhalt.ts";
@@ -78,6 +79,20 @@ export function handleAgyHook(
         armRestored();
         forgetGiven();
         const place = usagePlace();
+        if (hasOracle()) {
+          return {
+            bound: true,
+            messages: [
+              words(ORACLE_WORDS).oracleCompact({
+                graph: place?.realm ?? "",
+                role: place ? String(place.karta) : undefined,
+                seatName: place?.name,
+                hasSecretary: hasSecretary(),
+                hasOracle: true,
+              }),
+            ],
+          };
+        }
         const w = words(COMPACTION);
         const head = place ? w.back(String(place.karta), place.name ?? "", place.realm) : w.bare();
         return { bound: true, messages: [`${head} ${w.agyTail()}`] };

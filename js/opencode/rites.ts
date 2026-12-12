@@ -5,15 +5,24 @@
 // or merged gets one more line (shared/ritualjudge.ts; a push to the trunk — the merge's, #8362); a kind the cover's rituals field leaves
 // out keeps silent. A repository keeping a rituals plugin
 // of its own hears only that one — the delivery keeps silent there until the transition.
-import { PREPARE } from "../delivery/index.ts";
+import { ORACLE_WORDS, PREPARE } from "../delivery/index.ts";
 import { backfillLocalOrigin } from "../shared/binding.ts";
 import { repoContractWarning } from "../shared/covercontract.ts";
 import { wordsIn } from "../shared/lang.ts";
+import {
+  isMediatorCaps,
+  isNarrowMediatorCaps,
+  parseCapSet,
+  resolveEffectiveCaps,
+  touchesHiddenSkill,
+} from "../shared/mediator-lifecycle.ts";
+import { spawnDetachedMemorySync } from "../shared/memory-hook-spawn.ts";
 import { inLocalMemory } from "../shared/memorypath.ts";
 import { repoRoot } from "../shared/reposigns.ts";
 import { shellNotes } from "../shared/ritenotes.ts";
 import { ownRitualsPlugin, ritualCover, startWord } from "../shared/ritualcover.ts";
 import { pushed } from "../shared/ritualjudge.ts";
+import { latchSessionCapabilities, resolveSessionCapabilities } from "../shared/session-caps.ts";
 import { TURN_RITE } from "../shared/turnend.ts";
 import { sessionDirectory } from "./host.ts";
 import type { Context } from "./plugin.ts";
@@ -41,7 +50,7 @@ function pathsOf(tool: string, input: unknown): string[] {
   return tool === "write" || tool === "edit" ? [String(i.path ?? i.filePath ?? "")] : [];
 }
 
-export function createRites(ctx: Context) {
+export function createRites(ctx: Context, resolveAuthDir?: () => string) {
   const loc = (ctx as { location?: { directory?: unknown } }).location;
   const own = typeof loc?.directory === "string" && loc.directory ? loc.directory : null;
   /** The session's directory and its cover where the delivery speaks; else null. */
@@ -66,17 +75,73 @@ export function createRites(ctx: Context) {
       const dir = (await sessionDirectory(ctx, session)) ?? own;
       const warning = dir ? repoContractWarning(dir, ritualCover(dir)?.lang) : null;
       const c = await coverOf(session);
-      const start = c?.cover.on.has("start") ? startWord(c.cover) : null;
+      const devCaps = c ? resolveEffectiveCaps(undefined, c.dir, resolveAuthDir?.()) : undefined;
+      if (session.trim()) latchSessionCapabilities(session, devCaps ?? "raw", resolveAuthDir?.());
+      const capSet = parseCapSet(devCaps);
+      const start = c?.cover.on.has("start")
+        ? isMediatorCaps(devCaps)
+          ? wordsIn(ORACLE_WORDS, c.cover.lang).oracleStart({
+              graph: c.cover.graph,
+              holon: c.cover.holon,
+              role: c.cover.role,
+              hasSecretary: capSet.has("secretary") || capSet.has("collab"),
+              hasGraph: capSet.has("graph"),
+              hasOracle: capSet.has("oracle"),
+            })
+          : startWord(c.cover)
+        : null;
       return [warning, start].filter(Boolean).join("\n\n") || null;
+    },
+    /** Fire background safety memory hook (#12994) when narrow-mediator mode is active. */
+    async memorySync(
+      session: string,
+      trigger: "user_word" | "session_end",
+      userPrompt: string,
+      previousAssistantReply: string,
+    ): Promise<void> {
+      const dir = (await sessionDirectory(ctx, session)) ?? own;
+      const ad = resolveAuthDir?.();
+      if (
+        !dir ||
+        !isNarrowMediatorCaps(
+          resolveSessionCapabilities(session, () => resolveEffectiveCaps(undefined, dir, ad), ad),
+        )
+      )
+        return;
+      spawnDetachedMemorySync({
+        cwd: dir,
+        ...(ad ? { authDir: ad } : {}),
+        trigger,
+        userPrompt,
+        previousAssistantReply,
+      });
     },
     /** The guard before a writing call and the push and merge lines after a shell call. */
     async wire(): Promise<boolean> {
       const tool = (ctx as Partial<Pick<Context, "tool">>).tool;
       if (typeof tool?.hook !== "function") return false;
       await tool.hook("execute.before", async (t) => {
+        const c = await coverOf(String(t.sessionID));
+        if (c) {
+          const devCaps = resolveSessionCapabilities(
+            t.sessionID,
+            () => resolveEffectiveCaps(undefined, c.dir, resolveAuthDir?.()),
+            resolveAuthDir?.(),
+          );
+          if (
+            isNarrowMediatorCaps(devCaps) &&
+            touchesHiddenSkill(
+              t.tool,
+              t.input as Record<string, unknown> | undefined,
+              parseCapSet(devCaps).has("case"),
+              c.dir,
+            )
+          ) {
+            throw new Error(wordsIn(ORACLE_WORDS, c.cover.lang).guardHiddenSkill());
+          }
+        }
         const paths = pathsOf(t.tool, t.input);
         if (!paths.some(Boolean)) return;
-        const c = await coverOf(String(t.sessionID));
         if (c?.cover.on.has("guard") && paths.some((p) => p && inLocalMemory(p, c.dir)))
           throw new Error(
             wordsIn(PREPARE, c.cover.lang).guard(c.cover.graph, c.cover.sections.persist ?? null),

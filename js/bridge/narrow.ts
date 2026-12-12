@@ -1,15 +1,16 @@
 // What the harness sees of the tool list: the list weighs on every agent request,
 // so the bridge narrows only the harness's copy — the shared reply cache keeps the
-// full list, and the bridge itself still calls any move on the server. Two narrowings: the
-// tool set, only by `--tools a,b,c` (without it the harness sees every tool); the channel
-// tool's schema for every bridge, without the seat moves the bridge makes itself (register
-// and revoke stay). The surface export client gets the raw list: the fake server cuts
-// arguments by that snapshot.
-import { ACTION_LIST_RE, ID_PREFIX, NARROW, tool } from "../delivery/index.ts";
+// full list, and the bridge itself still calls any move on the server. Three narrowings:
+// downstream `--capabilities` (e.g. `oracle` hiding raw graph tools behind the local oracle),
+// `--tools a,b,c`, and the channel tool's schema without the bridge's internal seat moves.
+import { ACTION_LIST_RE, ID_PREFIX, NARROW, ORACLE_WORDS, tool } from "../delivery/index.ts";
 import { SURFACE_CLIENT } from "../shared/clients.ts";
 import { words } from "../shared/lang.ts";
+import { downstreamCapabilityAllows, hasOracle, hasSecretary } from "./capabilities.ts";
 import { CFG } from "./config.ts";
 import { harnessAsksFields } from "./fields.ts";
+import { ORACLE_TOOL_NAME, oracleTool } from "./oracle-tool.ts";
+import { SECRETARY_TOOL_NAME, secretaryTool } from "./secretary-tool.ts";
 import { STAND_TOOL_NAME } from "./standtool.ts";
 import { state } from "./transport.ts";
 import { type JsonRpcMessage } from "./types.ts";
@@ -24,7 +25,7 @@ function clientName(): string {
   return typeof info?.name === "string" ? info.name : "";
 }
 
-/** Tool names the harness sees; null — all. The stand tool is always in the set. */
+/** Tool names the harness sees under `--tools`; null — all allowed by capabilities. */
 export function toolSet(): Set<string> | null {
   return CFG.tools ? new Set([...CFG.tools, STAND_TOOL_NAME]) : null;
 }
@@ -40,12 +41,33 @@ const ownRealmList = (msg: JsonRpcMessage): boolean =>
   msg.params?.name === tool("realm") &&
   String(msg.params?.arguments?.action ?? "") === "list";
 
-/** Refusal aloud for a call outside the set: the harness did not see the tool, yet the name came. */
+function visibleCapabilitySummary(): string {
+  const shown = [STAND_TOOL_NAME];
+  if (hasOracle()) shown.push(ORACLE_TOOL_NAME);
+  if (hasSecretary()) shown.push(SECRETARY_TOOL_NAME);
+  if (CFG.capabilities?.has("case")) shown.push(tool("case"), tool("channel"));
+  if (CFG.capabilities?.has("settings") && !CFG.satellite)
+    shown.push(tool("realm"), tool("org"), tool("admin"), tool("me"));
+  else if (!CFG.satellite && CFG.capabilities?.has("graph")) shown.push(tool("realm"), tool("me"));
+  if (CFG.capabilities?.has("graph")) shown.push(`${tool("orient")}, …`);
+  return shown.sort().join(", ");
+}
+
+/** Refusal aloud for a call outside `--capabilities` or `--tools`. */
 export function outsideSetRefusal(msg: JsonRpcMessage): JsonRpcMessage | null {
   if (msg?.method !== "tools/call" || msg.id === undefined || msg.id === null) return null;
   if (ownRealmList(msg)) return null;
-  const set = toolSet();
   const name = String(msg.params?.name ?? "");
+  if (!downstreamCapabilityAllows(name)) {
+    const caps = CFG.capabilities ? [...CFG.capabilities].join(",") : "default";
+    const text = words(ORACLE_WORDS).outsideCapability(name, caps, visibleCapabilitySummary());
+    return {
+      jsonrpc: "2.0",
+      id: msg.id,
+      result: { isError: true, content: [{ type: "text", text }] },
+    };
+  }
+  const set = toolSet();
   if (!set || set.has(name)) return null;
   const list = [...set].sort().join(", ");
   const text = words(NARROW).outsideSet(name, list);
@@ -111,8 +133,18 @@ export function narrowToolList(reply: JsonRpcMessage): JsonRpcMessage {
   if (!Array.isArray(tools) || clientName() === SURFACE_CLIENT) return reply;
   const set = toolSet();
   const fields = harnessAsksFields();
-  const shown = (tools as Tool[])
-    .filter((t) => !set || set.has(String(t?.name)))
+  const base = [...(tools as Tool[])];
+  if (hasOracle() && !base.some((t) => t?.name === ORACLE_TOOL_NAME)) {
+    base.push(oracleTool());
+  }
+  if (hasSecretary() && !base.some((t) => t?.name === SECRETARY_TOOL_NAME)) {
+    base.push(secretaryTool());
+  }
+  const shown = base
+    .filter((t) => {
+      const name = String(t?.name ?? "");
+      return downstreamCapabilityAllows(name) && (!set || set.has(name));
+    })
     .map((t) => (t?.name === tool("channel") ? channelForHarness(t) : t))
     .map((t) => (fields || !t || !("outputSchema" in t) ? t : withoutSchema(t)));
   return { ...reply, result: { ...reply.result, tools: shown } };

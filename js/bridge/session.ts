@@ -25,6 +25,12 @@ import { ORPHAN_FLOW_MS } from "./oauth/pacing.ts";
 import { tokenRequestsInFlight } from "./oauth/tokenrequest.ts";
 import { repeatLater } from "./orderack.ts";
 import { ordersSettled } from "./orderflight.ts";
+import {
+  beginPreinitialize,
+  closePreinitialize,
+  initializeArrived,
+  settlePreinitialize,
+} from "./preinitialize.ts";
 import { holdFromEnv } from "./resume.ts";
 import { closeRun, deathPending } from "./runend.ts";
 import { releaseSatelliteClaims } from "./satellite.ts";
@@ -134,7 +140,9 @@ function openIn(io: SessionIO, origin: SessionOrigin | null, scope: Scope | null
 
   const rl = createInterface({ input: io.input, terminal: false });
   const pending = new Set<Promise<void>>();
-  let handshake: Promise<void> | null = null;
+  beginPreinitialize();
+  let generation = 0;
+  let previousInit: Promise<void> | null = null;
   // Lines arrive in the writer's scope (the daemon's seam socket): run them in the session's.
   rl.on(
     "line",
@@ -151,20 +159,24 @@ function openIn(io: SessionIO, origin: SessionOrigin | null, scope: Scope | null
       // Only an agent's tool call counts as work, not the bridge's or plugin's own calls (graph @nks/nks-dev, node #6510).
       if (msg.method === "tools/call" && !String(msg.id ?? "").startsWith(ID_PREFIX))
         noteAgentWork();
-      // Pipelined clients send calls before the initialize answer; they wait behind the handshake, in order (graph @nks/nks-dev, node #4308).
-      // Sent early, they would reach the server without Mcp-Session-Id and get 400.
+      // Local answers run at once; the MCP exit holds upstream messages until initialize (#4308).
+      let initialized = false;
       const run = () =>
-        deliver(msg).catch((e) => log(`unexpected: ${(e as Error)?.stack || errorMessage(e)}`));
+        deliver(msg, () => (initialized = true)).catch((e) =>
+          log(`unexpected: ${(e as Error)?.stack || errorMessage(e)}`),
+        );
       let p: Promise<void>;
       if (msg.method === "initialize") {
-        p = run();
-        handshake = p;
-        p.finally(() => {
-          if (handshake === p) handshake = null;
+        const current = ++generation;
+        if (current > 1) beginPreinitialize();
+        initializeArrived();
+        p = (previousInit ? previousInit.then(run) : run()).then(() => {
+          if (current === generation) settlePreinitialize(initialized);
         });
-      } else if (handshake) {
-        const gate = handshake;
-        p = gate.then(run, run);
+        previousInit = p;
+        void p.finally(() => {
+          if (previousInit === p) previousInit = null;
+        });
       } else p = run();
       pending.add(p);
       p.finally(() => pending.delete(p));
@@ -192,6 +204,7 @@ function openIn(io: SessionIO, origin: SessionOrigin | null, scope: Scope | null
   );
   const windDown = async (why: string) => {
     debug(`${why} — winding down`);
+    closePreinitialize();
     // Handover to a successor daemon (daemon.ts): the seat is kept, calls in flight get a short wait.
     const handover = !!origin && handoverUnderway();
     const paused = suspended();

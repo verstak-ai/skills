@@ -15,6 +15,8 @@ import type { JsonRpcMessage } from "./types.ts";
 export const sw = (): StandWords => words(STAND);
 export const isStandCall = (msg: JsonRpcMessage): boolean =>
   msg?.method === "tools/call" && msg?.params?.name === tool("stand");
+export const standRealm = (msg: JsonRpcMessage): string =>
+  typeof msg.params?.arguments?.realm === "string" ? msg.params.arguments.realm.trim() : "";
 export function badStandAction(msg: JsonRpcMessage): JsonRpcMessage | null {
   const args = msg.params?.arguments ?? {};
   const role = normKarta(args.karta);

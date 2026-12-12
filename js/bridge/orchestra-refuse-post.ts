@@ -15,7 +15,7 @@ export type Post = (
   room: string,
   invite: number,
   reason: string,
-) => Promise<"told" | "answered" | "unreached">;
+) => Promise<{ fate: "told" | "answered" | "unreached"; entryId?: number }>;
 
 export function refuseCall(base: string, token: string): Post {
   return async (realm, room, invite, reason) => {
@@ -33,13 +33,23 @@ export function refuseCall(base: string, token: string): Post {
       const text = await res.text().catch(() => "");
       if (res.ok) {
         log(`${at}: the refusal ${reason} named in the case (${res.status})`);
-        return "told";
+        let entryId: number | undefined;
+        try {
+          const value: unknown = JSON.parse(text);
+          if (value && typeof value === "object" && "entry_id" in value) {
+            const id = value.entry_id;
+            if (typeof id === "number" && Number.isSafeInteger(id) && id > 0) entryId = id;
+          }
+        } catch {
+          // A successful answer without a readable entry still confirms the code.
+        }
+        return { fate: "told", entryId };
       }
       log(`${at}: the refusal ${reason} not served (${res.status} ${text.slice(0, 160)})`);
-      return "answered";
+      return { fate: "answered" };
     } catch (e) {
       log(`${at}: the refusal ${reason} did not reach the api (${(e as Error).message})`);
-      return "unreached";
+      return { fate: "unreached" };
     }
   };
 }

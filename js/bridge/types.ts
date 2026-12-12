@@ -82,6 +82,8 @@ export interface JsonRpcMessage {
 }
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
+export type CapabilityGroup = "oracle" | "secretary" | "graph" | "case" | "settings";
+
 export interface Config {
   serverUrl: string;
   timeoutMs: number;
@@ -106,4 +108,6 @@ export interface Config {
   satellite: boolean;
   /** `--tools`: the tool set the harness sees (narrow.ts); null — the default set. */
   tools: Set<string> | null;
+  /** `--capabilities`: downstream capability groups (capabilities.ts, narrow.ts); null — all groups. */
+  capabilities: Set<CapabilityGroup> | null;
 }

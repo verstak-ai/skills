@@ -15,6 +15,7 @@ export interface FolderBindingData {
   holon?: string;
   agent_role?: string;
   rituals?: string;
+  experimental?: string;
 }
 
 interface RegistryStore {

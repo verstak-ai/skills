@@ -206,7 +206,7 @@ export function runWatchdogCodex(argv: string[]): void {
       frame,
       text: (w: boolean) => frameToText(frame, raw, w),
     }));
-    const ids = carriers.flatMap((c) => deliveryKeys(c.frame));
+    const ids = carriers.flatMap((c) => [...(c.supersededKeys ?? []), ...deliveryKeys(c.frame)]);
     const keys = [...got.flatMap((g) => g.ids), ...ids];
     const lines = heldText([got.map((g) => g.frame)], (k) => seen.has(k), shown).filter(Boolean);
     // Nothing to put, what waited is already in a turn: marks are written, no empty turn.

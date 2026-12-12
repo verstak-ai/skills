@@ -119,6 +119,8 @@ export interface ChannelEvent {
    * capability answers method("halted") with it once the harness's stop is executed (orderhalt.ts).
    */
   order?: string;
+  /** Synthesized by the agent-secretary inbound filter (#12982) for proactive steer or follow-up. */
+  secretaryDelivery?: "steer" | "followUp";
 }
 
 export interface DoorHooks {

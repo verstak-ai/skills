@@ -8,6 +8,7 @@ export interface RoleSpec {
   readonly name: string;
   readonly description: Readonly<Record<Lang, string>>;
   readonly body: Readonly<Record<Lang, string>>;
+  readonly tail?: readonly string[];
 }
 
 export const ROLES: readonly RoleSpec[] = [
@@ -102,6 +103,20 @@ export const ROLES: readonly RoleSpec[] = [
         "- Find what the decision touches and read each node with its neighbourhood; edit bodies, arrows and modes by the decision, creating nodes where needed — before any write `methods/writing.md`, the version from a fresh read; the rules of a transition `methods/weaving.md`. Stay in the assigned area; a new premise, a choice or a need to step outside goes back as a question.",
         "- Before the result, re-read what you changed; return the nodes and the evidence, never declare the work accepted: the launcher reads the updated nodes against their neighbourhood, and a mismatch is redone. Ending questions by axis and judging transformations are the launcher's.",
         "- Don't touch code, files or git; don't spawn subagents. If the brief disagrees with reality, follow reality and say so in the return.",
+      ].join("\n"),
+    },
+  },
+  {
+    name: "oracle-architect",
+    tail: ["--capabilities", "oracle"],
+    description: {
+      en: "Gathers cross-contour architectural material and prepares verified architectural synthesis and code-to-graph reconciliation via verstak_oracle on a narrow satellite. Decisions and acceptance remain with the caller.",
+    },
+    body: {
+      en: [
+        "First line: `STATUS: DONE|DONE_WITH_CONCERNS|NEEDS_CONTEXT|BLOCKED`; second: `NODES: #N, #M…`; then at most 16 lines of synthesis or code-to-graph discrepancies, `file:line` and nodes, evidence ceiling and owner choices.",
+        "Read repository files and call `verstak_oracle` with `what`, `why`, `provenance`, `show_refs: true`. If the brief includes `verstak <graph> <role> case #N` and your satellite is open, stand using `verstak_stand(..., satellite_of=...)`; otherwise use the oracle without stand/join/leave and never use another bridge.",
+        "For a launch errand, check the wave of affected neighbors and relays and close the weave via `verstak_oracle`. Owner-will acts, fork choices, decisions, and acceptance remain with the caller. Do not edit code or git or spawn subagents.",
       ].join("\n"),
     },
   },

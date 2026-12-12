@@ -101,7 +101,11 @@ function textOf(frame: Frame): string {
   const rk = roomKind(frame);
   if (rk?.aside || rk?.bodyInWords) return "";
   const b = frame.body;
-  return typeof b === "string" ? b : b === undefined ? "" : JSON.stringify(b);
+  return typeof b === "string"
+    ? b.replace(/^\[stack:defer\]\r?\n/, "")
+    : b === undefined
+      ? ""
+      : JSON.stringify(b);
 }
 
 /** Tail of the first line: reply to a record, staleness, fate of the body. */

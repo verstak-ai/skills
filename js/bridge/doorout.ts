@@ -1,22 +1,32 @@
-// The way out of a door toward its clients (graph @nks/nks-dev, nodes #7519, #8223): the door's
+// The way out of a door toward its clients (graph @nks/nks-dev, nodes #7519, #8223, #12982): the door's
 // local clients (watchdogs) and the notification client (pi, OpenCode). A batch a door's timer
 // fires — stale, wake (backlog), a watchdog's room batch — passes the same gate as a live frame
-// (ordergate.ts giveOut); the bridge's own words go straight by notify.
+// (ordergate.ts giveOut); under `--capabilities secretary`, incoming work frames pass through the
+// agent-secretary's inbound triage filter before entering the main session.
 import { LOGGERS } from "../delivery/index.ts";
 import { noteSeen } from "../shared/seen.ts";
 import { type ChannelEvent, type Door } from "./door.ts";
 import { stampHints } from "./hints.ts";
 import { type Frame, H } from "./holdstate.ts";
 import { giveOut } from "./ordergate.ts";
+import { enqueueSecretaryInbound, shouldFilterThroughSecretary } from "./secretary-inbound.ts";
 import { emit } from "./streams.ts";
 
-export function notify(level: "info" | "warning" | "error", data: ChannelEvent): void {
+function rawNotify(level: "info" | "warning" | "error", data: ChannelEvent): void {
   emit({
     jsonrpc: "2.0",
     method: "notifications/message",
     // A wake takes the session's missed hints open now (hints.ts).
     params: { level, logger: LOGGERS.channel, data: stampHints(data) },
   });
+}
+
+export function notify(level: "info" | "warning" | "error", data: ChannelEvent): void {
+  if (level === "info" && shouldFilterThroughSecretary(data)) {
+    enqueueSecretaryInbound(data, (mediated) => rawNotify(level, mediated));
+    return;
+  }
+  rawNotify(level, data);
 }
 
 /** An event of another graph's place carries its key so the notification client knows whose it is (#5838). */

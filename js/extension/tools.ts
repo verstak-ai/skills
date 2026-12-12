@@ -13,9 +13,10 @@ import { dirname } from "node:path";
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
-import { envName, LOGGERS, PI, PLUGIN, tool } from "../delivery/index.ts";
+import { envName, LOGGERS, PI, PLUGIN, PRODUCT, tool } from "../delivery/index.ts";
 import { Bridge, resultToContent, snippet, toParameters } from "../shared/bridge-client.ts";
 import { HARNESS_VERSION_ENV, PI_CLIENT, SKILLS_ROOT_ENV } from "../shared/clients.ts";
+import { devOracleCapabilities } from "../shared/dev-oracle.ts";
 import { FIELDS_CAPABILITIES } from "../shared/fields.ts";
 import { COMPACT_COUNTS } from "../shared/frame-format.ts";
 import { words } from "../shared/lang.ts";
@@ -117,6 +118,23 @@ export function setupBridge(pi: ExtensionAPI, onChannel: ChannelEventSink): void
   let satellite = false;
   /** pi's id of the session the bridge serves (session_start); null — pi named none. */
   let sessionId: string | null = null;
+  /** pi's JSONL transcript path of the session, handed to the bridge for the graph oracle. */
+  let sessionFile: string | null = null;
+
+  const capsFlag = `${PRODUCT}-capabilities`;
+  (pi as { registerFlag?: typeof pi.registerFlag }).registerFlag?.(capsFlag, {
+    description: "Comma-separated bridge capability groups (e.g. oracle or oracle,case)",
+    type: "string",
+  });
+  const activeCapabilities = (): string => {
+    const flagVal = (pi as { getFlag?: typeof pi.getFlag }).getFlag?.(capsFlag);
+    return (
+      (typeof flagVal === "string" && flagVal.trim()) ||
+      process.env[envName("BRIDGE_CAPABILITIES")]?.trim() ||
+      devOracleCapabilities(process.cwd()) ||
+      ""
+    );
+  };
 
   async function raise(args: string[] = []): Promise<void> {
     // Before the search: a delivery bridge newer than the home one is updated, aloud — before raising.
@@ -127,10 +145,15 @@ export function setupBridge(pi: ExtensionAPI, onChannel: ChannelEventSink): void
       return;
     }
 
+    const caps = activeCapabilities();
+    const spawnArgs =
+      caps && !args.includes("--capabilities") ? [...args, "--capabilities", caps] : args;
+
     // The session this bridge serves, named to it (#12751): its subscribe and end carry pi's id.
     const env = {
       ...(await hostEnv()),
       ...(sessionId ? { [envName("HARNESS_SESSION")]: sessionId } : {}),
+      ...(sessionFile ? { [envName("HARNESS_TRANSCRIPT")]: sessionFile } : {}),
     };
     const b = new Bridge(
       found.path,
@@ -148,10 +171,10 @@ export function setupBridge(pi: ExtensionAPI, onChannel: ChannelEventSink): void
         if (method === "notifications/tools/list_changed") void relist(b);
       },
       undefined,
-      args,
+      spawnArgs,
     );
     bridge = b;
-    satellite = args.includes("--satellite");
+    satellite = spawnArgs.includes("--satellite");
     b.start(env);
 
     // "Sign-in needed" is no failure: the bridge published the sign-in and listens on its port;
@@ -355,6 +378,10 @@ export function setupBridge(pi: ExtensionAPI, onChannel: ChannelEventSink): void
     seats.clear();
     const id: unknown = ctx.sessionManager?.getSessionId?.();
     sessionId = typeof id === "string" && id.trim() ? id.trim() : null;
+    const file: unknown = (
+      ctx.sessionManager as { getSessionFile?: () => unknown } | undefined
+    )?.getSessionFile?.();
+    sessionFile = typeof file === "string" && file.trim() ? file.trim() : null;
 
     const work = raiseLoud();
     raising = work;

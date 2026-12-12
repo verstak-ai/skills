@@ -1,5 +1,4 @@
 import { ID_PREFIX, NOTICE_MARK, tool } from "../delivery/index.ts";
-import { OWN_CLIENTS } from "../shared/clients.ts";
 import { REPLAY_ID_PREFIX } from "../shared/seam.ts";
 import { parseSpawn } from "../shared/spawned-for.ts";
 import {
@@ -13,6 +12,7 @@ import {
 import { refusedAudience } from "./audience.ts";
 import { ensureAuth } from "./auth.ts";
 import { localAway } from "./away.ts";
+import { lastServerAnswer, ownClient } from "./cacheanswer.ts";
 import { crossPlaceRefusal, resolveAgainstLed, serialized } from "./call.ts";
 import { noteCaseRead } from "./caseread.ts";
 import {
@@ -46,6 +46,7 @@ import { wakeTakesHints } from "./hintsink.ts";
 import { initializeSession } from "./initialize.ts";
 import { returnLaunchSeat } from "./launchreturn.ts";
 import { localLeave } from "./leave.ts";
+import { isMediatorCall, runMediatorCall } from "./mediators.ts";
 import { annotateToolList } from "./moment.ts";
 import { narrowToolList, outsideSetRefusal } from "./narrow.ts";
 import { localHalted } from "./orderhalt.ts";
@@ -53,6 +54,7 @@ import { ownerRefusal } from "./owner.ts";
 import { isPersonSaidCall, runPersonSaid } from "./person-said.ts";
 import { settleMark } from "./personmark.ts";
 import { noteLocaleEcho, withPlaceFields } from "./placefields.ts";
+import { awaitPreinitialize, preinitializeWaiting } from "./preinitialize.ts";
 import { isPulseCall, runPulse } from "./pulse.ts";
 import { observeRealityReply, refuseRealityWrite } from "./reality-gate.ts";
 import { localRealm, localRealmList } from "./realmask.ts";
@@ -69,11 +71,11 @@ import { withCallOrigin } from "./seatorigin.ts";
 import { refreshSkills } from "./skillrefresh.ts";
 import { rememberBasis } from "./spawned-for.ts";
 import { isStandCall } from "./stand.ts";
-import { resumeByOrigin, standForHarness } from "./standdelivery.ts";
+import { resumeByOrigin, seedReturnHandshake, standForHarness } from "./standdelivery.ts";
 import { ensureStanding, isUnattributed, noteStanding, replyText } from "./standing.ts";
 import { localStatus } from "./status.ts";
 import { withHeard } from "./statusheard.ts";
-import { loadServerCache, saveServerCache, sleep } from "./store.ts";
+import { saveServerCache, sleep } from "./store.ts";
 import { emit, log } from "./streams.ts";
 import { localSuspend } from "./suspend.ts";
 import { beginTaking } from "./taking.ts";
@@ -103,33 +105,6 @@ onReinitialized(() => {
   }, emit);
 });
 
-// initialize/tools/list blocked by network or login are answered from the last
-// cached server answer (graph @nks/nks-dev, node #4790): a harness refused here treats the
-// server as dead until restart; the next call reinitializes and carries the login link.
-function lastServerAnswer(msg: JsonRpcMessage): JsonRpcMessage | null {
-  const cache = loadServerCache();
-  const result =
-    msg?.method === "initialize"
-      ? cache.init
-      : msg?.method === "tools/list" && !msg.params?.cursor
-        ? cache.tools
-        : null;
-  if (!result) return null;
-  const reply: JsonRpcMessage = { jsonrpc: "2.0", id: msg.id, result };
-  if (msg?.method !== "tools/list") return reply;
-  annotateToolList(reply);
-  const shown = narrowToolList(reply);
-  noteServedTools(shown.result);
-  return shown;
-}
-
-// Own clients read a handshake refusal themselves and retry the handshake until login,
-// so they keep the plain refusal (graph @nks/nks-dev, node #4790).
-function ownClient(): boolean {
-  const info = (state.initParams as { clientInfo?: { name?: unknown } } | null)?.clientInfo;
-  return typeof info?.name === "string" && OWN_CLIENTS.has(info.name);
-}
-
 /** The delivery-behind notice, once per session, into the first tool reply with a body. */
 function withNotice(reply: JsonRpcMessage): JsonRpcMessage {
   const content = withHeard(reply)?.result?.content; // the server's late busy-line word (#289)
@@ -142,10 +117,10 @@ function withNotice(reply: JsonRpcMessage): JsonRpcMessage {
 }
 
 // Deliver with one auth/session retry; final failures always answer the request id.
-export async function deliver(msg: JsonRpcMessage): Promise<void> {
+export async function deliver(msg: JsonRpcMessage, initialized?: () => void): Promise<void> {
   const listed = msg?.method === "tools/list" ? watchHarnessListing(msg, emit) : null;
   try {
-    await deliverOne(msg);
+    await deliverOne(msg, initialized);
   } finally {
     listed?.();
     settleOwnRevoke(msg);
@@ -165,7 +140,7 @@ const LOCAL = [
   localHints,
   localContextRestored,
 ];
-async function deliverOne(msg: JsonRpcMessage): Promise<void> {
+async function deliverOne(msg: JsonRpcMessage, initialized?: () => void): Promise<void> {
   if (refuseLaunch(msg)) return;
   const local = LOCAL.reduce((got, f) => got ?? f(msg), localSeatless(msg) ?? contextCall(msg));
   if (local) {
@@ -174,6 +149,9 @@ async function deliverOne(msg: JsonRpcMessage): Promise<void> {
   }
   const isInit = msg?.method === "initialize";
   if (isInit) initializeSession(msg.params);
+  // A resume that precedes any initialize seeds the handshake from its hold record, so
+  // the deferred reopen below opens the session for the return (standdelivery.ts).
+  if (isResumeCall(msg)) seedReturnHandshake(msg);
   const harness = !ownClient();
   const hasId = msg?.id !== undefined && msg?.id !== null;
   let authRetried = false;
@@ -199,6 +177,7 @@ async function deliverOne(msg: JsonRpcMessage): Promise<void> {
     if (isInit && m.id === msg.id && m.result?.protocolVersion) {
       state.protocolVersion = m.result.protocolVersion;
     }
+    if (isInit && m.id === msg.id && m.result && !m.error) initialized?.();
     if (m.id === msg.id) noteStanding(msg, m);
     if (m.id === msg.id && m.result && isInit) saveServerCache({ init: m.result });
     if (m.id === msg.id && msg.method === "tools/list") {
@@ -221,11 +200,21 @@ async function deliverOne(msg: JsonRpcMessage): Promise<void> {
         emit(await resumeByOrigin(msg));
         return;
       }
-      if (!isInit && !state.sessionId && state.initParams) {
-        // Deferred initialize: open the upstream session now with the harness's params.
-        log("no upstream session yet — initializing before the call");
+      // A call outside the served profile is refused before the wait: it needs neither the
+      // session nor the standing, and the gate once held it to the deadline instead.
+      const outside = outsideSetRefusal(msg);
+      if (outside) return void emit(outside);
+      // A tool call that goes straight upstream waits for the harness's initialize HERE —
+      // before the reopen and the standing — so the standing it then ensures is the new
+      // session's, not an absence: a write that passed this point during a repeated
+      // initialize once went into the new session unattributed. The stand tool and the
+      // bridge's own methods answer in their own turn and never wait here (bb9cfa58).
+      if (!isInit && !isStand && msg.method === "tools/call" && preinitializeWaiting())
+        await awaitPreinitialize();
+      // Deferred initialize: the session opens BEFORE the standing is ensured, so the reopen's
+      // session is re-stood before its first call (#13086); only once the initialize settled.
+      if (!isInit && !state.sessionId && state.initParams && !preinitializeWaiting())
         await notPast(reinitialize());
-      }
       // The session may have turned over under us: rebind; its stop sends nothing (#7439).
       const stop = isInit ? null : await notPast(ensureStanding());
       if (stop ? !hasId : refuseLaunch(msg) || refuseUnbound(msg) || (await refuseContext(msg)))
@@ -285,11 +274,12 @@ async function deliverOne(msg: JsonRpcMessage): Promise<void> {
             result: { isError: true, content: [{ type: "text", text: satWord }] },
           }
         : hasId
-          ? (outsideSetRefusal(msg) ?? crossPlaceRefusal(msg))
+          ? crossPlaceRefusal(msg)
           : null;
-      if (cross) {
-        emit(cross);
-        return;
+      if (cross) return void emit(cross);
+      if (isMediatorCall(msg)) {
+        if (await refuseContext(msg)) return;
+        return void emit(forHarness(withNotice(await runMediatorCall(msg))));
       }
       // Taking an owner-role seat by a raw channel move needs the human's word (owner.ts); a
       // seat another session hears is not taken raw (graph @nks/nks-dev, node #6706).
@@ -411,6 +401,7 @@ async function deliverOne(msg: JsonRpcMessage): Promise<void> {
           const standIn = hasId && harness ? lastServerAnswer(msg) : null;
           if (standIn) {
             log(`${msg.method} answered from the last server answer — ${errorMessage(authErr)}`);
+            if (isInit) initialized?.();
             emit(standIn);
             return;
           }
@@ -477,6 +468,7 @@ async function deliverOne(msg: JsonRpcMessage): Promise<void> {
         const cached = lastServerAnswer(msg);
         if (cached) {
           log(`${failure.message} — ${msg.method} answered from the last server answer`);
+          if (isInit) initialized?.();
           emit(cached);
           return;
         }

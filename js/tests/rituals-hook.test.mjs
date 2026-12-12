@@ -30,10 +30,10 @@ test("hooks.json: the rituals entry on start (not compact), on writes, after Bas
     ["Bash"],
   );
   assert.equal(ritesOf("Stop").length, 1);
-  // The question refusal and the memory guard ride the delivery's rituals hook, by the binding.
+  // The question refusal, the memory guard and the narrow skill fence ride the delivery's rituals hook.
   assert.deepEqual(
     ritesOf("PreToolUse").map((e) => e.matcher),
-    ["AskUserQuestion", "Write|Edit|MultiEdit|NotebookEdit"],
+    ["AskUserQuestion", "Write|Edit|MultiEdit|NotebookEdit", "Skill|Read|Bash|Grep|Glob"],
   );
 });
 

@@ -1,30 +1,15 @@
 // MCP client over stdio to a child bridge, and its answers in pi's form.
 import { type ChildProcess, spawn } from "node:child_process";
-import { basename } from "node:path";
 
-import { BRIDGE_CLIENT, envName } from "../delivery/index.ts";
+import { BRIDGE_CLIENT } from "../delivery/index.ts";
+import { bridgeRuntime } from "./bridge-runtime.ts";
 import { words } from "./lang.ts";
 import { SERVICE_ID } from "./serviceid.ts";
 
 /** Id prefix of a client's service call (launch line etc.): the bridge does not count it as agent work. */
-export { SERVICE_ID };
+export { bridgeRuntime, SERVICE_ID };
 
 const W = () => words(BRIDGE_CLIENT);
-
-/**
- * What runs the bridge. Under pi — node itself. Under OpenCode the process is the Bun
- * built into the opencode binary: a bare execPath would start opencode with the bridge
- * path as a project directory (observed), but with BUN_BE_BUN=1 it runs as plain bun,
- * so OpenCode needs no Node. The NODE variable is an explicit override for people and probes.
- */
-export function bridgeRuntime(): { bin: string; env: NodeJS.ProcessEnv } {
-  const own = process.env[envName("NODE")]?.trim();
-  if (own) return { bin: own, env: process.env };
-  if (process.versions?.bun)
-    return { bin: process.execPath, env: { ...process.env, BUN_BE_BUN: "1" } };
-  if (!/^node/i.test(basename(process.execPath))) return { bin: "node", env: process.env };
-  return { bin: process.execPath, env: process.env };
-}
 
 /** Grace after SIGTERM — longer than the 3 s ceiling on publishing a cleared busy status. */
 const STOP_GRACE_MS = 5000;

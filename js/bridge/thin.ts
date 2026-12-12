@@ -30,7 +30,6 @@ import {
   connectSeam,
   DAEMON_ENV,
   helloFrame,
-  NO_DAEMON_ENV,
   patShaOf,
   REPLAY_ID_PREFIX,
   SeamError,
@@ -49,6 +48,8 @@ import { type Raise, raiseDaemon, SELF } from "./raise.ts";
 import { type BridgeSession, openSession } from "./session.ts";
 import { sleep } from "./store.ts";
 import { debug, flushStdout, log, writeTo } from "./streams.ts";
+import { ackWatchdog } from "./thin-ack.ts";
+import { thinGate } from "./thin-gate.ts";
 import { type JsonRpcMessage } from "./types.ts";
 import { syntheticError } from "./verdict.ts";
 
@@ -57,7 +58,8 @@ const ATTACH_MS = ms(envName("BRIDGE_DAEMON_WAIT_MS"), 5_000);
 /** Wait after a break: a leaving daemon hands seats to a successor that does not rise at once. */
 const REATTACH_MS = ms(envName("BRIDGE_DAEMON_REATTACH_MS"), 30_000);
 const BYE_MS = ms(envName("BRIDGE_BYE_MS"), 5_000);
-const HELLO_MS = 3_000;
+const HELLO_MS = ms(envName("BRIDGE_HELLO_MS"), 3_000);
+const ACK_MS = ms(envName("BRIDGE_ACK_MS"), 5_000);
 const POLL_MS = 100;
 /** How long to wait for a successor named by a leaving daemon before raising one. */
 const SUCCESSOR_MS = 20_000;
@@ -66,12 +68,7 @@ const BUSY_RETRY_MS = 2_000;
 /** How long harness calls wait for the bridge's own moves in a new session. */
 const GATE_MS = 20_000;
 
-/** Thin bridge on: the default unless a switch is set. */
-export function daemonWanted(): boolean {
-  if (process.env[DAEMON_ENV]?.trim() === "0") return false;
-  const off = process.env[NO_DAEMON_ENV]?.trim();
-  return !off || off === "0";
-}
+export { daemonWanted } from "./thin-gate.ts";
 
 // --- thin bridge -------------------------------------------------------------
 
@@ -104,6 +101,7 @@ export function thinMain(argv: string[]): void {
   let paused = false; // the harness paused the satellite (bridge/suspend.ts): the seat waits on its pause record
   let everAttached = false;
   let successorAwaited = 0; // when a leaving daemon named its successor
+  let ackTimeout = false;
   const queue: JsonRpcMessage[] = [];
   const flights = new Map<string, Flight>();
   const verdicted = new Set<string>(); // ids closed by a verdict: a late answer is a duplicate
@@ -112,6 +110,12 @@ export function thinMain(argv: string[]): void {
   const cancelled = new Set<string>(); // cancelled by the harness before their ack
   let replays = 0;
   const key = (id: unknown) => JSON.stringify(id);
+  const watchdog = ackWatchdog(ACK_MS, () => {
+    if (!link || successorAwaited) return;
+    log(`daemon ack timeout after ${ACK_MS}ms — destroying the unresponsive link`);
+    ackTimeout = true;
+    link.destroy();
+  });
   const writeHarness = (m: JsonRpcMessage) => {
     const line = harnessLine(m, log); // the harness's line limit (linelimit.ts)
     if (line) writeTo(process.stdout, line);
@@ -120,6 +124,7 @@ export function thinMain(argv: string[]): void {
   const toHarness = (msg: JsonRpcMessage) => {
     if (msg.method === undefined && msg.id !== undefined && msg.id !== null) {
       const k = key(msg.id);
+      watchdog.clear(msg.id);
       if (realmIds.reply(msg, log)) {
         openGate(k); // the gate also waited on the realm list (askRealms)
         return;
@@ -163,27 +168,11 @@ export function thinMain(argv: string[]): void {
   // moves (replayed initialize, seat resume, realm list) answer — otherwise writes overtake
   // the resume and land without an author, and a lost-seat refusal is judged before the
   // list's aliases. Not answered in GATE_MS — the gate opens with a log line.
-  const gate = new Set<string>();
-  let gateTimer: ReturnType<typeof setTimeout> | null = null;
-  const openGate = (k?: string) => {
-    if (k) gate.delete(k);
-    else gate.clear();
-    if (gate.size) return;
-    if (gateTimer) clearTimeout(gateTimer);
-    gateTimer = null;
+  const gate = thinGate(GATE_MS, log, () => {
     for (const m of queue.splice(0)) dispatch(m);
-  };
-  const closeGate = (k: string) => {
-    gate.add(k);
-    gateTimer ??= setTimeout(() => {
-      gateTimer = null;
-      if (!gate.size) return;
-      log(
-        `the new session did not answer the bridge's own calls in ${GATE_MS}ms — letting calls through`,
-      );
-      openGate();
-    }, GATE_MS);
-  };
+  });
+  const openGate = gate.open;
+  const closeGate = gate.close;
 
   const places = lostPlaces(writeHarness, log);
   const live = places.live;
@@ -236,6 +225,7 @@ export function thinMain(argv: string[]): void {
     if (msg.method === "initialize") initSent = true;
     const f = msg.id !== undefined && msg.id !== null ? flights.get(key(msg.id)) : undefined;
     if (f && f.msg === msg) f.acked = false; // sent again — waits for a new ack
+    if (l.welcome.ack) watchdog.arm(msg);
     l.send({ t: "rpc", msg });
   };
   const toLocal = (msg: JsonRpcMessage) => {
@@ -260,16 +250,19 @@ export function thinMain(argv: string[]): void {
   };
   // The session on the other side is new while the harness already shook hands: the
   // bridge replays initialize with its own id and keeps the answer; the held seat comes
-  // back by its hold record. An initialize queued for resend is the handshake itself.
+  // back by its hold record.
   const replay = (send: (m: JsonRpcMessage) => void) => {
     if (!initCopy || !initSent) return;
-    if (!queue.some((m) => m.method === "initialize")) {
+    // A re-handshake the harness sent in the break is the new session's handshake: it
+    // goes out first, or it re-queues behind the resume's gate and the seats are lost.
+    const own = queue.find((m) => m.method === "initialize");
+    if (!own) {
       const id = `${REPLAY_ID_PREFIX}${++replays}`;
       replayIds.add(key(id));
       closeGate(key(id));
       send({ ...initCopy, id });
       if (initializedSeen) send({ jsonrpc: "2.0", method: "notifications/initialized" });
-    }
+    } else send(queue.splice(queue.indexOf(own), 1)[0]);
     // Beside seats in other graphs come back with the held one (its return registers them,
     // #7602); judged at the return's answer — not back by then is lost, loudly.
     const held = heldKey ? { key: heldKey, realm: live.get(heldKey) ?? "" } : null;
@@ -319,6 +312,8 @@ export function thinMain(argv: string[]): void {
     const resumed = w.resumed && !!sessionId && w.session === sessionId;
     sessionId = w.session;
     link = l;
+    ackTimeout = false;
+    successorAwaited = 0;
     mode = "daemon";
     everAttached = true;
     log(
@@ -328,6 +323,7 @@ export function thinMain(argv: string[]): void {
     l.onFrame((f) => {
       if (f.t === "rpc") toHarness(f.msg as JsonRpcMessage);
       else if (f.t === "ack") {
+        watchdog.clear(f.id);
         const fl = flights.get(key(f.id));
         if (fl) fl.acked = true;
         cancelled.delete(key(f.id)); // taken by the session — a cancel goes to it now
@@ -335,6 +331,7 @@ export function thinMain(argv: string[]): void {
         writeTo(process.stderr, f.line.endsWith("\n") ? f.line : `${f.line}\n`);
       else if (f.t === "handover") {
         successorAwaited = Date.now();
+        watchdog.clearAll();
         log(
           `the machine's bridge daemon hands over to its successor (${f.why ?? "?"}) — waiting for it`,
         );
@@ -342,6 +339,7 @@ export function thinMain(argv: string[]): void {
     });
     l.onClose(() => {
       if (link !== l) return;
+      watchdog.clearAll();
       link = null;
       if (leaving) return byeDone?.();
       lost(!!w.ack);
@@ -356,9 +354,7 @@ export function thinMain(argv: string[]): void {
     replayIds.clear();
     resuming.clear();
     realmIds.forget();
-    gate.clear(); // the broken session's moves will not answer — the new session closes the gate again
-    if (gateTimer) clearTimeout(gateTimer); // an inherited timer would open the new session's gate early
-    gateTimer = null;
+    gate.forget(); // the broken session's moves and timer must not open the new session's gate
     const inFlight = flights.size;
     const again = verdictAll(
       "the link to this machine's bridge daemon broke before the answer came back",
@@ -396,6 +392,13 @@ export function thinMain(argv: string[]): void {
           // A successor named by the leaving daemon is awaited: a daemon raised here
           // would fight it for the entrance.
           const successorDue = !!successorAwaited && Date.now() - successorAwaited < SUCCESSOR_MS;
+          if (
+            ackTimeout &&
+            !successorDue &&
+            e.kind === "broken" &&
+            e.message.startsWith("no welcome from the daemon")
+          )
+            return goLocal(`daemon unresponsive after ack timeout: ${e.message}`);
           if (e.kind === "absent" && !raise && !successorDue && Date.now() >= raiseAgainAt) {
             const r = raiseDaemon(authDir);
             raise = r;
@@ -441,6 +444,7 @@ export function thinMain(argv: string[]): void {
       const k = key(msg.params?.requestId);
       const f = flights.get(k);
       if (f && !f.acked) {
+        watchdog.clear(msg.params?.requestId);
         const i = queue.indexOf(f.msg);
         if (i >= 0) {
           queue.splice(i, 1);
@@ -458,6 +462,7 @@ export function thinMain(argv: string[]): void {
 
   const leave = (why: string): Promise<void> => (leaving ??= windDown(why));
   const windDown = async (why: string) => {
+    watchdog.clearAll();
     debug(`${why} — winding down`);
     let acks = false;
     if (mode === "local" && local) {

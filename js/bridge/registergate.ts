@@ -16,6 +16,7 @@ import { placeFields } from "./placefields.ts";
 import { type MoveSeat, type RegisterMove, seatIdOf } from "./ratelimit.ts";
 import { racedOpening, refusalOf } from "./refusal.ts";
 import { oneRegisterAtATime, registerKey } from "./registerlock.ts";
+import { settleSecretary } from "./secretary-seat.ts";
 import { noteSkills } from "./skillwatch.ts";
 import { claimRefusal, launchBasis, registeredBasis, rememberBasis } from "./spawned-for.ts";
 import { log } from "./streams.ts";
@@ -31,6 +32,7 @@ export const MAIN_SEAT: MoveSeat = Object.freeze({ id: null, main: true });
 
 /** Raw register replies refused by the person_said_at they carried (personmark.ts settleMark). */
 const markRefused = new WeakSet<object>();
+const secretaryRefused = new WeakSet<object>();
 
 /**
  * Why the gate is shut for `seat` in `move`: the stop word, the seat's end; null — open. The
@@ -108,9 +110,13 @@ export async function registerByCall(
   const raced = (a: Answer): boolean => a.isError && racedOpening(a.refusal);
   const gated = () => returning(move, seat, send, (text): Answer => ({ isError: true, text }));
   const once = async () => onceMoreIfRaced(await gated(), raced, claim, move, seat, gated);
-  const first = await once();
+  let ans = await once();
+  if (settleSecretary(sent, !ans.isError, ans.structured, ans.text, ans.refusal?.rule)) {
+    log("register refused by its secretary — registering again once without it");
+    ans = await once();
+  }
   // The human mark never blocks the seat (personmark.ts): refused by it — once more without it.
-  if (!settleMark(sent, !first.isError, first.refusal?.rule, first.text)) return first;
+  if (!settleMark(sent, !ans.isError, ans.refusal?.rule, ans.text)) return ans;
   log("register refused by its person_said_at — registering again once without it");
   return once();
 }
@@ -134,7 +140,11 @@ export async function registerRaw(
   const claim = !!registeredBasis(place ?? {}).spawned_for; // remembered by the send itself
   const raced = (m: JsonRpcMessage | null): boolean =>
     !!m?.result?.isError && racedOpening(refusalOf(m));
-  const got = await onceMoreIfRaced(first, raced, claim, move, seat, gated);
+  let got = await onceMoreIfRaced(first, raced, claim, move, seat, gated);
+  if (secretaryRefused.has(got as object)) {
+    log("register refused by its secretary — registering again once without it");
+    got = await onceMoreIfRaced(await gated(), raced, claim, move, seat, gated);
+  }
   if (!markRefused.has(got as object)) return got;
   // The human mark never blocks the seat (personmark.ts): the next send goes without it.
   log("register refused by its person_said_at — registering again once without it");
@@ -174,6 +184,17 @@ async function postRegister(
           m.error?.message,
           JSON.stringify(m.result?.content ?? ""),
         ];
+        if (
+          settleSecretary(
+            { ...arguments_ },
+            ok,
+            m.result?.structuredContent,
+            String(said[2] ?? ""),
+            ...said,
+          )
+        ) {
+          secretaryRefused.add(m);
+        }
         if (settleMark({ ...arguments_ }, ok, ...said)) markRefused.add(m);
       }
     },
