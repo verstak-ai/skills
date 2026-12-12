@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.16.0](https://github.com/verstak-ai/skills/compare/v4.15.1...v4.16.0) (2026-12-12)
+
+
+### Features
+
+* **mediators:** sync v8.31.0 narrow mediator core and add oracle, collab, work methods ([#494](https://github.com/verstak-ai/skills/issues/494)) ([4625915](https://github.com/verstak-ai/skills/commit/4625915e1dc0244503c52e033bf4d9f1fb3c91b1))
+
 ## [4.15.1](https://github.com/verstak-ai/skills/compare/v4.15.0...v4.15.1) (2026-12-11)
 
 
