@@ -133,6 +133,21 @@ export function chatCompletionOf(v: unknown): ChatCompletion | null {
   };
 }
 
+/** Non-secret companion preferences from GET /models/v1/me/companion (#13171, #13173). */
+export interface CompanionProfile {
+  flow_mode?: "mediated" | "classic";
+}
+export function companionProfileOf(v: unknown): CompanionProfile | null {
+  const x = rowOf(v);
+  if (!x) return null;
+  const inner = rowOf(x.companion) ?? rowOf(x.data) ?? x;
+  const fm = str(inner.flow_mode);
+  return fm === "mediated" || fm === "classic" ? { flow_mode: fm } : {};
+}
+/** GET /models/v1/me/companion — read the caller's companion flow_mode preference. */
+export function myCompanion(base: string, init: Init): Promise<Answer<CompanionProfile | null>> {
+  return read(`${areaRoot(base, "models")}/me/companion`, "GET", init, companionProfileOf);
+}
 /** GET /models/v1/models — list inference models available to the caller's token. */
 export function listModels(base: string, init: Init): Promise<Answer<ModelsList | null>> {
   return read(`${areaRoot(base, "models")}/models`, "GET", init, modelsListOf);

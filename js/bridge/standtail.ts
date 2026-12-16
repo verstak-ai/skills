@@ -1,19 +1,27 @@
 // The stand answer's closing lines: lag notice, standards, reality/cover migration, and mind rules (#9817).
 // A satellite without settings tools (#12111) resolves the account handle from its own seat address.
+// A narrow oracle session gets the same rules once with its first oracle answer (#13150).
 import { COVER, COVER_MIGRATE, MIND_SLICE } from "../delivery/index.ts";
 import { findBindingUpward } from "../shared/binding.ts";
 import { consumeCoverMigrationNotice } from "../shared/folderreg.ts";
 import { words } from "../shared/lang.ts";
-import { mindSlice, type MindSliceOptions, resolveMindListedRealm } from "../shared/mindslice.ts";
+import {
+  type MindCall,
+  mindSlice,
+  type MindSliceOptions,
+  resolveMindListedRealm,
+} from "../shared/mindslice.ts";
 import { forgetRealityMigrateCache, realityMigrationSlice } from "../shared/realitymigrate.ts";
 import { repoRoot } from "../shared/reposigns.ts";
 import { scoped, sessionCwd } from "../shared/scope.ts";
 import { forgetStandardsCache, standardsSlice } from "../shared/standardslice.ts";
 import { callTool } from "./call.ts";
-import { hasSettings } from "./capabilities.ts";
+import { hasSettings, isNarrowOracle } from "./capabilities.ts";
 import { CFG } from "./config.ts";
 import { awaitHello } from "./hold.ts";
 import { H, holderGeneration } from "./holdstate.ts";
+import { isOrchestraLaunch } from "./orchestra-launch.ts";
+import { withFullCapMindCall } from "./ownmind.ts";
 import { apiRealmList } from "./realmapi.ts";
 import { canonRealm, sameRealm } from "./realms.ts";
 import { automaticSeat } from "./seatorigin.ts";
@@ -57,19 +65,45 @@ async function satelliteRules(read: Read): Promise<string[]> {
 /** The holder generation the rules were last given on (#12076): a repeat stand there reads none. */
 const given = scoped(() => ({
   gen: null as string | null,
+  /** The rules went with a narrow session's first oracle answer, before any stand (#13150). */
+  byOracle: false,
+  oracleTried: false,
   standardsGen: null as string | null,
   standardsRealms: new Set<string>(),
+  /** Standards already delivered before a seat existed (oracleFirstTail or OpenCode startup, #13152). */
+  standardsByOracle: new Set<string>(),
   realityHolons: new Set<string>(),
 }));
 
 /** A restored context (context_restored, #12081): the next stand reads the rules whole again. */
 export const forgetGiven = (): void => {
   given.gen = null;
+  given.byOracle = false;
+  given.oracleTried = false;
   given.standardsGen = null;
   given.standardsRealms.clear();
+  given.standardsByOracle.clear();
   given.realityHolons.clear();
   forgetStandardsCache();
   forgetRealityMigrateCache();
+};
+
+/** Mark mind rules already delivered by the OpenCode plugin's service slice read (#13152). */
+export const noteServiceMindGiven = (): void => {
+  given.byOracle = true;
+  const gen = holderGeneration();
+  if (gen) given.gen = gen;
+};
+
+const hasSeenStandard = (set: Set<string>, realm: string): boolean => {
+  for (const k of set) if (sameRealm(k, realm)) return true;
+  return false;
+};
+
+/** Mark graph standards already delivered by the OpenCode plugin's service slice read (#13152). */
+export const noteServiceStandardsGiven = (realm: string): void => {
+  const rKey = resolveMindListedRealm(canonRealm(realm) || realm);
+  if (rKey) given.standardsByOracle.add(rKey);
 };
 
 /**
@@ -82,13 +116,66 @@ export const forgetGiven = (): void => {
 async function mindLines(): Promise<string[]> {
   const W = words(MIND_SLICE);
   const gen = holderGeneration();
-  if (gen && given.gen === gen) return [W.repeated()];
-  let ok = true;
-  const read: Read = (options) =>
-    mindSlice(callTool, { ...options, onUnread: () => void (ok = false) });
-  const lines = hasSettings() ? [await read({})] : await satelliteRules(read);
+  if ((gen && given.gen === gen) || given.byOracle) return [W.repeated()];
+  const { ok, lines } = await readRules();
   if (ok && gen && lines.length && holderGeneration() === gen) given.gen = gen;
   return lines;
+}
+
+/** Confirm own @handle/mind via a short-lived full MCP session when settings tools are hidden (#13152). */
+async function readRules(): Promise<{ ok: boolean; rules: number; lines: string[] }> {
+  let ok = true;
+  let rules = 0;
+  const narrow = isNarrowOracle();
+  const makeRead =
+    (call: MindCall = callTool): Read =>
+    (options) =>
+      mindSlice(call, {
+        cacheKey: given,
+        ...options,
+        narrow,
+        onUnread: () => void (ok = false),
+        onRules: (n) => void (rules = n),
+      });
+  const lines = hasSettings()
+    ? [await makeRead()({})]
+    : CFG.satellite && state.standing
+      ? await satelliteRules(makeRead())
+      : [await withFullCapMindCall((call) => makeRead(call)({}), "stand-slice")];
+  return { ok, rules, lines };
+}
+
+/**
+ * A narrow oracle session's first oracle answer before any stand (#13150): the human's rules and
+ * ways (and the bound graph's standards) once, under the same once-mark as the stand's tail —
+ * the first design turn sees the human's blueprints. Tried once a session; a failed read or an
+ * empty slice says nothing here and leaves the stand's mark unset — the next stand reads again.
+ */
+export async function oracleFirstTail(argCwd?: string): Promise<string[]> {
+  if (!isNarrowOracle() || given.oracleTried) return [];
+  given.oracleTried = true;
+  const gen = holderGeneration();
+  if ((gen && given.gen === gen) || given.byOracle) return [];
+  const cwd = (typeof argCwd === "string" && argCwd.trim()) || sessionCwd();
+  const bound = cwd ? findBindingUpward(cwd, { ...COVER, noMigrate: true }, CFG.authDir) : null;
+  const { ok, rules, lines } = await readRules();
+  const rawRealm = bound?.data.graph ?? "";
+  const realm = resolveMindListedRealm(canonRealm(rawRealm) || rawRealm);
+  let standards: string | null = null;
+  if (
+    realm &&
+    !hasSeenStandard(given.standardsRealms, realm) &&
+    !hasSeenStandard(given.standardsByOracle, realm)
+  ) {
+    standards = await standardsSlice(callTool, realm, { narrow: true });
+    if (standards) given.standardsByOracle.add(realm);
+  }
+  // Only rules actually read ride the answer: a refusal or an absent mind stays silent here —
+  // the oracle's answer is not the place for the slice's diagnostics; the stand says them.
+  if (!ok || !rules) return standards ? [standards] : [];
+  given.byOracle = true;
+  if (gen) given.gen = gen;
+  return [...(standards ? [standards] : []), ...lines];
 }
 
 export async function standTail(stood: boolean, realm = ""): Promise<string[]> {
@@ -97,15 +184,23 @@ export async function standTail(stood: boolean, realm = ""): Promise<string[]> {
   const cwd = sessionCwd();
   const bound = cwd ? findBindingUpward(cwd, { ...COVER, noMigrate: true }, CFG.authDir) : null;
   const gen = holderGeneration();
-  if (gen !== given.standardsGen) {
+  if (read && gen !== given.standardsGen) {
     given.standardsGen = gen;
     given.standardsRealms.clear();
+    for (const k of given.standardsByOracle) given.standardsRealms.add(k);
+    given.standardsByOracle.clear();
     given.realityHolons.clear();
   }
-  const rKey = canonRealm(realm) || realm;
+  const rKey = resolveMindListedRealm(canonRealm(realm) || realm);
   let standards: string | null = null;
-  if (read && realm && bound?.data.graph && !given.standardsRealms.has(rKey)) {
-    standards = await standardsSlice(callTool, realm);
+  if (
+    read &&
+    rKey &&
+    bound?.data.graph &&
+    !hasSeenStandard(given.standardsRealms, rKey) &&
+    !hasSeenStandard(given.standardsByOracle, rKey)
+  ) {
+    standards = await standardsSlice(callTool, rKey, { narrow: isNarrowOracle() });
     if (gen && holderGeneration() === gen) given.standardsRealms.add(rKey);
   }
   const minds = read ? await mindLines() : [];
@@ -134,13 +229,14 @@ export async function standTail(stood: boolean, realm = ""): Promise<string[]> {
           mig.dropped.join(", "),
         );
       }
-      if (!given.realityHolons.has(realityKey)) {
+      if (!CFG.satellite && !isOrchestraLaunch() && !given.realityHolons.has(realityKey)) {
         const top = cwd ? repoRoot(cwd) : null;
         realityMigrate = await realityMigrationSlice(callTool, {
           realm,
           holon: boundHolon,
           role: boundRole,
           dirs: [bound.dir, ...(top && top !== bound.dir ? [top] : [])],
+          narrow: isNarrowOracle(),
         });
         if (gen && holderGeneration() === gen) given.realityHolons.add(realityKey);
       }

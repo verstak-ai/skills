@@ -17,7 +17,12 @@ import { treeHolders } from "./orchestra-tree-holders.ts";
 /** The states a headless row's seat is bound in. */
 export const OPEN = new Set<Run["state"]>(["launched", "no_seat", "refused", "raised", "stopping"]);
 
-/** Bind each headless run's claimed seat held by a bridge of its own tree. True — a row moved. */
+/** True while an open row still awaits seat confirmation for its current launch/wake (#13139). */
+export const awaitingSeat = (r: Run): boolean =>
+  OPEN.has(r.state) && r.state !== "raised" && r.state !== "stopping";
+
+/** Bind each headless run's claimed seat held by a bridge of its own tree, and raise a woken
+ * bridge-own continuation once its tree holds its bound (or rotated) seat (#13139). True — a row moved. */
 export async function bindOwnSeats(
   runs: Record<string, Run>,
   holders?: () => SeatHolder[],
@@ -25,9 +30,18 @@ export async function bindOwnSeats(
 ): Promise<boolean> {
   let moved = false;
   for (const r of Object.values(runs)) {
-    const claims = r.seat_claims;
     const d = r.dsh;
-    if (!claims || !d || !isHeadless(r.harness) || !OPEN.has(r.state) || !holders) continue;
+    const unraised = awaitingSeat(r);
+    const own = unraised ? r.standing_id : undefined;
+    const claims = !r.standing_id || unraised ? r.seat_claims : undefined;
+    if (
+      (!claims && !own) ||
+      !d ||
+      (!isHeadless(r.harness) && !own) ||
+      !OPEN.has(r.state) ||
+      !holders
+    )
+      continue;
     const unknown = (why: string): void => {
       d.bind_unknown = why;
       moved = true;
@@ -38,11 +52,16 @@ export async function bindOwnSeats(
       continue;
     }
     if (!("alive" in now)) continue;
+    if (!now.alive.born) {
+      unknown("birth_unrecorded");
+      continue;
+    }
     const th = await treeHolders(now.alive, holders, io);
     if ("unknown" in th) unknown(th.unknown);
     if (!("tree" in th)) continue;
-    const held = th.held.find((h) => h.ids?.some((id) => !!id && !!claims[id]));
-    const seat = held?.ids?.find((id) => !!id && !!claims[id]);
+    const match = (id: string | null): id is string => !!id && (id === own || !!claims?.[id]);
+    const held = th.held.find((h) => h.ids?.some(match));
+    const seat = held?.ids?.find(match);
     if (!held || !seat) continue;
     bindSeat(r, seat);
     moved = true;

@@ -3,15 +3,15 @@
 // write guard and lost-turn Stop handling on top of `evaluateLifecycleCore`.
 import { COMPACTION, COVER, LANGS, REPO_SIGNS, RITUAL_START, TURN } from "../delivery/index.ts";
 import { backfillLocalOrigin } from "./binding.ts";
-import { repoContractWarning } from "./covercontract.ts";
-import { type Lang, wordsIn } from "./lang.ts";
+import { repoAgentsBudgetWarning, repoContractWarning } from "./covercontract.ts";
+import { forcedLang, type Lang, wordsIn } from "./lang.ts";
 import { evaluateLifecycleCore, type LifecycleCoreDeps } from "./lifecycle-core.ts";
 import {
   evaluateMediatorLifecycle,
   isNarrowMediatorCaps,
   resolveEffectiveCaps,
 } from "./mediator-lifecycle.ts";
-import { spawnDetachedMemorySync } from "./memory-hook-spawn.ts";
+import { isDelegatedHookPayload, spawnDetachedMemorySync } from "./memory-hook-spawn.ts";
 import { inLocalMemory } from "./memorypath.ts";
 import { type HookHarness, repoRoot, repoSigns } from "./reposigns.ts";
 import { ritualCover } from "./ritualcover.ts";
@@ -19,7 +19,7 @@ import type { SeamHookResponse, SeamLifecycleHookRequest } from "./seam.ts";
 import { seatByDir } from "./seatbydir.ts";
 import { resolveSessionCapabilities } from "./session-caps.ts";
 import { authDirFromEnv } from "./standings.ts";
-import { TURN_RITE } from "./turnend.ts";
+import { isClaudeHumanPrompt, TURN_RITE } from "./turnend.ts";
 
 const WRITE_TOOLS = new Set([
   "Write",
@@ -75,6 +75,8 @@ export function evaluateLifecycleHook(
     evaluateLifecycleCore(req, {
       ...deps,
       authDir,
+      coverOf: deps.coverOf ?? ritualCover,
+      signsOf: deps.signsOf ?? repoSigns,
       onPush:
         deps.onPush ??
         ((d) => {
@@ -85,8 +87,13 @@ export function evaluateLifecycleHook(
   if (core !== null) {
     if (req.event === "SessionStart" && (req.source || "startup") !== "compact") {
       const cover = ritualCover(dir, COVER, authDir);
-      const warning = repoContractWarning(dir, cover?.lang ?? reqLang);
-      if (warning) return { ...core, messages: [warning, ...(core.messages ?? [])] };
+      const warnings = [
+        repoContractWarning(dir, cover?.lang ?? reqLang),
+        cover
+          ? repoAgentsBudgetWarning(dir, reqLang ?? forcedLang() ?? cover.lang, cover.root)
+          : null,
+      ].filter((w): w is string => Boolean(w));
+      if (warnings.length) return { ...core, messages: [...warnings, ...(core.messages ?? [])] };
     }
     return core;
   }
@@ -122,39 +129,63 @@ export function evaluateLifecycleHook(
     return verdict === "aligned" || verdict === "partial" ? { messages: [W.bare()] } : {};
   }
 
-  if (
-    !deps.inDaemon &&
-    isNarrowMediatorCaps(
-      resolveSessionCapabilities(
-        req.session_id?.trim() || req.conversation_id?.trim() || undefined,
-        () => resolveEffectiveCaps(req.capabilities, dir, authDir),
-        authDir,
-      ),
-    )
-  ) {
+  const sessionId = req.session_id?.trim() || req.conversation_id?.trim() || undefined;
+  const effectiveCaps =
+    req.capabilities !== undefined
+      ? resolveEffectiveCaps(req.capabilities, dir, authDir)
+      : resolveSessionCapabilities(
+          sessionId,
+          () => resolveEffectiveCaps(req.capabilities, dir, authDir),
+          authDir,
+        );
+  if (!deps.inDaemon && isNarrowMediatorCaps(effectiveCaps)) {
     if (
-      req.event === "UserPromptSubmit" ||
+      (req.event === "UserPromptSubmit" &&
+        (req.harness !== "claude-code" || isClaudeHumanPrompt(req))) ||
       (req.event === "PreInvocation" && req.transcript_path)
     ) {
-      spawnDetachedMemorySync({
-        cwd: dir,
-        authDir,
-        trigger: "user_word",
-        ...(req.user_prompt ? { userPrompt: req.user_prompt } : {}),
-        ...(req.transcript_path ? { transcriptPath: req.transcript_path } : {}),
-      });
+      const delegated =
+        Boolean(req.delegated) ||
+        isDelegatedHookPayload({
+          cwd: dir,
+          userPrompt: req.user_prompt,
+          transcriptPath: req.transcript_path,
+          delegated: req.delegated,
+        });
+      if (!delegated) {
+        spawnDetachedMemorySync({
+          cwd: dir,
+          authDir,
+          ...(sessionId ? { sessionId } : {}),
+          trigger: "user_word",
+          ...(req.user_prompt ? { userPrompt: req.user_prompt } : {}),
+          ...(req.transcript_path ? { transcriptPath: req.transcript_path } : {}),
+          delegated,
+        });
+      }
     } else if (
       (req.event === "Stop" || req.event === "SessionEnd") &&
       !req.stop_hook_active &&
       !req.continuation_active &&
       req.transcript_path
     ) {
-      spawnDetachedMemorySync({
-        cwd: dir,
-        authDir,
-        trigger: "session_end",
-        transcriptPath: req.transcript_path,
-      });
+      const delegated =
+        Boolean(req.delegated) ||
+        isDelegatedHookPayload({
+          cwd: dir,
+          transcriptPath: req.transcript_path,
+          delegated: req.delegated,
+        });
+      if (!delegated) {
+        spawnDetachedMemorySync({
+          cwd: dir,
+          authDir,
+          ...(sessionId ? { sessionId } : {}),
+          trigger: "session_end",
+          transcriptPath: req.transcript_path,
+          delegated,
+        });
+      }
     }
   }
 

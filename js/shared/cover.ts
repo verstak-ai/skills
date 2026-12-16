@@ -1,78 +1,24 @@
-// The project cover a root session seats itself by (opencode/rootseat.ts): the YAML front matter
-// of the cover file in the session's directory. Its form is the delivery's root key with the
-// fields under it (shared/coverblock.ts, graph @nks/nks-dev, node #9316): the graph is one
-// address, the role a number. The file and the root key are the delivery's (COVER); the reasons
-// are its words. Another delivery's block or stamp — a foreign cover, and nothing is said.
-//
-// The flat form before it is read in passing. Its keys come as forms by the repository's language
-// (#8497): the form whose keys stand in the front matter is the one read, keys of two forms at
-// once are an ambiguity. Deliveries may share a form's keys, so the stamp tells whose cover it is:
-// the delivery's own stamp, or none — the keys decide; only another delivery's stamp (stampShape,
-// which leaves out the delivery's own older stamps) — a foreign cover. The graph is the value's
-// working graph by the rule of shared/graphslot.ts (#8066); the role is exactly one reference
-// "#N <open>name<close>" at the value's start, the quotes the form's (roleQuotes; the same
-// character may open and close — the name runs to the first closing one). No cover file at all —
-// null: the project is not aligned, and nothing is said. The keys are a parameter (COVER by
-// default): another delivery's cover is read by the same rule.
+// The project cover a root session seats itself by (opencode/rootseat.ts): the binding file or
+// the YAML front matter of the cover file in the session's directory (shared/coverblock.ts,
+// graph @nks/nks-dev, node #9316).
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { COVER } from "../delivery/patterns/cover.ts";
 import { ROOT_SEAT } from "../delivery/words/rootseat.ts";
 import { bindingDataToMap, readDirectBinding } from "./binding.ts";
-import { coverBlock, foreignBlock, frontMatter, stamped } from "./coverblock.ts";
+import { type CoverForm, type CoverKeys, formsIn, stampOf } from "./cover-stamp.ts";
+import { coverBlock, frontMatter } from "./coverblock.ts";
 import { graphOfSlot } from "./graphslot.ts";
 import { words } from "./lang.ts";
 import { authDirFromEnv } from "./standings.ts";
 
+export { type CoverForm, type CoverKeys, hasCover, stampOf } from "./cover-stamp.ts";
 export { frontMatter } from "./coverblock.ts";
-
-/** One language's flat form: the slots of the graph and the agent role, the role's quotes, the stamp. */
-export interface CoverForm {
-  readonly graph: string;
-  /** Words listing equal graphs in the graph slot; none — only separators list them. */
-  readonly graphJoins?: readonly string[];
-  readonly role: string;
-  readonly roleQuotes: readonly [string, string];
-  /** The delivery's alignment stamp in this language; capture 1 is its contract number. */
-  readonly stamp: RegExp;
-  /** Older numeric stamps, where distinct from the stamped form; capture 1 is the contract. */
-  readonly contractStamp?: RegExp;
-}
-
-/** A delivery's cover: the file, its root key, the flat forms by language, another delivery's stamp. */
-export interface CoverKeys {
-  readonly bindingFile?: string;
-  readonly noMigrate?: boolean;
-  readonly file: string;
-  readonly root: string;
-  readonly forms: Readonly<Record<string, CoverForm>>;
-  readonly stampShape: RegExp;
-}
 
 /** The seat the cover names, the reason it names none, a foreign delivery's cover, or null — no cover file. */
 export type Cover = { realm: string; karta: string } | { why: string } | { foreign: true } | null;
 type Seat = { realm: string; karta: string } | { why: string };
-
-/** The forms whose graph or role key stands in the front matter. */
-const formsIn = (pairs: Map<string, string>, cover: CoverKeys): [string, CoverForm][] =>
-  Object.entries(cover.forms).filter(([, f]) => pairs.has(f.graph) || pairs.has(f.role));
-
-/** Whose stamp the cover file carries: the delivery's own, another delivery's, or none. */
-export function stampOf(text: string, cover: CoverKeys = COVER): "own" | "foreign" | null {
-  const block = coverBlock(text, cover.root);
-  if ((block && stamped(block)) || Object.values(cover.forms).some((f) => f.stamp.test(text)))
-    return "own";
-  if (block) return null;
-  return foreignBlock(text, cover.root) || cover.stampShape.test(text) ? "foreign" : null;
-}
-
-/** Whether the front matter carries the delivery's cover, in its block or a flat form. */
-export function hasCover(text: string, cover: CoverKeys = COVER): boolean {
-  if (coverBlock(text, cover.root)) return true;
-  const pairs = frontMatter(text);
-  return !!pairs && formsIn(pairs, cover).length > 0;
-}
 
 /** The flat form the front matter is written in, with its language, or the reason there is none. */
 export function formOf(

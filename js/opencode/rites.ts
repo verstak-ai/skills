@@ -7,9 +7,10 @@
 // of its own hears only that one — the delivery keeps silent there until the transition.
 import { ORACLE_WORDS, PREPARE } from "../delivery/index.ts";
 import { backfillLocalOrigin } from "../shared/binding.ts";
-import { repoContractWarning } from "../shared/covercontract.ts";
+import { repoAgentsBudgetWarning, repoContractWarning } from "../shared/covercontract.ts";
 import { wordsIn } from "../shared/lang.ts";
 import {
+  isCollabOnlyCaps,
   isMediatorCaps,
   isNarrowMediatorCaps,
   parseCapSet,
@@ -62,6 +63,8 @@ export function createRites(ctx: Context, resolveAuthDir?: () => string) {
   const started = new Set<string>();
   return {
     forget: (session: string): void => void started.delete(session),
+    collabOnly: (session: string): boolean =>
+      isCollabOnlyCaps(resolveSessionCapabilities(session, () => undefined, resolveAuthDir?.())),
     /** The turn's end (turnend.ts): no cover — on, a frame proves the seat; else by its rituals field. */
     async turnOn(session: string): Promise<boolean> {
       const dir = (await sessionDirectory(ctx, session)) ?? own;
@@ -75,6 +78,7 @@ export function createRites(ctx: Context, resolveAuthDir?: () => string) {
       const dir = (await sessionDirectory(ctx, session)) ?? own;
       const warning = dir ? repoContractWarning(dir, ritualCover(dir)?.lang) : null;
       const c = await coverOf(session);
+      const budgetWarn = c ? repoAgentsBudgetWarning(c.dir, c.cover.lang, c.cover.root) : null;
       const devCaps = c ? resolveEffectiveCaps(undefined, c.dir, resolveAuthDir?.()) : undefined;
       if (session.trim()) latchSessionCapabilities(session, devCaps ?? "raw", resolveAuthDir?.());
       const capSet = parseCapSet(devCaps);
@@ -90,7 +94,7 @@ export function createRites(ctx: Context, resolveAuthDir?: () => string) {
             })
           : startWord(c.cover)
         : null;
-      return [warning, start].filter(Boolean).join("\n\n") || null;
+      return [warning, budgetWarn, start].filter(Boolean).join("\n\n") || null;
     },
     /** Fire background safety memory hook (#12994) when narrow-mediator mode is active. */
     async memorySync(
@@ -111,6 +115,7 @@ export function createRites(ctx: Context, resolveAuthDir?: () => string) {
       spawnDetachedMemorySync({
         cwd: dir,
         ...(ad ? { authDir: ad } : {}),
+        sessionId: session,
         trigger,
         userPrompt,
         previousAssistantReply,

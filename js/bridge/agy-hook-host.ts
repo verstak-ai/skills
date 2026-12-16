@@ -5,6 +5,7 @@
 import { COMPACTION, ORACLE_WORDS } from "../delivery/index.ts";
 import { isAntigravityClient } from "../shared/clients.ts";
 import { setLang, words } from "../shared/lang.ts";
+import { parseCapSet } from "../shared/mediator-lifecycle.ts";
 import { runIn } from "../shared/scope.ts";
 import {
   type SeamAgyHookRequest,
@@ -79,7 +80,16 @@ export function handleAgyHook(
         armRestored();
         forgetGiven();
         const place = usagePlace();
-        if (hasOracle()) {
+        const reqCaps = (req as SeamAgyHookRequest).capabilities;
+        const capSet = reqCaps && reqCaps !== "raw" ? parseCapSet(reqCaps) : null;
+        const useOracle = reqCaps === "raw" ? false : capSet ? capSet.has("oracle") : hasOracle();
+        const useSecretary =
+          reqCaps === "raw"
+            ? false
+            : capSet
+              ? capSet.has("secretary") || capSet.has("collab")
+              : hasSecretary();
+        if (useOracle) {
           return {
             bound: true,
             messages: [
@@ -87,7 +97,7 @@ export function handleAgyHook(
                 graph: place?.realm ?? "",
                 role: place ? String(place.karta) : undefined,
                 seatName: place?.name,
-                hasSecretary: hasSecretary(),
+                hasSecretary: useSecretary,
                 hasOracle: true,
               }),
             ],

@@ -41,6 +41,9 @@ export interface PrepareWords {
   left: (item: PrepareLeft, keys?: string) => string;
   /** A script-form hook prepare could not tell as this kind: none of its own is put beside it. */
   unread: (item: PrepareLeft, hook: string) => string;
+  /** The heavy AGENTS.md report (graph @nks/nks-dev, node #13258): its bytes, the raw tool names
+   * inlined, and the narrow-profile reduction guide to review — the file itself is unchanged. */
+  heavyAgents: (bytes: number, names: string[], stamp: boolean) => string;
   /** The label of a text answer's line: done, already there, left to the model. */
   head: (kind: "done" | "kept" | "left") => string;
 }
@@ -90,6 +93,8 @@ export const PREPARE: Readonly<Record<Lang, PrepareWords>> = {
       item === "hook.guard"
         ? `"${hook}" stands, and prepare could not tell whether it is the memory guard — none of its own was put beside it: read the script; if it is, do nothing; if not, check it against the verstak skill's references/establish-mcp-hooks.md`
         : `"${hook}" stands, and prepare could not tell whether it is the start hook: read the script; if it is, take it off once the delivery's replacement is verified (the delivery carries the start and keeps silent beside its own); if not, do nothing`,
+    heavyAgents: (bytes, names, stamp) =>
+      `${bytes} bytes; ${names.length} raw tool names; inlines ${[...names, ...(stamp ? ["old contract stamp"] : [])].join(", ")}. Review the narrow-profile reduction guide (the verstak skill, references/door-repo-setup.md); file unchanged`,
     head: (kind) => ({ done: "done", kept: "already there", left: "for the model" })[kind],
   },
 };

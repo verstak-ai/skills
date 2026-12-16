@@ -84,3 +84,6 @@ export function parseLookCard(text: string): ParsedLook {
     stewards,
   };
 }
+
+export const isCompanionLookCard = (text: string): boolean =>
+  /^\s*slice:\s*companion\s*$/im.test(withoutBody(text));

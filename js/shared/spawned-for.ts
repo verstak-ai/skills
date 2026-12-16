@@ -9,6 +9,20 @@ export interface SpawnedFor {
 }
 export const sameSpawn = (a: SpawnedFor, b: SpawnedFor): boolean =>
   a.invite === b.invite && a.room === b.room;
+
+/** Empty placeholder emitted by strict JSON-schema tool callers ({invite: 0, room: ""}; #13197). */
+export function isEmptySpawnPlaceholder(value: unknown): boolean {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const proto = Object.getPrototypeOf(value);
+  if (proto !== null && proto !== Object.prototype) return false;
+  const a = value as Record<string, unknown>;
+  if (!Object.keys(a).every((k) => k === "invite" || k === "room")) return false;
+  return (
+    (a.invite === undefined || a.invite === null || a.invite === 0 || a.invite === "") &&
+    (a.room === undefined || a.room === null || a.room === "")
+  );
+}
+
 const invalid = (): never => {
   throw new Error(words(SPAWNED_FOR).invalid());
 };

@@ -6,6 +6,7 @@ import {
   BRIDGE_SKILL,
   COVER,
   envName,
+  type NarrowBriefMode,
   ORACLE_WORDS,
   PRODUCT,
   REPO_SIGNS,
@@ -15,6 +16,7 @@ import { type Lang, wordsIn } from "./lang.ts";
 import type { LifecycleCoreDeps } from "./lifecycle-core.ts";
 import { type HookHarness, repoSigns } from "./reposigns.ts";
 import { ritualCover } from "./ritualcover.ts";
+import { envOf } from "./scope.ts";
 import type { SeamHookResponse, SeamLifecycleHookRequest } from "./seam.ts";
 import { seatByDir } from "./seatbydir.ts";
 import { latchSessionCapabilities, resolveSessionCapabilities } from "./session-caps.ts";
@@ -37,6 +39,22 @@ export const isNarrowMediatorCaps = (raw: string | undefined): boolean => {
 export function isMediatorCaps(raw: string | undefined): boolean {
   const set = parseCapSet(raw);
   return set.has("oracle") || set.has("collab") || set.has("secretary");
+}
+
+export function isCollabOnlyCaps(raw: string | undefined): boolean {
+  const set = parseCapSet(raw);
+  return (set.has("collab") || set.has("secretary")) && !set.has("case");
+}
+
+export function narrowBriefMode(raw: string | undefined): NarrowBriefMode | undefined {
+  const set = parseCapSet(raw);
+  if (!set.size) return undefined;
+  const hasOracle = set.has("oracle") && !set.has("graph");
+  const hasCollab = (set.has("collab") || set.has("secretary")) && !set.has("case");
+  if (hasOracle && hasCollab) return "oracle_collab";
+  if (hasOracle) return "oracle_case";
+  if (hasCollab) return "graph_collab";
+  return undefined;
 }
 
 const DEFAULT_SINGLE_DOOR = String(BRIDGE_SKILL) === String(PRODUCT);
@@ -164,9 +182,8 @@ export function resolveEffectiveCaps(
   dir: string,
   authDir?: string,
 ): string | undefined {
-  return (
-    reqCaps || process.env[envName("BRIDGE_CAPABILITIES")] || devOracleCapabilities(dir, authDir)
-  );
+  if (reqCaps === "raw") return undefined;
+  return reqCaps || envOf(envName("BRIDGE_CAPABILITIES")) || devOracleCapabilities(dir, authDir);
 }
 
 export function evaluateMediatorLifecycle(
@@ -179,7 +196,10 @@ export function evaluateMediatorLifecycle(
   const fallback = () => resolveEffectiveCaps(req.capabilities, dir, authDir);
   const isStart = req.event === "SessionStart" && req.source !== "compact";
   const id = req.session_id?.trim() || req.conversation_id?.trim() || undefined;
-  const caps = isStart ? fallback() : resolveSessionCapabilities(id, fallback, authDir);
+  const caps =
+    isStart || req.capabilities !== undefined
+      ? fallback()
+      : resolveSessionCapabilities(id, fallback, authDir);
   if (isStart && id) latchSessionCapabilities(id, caps ?? "raw", authDir);
   if (!caps) return null;
   const capSet = parseCapSet(caps);

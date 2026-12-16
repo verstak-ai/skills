@@ -72,6 +72,8 @@ export interface Run {
     final?: string;
     /** When a failed turn's end was first seen with the process still alive (agy, #12907). */
     final_at?: string;
+    /** A log-only failure candidate waiting for frozen events past grace (agy 429 + timer, #13218). */
+    log_fail?: { at: string; events_bytes: number; mark_end: number; cleared?: boolean };
     /** The process outlived its failed turn past the grace and its stop was sent (#12907). */
     hung?: boolean;
     /** Observed exit: its code, or "unknown" when not proven ours after a restart. */

@@ -1,7 +1,9 @@
 // The adapters consume the same admitted row and tree; only explicit exec selects the Orca
 // exec path, and the harness dsh or a headless one the bridge's own process (#10777, #12904).
-import { ORCHESTRA, SPAWN_LINE } from "../delivery/index.ts";
+import { type NarrowBriefMode, ORCHESTRA, SPAWN_LINE } from "../delivery/index.ts";
+import { devOracleCapabilities } from "../shared/dev-oracle.ts";
 import { words } from "../shared/lang.ts";
+import { narrowBriefMode } from "../shared/mediator-lifecycle.ts";
 import { launchExec } from "./exec-launch.ts";
 import { launchBridged } from "./orchestra-headless-run.ts";
 import type { Launcher } from "./orchestra-launchers.ts";
@@ -52,12 +54,13 @@ export async function startRun(
   // cover's role (#10598).
   const home = !!homeOf(own, run.realm, run.karta);
   const pair = { invite: run.invite, room: run.room, ...(home ? { karta: run.karta } : {}) };
-  const prompt =
+  const promptFor = (narrow?: NarrowBriefMode) =>
     `${SPAWN_LINE} ${JSON.stringify(pair)} ` +
-    words(ORCHESTRA).brief(run.realm, run.karta, run.room, run.invite);
+    words(ORCHESTRA).brief(run.realm, run.karta, run.room, run.invite, narrow);
+  const prePrompt = promptFor(narrowBriefMode(devOracleCapabilities(run.worktree, authDir)));
   const { exec, dsh, headless } = own.harnesses[run.harness];
   const bridged = dsh ?? headless;
-  if (!exec && !bridged && prompt.length > BRIEF_MAX) return "brief_too_long";
+  if (!exec && !bridged && prePrompt.length > BRIEF_MAX) return "brief_too_long";
   // The call is taken before its tree and launch (#12742): not ours — the row stays refused
   // with the api's code, no tree; an api without the door — launched as before.
   const notOurs = (await take?.(run.realm, run.room, run.invite)) ?? null;
@@ -89,6 +92,9 @@ export async function startRun(
     writeRuns(authDir, runs);
     return run.why;
   }
+  const narrow = narrowBriefMode(devOracleCapabilities(run.worktree, authDir));
+  const prompt = promptFor(narrow);
+  if (!exec && !bridged && prompt.length > BRIEF_MAX) return "brief_too_long";
   // The pair rides the environment; the brief names the role and the case (#10777); a role
   // raised in its home opens the task with the pair and the role (#11076).
   if (bridged)
@@ -97,7 +103,7 @@ export async function startRun(
       runs,
       key,
       bridged,
-      homeLine(own, run) + words(ORCHESTRA).dshBrief(run.realm, run.karta, run.room),
+      homeLine(own, run) + words(ORCHESTRA).dshBrief(run.realm, run.karta, run.room, narrow),
     );
   if (exec) {
     let outcome: string;

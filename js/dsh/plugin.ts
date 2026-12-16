@@ -9,10 +9,24 @@
 // a log line, opening no turn (turnend.ts, #11362); in headless a task holds the root's idle for
 // frames (hold.ts, #11071); a disposed session hears nothing more.
 /* eslint-disable @typescript-eslint/no-explicit-any -- dsh SDK events without a schema */
-import { COVER, DSH, QUESTION_SCOPE, QUESTIONS, REPO_SIGNS, TURN } from "../delivery/index.ts";
+import {
+  COVER,
+  DSH,
+  ORACLE_WORDS,
+  QUESTION_SCOPE,
+  QUESTIONS,
+  REPO_SIGNS,
+  TURN,
+} from "../delivery/index.ts";
 import { markFrame } from "../shared/frame-text.ts";
 import { words, wordsIn } from "../shared/lang.ts";
 import { QUESTION_TOOLS } from "../shared/lifecycle-core.ts";
+import {
+  isNarrowMediatorCaps,
+  parseCapSet,
+  resolveEffectiveCaps,
+  touchesHiddenSkill,
+} from "../shared/mediator-lifecycle.ts";
 import { repoSigns } from "../shared/reposigns.ts";
 import { ritualCover } from "../shared/ritualcover.ts";
 import { authDirFromEnv } from "../shared/standings.ts";
@@ -22,8 +36,9 @@ import { type DshCtx, listenerOf, loudOf } from "./console.ts";
 import { isHeadless } from "./headless.ts";
 import { type DshAgent, type Hearing, startHearing, turnMessage } from "./hearing.ts";
 import { createHold } from "./hold.ts";
+import { personSaid } from "./person.ts";
 import { afterPublish } from "./publish.ts";
-import { riteLines } from "./rites.ts";
+import { riteOutcome, type ShellRite } from "./rites.ts";
 import { agentOf, createRoot } from "./root.ts";
 import { createRootSeat } from "./rootseat.ts";
 import { putStartWord, seatedStart } from "./start.ts";
@@ -45,7 +60,34 @@ export function apply(ctx: DshCtx): void {
   let headless = false; // the sign shows on agent/created, not on apply (observed, #11071)
   let source: unknown = null; // the root's start: startup or resume (start.ts)
   let hearing: Hearing | null = null;
+  let eventSession: string | null = null;
+  let personAt: { at: string } | null = null;
+  let sendingPerson: object | null = null;
+  let retryPerson = false;
+  function flushPerson(session: string): void {
+    if (sendingPerson) {
+      retryPerson = true;
+      return;
+    }
+    if (!personAt) return;
+    const token = {};
+    sendingPerson = token;
+    void (async () => {
+      const observed = personAt;
+      if (!observed) return;
+      const outcome = await personSaid(authDir, session, observed.at);
+      if (sendingPerson === token && personAt === observed && outcome !== "retry") personAt = null;
+    })().finally(() => {
+      if (sendingPerson !== token) return;
+      sendingPerson = null;
+      if (retryPerson) {
+        retryPerson = false;
+        flushPerson(session);
+      }
+    });
+  }
   const hold = createHold(notDelivered);
+  const seenRitesInTurn = new Set<ShellRite>();
   // No cover — on, a frame proves the seat; else by the cover's rituals field.
   const turns = createTurnEnds({
     on: () => ritualCover(process.cwd(), COVER, authDir)?.on.has(TURN_RITE) ?? true,
@@ -53,6 +95,11 @@ export function apply(ctx: DshCtx): void {
     // no tool reply to ride: tools/post-execute's result has no shape common to every tool.
     wake: (text) => log(words(TURN).logged("root", text)),
     watched: () => !headless,
+    person: () => {
+      if (eventSession && eventSession === raw?.session?.id) {
+        personAt = { at: new Date().toISOString() };
+      }
+    },
   });
   // A word of the hearing: into the root's first step, the turn running, a held idle, a new turn.
   const route = (m: unknown): unknown =>
@@ -124,6 +171,9 @@ export function apply(ctx: DshCtx): void {
   });
   on("agent/request", async (payload, next) => {
     await seats.request(payload?.agent);
+    if (personAt && payload?.agent === raw && typeof raw?.session?.id === "string") {
+      flushPerson(raw.session.id);
+    }
     return typeof next === "function" ? next() : undefined;
   });
   on("session/disposed", (session) => {
@@ -132,10 +182,14 @@ export function apply(ctx: DshCtx): void {
     hearing = null;
     agent = null;
     raw = null;
+    personAt = null;
+    sendingPerson = null;
+    retryPerson = false;
     hold.end();
     first.end();
     seats.end();
     turns.forget();
+    seenRitesInTurn.clear();
     root.end();
   });
   // Synchronously in the idle's own call: headless checks for its exit right after (hold.ts).
@@ -145,23 +199,44 @@ export function apply(ctx: DshCtx): void {
   });
   on("tools/pre-execute", (exec, next) => {
     const toolName = String(exec?.name ?? "");
+    const dir = process.cwd();
     if (QUESTION_TOOLS.has(toolName)) {
-      const dir = process.cwd();
       const signs = repoSigns(dir, "dsh", REPO_SIGNS, COVER, authDir);
       if (QUESTION_SCOPE === "all" || signs.cover) {
         const cover = ritualCover(dir, COVER, authDir);
         return { kind: "reject", reason: wordsIn(QUESTIONS, cover?.lang).guard() };
       }
     }
+    const devCaps = resolveEffectiveCaps(undefined, dir, authDir);
+    if (
+      isNarrowMediatorCaps(devCaps) &&
+      touchesHiddenSkill(
+        toolName,
+        (exec?.arguments ?? exec?.input) as Record<string, unknown> | undefined,
+        parseCapSet(devCaps).has("case"),
+        dir,
+      )
+    ) {
+      const cover = ritualCover(dir, COVER, authDir);
+      return { kind: "reject", reason: wordsIn(ORACLE_WORDS, cover?.lang).guardHiddenSkill() };
+    }
     return typeof next === "function" ? next() : undefined;
   });
   // A waterfall (exec, result, next): the decision passes unchanged, the lines go to the root.
   on("tools/post-execute", (exec, result, next) => {
     try {
-      const note = riteLines(exec, result, process.cwd(), authDir);
+      const outcome = riteOutcome(exec, result, process.cwd(), authDir, (kind) =>
+        seenRitesInTurn.has(kind),
+      );
       const a = agent;
       // The RITES words carry the delivery's mark themselves: no second one.
-      if (note && a) sendAfterPublish(a, turnMessage(note));
+      if (outcome && a) {
+        for (const kind of outcome.kinds) {
+          seenRitesInTurn.add(kind);
+          if (kind === "merge") seenRitesInTurn.add("push");
+        }
+        sendAfterPublish(a, turnMessage(outcome.text));
+      }
     } catch (e) {
       log(W().notDelivered((e as Error).message));
     }
@@ -170,12 +245,20 @@ export function apply(ctx: DshCtx): void {
   on("session/event", (session, ev) => {
     // A failed compaction kept the context: no word about a compaction that did not happen.
     if (!root.ours(session)) return;
-    if (ev?.type === "turn/start") hold.turnStarted();
-    turns.onEvent(ev);
+    if (ev?.type === "turn/start") {
+      seenRitesInTurn.clear();
+      hold.turnStarted();
+    }
+    eventSession = typeof session?.id === "string" ? session.id : null;
+    try {
+      turns.onEvent(ev);
+    } finally {
+      eventSession = null;
+    }
     if (ev?.type !== "compaction/end" || ev.error) return;
     const a = agent;
     if (!a || !hearing) return;
-    sendAfterPublish(a, turnMessage(markFrame(roleWord(authDir, hearing.key()))));
+    sendAfterPublish(a, turnMessage(markFrame(roleWord(authDir, hearing.key(), process.cwd()))));
   });
 }
 

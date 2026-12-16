@@ -13,6 +13,14 @@ const HOLON_ROW = /\(#(\d+), holon, ([^)]+)\)/;
 const INACTIVE =
   /\b(?:Bd\/[A-Z][a-z]\/[A-Z][a-z]|[A-Z][a-z]\/(?:At|Vk|Ns)\/[A-Z][a-z]|[A-Z][a-z]\/[A-Z][a-z]\/(?:Vi|Vs))\b/;
 
+/** Whether a search answer carries at least one active standard row (#13152). */
+export function hasActiveStandardsRows(text: string): boolean {
+  return text.split("\n").some((l) => {
+    const [, name, seq, head] = MIND_ROW.exec(l) ?? [];
+    return Boolean(name && seq && !INACTIVE.test(head ?? ""));
+  });
+}
+
 const fragment = (tail: string): string => {
   const t = tail.trimStart();
   if (t.startsWith("\u2014 ")) return t.slice(2);
@@ -21,16 +29,34 @@ const fragment = (tail: string): string => {
 };
 
 type Entry = { block: string | null; expires: number };
-const C = scoped(() => ({ byRealm: new Map<string, Entry>() }));
+const C = scoped(() => ({
+  byRealm: new Map<string, Entry>(),
+  byBridge: new WeakMap<object, Map<string, Entry>>(),
+}));
 
-export function forgetStandardsCache(): void {
-  C.byRealm.clear();
+export function forgetStandardsCache(cacheKey?: object): void {
+  if (cacheKey) C.byBridge.delete(cacheKey);
+  else C.byRealm.clear();
 }
 
-export async function standardsSlice(call: MindCall, realm: string): Promise<string | null> {
+export async function standardsSlice(
+  call: MindCall,
+  realm: string,
+  options: { narrow?: boolean; cacheKey?: object } = {},
+): Promise<string | null> {
   const target = realm.trim();
   if (!target) return null;
-  const cached = C.byRealm.get(target);
+  let store = C.byRealm;
+  if (options.cacheKey) {
+    let m = C.byBridge.get(options.cacheKey);
+    if (!m) {
+      m = new Map<string, Entry>();
+      C.byBridge.set(options.cacheKey, m);
+    }
+    store = m;
+  }
+  const cacheKey = `${target}\n${options.narrow ? "narrow" : "wide"}`;
+  const cached = store.get(cacheKey);
   if (cached && Date.now() < cached.expires) return cached.block;
   try {
     const holons = await call(tool("search"), {
@@ -50,7 +76,7 @@ export async function standardsSlice(call: MindCall, realm: string): Promise<str
       }
     }
     if (!holonSeq) {
-      C.byRealm.set(target, { block: null, expires: Date.now() + 10 * 60_000 });
+      store.set(cacheKey, { block: null, expires: Date.now() + 10 * 60_000 });
       return null;
     }
     const rules = await call(tool("search"), {
@@ -74,10 +100,10 @@ export async function standardsSlice(call: MindCall, realm: string): Promise<str
       ? [
           W.head(target, holonSeq, rows.length),
           ...rows,
-          W.foot(target, holonSeq, listed >= LIMIT, LIMIT),
+          W.foot(target, holonSeq, listed >= LIMIT, LIMIT, options.narrow),
         ].join("\n")
       : null;
-    C.byRealm.set(target, { block, expires: Date.now() + 10 * 60_000 });
+    store.set(cacheKey, { block, expires: Date.now() + 10 * 60_000 });
     return block;
   } catch {
     return null;

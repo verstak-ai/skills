@@ -23,7 +23,7 @@ Build the move from the user's words and work state. **Do it, don't advise.** A 
 
 ## Start
 
-> **Narrow mediator mode (`verstak_oracle` present, raw `verstak_orient` and `verstak_add_*` absent):** skip the raw ontological methods and `door-cases` — go straight to **oracle** and **work** (plus **collab** when `verstak_collab` replaces `verstak_case` and `verstak_channel`; `verstak_stand` remains for taking a seat).
+> **STOP — narrow mediator mode (`verstak_oracle` open, raw `verstak_orient` / `verstak_look` / `verstak_add_*` absent):** stop reading this door, its references, and the ontological methods immediately. Load **both** mandatory methods — **oracle** and **work** (and **collab** when `verstak_collab` replaces `verstak_case` and `verstak_channel`; `collab` alone is not enough), **take the seat via `verstak_stand` first**, then run the work by those methods.
 
 Start from the graph, not the case log. The graph holds relations — who consumes what, what changes for a neighbour, what was decided and rejected; a node without them doesn't place the work. Terms and the reading protocol: **entry**.
 

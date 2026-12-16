@@ -3,7 +3,7 @@ import { withFieldsAsked } from "../shared/fields.ts";
 import { namedFetch } from "../shared/http.ts";
 import { lang, words } from "../shared/lang.ts";
 import { scoped } from "../shared/scope.ts";
-import { CAPABILITIES_HEADER, withCapabilities } from "./capabilities.ts";
+import { CAPABILITIES_HEADER, requestTimeoutMs, withCapabilities } from "./capabilities.ts";
 import { noteServerDate } from "./clock.ts";
 import { CFG } from "./config.ts";
 import {
@@ -291,12 +291,13 @@ async function postOnceInner(
   // The bridge asks for reply fields and takes hints on every session open, re-opens too
   // (shared/fields.ts, hints.ts).
   const sent = isInit ? { ...msg, params: withHintsAsked(withFieldsAsked(msg.params)) } : msg;
+  const reqTimeoutMs = requestTimeoutMs(msg);
   const send = (): Promise<Response> => {
     return namedFetch(CFG.serverUrl, {
       method: "POST",
       headers: carrier.carry() ? { ...headers, "x-context-restored": "1" } : headers,
       body: JSON.stringify(sent),
-      signal: AbortSignal.timeout(CFG.timeoutMs),
+      signal: AbortSignal.timeout(reqTimeoutMs),
     });
   };
   let res: Response;
@@ -320,7 +321,7 @@ async function postOnceInner(
     const message = errorMessage(e);
     const tls = TLS_REFUSALS.has(code ?? "");
     const reason = timedOut
-      ? `no answer within ${CFG.timeoutMs}ms`
+      ? `no answer within ${reqTimeoutMs}ms`
       : (code && !message.includes(code) ? `${message} (${code})` : message) +
         (tls
           ? " — the server's certificate is not trusted on this machine (a corporate TLS " +

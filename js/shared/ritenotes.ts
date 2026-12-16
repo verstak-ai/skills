@@ -5,7 +5,7 @@
 // a kind the cover's rituals field leaves out is silent.
 import { RITES } from "../delivery/words/rites.ts";
 import { wordsIn } from "./lang.ts";
-import { mergeHeads, type RitualCover } from "./ritualcover.ts";
+import { mergeHeads, type RitualCover } from "./ritualcover-read.ts";
 import { merged, pushedAgain, pushedTo, type ShellCall } from "./ritualjudge.ts";
 
 export type ShellRite = "push" | "merge";

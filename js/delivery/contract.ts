@@ -4,3 +4,14 @@
 // doctor, prepare) warns once (words/contract.ts) and touches nothing. The core reads both through
 // index and knows no sibling's numbers.
 export const CONTRACT_SUPPORT = { minimum: 11, target: 16 } as const;
+
+/**
+ * The AGENTS.md byte budget (graph @nks/nks-dev, node #13258): the target to write to, the
+ * warn ceiling under Antigravity agy's 24 KB truncation and the max of Codex's 32 KiB
+ * project_doc_max_bytes — a harness past a budget silently truncates the tail.
+ */
+export const AGENTS_BUDGET = {
+  targetBytes: 20_480,
+  warnBytes: 24_000,
+  maxBytes: 32_768,
+} as const;

@@ -10,7 +10,10 @@ export const RECHECK_MS = 10 * 60_000;
 /** Kept for what may yet go away: commits a trunk takes later, a change undone, a fact unread.
  * Anything else stays kept as it was said. */
 const passing = (why = ""): boolean =>
-  why === "tree_commits_retained" || why === "tree_dirty_retained" || why.endsWith("_unverified");
+  why === "tree_commits_retained" ||
+  why === "tree_dirty_retained" ||
+  why === "tree_not_detached" ||
+  why.endsWith("_unverified");
 
 /** A kept tree whose reason may have gone, not looked at within the interval. */
 export const recheckDue = (r: Run, now: number): boolean =>
