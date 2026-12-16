@@ -19,6 +19,7 @@ export type SpawnBasis = (
   name: string,
   args: Record<string, unknown>,
   holding: boolean,
+  useCollab?: boolean,
 ) => string | undefined;
 
 /** The first list answered with graph tools, answered without any, or never (no bridge, stopped). */
@@ -68,6 +69,8 @@ export interface ToolsHalf {
   children(): string[];
   /** An ancestor of the child was stopped: its seat goes down as by its own 4001 (#7440, #6625). */
   halt(child: string): void;
+  /** Whether the listed tool surface carries collab without raw case (#13185). */
+  collabOnly(): boolean;
   /** The plugin's own bridge's first tool list: with graph tools, without them, none (#11646). */
   listed: Promise<Listed>;
 }
@@ -94,6 +97,7 @@ export const idleHalf = (): ToolsHalf => ({
   moved() {},
   children: () => [],
   halt() {},
+  collabOnly: () => false,
   listed: Promise.resolve("none"),
 });
 

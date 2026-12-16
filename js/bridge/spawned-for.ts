@@ -2,6 +2,7 @@
 import { SPAWNED_FOR_ENV } from "../delivery/index.ts";
 import { envOf, scoped } from "../shared/scope.ts";
 import {
+  isEmptySpawnPlaceholder,
   mergeSpawn,
   parseSpawn,
   sameSpawn,
@@ -27,7 +28,9 @@ const targetOf = (a: { realm?: unknown; karta?: unknown }): string =>
 /** Call before any taking path, including status/automatic resume. */
 export function launchBasis(a: Record<string, unknown>): SpawnedFor | undefined {
   const target = targetOf(a);
-  const explicit = Object.hasOwn(a, "spawned_for") ? parseSpawn(a.spawned_for) : undefined;
+  const raw = a.spawned_for;
+  const explicit =
+    raw === undefined || raw === null || isEmptySpawnPlaceholder(raw) ? undefined : parseSpawn(raw);
   // A satellite inherits its launcher's environment, so the pair there is the launcher's.
   const env = CFG.satellite ? undefined : envOf(SPAWNED_FOR_ENV);
   const inherited = S.target === null || S.target === target;
@@ -76,6 +79,9 @@ export function rememberBasis(a: Record<string, unknown>, pair: SpawnedFor | und
     S.pair = pair;
   }
 }
+
+/** Whether this session has registered a spawned_for launch pair (#13173, #13174). */
+export const hasRememberedSpawn = (): boolean => Boolean(S.pair);
 
 /** Replay only to the exact graph/role, never to another seat's scope. */
 export function registeredBasis(a: { realm?: unknown; karta?: unknown }): Record<string, unknown> {

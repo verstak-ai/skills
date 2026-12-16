@@ -87,7 +87,8 @@ async function setup(ctx: Context): Promise<() => Promise<void>> {
   // A frame's turn that left its word in the console is woken once (turnend.ts, #9342) — unless
   // the cover's rituals field leaves `turn` out.
   const turns = createTurnEnds(ctx, {
-    skip: (s) => parents.has(s) || (roots.has(s) && roots.get(s) !== s) || closed(s),
+    skip: (s) =>
+      parents.has(s) || spawnStarts.has(s) || (roots.has(s) && roots.get(s) !== s) || closed(s),
     on: (s) => rites.turnOn(s),
     say: (text) => say(text, "warning"),
     onHumanPrompt: (s, text, prev) => void rites.memorySync(s, "user_word", text, prev),
@@ -158,7 +159,8 @@ async function setup(ctx: Context): Promise<() => Promise<void>> {
       closed,
       // No channel half — no interrupt: the order's stop is refused, not reported executed.
       (s, signal) => (ch ? ch.halted(s, signal) : Promise.resolve(CHANNEL_DOWN)),
-      (s, name, args, holding) => spawnStarts.apply(s, name, args, holding),
+      (s, name, args, holding, useCollab) =>
+        spawnStarts.apply(s, name, args, holding, useCollab || rites.collabOnly(s)),
       (s) => spawnStarts.has(s),
       (s, args, result) => spawnStarts.verify(s, args, result),
     );
@@ -230,10 +232,10 @@ async function setup(ctx: Context): Promise<() => Promise<void>> {
       if (unkept) say(W.haltUnwritten(sid, unkept), "warning");
       const ready = hookContext.prepare(sid, String(p.messageID));
       ready.put(commands.word(sid, p.metadata));
-      turns.prompt(sid, p.prompt.text);
       const root = (await rootOf(sid)) === sid;
       try {
         const launch = await spawnStarts.prompt(sid, p.prompt.text, String(p.messageID));
+        turns.prompt(sid, p.prompt.text);
         const word = await half.launch(sid, launch);
         ready.put(word);
         const rite = root && !closed(sid) ? await rites.word(sid) : null;
@@ -242,7 +244,7 @@ async function setup(ctx: Context): Promise<() => Promise<void>> {
         spawnStarts.guard(sid);
         for (const w of start) ready.put(w);
         // Raised for an invite: the case it was taken for, by the delivery, not the brief (#10043).
-        ready.put(spawnStarts.taken(sid));
+        ready.put(spawnStarts.taken(sid, half.collabOnly() || rites.collabOnly(sid)));
         // A service seating's stand was not read by the model; its rules go beside it.
         if (start.length && createdHere.has(sid)) ready.put(await (rulesOf(sid) ?? null));
         spawnStarts.guard(sid);

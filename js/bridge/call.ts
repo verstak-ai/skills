@@ -3,6 +3,7 @@
 import { CALL, SPAWNED_FOR, tool } from "../delivery/index.ts";
 import { words } from "../shared/lang.ts";
 import { rememberMindRealmList } from "../shared/mindslice.ts";
+import { isEmptySpawnPlaceholder } from "../shared/spawned-for.ts";
 import { absorbChannelReply } from "./absorb.ts";
 import { hasSettings } from "./capabilities.ts";
 import { claimReply } from "./claimdelivery.ts";
@@ -192,6 +193,11 @@ async function ask(
 
 /** Seat connect and mint run under the taking intent up to the holding record (taking.ts). */
 export const callTool = async (name: string, args: Record<string, unknown>): Promise<Answer> => {
+  if (args.spawned_for === null || isEmptySpawnPlaceholder(args.spawned_for)) {
+    const clean = { ...args };
+    delete clean.spawned_for;
+    args = clean;
+  }
   if (name === tool("channel") && args.action === "register") {
     const basis = launchBasis(args);
     rememberBasis(args, basis);

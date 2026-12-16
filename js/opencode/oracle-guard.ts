@@ -3,7 +3,12 @@ import { words } from "../shared/lang.ts";
 import { parseCapSet, resolveEffectiveCaps } from "../shared/mediator-lifecycle.ts";
 import { resolveSessionCapabilities } from "../shared/session-caps.ts";
 import type { createChildren } from "./children.ts";
+import { STAND_TOOL } from "./satellite.ts";
 import type { Slot } from "./slot.ts";
+
+export const listedCollabOnly = (listed: readonly { name?: unknown }[]): boolean =>
+  listed.some((t) => t.name === toolName("collab")) &&
+  !listed.some((t) => t.name === toolName("case"));
 
 export function rootAllowsOracle(
   root: string,
@@ -48,4 +53,32 @@ export async function resolveOracleExecution(o: {
     if (slot.capabilities !== "oracle") slot = await o.children.narrowOracle(o.caller, o.rootSlot);
   } else if (!rootAllows) return { slot, refusal: words(ORACLE_WORDS).subagentOracleOnly() };
   return { slot };
+}
+
+export async function applySessionDirToCall(
+  name: string,
+  args: Record<string, unknown>,
+  sessionID: string,
+  slot: Slot,
+  directoryOf: (session: string) => Promise<string | null>,
+): Promise<void> {
+  if (name === STAND_TOOL && args.context_restored !== true && !args.cwd) {
+    const dir = (slot.dir ??= await directoryOf(slot.session ?? sessionID));
+    if (dir) args.cwd = dir;
+    return;
+  }
+  if (name === toolName("oracle")) {
+    const dir = (slot.dir ??= await directoryOf(slot.session ?? sessionID));
+    const prev =
+      args.client_context &&
+      typeof args.client_context === "object" &&
+      !Array.isArray(args.client_context)
+        ? (args.client_context as Record<string, unknown>)
+        : {};
+    args.client_context = {
+      ...prev,
+      session_id: String(sessionID),
+      ...(dir ? { cwd: dir } : {}),
+    };
+  }
 }

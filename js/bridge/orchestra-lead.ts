@@ -12,12 +12,13 @@ import type { OpenOrder } from "./demand-rows.ts";
 import { readDemands, type TactInvites } from "./orchestra-demands.ts";
 import { dormantFromEnds, stepDormant } from "./orchestra-dsh-dormant.ts";
 import { foreignStops } from "./orchestra-foreign.ts";
+import { bindOwnSeats } from "./orchestra-headless-seat.ts";
 import { readLaunchers } from "./orchestra-launchers.ts";
 import { closeEnded, expireLaunches, foldTape, quench, settleStops } from "./orchestra-quench.ts";
 import { raiseRows } from "./orchestra-raise.ts";
 import { reapOwn } from "./orchestra-reap.ts";
 import { markAbsent } from "./orchestra-reap-absent.ts";
-import { type Held, noHeld } from "./orchestra-reap-held.ts";
+import { type Held, noHeld, type SeatHolder } from "./orchestra-reap-held.ts";
 import { flushRefusals } from "./orchestra-refusal-store.ts";
 import { accountOfLaunchers, caseRefuser, refuseCall, refuseTaken } from "./orchestra-refuse.ts";
 import { roleRefusal } from "./orchestra-role.ts";
@@ -37,6 +38,7 @@ export function leadAct(
   mcpUrl: string,
   admitted: boolean,
   held: Held = noHeld,
+  seats?: () => SeatHolder[],
 ): TactAct {
   // Without consent the tape is not folded, so its cursors hold: the signals of our own
   // launches wait for the consent's return instead of being lost (#7514, #8202).
@@ -94,6 +96,7 @@ export function leadAct(
       );
       const foreign = await foreignStops(authDir, base, token, runs, frozenSeats);
       said.push(...foreign.said);
+      if (seats) await bindOwnSeats(runs, seats);
       said.push(...(await expireLaunches(runs, gone, undefined, undefined, held)));
       said.push(...settleStops(runs, owned, foreign.fresh));
       // A dsh run the tact just ended sleeps when its case stays open (#10995) — before any

@@ -15,13 +15,21 @@ import {
   writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 
 import { COVER, envName, tool } from "../delivery/index.ts";
 import { findBindingUpward, type FolderBindingData } from "../shared/binding.ts";
+import { resolveMindListedRealm } from "../shared/mindslice.ts";
 import { envOf, sessionCwd, sessionParentPid } from "../shared/scope.ts";
+import { authDirFromEnv } from "../shared/standings.ts";
 import { CFG } from "./config.ts";
+import { sessionOfBridge } from "./holdrecord.ts";
+import { peekPendingTurnForOracle } from "./memory-turn-ledger.ts";
+import { type ActorTier, actorTier } from "./mind-fence.ts";
+import { canonRealm } from "./realms.ts";
 import { state } from "./transport.ts";
+
+export type { ActorTier };
 
 export type OracleTrigger = "tool" | "user_word" | "session_end";
 
@@ -38,6 +46,7 @@ export interface OracleDialogueTurn {
 
 export interface OracleSessionContext {
   sessionKey: string;
+  harnessSessionId?: string | null;
   dir: string;
   binding: FolderBindingData;
   realm: string | null;
@@ -64,7 +73,9 @@ export interface OracleClientContext {
   saw_exec: boolean;
   session_id: string;
   trigger: OracleTrigger;
+  turn_fingerprint?: string;
   mediator_chain?: MediatorKind[];
+  actor_tier: ActorTier;
 }
 
 const MAX_MEDIATOR_HOPS = 2;
@@ -214,6 +225,9 @@ export function readTranscriptTailBytes(path: string, maxBytes = TAIL_BYTES): st
 
 const INLINE_THINKING_RE = /<(?:thinking|reasoning)>[\s\S]*?<\/(?:thinking|reasoning)>/gi;
 
+const isOracleToolName = (name: unknown): boolean =>
+  typeof name === "string" && (name === tool("oracle") || name.endsWith(`__${tool("oracle")}`));
+
 /** Extract strictly visible spoken text (stripping thinking blocks, tool_use, and tool_result). */
 export function extractVisibleSpokenEntry(
   line: string,
@@ -248,7 +262,7 @@ export function extractVisibleSpokenEntry(
       const chunks: string[] = [];
       for (const item of content) {
         const c = item as { type?: string; text?: string; name?: string };
-        if ((c.type === "tool_use" || c.type === "toolCall") && c.name === tool("oracle")) {
+        if ((c.type === "tool_use" || c.type === "toolCall") && isOracleToolName(c.name)) {
           calledOracle = true;
         }
         // Ignore thinking, reasoning, tool_use, toolCall, tool_result blocks completely (#12994).
@@ -282,7 +296,7 @@ function summarizeMessageEntry(line: string): string | null {
         (c) =>
           (c.type === "toolCall" || c.type === "tool_use") &&
           typeof c.name === "string" &&
-          c.name !== tool("oracle"),
+          !isOracleToolName(c.name),
       )
       .map((c) => `call:${c.name}(${JSON.stringify(c.arguments ?? c.input ?? {}).slice(0, 90)})`);
     return calls.length ? `[assistant] ${calls.join(" | ").slice(0, 400)}` : null;
@@ -319,6 +333,23 @@ function readHarnessTranscriptWindow(
   };
 }
 
+export function sameOracleRealm(a: string, b: string): boolean {
+  const isMind = (r: string): boolean => r === "mind" || /^@[^/]+\/mind$/i.test(r);
+  const na = resolveMindListedRealm(canonRealm(a) || a.trim());
+  const nb = resolveMindListedRealm(canonRealm(b) || b.trim());
+  if (!na || !nb) return false;
+  if (isMind(na) !== isMind(nb)) return false;
+  if (isMind(na)) return na === nb || na === "mind" || nb === "mind";
+  if (na === nb) return true;
+  if (na.startsWith("@") && nb.startsWith("@")) return false;
+  // Unresolved short id in the workspace binding file before the realm-list cache is populated.
+  if (/^r\d+$/.test(na) && nb.startsWith("@")) return true;
+  if (/^r\d+$/.test(nb) && na.startsWith("@")) return true;
+  if (!na.startsWith("@") && nb.endsWith(`/${na}`)) return true;
+  if (!nb.startsWith("@") && na.endsWith(`/${nb}`)) return true;
+  return false;
+}
+
 export function buildOracleContext(
   argRealm?: unknown,
   argCwd?: unknown,
@@ -330,15 +361,28 @@ export function buildOracleContext(
   const binding = bound?.data ?? {};
   const explicitRealm = typeof argRealm === "string" && argRealm.trim() ? argRealm.trim() : null;
   const realm = explicitRealm ?? binding.graph ?? state.standing?.realm ?? null;
-  const holon = binding.holon ?? null;
+  const matchesBinding =
+    !explicitRealm || Boolean(binding.graph && sameOracleRealm(explicitRealm, binding.graph));
+  const matchesStanding = Boolean(
+    state.standing?.realm && realm && sameOracleRealm(realm, state.standing.realm),
+  );
+  const holon = matchesBinding ? (binding.holon ?? null) : null;
   const role =
-    binding.agent_role ?? (state.standing?.karta != null ? String(state.standing.karta) : null);
-  const seat = state.standing?.name
-    ? `${state.standing.realm} #${state.standing.karta} ${state.standing.name}`
-    : null;
+    (matchesBinding ? binding.agent_role : undefined) ??
+    (matchesStanding && state.standing?.karta != null ? String(state.standing.karta) : null);
+  const seat =
+    matchesStanding && state.standing?.name
+      ? `${state.standing.realm} #${state.standing.karta} ${state.standing.name}`
+      : null;
   const tw = readHarnessTranscriptWindow(explicitTranscript, dir);
+  const claudeTranscript = !sessionOfBridge()
+    ? discoverClaudeProjectTranscript(dir, envOf(envName("HARNESS_SESSION"))?.trim())
+    : null;
+  const harnessSessionId =
+    sessionOfBridge() || (claudeTranscript ? basename(claudeTranscript, ".jsonl") : null);
   return {
     sessionKey,
+    harnessSessionId,
     dir,
     binding,
     realm,
@@ -354,20 +398,53 @@ export function buildOracleContext(
   };
 }
 
-/** Package local workspace and session context for upstream nks-mcp / nks-agents (#12984, #12993). */
+export function extractInternalClientHints(existing: unknown): {
+  cwd?: string;
+  sessionId?: string;
+} {
+  if (!existing || typeof existing !== "object" || Array.isArray(existing)) return {};
+  const obj = existing as { cwd?: unknown; session_id?: unknown };
+  const cwd =
+    typeof obj.cwd === "string" && obj.cwd.trim() && existsSync(obj.cwd.trim())
+      ? obj.cwd.trim()
+      : undefined;
+  const sessionId =
+    typeof obj.session_id === "string" && obj.session_id.trim() ? obj.session_id.trim() : undefined;
+  return { ...(cwd ? { cwd } : {}), ...(sessionId ? { sessionId } : {}) };
+}
+
+/** Package local workspace and session context for upstream nks-mcp / nks-agents (#12984, #12993, #13137). */
 export function buildClientContext(
   ctx: OracleSessionContext,
   trigger: OracleTrigger = "tool",
   existing?: unknown,
+  opts?: { authDir?: string; turnFingerprint?: string; sessionId?: string },
 ): OracleClientContext {
   const prev =
     existing && typeof existing === "object" && !Array.isArray(existing)
-      ? (existing as Partial<OracleClientContext>)
+      ? (existing as Partial<OracleClientContext> & { cwd?: unknown })
       : {};
-  // Never trust `trigger` from caller-supplied `client_context`: only bridge-internal hook
-  // runners (`opts.trigger`) may set `user_word` or `session_end` (#12994, #13003).
+  // Never trust `trigger`, `turn_fingerprint`, `actor_tier`, or internal `cwd` from caller-supplied
+  // `client_context`: only bridge-internal state and runners (`opts`) may set them (#12994, #13003, #13137, #13173).
   const incomingChain = parseMediatorChain(prev.mediator_chain);
-  const { mediator_chain: _rawChain, ...restPrev } = prev;
+  const {
+    mediator_chain: _rawChain,
+    turn_fingerprint: _rawTurnFp,
+    actor_tier: _rawActorTier,
+    cwd: _rawCwd,
+    ...restPrev
+  } = prev;
+  const effectiveAuthDir = opts?.authDir || CFG.authDir || authDirFromEnv();
+  const rawPrevSid =
+    typeof prev.session_id === "string" && prev.session_id.trim()
+      ? prev.session_id.trim()
+      : undefined;
+  const ledgerSid = opts?.sessionId || ctx.harnessSessionId || rawPrevSid;
+  const turnFingerprint =
+    opts?.turnFingerprint ||
+    (trigger === "tool" && ctx.dir
+      ? peekPendingTurnForOracle(effectiveAuthDir, ctx.dir, ledgerSid)?.fingerprint
+      : undefined);
   return {
     ...(ctx.realm ? { graph: ctx.realm } : {}),
     ...(ctx.holon ? { holon: ctx.holon } : {}),
@@ -377,8 +454,10 @@ export function buildClientContext(
     ...(ctx.transcriptTail ? { transcript_tail: ctx.transcriptTail } : {}),
     ...restPrev,
     ...(incomingChain.length ? { mediator_chain: incomingChain } : {}),
+    ...(turnFingerprint ? { turn_fingerprint: turnFingerprint } : {}),
     saw_exec: typeof prev.saw_exec === "boolean" ? prev.saw_exec : ctx.transcriptSawExec,
     session_id: prev.session_id || ctx.sessionKey,
     trigger,
+    actor_tier: actorTier(ctx.dir),
   };
 }

@@ -15,6 +15,8 @@ Runs **only on the person's direct word** ("set up / update `AGENTS.md`", "we're
 
 ## A compact skeleton for `AGENTS.md`
 
+Aim for **20 KiB (20,480 bytes)** and keep the whole file **at or below 24,000 bytes**: Antigravity agy truncates rules at that ceiling, below Codex's default 32,768-byte `project_doc_max_bytes` budget. Measure bytes, not characters, before handing over. Remove duplicated methodology prose in favour of the door's entry points; preserve repository facts, commands and local exceptions. The bridge warns about an oversized file but never shortens it automatically.
+
 Only checked lines go in (no command or path you haven't seen work); where the repository uses Claude Code, add a one-line `CLAUDE.md` holding `@AGENTS.md`:
 
 ```markdown
@@ -41,5 +43,6 @@ State lives in the **repository** or the **graph** (`<graph from the binding: .v
 ## Check before handing over
 
 - Every command and path in `AGENTS.md` exists in the repository.
+- `AGENTS.md` targets 20,480 bytes and is no larger than 24,000 bytes.
 - No `verstak:` block in `AGENTS.md`'s front matter, no contract stamp in its text.
 - No personal preference from mind is written into `AGENTS.md` without the project owner's authority, and the rules of personal memory are not retold there.

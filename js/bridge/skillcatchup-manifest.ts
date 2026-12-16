@@ -24,9 +24,9 @@ async function json(path: string): Promise<unknown> {
   return r.json();
 }
 
-export async function pinnedSkillManifest(): Promise<SkillManifest> {
-  let tag = await resolveTag(false);
-  if (tag && compareVersions(tag, VERSION) < 0) tag = await resolveTag(true);
+export async function pinnedSkillManifest(checkRelease = true): Promise<SkillManifest> {
+  let tag = checkRelease ? await resolveTag(false) : `v${VERSION}`;
+  if (checkRelease && tag && compareVersions(tag, VERSION) < 0) tag = await resolveTag(true);
   // Do not silently install main, or a delivery ahead of the bridge executing this move.
   if (tag !== `v${VERSION}`) throw new Error("bridge_release_not_current");
   const commit = (await json(`commits/${encodeURIComponent(tag)}`)) as { sha?: unknown };

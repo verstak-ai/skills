@@ -11,10 +11,16 @@ import {
 import { join } from "node:path";
 
 import { BUILD } from "./build.ts";
-import { hasSettings } from "./capabilities.ts";
+import { hasSettings, upstreamCapabilities } from "./capabilities.ts";
 import { CFG } from "./config.ts";
 import { foldInto } from "./journal-fold.ts";
-import { type DownRecord, type GrantState, type Store } from "./types.ts";
+import { type DownRecord, type GrantState, type Store, type Tokens } from "./types.ts";
+
+const tokenListeners = new Set<(tokens: Tokens) => void>();
+
+export function onTokensSaved(fn: (tokens: Tokens) => void): void {
+  tokenListeners.add(fn);
+}
 
 export const b64url = (buf: Buffer | Uint8Array): string => Buffer.from(buf).toString("base64url");
 export const sha256 = (s: string): Buffer => createHash("sha256").update(s).digest();
@@ -59,6 +65,9 @@ export function saveStore(patch: Partial<Store>): Store {
     } catch {}
     throw e;
   }
+  if (patch.tokens) {
+    for (const fn of tokenListeners) fn(patch.tokens);
+  }
   return next;
 }
 
@@ -73,9 +82,11 @@ export interface ServerCache {
 // Not a *.json name: the grant store is the one .json per server in the auth
 // dir, and whoever looks for it (a probe, a doctor, a plugin watching for the
 // grant) must not find the answers cache instead.
-// One cache per capability set (#12111): a satellite's narrowed answers never become a root's.
+// One cache per capability set (#12111, #13212): a satellite's or narrow mediator's answers stay isolated.
 export function serverCachePath(): string {
-  return storePath() + ".server-answers" + (hasSettings() ? "" : ".graph-case");
+  const caps = upstreamCapabilities(true);
+  const suffix = caps ? `.${caps.replace(/,/g, "-")}` : hasSettings() ? "" : ".graph-case";
+  return storePath() + ".server-answers" + suffix;
 }
 
 export function loadServerCache(): ServerCache {

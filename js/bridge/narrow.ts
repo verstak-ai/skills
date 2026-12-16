@@ -45,11 +45,13 @@ function visibleCapabilitySummary(): string {
   const shown = [STAND_TOOL_NAME];
   if (hasOracle()) shown.push(ORACLE_TOOL_NAME);
   if (hasSecretary()) shown.push(SECRETARY_TOOL_NAME);
-  if (CFG.capabilities?.has("case")) shown.push(tool("case"), tool("channel"));
-  if (CFG.capabilities?.has("settings") && !CFG.satellite)
+  const hasCap = (c: "graph" | "case" | "settings"): boolean =>
+    CFG.capabilities === null || CFG.capabilities.has(c);
+  if (hasCap("case")) shown.push(tool("case"), tool("channel"));
+  if (hasCap("settings") && !CFG.satellite)
     shown.push(tool("realm"), tool("org"), tool("admin"), tool("me"));
-  else if (!CFG.satellite && CFG.capabilities?.has("graph")) shown.push(tool("realm"), tool("me"));
-  if (CFG.capabilities?.has("graph")) shown.push(`${tool("orient")}, …`);
+  else if (!CFG.satellite && hasCap("graph")) shown.push(tool("realm"), tool("me"));
+  if (hasCap("graph")) shown.push(`${tool("orient")}, …`);
   return shown.sort().join(", ");
 }
 

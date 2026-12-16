@@ -8,6 +8,7 @@ import { lang, words } from "../shared/lang.ts";
 import { defaultAuthDir } from "../shared/standings.ts";
 import { CFG } from "./config.ts";
 import { doors, heldKey } from "./hold.ts";
+import { isOrchestraLaunch } from "./orchestra-launch.ts";
 import { state } from "./transport.ts";
 
 /** Handshake client name — tells the bridge the harness (graph nks-dev: #5047). */
@@ -26,7 +27,7 @@ export function listenBlock(realm?: string): string | null {
 /** The listen line when no watchdog is attached to this graph's seat and the harness needs one; else null. */
 export function unheardListenBlock(realm?: string): string | null {
   const key = heldKey(realm);
-  if (!key || NOTIFIED_CLIENTS.has(clientName())) return null;
+  if (!key || NOTIFIED_CLIENTS.has(clientName()) || isOrchestraLaunch(key)) return null;
   if ((doors().find((d) => d.key === key)?.clients.size ?? 0) > 0) return null;
   return words(LISTEN).unheard(listenLine(key));
 }
@@ -56,11 +57,13 @@ function listenLine(key: string): string {
   // unknown harness carries its recipe too.
   return NOTIFIED_CLIENTS.has(client)
     ? W.self(client === PI_CLIENT)
-    : client === "claude-code"
-      ? W.claude(monitor, exit)
-      : /codex/i.test(client)
-        ? W.codexLine(codex, exit)
-        : /antigravity|\bagy\b/i.test(client)
-          ? W.agyLine(agy)
-          : W.any(monitor, exit, codex, agy);
+    : isOrchestraLaunch(key)
+      ? W.orchestra()
+      : client === "claude-code"
+        ? W.claude(monitor, exit)
+        : /codex/i.test(client)
+          ? W.codexLine(codex, exit)
+          : /antigravity|\bagy\b/i.test(client)
+            ? W.agyLine(agy)
+            : W.any(monitor, exit, codex, agy);
 }

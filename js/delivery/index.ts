@@ -4,9 +4,10 @@
 // (words/).
 export { DEFAULT_SERVER_URL } from "./config.ts";
 export { CONTEXT_DOOR, CONTEXT_GATE, type ContextGateWords } from "./context-gate.ts";
-export { CONTRACT_SUPPORT } from "./contract.ts";
+export { AGENTS_BUDGET, CONTRACT_SUPPORT } from "./contract.ts";
 export { DEFAULT_LANG, type Lang, langOfServer, LANGS } from "./lang.ts";
 export {
+  type DirectReplyAddress,
   ORACLE_AGENT_CAPSULES,
   ORACLE_ATTENTIONS,
   ORACLE_PROMPTS,
@@ -27,7 +28,12 @@ export {
 } from "./oracle-surface.ts";
 export { BOARD_FORM, BOARD_HEADER } from "./patterns/board.ts";
 export { CASE_EXIT_CLOSED } from "./patterns/caseexit.ts";
-export { ACTION_LIST_RE, SEAT_GONE_RE, UNATTRIBUTED_RE } from "./patterns/channel.ts";
+export {
+  ACTION_LIST_RE,
+  isOwnHumanOrCompanionStanding,
+  SEAT_GONE_RE,
+  UNATTRIBUTED_RE,
+} from "./patterns/channel.ts";
 export { SERVER_CHOICE } from "./patterns/config.ts";
 export { COVER } from "./patterns/cover.ts";
 export { NOTICE_MARK } from "./patterns/deliver.ts";
@@ -127,6 +133,7 @@ export { LISTEN, type ListenWords } from "./words/listen.ts";
 export { LOST, type LostWords } from "./words/lostplaces.ts";
 export { MACHINE_STATUS, type MachineStatusWords } from "./words/machinestatus.ts";
 export { MCP_ENTRY } from "./words/mcpentry.ts";
+export { type DelegatedTier, MIND_FENCE, type MindFenceWords } from "./words/mindfence.ts";
 export { MIND_SLICE, type MindSliceWords } from "./words/mindslice.ts";
 export { MOMENT, type MomentWords } from "./words/moment.ts";
 export { NAMES, type NameWords } from "./words/names.ts";
@@ -141,12 +148,14 @@ export { ONBOARD_START, type OnboardStartWords } from "./words/onboardstart.ts";
 export { OPENCODE, type OpencodeWords } from "./words/opencode.ts";
 export { OPENCODE_KEEP, type OpencodeKeepWords } from "./words/opencode-keep.ts";
 export {
+  type HelperServiceCounts,
+  type MediatorHelperUsage,
   ORACLE_WORDS,
   type OraclePendulum,
   type OracleStartAddr,
   type OracleToolWords,
 } from "./words/oracle.ts";
-export { ORCHESTRA, type OrchestraWords } from "./words/orchestra.ts";
+export { type NarrowBriefMode, ORCHESTRA, type OrchestraWords } from "./words/orchestra.ts";
 export { OWNER, type OwnerWords } from "./words/owner.ts";
 export { PI, type PiWords } from "./words/pi.ts";
 export { PLACES, type PlacesWords } from "./words/places.ts";

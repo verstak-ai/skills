@@ -54,7 +54,16 @@ export async function runPersonSaid(msg: JsonRpcMessage): Promise<JsonRpcMessage
   // A mark later than the clock now: the clock went back (api 0.218.1 stores a future mark as its
   // own now(), no refusal tells it) — a fresh stamp replaces it; the server keeps its greatest.
   const ahead = !!H.personSaidAt && H.personSaidAt > now;
-  if (valid && (observed > now || (!ahead && H.personSaidAt && observed <= H.personSaidAt)))
+  if (valid && observed > now)
+    return {
+      jsonrpc: "2.0",
+      id: msg.id,
+      result: {
+        ...(H.personSaidAt ? { person_said_at: H.personSaidAt } : {}),
+        person_refused: true,
+      },
+    };
+  if (valid && !ahead && H.personSaidAt && observed <= H.personSaidAt)
     return {
       jsonrpc: "2.0",
       id: msg.id,

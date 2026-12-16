@@ -3,6 +3,7 @@ import { closeSync, existsSync, fstatSync, lstatSync, openSync, unlinkSync } fro
 import { join } from "node:path";
 
 import { readRuns, type Run, runIdentity, writeRuns } from "./orchestra-runs.ts";
+import { evictReproducibleBuildCaches } from "./orchestra-tree-caches.ts";
 import {
   directory,
   type Git,
@@ -77,6 +78,7 @@ export async function cleanupTree(
       JSON.stringify(await inspectTree(t, execute)) !== JSON.stringify(t.identity)
     )
       return retain("tree_identity_unverified");
+    await evictReproducibleBuildCaches(t, current, execute);
     const invalid = await treeContent(t, execute, true);
     if (invalid) return retain(invalid);
     if (!current()) return "tree_superseded";

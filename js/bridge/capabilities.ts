@@ -50,6 +50,10 @@ export const hasSettings = (): boolean =>
 export const hasOracle = (): boolean =>
   Boolean(CFG.capabilities?.has("oracle") || CFG.tools?.has(tool("oracle")));
 
+/** A narrow oracle session (#13150): the oracle is shown, the raw graph read tool is hidden. */
+export const isNarrowOracle = (): boolean =>
+  hasOracle() && !downstreamCapabilityAllows(tool("look"));
+
 /** Whether this session exposes the local agent-secretary tool downstream. */
 export const hasSecretary = (): boolean =>
   Boolean(CFG.capabilities?.has("secretary") || CFG.tools?.has(tool("collab")));
@@ -135,4 +139,14 @@ export async function withCapabilities(
     log(message);
     throw new UpstreamError(message, e.kind, e.presented, e.outcome, false);
   }
+}
+
+/** Effective request timeout: upstream mediator calls take >= 240s when timeoutMs is at its 120s default (#13185). */
+export function requestTimeoutMs(msg: JsonRpcMessage): number {
+  const called =
+    msg.method === "tools/call" && typeof (msg.params as { name?: unknown })?.name === "string"
+      ? String((msg.params as { name: string }).name)
+      : "";
+  const isMediator = called === tool("oracle") || called === tool("collab");
+  return isMediator && CFG.timeoutMs === 120_000 ? 240_000 : CFG.timeoutMs;
 }

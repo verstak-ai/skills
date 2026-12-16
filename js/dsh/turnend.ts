@@ -53,6 +53,7 @@ export function createTurnEnds(opts: {
    * a watching human's word (#11071, observed live on LAB: the task's time hushed the wake).
    */
   watched?: () => boolean;
+  person?: () => void;
 }): TurnEnds {
   let turn: (TurnSeen & { woken: boolean }) | null = null;
   let heard: number | null = null;
@@ -87,6 +88,7 @@ export function createTurnEnds(opts: {
     else if (m?.source?.kind === "user" && !marked(text) && (opts.watched?.() ?? true)) {
       t.human = true;
       heard = Date.now();
+      opts.person?.();
     }
   }
 

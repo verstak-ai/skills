@@ -13,10 +13,12 @@ import {
   LANGS,
   PREPARE,
   type PrepareLeft,
+  type PrepareWords,
+  TOOL_PREFIX,
 } from "../delivery/index.ts";
 import { bindingDataToMap } from "../shared/binding.ts";
 import { coverBlock, ritualsOf } from "../shared/coverblock.ts";
-import { repoContractWarning } from "../shared/covercontract.ts";
+import { repoAgentsBudgetWarning, repoContractWarning } from "../shared/covercontract.ts";
 import { consumeCoverMigrationNotice, setOnboardMuted } from "../shared/folderreg.ts";
 import { setLang, words } from "../shared/lang.ts";
 import {
@@ -108,6 +110,19 @@ function say(json: boolean, code: number, body: Record<string, unknown>): void {
   process.exitCode = code;
 }
 
+function heavyAgents(root: string, W: PrepareWords): { item: string; why: string }[] {
+  try {
+    const text = readFileSync(join(root, COVER.file), "utf8");
+    const bytes = Buffer.byteLength(text);
+    const prefix = TOOL_PREFIX.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const names = [...new Set(text.match(new RegExp(`\\b${prefix}[a-z][a-z0-9_]*\\b`, "g")) ?? [])];
+    const stamp = Object.values(COVER.forms).some((form) => form.contractStamp.test(text));
+    if (stamp || (bytes > 20 * 1024 && names.length >= 3))
+      return [{ item: COVER.file, why: W.heavyAgents(bytes, names, stamp) }];
+  } catch {}
+  return [];
+}
+
 export async function runPrepare(argv: string[]): Promise<void> {
   try {
     setConfig(readArgs([]));
@@ -161,16 +176,18 @@ export async function runPrepare(argv: string[]): Promise<void> {
     cleanLegacyClaudeHooks(rootOrDir, ritualsOf(legacyBlock ?? new Map()).on, out, false);
     cleanOpencodeRituals(rootOrDir, out, false);
     const listed = (ks?: string[]) => ks?.map((k) => `'${k}'`).join(", ");
-    const left = out.left.map((item: PrepareLeft) => ({
+    const left: { item: string; why: string }[] = out.left.map((item: PrepareLeft) => ({
       item,
       why: out.named?.[item]
         ? W.unread(item, out.named[item])
         : W.left(item, listed(item === "cover.rituals" ? out.rituals : out.repeated)),
     }));
+    left.push(...heavyAgents(rootOrDir, W));
+    const earlyBudgetWarn = repoAgentsBudgetWarning(geom.dir, undefined, rootOrDir);
     return say(json, left.length ? 3 : 0, {
       repo: rootOrDir,
       dir: geom.dir,
-      warnings: [warning],
+      warnings: [warning, ...(earlyBudgetWarn ? [earlyBudgetWarn] : [])],
       cover: legacyCover,
       done: out.done,
       kept: out.kept,
@@ -241,20 +258,23 @@ export async function runPrepare(argv: string[]): Promise<void> {
   }
   const mig = consumeCoverMigrationNotice(geom.dir) ?? consumeCoverMigrationNotice(rootOrDir);
   const stillWarn = repoContractWarning(rootOrDir);
+  const budgetWarn = repoAgentsBudgetWarning(geom.dir, undefined, rootOrDir);
   const warnings = [
     ...(stillWarn ? [stillWarn] : []),
+    ...(budgetWarn ? [budgetWarn] : []),
     ...(mig && COVER.bindingFile
       ? [words(COVER_MIGRATE).notice(COVER.bindingFile, COVER.file, mig.dropped.join(", "))]
       : []),
   ];
 
   const listed = (ks?: string[]) => ks?.map((k) => `'${k}'`).join(", ");
-  const left = out.left.map((item: PrepareLeft) => ({
+  const left: { item: string; why: string }[] = out.left.map((item: PrepareLeft) => ({
     item,
     why: out.named?.[item]
       ? W.unread(item, out.named[item])
       : W.left(item, listed(item === "cover.rituals" ? out.rituals : out.repeated)),
   }));
+  left.push(...heavyAgents(rootOrDir, W));
   say(json, left.length ? 3 : 0, {
     repo: rootOrDir,
     dir: geom.dir,

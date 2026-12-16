@@ -59,6 +59,6 @@ export const SKILL_CATCHUP: Readonly<Record<Lang, SkillCatchupWords>> = {
       `Next command: ${command}.`,
     updated: (root, installed, target, sha, stamp, removed) =>
       `SKILLS UPDATED: ${JSON.stringify(root)} v${installed} → v${target}, source SHA ${sha}, stamp ${stamp}; reread the verstak skill and the role's methods now. ` +
-      `Names this release dropped (left on disk): ${JSON.stringify(removed)}. A set on disk is not a loaded context.`,
+      `Retired names removed: ${JSON.stringify(removed)}. A set on disk is not a loaded context.`,
   },
 };

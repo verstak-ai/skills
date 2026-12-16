@@ -18,7 +18,7 @@ import { words } from "../shared/lang.ts";
 import { envOf } from "../shared/scope.ts";
 import { type OracleSessionContext } from "./oracle-context.ts";
 import { type OracleBranch } from "./oracle-guards.ts";
-import { completeWithTier } from "./oracle-router.ts";
+import { completeWithTier, QuotaExhaustedError } from "./oracle-router.ts";
 
 export type WorkerTier = "craft" | "critique" | "architect";
 
@@ -160,7 +160,12 @@ export async function decideOraclePlan(
         { role: "system", content: words(ORACLE_PROMPTS).decisionModel() },
         { role: "user", content: featureSnapshot },
       ],
-      { sessionKey: ctx.sessionKey, maxTokens: 1024, temperature: 0 },
+      {
+        sessionKey: ctx.sessionKey,
+        maxTokens: 1024,
+        temperature: 0,
+        usageSource: "oracle.classify",
+      },
     );
     const parsed = extractJsonObject(cls.completion.choices[0]?.message.content ?? "");
     if (!parsed) return fallback;
@@ -181,10 +186,23 @@ export async function decideOraclePlan(
           ORACLE_SKILL_SLICES.includes(s as OracleSkillSlice),
         )
       : [];
+    const primarySlice = base.slices[0];
+    const tailMandatory: OracleSkillSlice[] = [
+      ...(["record", "design", "reconcile"].includes(branch) ? (["writing"] as const) : []),
+      ...(branch === "ask" && wantsRealityCheck ? (["reality-check"] as const) : []),
+    ];
+    const headCandidates = [
+      ...new Set([...(primarySlice ? [primarySlice] : []), ...rawSlices, ...base.slices]),
+    ];
+    const allowedNonMandatory = new Set(
+      headCandidates
+        .filter((s) => !tailMandatory.includes(s))
+        .slice(0, Math.max(0, 4 - tailMandatory.length)),
+    );
     const mergedSlices = [
       ...new Set([
-        ...rawSlices,
-        ...(["record", "design", "reconcile"].includes(branch) ? (["writing"] as const) : []),
+        ...headCandidates.filter((s) => tailMandatory.includes(s) || allowedNonMandatory.has(s)),
+        ...tailMandatory,
       ]),
     ].slice(0, 4);
     const slices = mergedSlices.length ? mergedSlices : base.slices;
@@ -221,7 +239,8 @@ export async function decideOraclePlan(
       ...(searchPhrase ? { extraSearchPhrase: searchPhrase } : {}),
       ...(rationale ? { rationale } : {}),
     };
-  } catch {
+  } catch (e) {
+    if (e instanceof QuotaExhaustedError) throw e;
     return fallback;
   }
 }

@@ -8,7 +8,9 @@
 // (`pi --session`, `claude --resume`; orchestra-headless-run.ts, #12904).
 import { caseRealm } from "../delivery/case-label.ts";
 import { ORCHESTRA } from "../delivery/index.ts";
+import { devOracleCapabilities } from "../shared/dev-oracle.ts";
 import { words } from "../shared/lang.ts";
+import { narrowBriefMode } from "../shared/mediator-lifecycle.ts";
 import { continueOpenCode } from "./exec-continue.ts";
 import { type CaseEntry, readCaseHistory, readCaseStatus } from "./orchestra-case-read.ts";
 import { judgeShare, shareJudgment } from "./orchestra-case-share.ts";
@@ -466,9 +468,10 @@ async function stepSleeps(
         out.push(w().leadRow(r.realm, r.room, r.invite, r.why));
         continue;
       }
+      const narrow = narrowBriefMode(devOracleCapabilities(r.worktree, authDir));
       const task =
         homeLine(resolved.own, r) +
-        w().dshContinue(caseRealm(`№${r.room}`, r.realm), verdict.wake.n);
+        w().dshContinue(caseRealm(`№${r.room}`, r.realm), verdict.wake.n, narrow);
       const why = await launch(authDir, runs, key, spec, task);
       // The cursor lands on the waking entry only when the continuation truly launched: a
       // refused one keeps the sleep, and the same word is tried again next tact (#10995).

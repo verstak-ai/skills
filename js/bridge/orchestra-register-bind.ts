@@ -8,7 +8,7 @@
 // written in the tact's own order, and only onto the same row, still unbound.
 import { bornOfSession } from "./bridge-births.ts";
 import { isHeadless } from "./orchestra-headless.ts";
-import { bindSeat, OPEN } from "./orchestra-headless-seat.ts";
+import { awaitingSeat, bindSeat, OPEN } from "./orchestra-headless-seat.ts";
 import { runProcess } from "./orchestra-own-proof.ts";
 import { markDue } from "./orchestra-own-revoke.ts";
 import { PROC_IO, type ProcIo, same, subtreeOf } from "./orchestra-proc-state.ts";
@@ -21,12 +21,13 @@ export type RegisterProof =
   | { key: string; identity: string; seat: string }
   | { key: string; identity: string; unknown: string };
 
-/** The one live headless row the registration's pair names. */
+/** The one live bridge-own row the registration's pair names: a headless launch/continuation, or a
+ * woken dsh continuation re-registering on its pair (#13139). */
 function rowOf(runs: Record<string, Run>, reg: Registered): [string, Run] | null {
   const room = reg.pair.room.toLowerCase();
   const found = Object.entries(runs).filter(
     ([, r]) =>
-      isHeadless(r.harness) &&
+      (isHeadless(r.harness) || (!!r.dsh && !!r.standing_id)) &&
       OPEN.has(r.state) &&
       String(r.room).toLowerCase() === room &&
       (r.pair ?? r.invite) === reg.pair.invite,
@@ -34,7 +35,7 @@ function rowOf(runs: Record<string, Run>, reg: Registered): [string, Run] | null
   return found.length === 1 ? found[0] : null;
 }
 
-/** Read at the registration: null — no row of ours to bind (none, bound already, its process
+/** Read at the registration: null — no row of ours to bind (none, raised already, its process
  * gone, or the bridge not in its tree). */
 export async function proveRegistered(
   authDir: string,
@@ -45,13 +46,14 @@ export async function proveRegistered(
   const found = rowOf(readRuns(authDir), reg);
   if (!found) return null;
   const [key, r] = found;
-  if (r.standing_id) return null;
+  if (r.standing_id && !awaitingSeat(r)) return null;
   const identity = runIdentity(r);
   const unknown = (why: string): RegisterProof => ({ key, identity, unknown: why });
   if (!born) return unknown(`holder_birth_unread ${reg.pid}`);
   const now = await runProcess(r, io);
   if ("unknown" in now) return unknown(`process_unknown ${now.unknown}`);
   if (!("alive" in now)) return null;
+  if (!now.alive.born) return unknown("birth_unrecorded");
   const sub = await subtreeOf(now.alive, io);
   if ("unknown" in sub) return unknown(sub.unknown);
   if (!("tree" in sub)) return null;
@@ -59,19 +61,25 @@ export async function proveRegistered(
   return sub.tree.some((p) => same(p, bridge)) ? { key, identity, seat: reg.seat } : null;
 }
 
-/** The proof onto the row as it stands now — still the same run, still unbound, still open: a
- * tact that ended the row meanwhile keeps it ended (the late registration is said in the
- * journal, the seat goes by its own end). True — moved. */
+/** The proof onto the row as it stands now — still the same run, still awaiting its seat for this
+ * launch or woken continuation (#13139), still open: a tact that ended the row meanwhile keeps it
+ * ended (the late registration is said in the journal, the seat goes by its own end). True — moved. */
 export function applyRegistered(authDir: string, proof: RegisterProof | null): boolean {
   if (!proof) return false;
   const runs = readRuns(authDir);
   const r = runs[proof.key];
-  if (!r || r.standing_id || runIdentity(r) !== proof.identity) return false;
+  if (!r || (r.standing_id && !awaitingSeat(r)) || runIdentity(r) !== proof.identity) return false;
   if (!OPEN.has(r.state)) {
     const what = "seat" in proof ? `seat ${proof.seat}` : proof.unknown;
     // Proven while its process lived, laid after its exit ended the row unseated (#12941): the
     // seat is the run's still — bound, its own revoke due; the end itself stands.
-    if ("seat" in proof && r.state === "ended" && r.dsh?.exit && !r.foreign_stop) {
+    if (
+      !r.standing_id &&
+      "seat" in proof &&
+      r.state === "ended" &&
+      r.dsh?.exit &&
+      !r.foreign_stop
+    ) {
       r.standing_id = proof.seat;
       markDue(r);
       log(`late registration for ${proof.key} (${what}): the ended row binds it, its revoke due`);
