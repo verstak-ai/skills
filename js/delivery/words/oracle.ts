@@ -102,11 +102,11 @@ export const ORACLE_WORDS: Readonly<Record<Lang, OracleToolWords>> = {
     why: () =>
       "Purpose (why): what decision, action, check, or update your current step needs this for.",
     provenance: () =>
-      "Provenance (how known / by what authority): executed carrier check & output, inspected file or #N node, working hypothesis, human decision (in session, channel, case №N forward, or standing rule #N), or 'not yet checked — looking up recorded grounds'.",
+      "Provenance (how known / by what authority): executed carrier check & output, inspected file or #N node, working hypothesis, human decision (in session, channel, case #N forward, or standing rule #N), or 'not yet checked — looking up recorded grounds'.",
     realm: () =>
-      `Graph address (the full address from ${tool("realm")}(action="list"), rN, or mind); resolved from .${PRODUCT}.yaml or held seat when omitted.`,
+      `Graph address (a full @handle/graph address, rN, or mind); resolved from .${PRODUCT}.yaml or the held seat when omitted.`,
     showRefs: () =>
-      "Whether to show #N node numbers and №N case numbers in prose (defaults to false for mind, true for project graphs and Companion; structured nodes and cases are always returned in _meta).",
+      "Whether to show node #N and case #N numbers in prose (defaults to false for mind, true for project graphs and Companion; structured nodes and cases are always returned in _meta).",
     outsideCapability: (name, caps, shown) =>
       `Refused (bridge): tool ${name} is hidden under this session's profile (${caps}). Available: ${shown}.${shown.includes(tool("oracle")) ? ` Use ${tool("oracle")} for graph knowledge.` : caps.split(",").includes("graph") ? " Use direct graph tools for graph knowledge." : ""}${shown.includes(tool("collab")) ? ` Use ${tool("collab")} for cases and messages.` : ""}`,
     startWord: (graph, holon, role) =>
@@ -142,7 +142,7 @@ export const ORACLE_WORDS: Readonly<Record<Lang, OracleToolWords>> = {
     guardEpistemic: (asked, ceiling, provenance) =>
       `ORACLE GUARD: epistemic_mode "${asked}" exceeds ceiling "${ceiling}" for provenance="${provenance}". Retry with epistemic_mode="${ceiling}".`,
     guardOwnerAct: (what) =>
-      `ORACLE GUARD: owner volitive act (${what}) requires verifiable human authority in provenance (session/channel word, case №N record, or standing rule/goal #N). Use "chanda" (or "virodha" for active risk) instead.`,
+      `ORACLE GUARD: owner volitive act (${what}) requires verifiable human authority in provenance (session/channel word, case #N record, or standing rule/goal #N). Use "chanda" (or "virodha" for active risk) instead.`,
     guardTimeless: (found) =>
       `ORACLE GUARD: name, body, and attrs must be timeless and free of git mechanics or tracker loanwords (found: ${found}). Move provenance into reasoning.`,
     guardReadOnly: (name, branch) =>
@@ -161,8 +161,13 @@ export const ORACLE_WORDS: Readonly<Record<Lang, OracleToolWords>> = {
         kind === "oracle"
           ? `Memory Oracle (${tool("oracle")})`
           : `Case Secretary (${tool("collab")})`;
-      const fmtPlatEn = (amt: number) =>
-        amt >= 0.5 ? `, ${fmtGroup(amt, ",")} RUB` : amt > 0 ? ", < 1 RUB" : "";
+      // The money area returns USD amounts (graph @nks/nks-dev, node #13163): cents-accurate
+      // dollars, never another currency.
+      const fmtPlatEn = (amt: number): string => {
+        if (amt < 0.01) return amt > 0 ? ", < $0.01" : "";
+        const [whole, cents] = amt.toFixed(2).split(".");
+        return `, $${fmtGroup(Number(whole), ",")}.${cents}`;
+      };
       const fmtSvc = (s: HelperServiceCounts) =>
         s.byokTokens > 0
           ? `${fmtGroup(s.totalTokens, ",")} total tokens (platform: ${fmtGroup(s.platformTokens, ",")}${fmtPlatEn(s.amount)}; own key: ${fmtGroup(s.byokTokens, ",")} — paid via own key)`

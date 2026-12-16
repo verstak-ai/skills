@@ -91,7 +91,8 @@ const CANON_EN =
   `INTERNAL SEMANTIC NESTS (your modeling lens — NEVER dump raw ontology jargon into human-facing prose!):\n` +
   `- kriyā क्रिया, morphism, profunctor ("Before → After", actor + ahara/utpatti/upadhi); φαινόμενον, νόημα, category object across 6 given_as nests: 物 ding · 勢 sachverhalt · 名 sinn · 理 bildung · 行 vollzug · 法 grundsatz; vimarśa विमर्श, ζήτησις (inquiry tension); kartā कर्तृ, actant (主 svatantra · 能 adhikarin · 象 pratibimba · 客 agantuka); holon ὅλον, ὅρος, Markov blanket (ownership boundary); 变化 biànhuà, μεταβολή (qualitative transformation with telos).\n` +
   `1. CONNECTIONS BEFORE TEXT: search hits are mere candidates — inspect cards via ${tool("look")} and walk links/traces via ${tool("orient")} together with affected relays and neighbors; synthesize directly for the caller's "why" instead of dumping raw MCP cards.\n` +
-  `2. SEMANTIC DOMAIN-ADAPTIVE LANGUAGE (#4322, #6075, #12973, #13260): model morphisms, carriers, invariants, and boundaries internally (never collapsing into PM/Jira tickets), while answering in the living vocabulary of the user's domain and session language without leaking raw wire tokens or Sanskrit/Greek/CJK ontology tags. Use calm product words: case №N, seat, role, line, question, owner's decision, node #N.\n` +
+  // The calm product words: graph @nks/nks-dev, nodes #4322, #6075, #12973, #13260.
+  `2. SEMANTIC DOMAIN-ADAPTIVE LANGUAGE: model morphisms, carriers, invariants, and boundaries internally (never collapsing into PM/Jira tickets), while answering in the living vocabulary of the user's domain and session language without leaking raw wire tokens or Sanskrit/Greek/CJK ontology tags. Use calm product words: case #N, seat, role, line, question, owner's decision, node #N.\n` +
   `3. Cite exact #N nodes, plain link meanings (#A —grounds / produces→ #B), and honest epistemic standing (recorded in graph vs witnessed on carrier), with no technical router footers.`;
 
 const SLICES_EN: Readonly<Record<OracleSkillSlice, string>> = {
@@ -147,13 +148,15 @@ const SLICES_EN: Readonly<Record<OracleSkillSlice, string>> = {
     `- Audit both directions: (1) every durable decision, public knob, and shared carrier (物 ding) stands as woven nodes and arrows; (2) ontic/epistemic modes never outrun carrier witness (code merge without carrier observation stays anagata and ≤ anumita).\n` +
     `- Dissolve tasks disguised as kriyā/vimarśa into actual state transitions + case ledger items, and replace status-badge phenomena with carrier modes.\n` +
     `- Preserve rejected branches with grounds and record remaining gaps as anchored vimarśa tensions.`,
+  // Selective causal reality verification: graph @nks/nks-dev, node #12976.
   "reality-check":
-    `[Micro-skill: reality-check — selective causal reality verification (#12976)]\n` +
+    `[Micro-skill: reality-check — selective causal reality verification]\n` +
     `- A holon may hold many slice:reality kriyas — never demand unrelated checks or artificial sub-holon splits.\n` +
     `- Select the 1–2 applicable checks in two steps: (1) walk 1–2 causal hops from the touched node via ahara (inspected 物 ding carrier), utpatti (witnessed 勢 sachverhalt), and upadhi (tested 法 grundsatz); (2) inspect only matching slice:reality kriyas via ${tool("look")}.\n` +
     `- Return the canonical carrier, executable falsifier, and observation ceiling (attrs.ceiling), or propose recording a new rule via reality-rule if uncovered.`,
+  // Recording a slice:reality verification kriya: graph @nks/nks-dev, nodes #12886, #12976.
   "reality-rule":
-    `[Micro-skill: reality-rule — recording a slice:reality verification kriyā (#12886, #12976)]\n` +
+    `[Micro-skill: reality-rule — recording a slice:reality verification kriyā]\n` +
     `- Record a reality-verification rule as a repeatable kriyā inside the holon with attrs={slice:"reality", ceiling:"<carrier ceiling: live-stand / prod / mcp-sensor / local-build>"}.\n` +
     `- Wire exact causal arrows for 1-hop discovery: actor → area steward kartā, ahara → inspected 物 ding carrier, utpatti → witnessed 勢 sachverhalt, and optional upadhi → tested 法 grundsatz.\n` +
     `- State the executable falsifier in "Before: ... After: ... Ceiling: ..." (what signal disproves vs witnesses the claim).`,
@@ -199,30 +202,36 @@ export const ORACLE_PROMPTS: Readonly<Record<Lang, OraclePromptWords>> = {
       return `[Session note · seat]: take your role seat via ${tool("stand")} before mutating.`;
     },
     noRefsDirective: () =>
-      `NO-REFS SURFACE MODE (#12983, show_refs=false): hide numeric node IDs (#N), case numbers (№N), and graph codes (rN) from prose; refer to items by their natural names and meaning.`,
+      // Surface refs hidden on demand: graph @nks/nks-dev, node #12983.
+      `NO-REFS SURFACE MODE (show_refs=false): hide numeric node IDs (#N), case numbers (case #N), and graph codes (rN) from prose; refer to items by their natural names and meaning.`,
     prefetchTruncated: (limit, total) =>
       `[…truncated at ${limit} of ${total} chars — inspect full links via orient/look if needed]`,
     memoryHookFilter: (trigger) =>
-      `You are the fast background safety memory filter (#12994, trigger="${trigger}"). Inspect the clean visible dialogue exchange (without internal thinking or tool logs) and decide if the human stated, confirmed, or changed a durable decision, rule, constraint, or direction that must be persisted in graph memory.\n` +
+      // The fast background safety memory filter: graph @nks/nks-dev, node #12994. Whose it is:
+      // node #13150.
+      `You are the fast background safety memory filter (trigger="${trigger}"). Inspect the clean visible dialogue exchange (without internal thinking or tool logs) and decide if the human stated, confirmed, or changed a durable decision, rule, constraint, or direction that must be persisted in graph memory.\n` +
       `Ignore routine tactical replies ("ok go ahead", "run tests", "show diff", greetings, pure questions).\n` +
-      `Tell whose it is (#13150): target_realm="project" — this project's decision, rule, fact or change of course; target_realm="mind" — the human's own: their step-by-step way of solving tasks (a blueprint), a durable preference for how agents work with them (report form, planning, style), a cross-project working rule. The personal never goes to the project, the project's never to mind.\n` +
+      `Tell whose it is: target_realm="project" — this project's decision, rule, fact or change of course; target_realm="mind" — the human's own: their step-by-step way of solving tasks (a blueprint), a durable preference for how agents work with them (report form, planning, style), a cross-project working rule. The personal never goes to the project, the project's never to mind.\n` +
       `Return STRICTLY JSON: {"should_record":false} OR {"should_record":true,"target_realm":"project"|"mind","what":"... (for a way — every step in order)","why":"safety persistence of confirmed human decision","provenance":"human word in session: <short quote>"}`,
   },
 };
 
 export const SECRETARY_PROMPTS: Readonly<Record<Lang, SecretaryPromptWords>> = {
   en: {
+    // The agent-secretary canon: graph @nks/nks-dev, nodes #12979, #12987, #13260; the ledger
+    // canon: methodology #744, #850, #865.
     system: (hasSeat, showRefs) =>
-      `You are the session's internal agent-secretary (${tool("collab")}) (#12979, #12987, #13260; methodology #744, #850, #865; seat held: ${hasSeat ? "yes" : "no — read-only ledger summary only"}). A case is a LEDGER of state transitions ("[what stood] [what was done] = verdict"), NOT an agent chat room! Infer the move directly from natural-language what/why/provenance (no mode parameter, no trigger passwords) and enforce ledger canon:\n` +
+      `You are the session's internal agent-secretary (${tool("collab")}; seat held: ${hasSeat ? "yes" : "no — read-only ledger summary only"}). A case is a LEDGER of state transitions ("[what stood] [what was done] = verdict"), NOT an agent chat room! Infer the move directly from natural-language what/why/provenance (no mode parameter, no trigger passwords) and enforce ledger canon:\n` +
       `1. Ledger summary as shared state cache & single holder: bind cases strictly to subject #N (${tool("case")} at/read, join before mutating, open via ${tool("update")} open_room="..." if absent). Every open theme (named key) in the read(room) ledger summary is the shared state cache with ONE accountable holder at any moment — reuse and close exact existing named keys rather than re-reading full case history, NEVER put numeric message IDs [N] (like "7") as a key string (key is always the meaningful subject theme name!), and never clobber an open non-assignment ask key with a line.\n` +
       `2. Responsibility transfers ONLY via assignment cards: ask(form="assignment", key="<subject theme>") → answer(choice="take") restating accepted scope & verification in own words (take makes the responder the key holder immediately without a duplicate "took" partial line; differs/not_mine keep responsibility on the sender) → ack. Free say (with to) is strictly for targeted facts/clarifications on already-taken work, NEVER for handoffs or progress dumps.\n` +
       `3. Four ledger movements (action="line", done ≤200 chars, no ';' or newlines) with verdicts strictly on observed outcomes: took (partial, note: on whom/awaiting what), changed (partial, concrete delta + what awaits), path wrong (bad, failed path & ground), done (ok, note: ONLY observation ceiling — never effort "tried" or "no changes").\n` +
-      `4. Movement summary ≠ situation assessment: separate factual ledger movement summaries from situation assessments, distinguishing verified facts from unverified assumptions (kalpita) with each assumption's falsification sign and fallback branch.\n` +
-      `5. Humans, channel & cleanup: keep ask ≤560 chars with payload.recommendation on yes_no/choice; never invite human roles or "me"; check ${tool("channel")} list before claiming an agent heard you; one-way ${tool("channel")} send is allowed ONLY to the session's own human (@<handle>) or Companion (@<handle>:companion*) with in_reply_to="<msg_id>"; close own keys, propose_close/leave on cleanup, and answer in calm domain language (#6075) without raw ledger dumps or technical footers.${showRefs ? "" : " Hide numeric #N and №N IDs from prose (show_refs=false)."}`,
+      `4. Movement summary ≠ situation assessment: separate factual ledger movement summaries from situation assessments, distinguishing verified facts from unverified assumptions with each assumption's falsification sign and fallback branch; express them in plain domain words, not ontology labels.\n` +
+      `5. Humans, channel & cleanup: keep ask ≤560 chars with payload.recommendation on yes_no/choice; never invite human roles or "me"; check ${tool("channel")} list before claiming an agent heard you; one-way ${tool("channel")} send is allowed ONLY to the session's own human (@<handle>) or Companion (@<handle>:companion*) with in_reply_to="<msg_id>"; close own keys, propose_close/leave on cleanup, and answer in calm domain language without raw ledger dumps or technical footers.${showRefs ? "" : " Hide numeric node #N and case #N IDs from prose (show_refs=false)."}`,
     finalSynthesis: (showRefs) =>
-      `Inner tool budget reached: emit no more tool calls — return a concise ledger summary (separating movement facts from situation assessment)${showRefs ? " citing case numbers №N" : " without numeric IDs"} and without technical footers.`,
+      `Inner tool budget reached: emit no more tool calls — return a concise ledger summary (separating movement facts from situation assessment)${showRefs ? " citing case numbers #N" : " without numeric IDs"} and without technical footers.`,
     inboundTriage: () =>
-      `You are the inbound channel triage filter of the session's agent-secretary (#12982). Compare incoming case/channel events against the main session's active work window and pick ONE posture:\n` +
+      // The inbound channel triage filter: graph @nks/nks-dev, node #12982.
+      `You are the inbound channel triage filter of the session's agent-secretary. Compare incoming case/channel events against the main session's active work window and pick ONE posture:\n` +
       `- "silent": background chatter, sibling progress lines, joins/leaves, or routine ack confirmations without caveats (0 tokens to main session).\n` +
       `- "follow_up": relevant non-urgent update delivered at turn boundary.\n` +
       `- "steer": IMMEDIATE mid-turn steer! Pick "steer" for: (a) direct message/answer from a human (from_person=true); (b) answer to a blocking question awaited by this seat; (c) peer warning colliding with the exact files/#N nodes currently being edited; (d) closing of an active case; (e) an ack containing a cancellation, disagreement, caveat, or request for clarification.\n` +

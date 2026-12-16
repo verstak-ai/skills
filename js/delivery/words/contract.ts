@@ -24,6 +24,10 @@ export const CONTRACT_WORDS: Readonly<Record<Lang, ContractWords>> = {
       maxBytes: number = AGENTS_BUDGET.maxBytes,
       warnBytes: number = AGENTS_BUDGET.warnBytes,
     ): string =>
-      `Warning: ${COVER.file} is ${bytes} bytes (above the ${warnBytes}-byte / 24 KB Antigravity agy rule ceiling and ${maxBytes}-byte / 32 KiB Codex project_doc_max_bytes budget — harnesses silently truncate larger files); on the owner's request, trim duplicated methodology prose out of ${COVER.file} (never auto-modified).`,
+      `Warning: ${COVER.file} is ${bytes} bytes (${
+        bytes > maxBytes
+          ? `above the ${warnBytes}-byte / 24 KB Antigravity agy rule ceiling and the ${maxBytes}-byte / 32 KiB Codex project_doc_max_bytes budget — harnesses silently truncate larger files`
+          : `above the ${warnBytes}-byte / 24 KB Antigravity agy rule ceiling — Antigravity silently truncates larger files; Codex's project_doc_max_bytes ceiling is ${maxBytes} bytes, not exceeded`
+      }); on the owner's request, trim duplicated methodology prose out of ${COVER.file} (never auto-modified).`,
   },
 };

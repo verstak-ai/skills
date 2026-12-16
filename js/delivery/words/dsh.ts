@@ -47,7 +47,7 @@ const enLoadSkills = (narrowMode?: NarrowBriefMode): string =>
     : narrowMode === "oracle_case"
       ? `Narrow mode: load the ${PRODUCT} skill with the skill tool and follow only the methods oracle and work (\`methods/oracle.md\`, \`methods/work.md\`).`
       : narrowMode === "graph_collab"
-        ? `Load the ${PRODUCT} skill with the skill tool and follow its method collab (\`methods/collab.md\`).`
+        ? `Load the ${PRODUCT} skill with the skill tool and follow its Start and the method collab (\`methods/collab.md\`).`
         : `Load the ${PRODUCT} skill with the skill tool and follow its Start.`;
 
 const enAfterWord = (narrowMode?: NarrowBriefMode): string =>
