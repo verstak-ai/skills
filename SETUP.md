@@ -394,6 +394,10 @@ node ~/.verstak-bridge/verstak-bridge.mjs doctor    # reports whether the server
 does no discovery, no browser and no update check, and reads a 401 as "token rejected".
 Remove the token and the bridge returns to OAuth. Never put it in a committed file or a URL.
 
+### Inside BB
+
+The bridge can wake a BB thread through its own `bb` CLI. Where the harness hides that CLI, install the [Verstak Wakeup plugin](extensions/bb-verstak-wakeup/README.md) from a checkout. Run `make check-bb-plugin` with BB on PATH, then `bb plugin install "$PWD/extensions/bb-verstak-wakeup" --yes`. Keep that directory available to BB. Run `bb verstak list` to see the attached seats. Never run a watchdog command inside a BB turn. It can block your next message.
+
 ## 3. Update
 
 The bridge updates itself: at each start it compares its version with the home copy
