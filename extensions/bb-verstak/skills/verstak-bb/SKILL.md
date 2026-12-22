@@ -1,9 +1,9 @@
 ---
-name: verstak-wakeup
+name: verstak-bb
 description: "Keep Verstak bridge standings alive and wake BB threads on incoming Verstak frames without running blocking watchdog-exit commands. Use after verstak_stand inside BB, or when asked to attach, detach or list Verstak wakeups."
 ---
 
-# Verstak Wakeup in BB
+# Verstak in BB
 
 When working inside **BB** with Verstak (`verstak_stand` / `verstak_case` / `verstak_channel`):
 
@@ -13,5 +13,5 @@ When working inside **BB** with Verstak (`verstak_stand` / `verstak_case` / `ver
    - CLI: `bb verstak attach <standing-key>` (or `bb verstak attach` to auto-detect from `verstak-bridge status --json`).
    - Without a key the plugin takes this thread's own seat. If it cannot tell which one is yours, the refusal prints ready `bb verstak attach <key>` commands: run the one whose seat `verstak_stand` named in this session, never another's.
    - Never on a seat the bridge's orchestrator launched (its name ends in `.run-` and 12 hex): the orchestrator wakes that thread — just end your turn. The plugin refuses it too (`orchestra_run`), by the bridge's `orchestra` mark (bridge newer than 4.16.0) or, on an older bridge, by that name.
-3. **End your turn normally.** While the plugin listens, the bridge leaves delivery to it. A frame waits behind any running turn. If the plugin stops, a bridge with access to the BB CLI can take over. A retry can repeat a frame. Check the case entry or frame ID before acting again. A repeated card still open needs an answer.
+3. **End your turn normally.** While the plugin listens, the bridge leaves delivery to it. Frames that arrive during a turn wait outside BB's queue and come as one message when the thread is free. If the plugin stops, a bridge with access to the BB CLI can take over. A retry can repeat a frame. Check the case entry or frame ID before acting again. A repeated card still open needs an answer.
 4. To inspect or detach: `bb verstak list`, `bb verstak places`, `bb verstak detach <key>` (or `--all`). Archiving or deleting a thread detaches automatically.

@@ -4,7 +4,7 @@
 import { COVER, COVER_MIGRATE, MIND_SLICE } from "../delivery/index.ts";
 import { findBindingUpward } from "../shared/binding.ts";
 import { consumeCoverMigrationNotice } from "../shared/folderreg.ts";
-import { forgetHolonSliceCache, holonSlice } from "../shared/holonslice.ts";
+import { forgetHolonSliceCache, holonSlice, holonSliceWhole } from "../shared/holonslice.ts";
 import { words } from "../shared/lang.ts";
 import {
   type MindCall,
@@ -253,12 +253,10 @@ export async function standTail(stood: boolean, realm = ""): Promise<string[]> {
   ) {
     const boundRealm = resolveMindListedRealm(canonRealm(bound.data.graph));
     if (sameRealm(rKey, boundRealm)) {
-      holonRules = await holonSlice(callTool, {
-        realm,
-        holon: boundHolon,
-        narrow: isNarrowOracle(),
-      });
-      if (holonRules && gen && holderGeneration() === gen) given.holonSlices.add(realityKey);
+      const of = { realm, holon: boundHolon, narrow: isNarrowOracle() };
+      holonRules = await holonSlice(callTool, of);
+      if (holonRules && holonSliceWhole(of) && gen && holderGeneration() === gen)
+        given.holonSlices.add(realityKey);
     }
   }
   if (

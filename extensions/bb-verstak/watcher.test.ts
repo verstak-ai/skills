@@ -199,8 +199,8 @@ test("a frame not yet accepted when the plugin stops goes first in its next life
       return next++;
     },
     release: (id: number) => void kept.delete(id),
-    pending: (key: string) =>
-      [...kept].filter(([, h]) => h.key === key).map(([id, h]) => ({ id, payload: h.payload })),
+    pending: (b: WatchBinding) =>
+      [...kept].filter(([, h]) => h.key === b.standingKey).map(([id, h]) => ({ id, payload: h.payload })),
   };
   const bridgePath = onceBridge(dir, JSON.stringify("human message"));
   let attempts = 0;
@@ -269,7 +269,7 @@ function testOutbox(): WakeOutbox & { kept: Map<number, { key: string; payload: 
       return next++;
     },
     release: (id) => void kept.delete(id),
-    pending: (key) => [...kept].filter(([, h]) => h.key === key).map(([id, h]) => ({ id, payload: h.payload })),
+    pending: (b) => [...kept].filter(([, h]) => h.key === b.standingKey).map(([id, h]) => ({ id, payload: h.payload })),
   };
 }
 
@@ -284,7 +284,7 @@ test("a frame BB keeps refusing stays kept, the watcher re-arms, and later frame
       outbox,
       async onWake(_b, payload) {
         tries.set(payload, (tries.get(payload) ?? 0) + 1);
-        if (payload === "poison") throw new Error("HTTP 409: thread refuses sends");
+        if (payload.includes("poison")) throw new Error("HTTP 409: thread refuses sends");
         wakes.push(payload);
       },
     },

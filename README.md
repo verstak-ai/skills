@@ -102,6 +102,21 @@ holds its own grant, so no Codex login is needed. Coming from the manual path, f
 no new bridge. Hearing a live channel needs the
 app-server daemon recipe in [`SETUP.md`](SETUP.md), the Codex branch.
 
+### BB plugin
+
+In [BB](https://getbb.app), install verstak for the harness your threads run on, then add the
+BB plugin. It wakes a thread when a word or an answer for its agent arrives, without blocking
+your input:
+
+```sh
+node ~/.verstak-bridge/verstak-bridge.mjs update
+bb plugin install https://github.com/verstak-ai/skills.git --plugin verstak --yes
+bb plugin list    # verstak … running
+```
+
+Updates: `bb plugin update verstak --yes`. Replacing the earlier `verstak-wakeup`:
+[`SETUP.md`](SETUP.md), `Inside BB`.
+
 ### Portable install
 
 ```sh
