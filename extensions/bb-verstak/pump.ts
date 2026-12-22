@@ -31,14 +31,18 @@ export function threadFree(
 
 type Held = { id: number; payload: string };
 
-/** Whole frames, oldest first, joined while they fit into one message. */
-export function batches(held: readonly Held[], maxChars: number = MAX_WAKE_CHARS): Held[][] {
+/** Whole frames, oldest first, joined while they fit into one message; one in `alone` joins nobody. */
+export function batches(
+  held: readonly Held[],
+  maxChars: number = MAX_WAKE_CHARS,
+  alone: ReadonlySet<number> = new Set(),
+): Held[][] {
   const out: Held[][] = [];
   let size = 0;
   for (const h of held) {
     const last = out.at(-1);
     const added = h.payload.length + 2;
-    if (last && size + added <= maxChars) {
+    if (last && size + added <= maxChars && !alone.has(h.id) && !alone.has(last[0]!.id)) {
       last.push(h);
       size += added;
     } else {
@@ -49,11 +53,28 @@ export function batches(held: readonly Held[], maxChars: number = MAX_WAKE_CHARS
   return out;
 }
 
+/**
+ * Runs the jobs of one thread one after another: two seats may wake the same thread, and each must
+ * see the turn or the queued wake the other has just made before it sends its own.
+ */
+export function threadLane(): <T>(threadId: string, job: () => Promise<T>) => Promise<T> {
+  const tails = new Map<string, Promise<unknown>>();
+  return (threadId, job) => {
+    const run = (tails.get(threadId) ?? Promise.resolve()).then(job);
+    const tail = run.catch(() => {}).then(() => {
+      if (tails.get(threadId) === tail) tails.delete(threadId);
+    });
+    tails.set(threadId, tail);
+    return run;
+  };
+}
+
 export interface PumpOptions {
   outbox: WakeOutbox;
   binding: WatchBinding;
-  /** Resolves when BB accepted the message (or the thread is gone); throws to keep its frames. */
-  onWake: (binding: WatchBinding, payload: string) => Promise<void>;
+  /** Resolves when BB accepted the message (or the thread is gone); false — the thread turned busy,
+   * its frames wait; throws to keep and retry them. */
+  onWake: (binding: WatchBinding, payload: string) => Promise<void | false>;
   /** Whether the thread takes a wake now; false holds the frames here. Absent — always. */
   ready?: (binding: WatchBinding) => Promise<boolean>;
   signal: AbortSignal;
@@ -64,8 +85,9 @@ export interface PumpOptions {
 
 /**
  * Hands a standing's kept frames to BB, oldest first, beside its watcher: while the thread is
- * busy they gather, then go as one message. A refused message is retried frame by frame, so one
- * BB keeps refusing stays in the outbox on a capped schedule while later frames go on past it.
+ * busy they gather, then go as one message. A refused message is tried frame by frame once: a frame
+ * refused while BB takes another goes alone from then on, on a capped schedule, and the rest are
+ * joined again; all refused — BB itself is failing, and the message waits whole.
  */
 export class DeliveryPump {
   readonly done: Promise<void>;
@@ -88,21 +110,33 @@ export class DeliveryPump {
     const { outbox, binding, onWake, ready, signal } = this.o;
     let failures = 0;
     let single = false;
+    const alone = new Set<number>();
     while (!signal.aborted) {
       this.kicked = false;
       let refused = 0;
       let busy = false;
       let split = false;
       const held = outbox.pending(binding);
-      for (const unit of single ? held.map((h) => [h]) : batches(held)) {
+      const oneByOne = single;
+      single = false;
+      const singly: number[] = [];
+      let accepted = false;
+      for (const unit of oneByOne ? held.map((h) => [h]) : batches(held, MAX_WAKE_CHARS, alone)) {
         try {
           if (ready && !(await ready(binding))) {
             busy = true;
             break;
           }
           if (signal.aborted) return;
-          await onWake(binding, unit.map((h) => h.payload).join("\n\n"));
-          for (const h of unit) outbox.release(h.id);
+          if ((await onWake(binding, unit.map((h) => h.payload).join("\n\n"))) === false) {
+            busy = true;
+            break;
+          }
+          accepted = true;
+          for (const h of unit) {
+            outbox.release(h.id);
+            alone.delete(h.id);
+          }
         } catch (err) {
           refused += 1;
           this.o.onFailure?.(err instanceof Error ? err.message : String(err));
@@ -110,6 +144,7 @@ export class DeliveryPump {
             split = true;
             break;
           }
+          singly.push(unit[0]!.id);
         }
         if (signal.aborted) return;
       }
@@ -117,10 +152,8 @@ export class DeliveryPump {
         single = true;
         continue;
       }
-      if (refused === 0) {
-        failures = 0;
-        if (!busy) single = false;
-      }
+      if (oneByOne && accepted) for (const id of singly) alone.add(id);
+      if (refused === 0) failures = 0;
       if (this.kicked) continue;
       if (refused > 0) await this.pause(retryDelay(failures++, this.o.retryMs));
       else await this.pause(busy ? (this.o.holdMs ?? DEFAULT_HOLD_MS) : null);

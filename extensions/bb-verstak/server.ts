@@ -10,7 +10,7 @@ import {
 } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { attachPlaces, autoAttachable, pickSeat, refuseAttach, type Refusal } from "./attach.ts";
-import { MAX_WAKE_CHARS, threadFree } from "./pump.ts";
+import { MAX_WAKE_CHARS, threadFree, threadLane } from "./pump.ts";
 import { STORE_MIGRATIONS, wakeStore } from "./store.ts";
 import {
   buildStandingKey,
@@ -157,6 +157,13 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
     }
   };
 
+  const lane = threadLane();
+  /** The look and the send in one lane per thread: another seat's wake may have just started its turn. */
+  const wakeThread = (binding: WatchBinding, rawPayload: string): Promise<void | false> =>
+    lane(binding.threadId, async () =>
+      (await takesWake(binding)) ? deliverWakeup(binding, rawPayload) : false,
+    );
+
   const deliverWakeup = async (binding: WatchBinding, rawPayload: string): Promise<void> => {
     try {
       const thread = await bb.sdk.threads.get({ threadId: binding.threadId });
@@ -209,7 +216,7 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
       bridgePath: currentSettings.bridgePath || DEFAULT_BRIDGE_PATH,
     },
     {
-      onWake: deliverWakeup,
+      onWake: wakeThread,
       ready: takesWake,
       onStateChange: (state) => {
         if (state.status === "reconnecting" && state.lastError) {
