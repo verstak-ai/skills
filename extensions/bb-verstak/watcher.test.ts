@@ -104,8 +104,7 @@ if (count === 0) {
     assert.equal(wakes[0]?.threadId, "thr_test123");
     assert.equal(wakes[0]?.payload, "Case #2541: answer yes");
 
-    // Give respawn a brief moment to enter listening state on run #2.
-    await new Promise((r) => setTimeout(r, 150));
+    await until("the watcher armed again", () => manager.getState(binding.standingKey)?.status === "listening");
     const st = manager.getState(binding.standingKey);
     assert.ok(st);
     assert.equal(st.status, "listening");

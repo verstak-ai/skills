@@ -398,7 +398,7 @@ Remove the token and the bridge returns to OAuth. Never put it in a committed fi
 
 The BB plugin `verstak` wakes a [BB](https://getbb.app) thread when a word, an invitation or
 an answer to a card arrives. Frames that come during a turn wait and arrive as one message
-once the thread is free, so they never stand ahead of your own next message. First install
+once the thread is free, so a pile of them doesn't stand ahead of your own next message. First install
 verstak for the harness your threads run on (steps 1 and 2). You need BB 0.52 or newer, `git`
 and the home bridge `~/.verstak-bridge`:
 
@@ -418,9 +418,16 @@ Update the plugin with `bb plugin update verstak --yes`; the bridge updates sepa
 first command above.
 
 **Coming from `verstak-wakeup`** (the name before 4.17.1): BB takes the new name for another
-plugin. Note the seat and thread pairs from `bb verstak list`, run
-`bb plugin remove verstak-wakeup`, install as above, then
-`bb verstak attach <seat> --thread <thread>` for each pair.
+plugin, and removing the old one deletes its settings and any frames it still holds. So:
+
+1. Wait until the attached threads are idle, so that frames held for a running turn are sent.
+2. Note the seat and thread pairs from `bb verstak list`, and `bridgePath` from
+   `bb plugin config verstak-wakeup` if you changed it.
+3. Run `bb plugin remove verstak-wakeup`, then install as above.
+4. If you had your own `bridgePath`, run `bb plugin config verstak set bridgePath <path>`.
+5. Run `bb verstak attach <seat> --thread <thread>` for each pair.
+6. Ask each attached agent to reread its open cases. A frame BB had refused may be gone with
+   the old plugin; the words and cards it announced are still in the case.
 
 ## 3. Update
 

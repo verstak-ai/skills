@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { batches, DEFAULT_RETRY_MS, DeliveryPump, retryDelay, threadFree } from "./pump.ts";
+import { batches, DEFAULT_RETRY_MS, DeliveryPump, retryDelay, threadFree, threadLane } from "./pump.ts";
 import { memoryOutbox, type WatchBinding } from "./watcher.ts";
 
 test("the retry of a refused send backs off to a cap of 5 minutes", () => {
@@ -98,4 +98,69 @@ test("a thread takes a wake only out of a turn and with no wake of the plugin st
   assert.equal(threadFree("error", [], "me"), true);
   assert.equal(threadFree("idle", [row("me")], "me"), false);
   assert.equal(threadFree("idle", [row(null), row("other"), row("me", "failed_exhausted")], "me"), true);
+});
+
+test("after one refused frame the later ones are joined again (one turn, not one each)", async () => {
+  const p = pumped({ refuse: "poison" });
+  try {
+    for (const f of ["poison", "one"]) p.frame(f);
+    p.t.busy = false;
+    p.pump.kick();
+    await wait(80);
+    assert.deepEqual(p.t.sent, ["one"]);
+    for (const f of ["two", "three", "four"]) p.frame(f);
+    await wait(40);
+    p.t.busy = false;
+    p.pump.kick();
+    await wait(80);
+    assert.deepEqual(p.t.sent, ["one", "two\n\nthree\n\nfour"]);
+    assert.deepEqual(p.outbox.pending(BINDING).map((h) => h.payload), ["poison"]);
+  } finally {
+    await p.stop();
+  }
+});
+
+test("a BB that refuses everything for a while gets the whole message afterwards", async () => {
+  const o: { refuse?: string } = { refuse: "frame" };
+  const p = pumped(o);
+  try {
+    for (let i = 1; i <= 3; i++) p.frame(`frame ${i}`);
+    p.t.busy = false;
+    p.pump.kick();
+    await wait(70);
+    assert.deepEqual(p.t.sent, []);
+    delete o.refuse;
+    await wait(80);
+    assert.equal(p.t.sent[0], "frame 1\n\nframe 2\n\nframe 3");
+  } finally {
+    await p.stop();
+  }
+});
+
+test("two seats of one thread do not both wake it: the second sees the first one's turn", async () => {
+  const lane = threadLane();
+  let busy = false;
+  const sent: string[] = [];
+  const wake = (thread: string, seat: string) =>
+    lane(thread, async () => {
+      const free = !busy;
+      await wait(10);
+      if (!free) return false;
+      await wait(10);
+      busy = true;
+      sent.push(seat);
+    });
+  assert.deepEqual(await Promise.all([wake("thr_a", "a"), wake("thr_a", "b")]), [undefined, false]);
+  assert.deepEqual(sent, ["a"]);
+  await assert.rejects(lane("thr_a", async () => Promise.reject(new Error("409"))));
+  assert.equal(await lane("thr_a", async () => "goes on"), "goes on");
+
+  const stop = new AbortController();
+  let ran = false;
+  const first = lane("thr_a", () => wait(20));
+  const waiting = lane("thr_a", async () => void (ran = true), stop.signal);
+  stop.abort();
+  await first;
+  assert.equal(await waiting, false);
+  assert.equal(ran, false, "a watcher stopped in the lane sends nothing: its successor has the frame");
 });
