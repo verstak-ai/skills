@@ -119,7 +119,7 @@ How the user changes across graphs lives here as bianhua. **The owner accepts ev
 - the graph list, access, roles, organization membership; which roles the user holds — derivable;
 - a stored cross-graph agenda (`methods/minding.md`, §4);
 - **a dossier on a person** — the role and open matters are modelled (§2b); a judgement of a person is not a node;
-- a project's rules and process — AGENTS.md or the project graph, set by whoever holds them (the user's own working preference, a development one too, is theirs and does go in);
+- a project's rules and process — the project graph (a repo's rule in its holon), AGENTS.md without one, set by whoever holds them (the user's own working preference, a development one too, is theirs and does go in);
 - a copy of a project graph's content.
 
 Nothing leaves here either (`methods/minding.md`, "Privacy").

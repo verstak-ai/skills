@@ -149,6 +149,10 @@ Fifth: **part of what?** Before writing at the top level, `verstak_semantic_sear
 
 **Edge kriyas** have one side in the world. Entry (inspection, reading a contract, measuring, accepting an order): `utpatti`, no `ahara`. Exit (acceptance, handover, publishing): `ahara`, no `utpatti` — "result accepted" is not a phenomenon; the actor is almost always 主 or 客. A lone `ahara` is complete if the actor received the thing; a lone `utpatti`, if the actor saw it. Don't extend past an exit; the "no `next`" nudge there is no debt. The edge lies in the external holon, via its phenomenon's `context`.
 
+**Rules and checks of a repository** go into the graph, not into lines of `AGENTS.md`. A rule of one repository is a `grundsatz` with `context` to the holon its folder's binding names; a norm shared by the graph's projects is a `grundsatz` in the holon with `attrs.kind="standards"`. Either needs its applying kriya (`upadhi`), and force only from its rule-holder's word (`adhimoksha`). Keep the body short and self-contained, up to 600 characters: a session holds it without opening its neighbours.
+
+A way of checking a class of behaviour is a kriya with `attrs.slice="reality"` (a bounded observation in `attrs.ceiling`) and an `actor` arrow to the holon's steward role; its input and output are the occasion of the check and what was observed on the carrier (**reality-audit**). Only the steward role edits these — the bridge refuses any other; a neighbour reads them and poses a vimarsha.
+
 **Phenomenon:** `context` → holon (only from a phenomenon; a kriya belongs to a holon through its phenomena). `derived_from`, `specifies` — lineage; `contains` — whole and part. No `supersedes`: a thing's succession shows as its consumers moving over.
 
 **Karta:** `steward` → holon (主/能 only; a steward anywhere up the `group` chain counts); `group` → senior role (an agent role's only to a senior agent role, never to a person's: it belongs to the repository); `actor` comes in from kriyas.

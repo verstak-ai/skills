@@ -119,7 +119,7 @@ const PRESENT = {
     'attrs_filter="slice:agents,ways"',
     "search their mind before asking them",
     "or their own way of working, development included → **minding**",
-    "this repo's rule, from its rule-holder) → `AGENTS.md`",
+    'this repo\'s own rule ("here it must be so", from its rule-holder) → a `grundsatz` in the holon its binding names',
     "a standing preference (a fork by whom it binds: this repo's rule or the user's own)",
   ],
   start: [
