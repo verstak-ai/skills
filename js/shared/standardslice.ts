@@ -8,7 +8,7 @@ import { scoped } from "./scope.ts";
 import { withBodies } from "./slicebodies.ts";
 
 const LIMIT = 50;
-const NODE_ROW = /^\s+\S.* \(#\d+, /;
+const NODE_ROW = /^\s+(?!↳)\S.* \(#\d+, /;
 const HOLON_ROW = /\(#(\d+), holon, ([^)]+)\)/;
 // Inactive modes: refuted (Bd), past/construct/lost (At/Vk/Ns), deprecated/released (Vi/Vs).
 const INACTIVE =

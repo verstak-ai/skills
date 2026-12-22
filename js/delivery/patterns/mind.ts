@@ -11,4 +11,4 @@
 // after the bracket; the core parses the tail.
 export const MIND_PRESENT = /^\s*personal_mind\b[^\n]*—\s*present\b/m;
 export const MIND_MISSING = /^\s*personal_mind\b[^\n]*—\s*missing\b/m;
-export const MIND_ROW = /^\s+(\S[^\n]*?) \(#(\d+), [^\s,)]+([^)\n]*)\)(?: ([^\n]*))?$/;
+export const MIND_ROW = /^\s+(?!↳)(\S[^\n]*?) \(#(\d+), [^\s,)]+([^)\n]*)\)(?: ([^\n]*))?$/;

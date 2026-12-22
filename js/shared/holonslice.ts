@@ -1,6 +1,7 @@
 // The repository holon's own rules and acceptance into the session (graph @nks/nks-dev,
-// nodes #13631, #12886): the holon of the folder's binding says its principles (grundsatz
-// phenomena living in it) and its active slice:reality kriyas — the ways its work is accepted.
+// nodes #13631, #12886, #14505): the holon of the folder's binding says its working rules
+// (grundsatz phenomena marked slice:agents; its product principles and ADRs stay out) and its
+// active slice:reality kriyas — the ways its work is accepted.
 // The holon with its sub-holons: a repository's rules and checks often live in its parts.
 import { HOLON_SLICE, MIND_ROW, tool } from "../delivery/index.ts";
 import { words } from "./lang.ts";
@@ -9,7 +10,7 @@ import { scoped } from "./scope.ts";
 import { withBodies } from "./slicebodies.ts";
 
 const LIMIT = 50;
-const NODE_ROW = /^\s+\S.* \(#\d+, /;
+const NODE_ROW = /^\s+(?!↳)\S.* \(#\d+, /;
 // Inactive modes: refuted (Bd), past/construct/lost (At/Vk/Ns), deprecated/released (Vi/Vs).
 const INACTIVE =
   /\b(?:Bd\/[A-Z][a-z]\/[A-Z][a-z]|[A-Z][a-z]\/(?:At|Vk|Ns)\/[A-Z][a-z]|[A-Z][a-z]\/[A-Z][a-z]\/(?:Vi|Vs))\b/;
@@ -68,13 +69,20 @@ export async function holonSlice(
   if (cached && Date.now() < cached.expires) return cached.block;
   try {
     const scope = { realm, context_holon: `#${holon}` };
+    const principles = { ...scope, node_type: "phenomenon", given_as: "grundsatz" };
     const [rules, checks] = await Promise.all([
-      activeRows(call, { ...scope, node_type: "phenomenon", given_as: "grundsatz" }),
+      activeRows(call, { ...principles, attrs_filter: "slice:agents" }),
       activeRows(call, { ...scope, node_type: "kriya", attrs_filter: "slice:reality" }),
     ]);
     if (!rules && !checks) return null;
+    // No marked rule while principles stand there: said aloud, never replaced by all of them.
+    // A thrown read is a refused one here: it must not take the acceptance already read with it.
+    const unmarked =
+      rules && !rules.rows.length
+        ? await activeRows(call, principles).catch(() => null)
+        : undefined;
     const W = words(HOLON_SLICE);
-    let bodiesRead = true;
+    let bodiesRead = unmarked !== null;
     const whole = async (rows: string[]) => {
       const got = await withBodies(call, realm, rows);
       bodiesRead &&= got.complete;
@@ -83,11 +91,12 @@ export async function holonSlice(
     const parts: string[] = [];
     if (rules?.rows.length)
       parts.push(W.rules(realm, holon, rules.rows.length), ...(await whole(rules.rows)));
+    if (unmarked?.rows.length) parts.push(W.unmarked(realm, holon));
     if (checks?.rows.length)
       parts.push(W.checks(realm, holon, checks.rows.length), ...(await whole(checks.rows)));
-    const block = parts.length
-      ? [...parts, W.foot(realm, holon, Boolean(rules?.cut || checks?.cut), o.narrow)].join("\n")
-      : null;
+    if (rules?.rows.length || checks?.rows.length)
+      parts.push(W.foot(realm, holon, Boolean(rules?.cut || checks?.cut), o.narrow));
+    const block = parts.length ? parts.join("\n") : null;
     // A half-read slice (a search half or a body refused) is not cached: the next stand reads again.
     // An expired whole one goes too: it must not vouch for this read (holonSliceWhole).
     if (rules && checks && bodiesRead)
