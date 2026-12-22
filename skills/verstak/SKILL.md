@@ -117,7 +117,7 @@ Ask: **what will they be holding when you finish?** — "knows X", "Y isn't lost
 **Decide**
 - "design this", "what are the risks" → **design**
 - "who is affected", "what breaks", "integrate X with Y" → **integrity**
-- "system architect", "hold integrity", "design it across holons", "prep a decision", "architectural review" → **architect**
+- "architect", "system architect", "hold integrity", "design it across holons", "prep a decision", "architectural review" → **architect**
 - "lead the case", "close the case", "hand over the lead" → **lead**
 - "task the agents", "accept the work" → **foreman** while one stands; else the assignment contract of **lead**
 
@@ -151,7 +151,7 @@ Ask: **what will they be holding when you finish?** — "knows X", "Y isn't lost
 - "write to me", "send it to my Telegram", "let me know when you're done", "ask me" → **collaborate**, `Writing to the person`, read whole: never `invite` the person into a case, never `karta="me"`, never look for `listening` on their `receiver` row; by kind — an `ask` card, a channel `send` to the receiver, or a vimarsha as the graph's kind allows
 - "what's on my plate", "how are things", "what's up with case #N", "pass this on" → **assistant**
 - "give an agent a task" (one assignment), "what's in work" → **assistant**
-- "chief of staff", "spread this across the agents", "whom to raise", "who's stuck" → **foreman**, a post the user assigns: an explicit appointment → `Appointment`; otherwise address its holder or ask whether to raise one
+- "chief of staff" (including local shorthand such as Russian "nachshtaba"), "spread this across the agents", "whom to raise", "who's stuck" → **foreman**, a post the user assigns: an explicit appointment → `Appointment`; otherwise address its holder or ask whether to raise one
 - "deputy chief of staff" → **foreman**, `Deputies` and the `deputy` role in `references/collaborate-delegation.md`; only the assigned cases
 
 ## Step 3 · Forks where agents go wrong
