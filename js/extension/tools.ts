@@ -1,22 +1,13 @@
-// The "tools" half — the server's tools through the bridge.
-//
-// The extension speaks MCP stdio to the bridge itself and registers EVERY server tool under
-// its own name. No proxy tool: the skills say "call <tool>", and a delivery hiding the tools
-// behind one proxy call would make every such phrase false — what tools/list gives stands in
-// the session.
-//
-// The parameter schema goes from the bridge WITHOUT conversion: pi hands `parameters` to the
-// provider as is, its validator has a branch for plain JSON Schema, and a string enum already
-// comes as `{"type":"string","enum":[…]}` — what pi-ai's StringEnum builds.
+// The "tools" half — the server's tools through the bridge: registers every tool under its own
+// name with raw JSON Schema parameters passed straight to pi.
 import { existsSync } from "node:fs";
 import { dirname } from "node:path";
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
-import { envName, LOGGERS, PI, PLUGIN, PRODUCT, tool } from "../delivery/index.ts";
+import { envName, LOGGERS, method, PI, PLUGIN, PRODUCT, tool } from "../delivery/index.ts";
 import { Bridge, resultToContent, snippet, toParameters } from "../shared/bridge-client.ts";
 import { HARNESS_VERSION_ENV, PI_CLIENT, SKILLS_ROOT_ENV } from "../shared/clients.ts";
-import { devOracleCapabilities } from "../shared/dev-oracle.ts";
 import { FIELDS_CAPABILITIES } from "../shared/fields.ts";
 import { COMPACT_COUNTS } from "../shared/frame-format.ts";
 import { words } from "../shared/lang.ts";
@@ -98,14 +89,18 @@ const callVia =
  * The "tools" half: its own handlers, its own state, its own failure. `onChannel` — the channel
  * half's door: the child bridge's standing notifications go there.
  */
-export function setupBridge(pi: ExtensionAPI, onChannel: ChannelEventSink): void {
-  const W = words(PI);
-  const P = words(PLUGIN);
+export type ListedSink = (names: readonly string[]) => void;
+export function setupBridge(
+  pi: ExtensionAPI,
+  onChannel: ChannelEventSink,
+  onListed: ListedSink = () => {},
+): void {
+  const W = words(PI),
+    P = words(PLUGIN);
   let bridge: Bridge | null = null;
-  // Tools dropped from the active set by list_changed — for the whole extension: pi does not
-  // re-enable a known name, so a tool back with a new bridge is enabled here.
-  const offByUs = new Set<string>();
-  const known = new Set<string>(); // every name the extension registered in this pi
+  // Tools dropped by list_changed — re-enabled when back with a new bridge.
+  const offByUs = new Set<string>(),
+    known = new Set<string>();
   let notify: Notify = () => {};
   // The session's voice: without UI there is nobody to tell, and that is a reason to refuse the bridge swap (refreshHomeBridge).
   let canSpeak = false;
@@ -131,7 +126,6 @@ export function setupBridge(pi: ExtensionAPI, onChannel: ChannelEventSink): void
     return (
       (typeof flagVal === "string" && flagVal.trim()) ||
       process.env[envName("BRIDGE_CAPABILITIES")]?.trim() ||
-      devOracleCapabilities(process.cwd()) ||
       ""
     );
   };
@@ -165,7 +159,10 @@ export function setupBridge(pi: ExtensionAPI, onChannel: ChannelEventSink): void
           if (typeof name === "string" && name) heldName = name;
           seats.see(params?.data);
           onChannel(params);
-          if (seatedBy(params?.data)) pulse.seated(); // the new daemon's scope knows no turn (pulse.ts)
+          if (seatedBy(params?.data)) {
+            pulse.seated(); // the new daemon's scope knows no turn (pulse.ts)
+            void flushPerson();
+          }
         }
         // The server changed its tools under the bridge's reopened session: reread and register (#5406).
         if (method === "notifications/tools/list_changed") void relist(b);
@@ -284,8 +281,12 @@ export function setupBridge(pi: ExtensionAPI, onChannel: ChannelEventSink): void
       }
     }
 
+    let relisting = false;
+    let relistQueued = false;
     async function relist(from: Bridge): Promise<void> {
       if (bridge !== from) return;
+      if (relisting) return void (relistQueued = true);
+      relisting = true;
       try {
         const fresh: any[] = [];
         let next: string | undefined;
@@ -298,35 +299,46 @@ export function setupBridge(pi: ExtensionAPI, onChannel: ChannelEventSink): void
         } while (next);
         if (bridge !== from) return;
         const kept = new Set(fresh.map((t) => String(t.name)));
+        const added = fresh.map((t) => String(t.name)).filter((n) => !known.has(n));
         const dropped = tools.map((t) => String(t.name)).filter((n) => !kept.has(n));
         registerAll(fresh);
-        // pi does not re-activate a name it knows: a returning tool is enabled explicitly, a dropped one removed.
         const back = [...offByUs].filter((n) => kept.has(n));
+        const enable = [...new Set([...added, ...back])];
         for (const n of dropped) offByUs.add(n);
         for (const n of back) offByUs.delete(n);
-        if (dropped.length || back.length)
+        if (dropped.length || enable.length)
           pi.setActiveTools([
-            ...new Set([...pi.getActiveTools().filter((n) => !dropped.includes(n)), ...back]),
+            ...new Set([...pi.getActiveTools().filter((n) => !dropped.includes(n)), ...enable]),
           ]);
         tools.splice(0, tools.length, ...fresh);
+        onListed([...kept]);
         notify(W.serverChanged(fresh.length), "info");
       } catch (e) {
-        if (bridge !== from) return; // the bridge already changed — its refusal is no word for the new session
+        if (bridge !== from) return;
         notify(P.relistFailed((e as Error).message), "warning");
+      } finally {
+        relisting = false;
+        if (relistQueued && bridge === from) {
+          relistQueued = false;
+          void relist(from);
+        }
       }
     }
 
-    // A new bridge — a new list: known but missing names leave the active set, returning ones are enabled.
+    // A new bridge — a new list: known but missing names leave the active set, newly appearing and returning ones are enabled.
     const listed = new Set(tools.map((t) => String(t.name)));
+    const added = tools.map((t) => String(t.name)).filter((n) => !known.has(n));
     const gone = [...known].filter((n) => !listed.has(n));
     const returned = [...offByUs].filter((n) => listed.has(n));
+    const enableInit = [...new Set([...added, ...returned])];
     registerAll(tools);
     for (const n of gone) offByUs.add(n);
     for (const n of returned) offByUs.delete(n);
     if (gone.length || returned.length)
       pi.setActiveTools([
-        ...new Set([...pi.getActiveTools().filter((n) => !gone.includes(n)), ...returned]),
+        ...new Set([...pi.getActiveTools().filter((n) => !gone.includes(n)), ...enableInit]),
       ]);
+    onListed([...listed]);
 
     const server = init?.serverInfo;
     const raised = toldLogin ? W.raisedSignedIn : W.raised;
@@ -344,15 +356,69 @@ export function setupBridge(pi: ExtensionAPI, onChannel: ChannelEventSink): void
   /** The session's first prompt has passed — the launch line runs only in it. */
   let prompted = false;
   let pulse: PulseWord = { reset: () => {}, seated: () => {}, stop: () => {} };
+  let personAt: string | null = null;
+  let generation = 0;
+  let sendingPerson: object | null = null;
+  let retryPerson = false;
+  async function flushPerson(): Promise<void> {
+    if (sendingPerson) {
+      retryPerson = true;
+      return;
+    }
+    const at = personAt;
+    const live = bridge;
+    if (!at || !live) return;
+    const token = {};
+    sendingPerson = token;
+    try {
+      const reply = await live.request(
+        method("person_said"),
+        { observed_at: at },
+        { timeoutMs: 1500 },
+      );
+      if (
+        sendingPerson === token &&
+        bridge === live &&
+        personAt === at &&
+        (reply?.person_refused === true || reply?.person_said_at >= at)
+      )
+        personAt = null;
+    } catch (e) {
+      if (sendingPerson === token && personAt === at && (e as { code?: unknown }).code === -32602)
+        personAt = null;
+      // Other unconfirmed observations stay for the next opportunity.
+    } finally {
+      if (sendingPerson === token) {
+        sendingPerson = null;
+        if (retryPerson) {
+          retryPerson = false;
+          void flushPerson();
+        }
+      }
+    }
+  }
+  function flushWhenRaised(mine: number): void {
+    void raising.then(() => {
+      if (mine === generation) void flushPerson();
+    });
+  }
 
   // The launch line with a case (shared/launch.ts): the first prompt stands and enters the case
   // before the model's turn. The launcher's seat — the "from <seat>" tail, else the SATELLITE_OF
   // variable: the bridge comes up again as a satellite and stands beside it; no seat — its own.
   pi.on("input", async (event, ctx) => {
-    if (prompted) return { action: "continue" };
+    const mine = generation;
+    if (event.source === "interactive") personAt = new Date().toISOString();
+    if (prompted) {
+      flushWhenRaised(mine);
+      return { action: "continue" };
+    }
     prompted = true;
     const l = parseLaunch(event.text);
-    if (!l) return { action: "continue" };
+    if (!l) {
+      flushWhenRaised(mine);
+      return { action: "continue" };
+    }
     const of = l.of ?? (process.env[envName("SATELLITE_OF")]?.trim() || null);
     if (of && !satellite) {
       bridge?.stop();
@@ -360,6 +426,8 @@ export function setupBridge(pi: ExtensionAPI, onChannel: ChannelEventSink): void
       raising = raiseLoud(["--satellite"]);
     }
     await raising;
+    if (mine !== generation) return { action: "continue" };
+    void flushPerson();
     const live = bridge;
     const word = live
       ? await enterCase(l, callVia(live, ctx, seats), of, () => heldName)
@@ -368,12 +436,16 @@ export function setupBridge(pi: ExtensionAPI, onChannel: ChannelEventSink): void
   });
 
   pi.on("session_start", async (_event, ctx) => {
+    generation++;
     notify = ctx.hasUI ? (t, l) => ctx.ui.notify(t, l ?? "info") : () => {};
     canSpeak = Boolean(ctx.hasUI);
     bridge?.stop();
     bridge = null;
     pulse.reset(); // the old session's turn and read clocks are not the new one's (pulse.ts)
     prompted = false;
+    personAt = null;
+    sendingPerson = null;
+    retryPerson = false;
     heldName = null;
     seats.clear();
     const id: unknown = ctx.sessionManager?.getSessionId?.();
@@ -409,8 +481,12 @@ export function setupBridge(pi: ExtensionAPI, onChannel: ChannelEventSink): void
   pulse = setupPulse(pi, () => bridge);
 
   pi.on("session_shutdown", async () => {
+    generation++;
     // Idempotent: pi calls this on paths where nothing came up too.
     pulse.stop();
+    personAt = null;
+    sendingPerson = null;
+    retryPerson = false;
     bridge?.stop();
     bridge = null;
   });

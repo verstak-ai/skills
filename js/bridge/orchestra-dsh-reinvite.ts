@@ -26,35 +26,75 @@ const ownerlessOf = (e: CaseEntry, seats: ReadonlySet<string>): boolean =>
 export function ownInvite(
   entries: CaseEntry[],
   seats: readonly string[],
-): { invite: number } | { claimed: number } | null {
+): { invite: number } | { claimed: number } | { withdrawn: number } | null {
   const own = new Set(seats);
   const found = entries.filter((e) => ownerlessOf(e, own)).at(-1);
   if (!found) return null;
   const joined = entries.filter((e) => e.kind === "joined" && e.in_reply_to === found.n);
   if (joined.some((e) => !!e.author_standing_id && !own.has(e.author_standing_id)))
     return { claimed: found.n };
-  return joined.length ? null : { invite: found.n };
+  if (joined.length) return null;
+  // Withdrawn by its author (case №6685 [20], #13572): the seat is gone and the pair with it.
+  if (entries.some((e) => e.kind === "withdraw" && e.in_reply_to === found.n))
+    return { withdrawn: found.n };
+  return { invite: found.n };
 }
 
 /** The share went to another seat: the code the call ends with. */
 export const SHARE_CLAIMED = "dormant_share_claimed";
+/** The call's seat ended and its ownerless invite was withdrawn: no live pair is left, and a
+ * continuation on the spent one would be refused 422 spawned_for_unknown again and again —
+ * the sleep ends instead (#13572). */
+export const PAIR_SPENT = "dormant_pair_spent";
 
 /**
  * Before a continuation: the journal from the call's invite names the pair it registers on —
- * the call's open ownerless invite, else the pair it had. Claimed by another seat — the code
- * the call ends with; the read's refusal rides out as thrown.
+ * the call's open ownerless invite, else the pair it had while its seat stands. Claimed by
+ * another seat, or no live pair left (PAIR_SPENT) — the code the call ends with; the read's
+ * refusal rides out as thrown.
  */
-export async function pairFor(base: string, token: string, r: Run): Promise<string | null> {
-  const revoked = await seatRevoked(base, token, r.room, r.invite, r.dormant?.karta ?? undefined, [
-    r,
-  ]);
+export async function pairFor(
+  base: string,
+  token: string,
+  r: Run,
+  all: readonly Run[] = [r],
+): Promise<string | null> {
+  // The revoke is judged against the whole registry, as the raise judges it (case №6685 [34]):
+  // an earlier run's seat of the role, ended by its own end, is no person's revoke of the role.
+  const revoked = await seatRevoked(
+    base,
+    token,
+    r.room,
+    r.invite,
+    r.dormant?.karta ?? undefined,
+    all.includes(r) ? all : [r, ...all],
+  );
   if (revoked && revoked !== "seat_revoked") throw new Error(revoked);
   if (revoked) return revoked;
   const { entries } = await readCaseHistory(base, token, r.room, Math.max(0, r.invite - 1));
-  const own = ownInvite(entries, callSeats(r));
+  const seats = callSeats(r);
+  const own = ownInvite(entries, seats);
   if (own && "claimed" in own) return SHARE_CLAIMED;
+  if (own && "withdrawn" in own) return PAIR_SPENT;
   if (own) r.pair = own.invite;
+  // The seat ended (a left revoked after its last joined) and no ownerless invite of it is open:
+  // the pair it had went with it — never wake into it (#13572).
+  else if (seatGone(entries, seats)) return PAIR_SPENT;
   return null;
+}
+
+function seatGone(entries: CaseEntry[], seats: readonly string[]): boolean {
+  const mine = (e: CaseEntry): boolean =>
+    seats.includes(e.author_standing_id ?? "") ||
+    (!!e.key?.startsWith("member:") && seats.includes(e.key.slice(7)));
+  const last = (kind: string, reason?: string): number =>
+    Math.max(
+      0,
+      ...entries
+        .filter((e) => e.kind === kind && mine(e) && (!reason || e.reason === reason))
+        .map((e) => e.n),
+    );
+  return last("left", "revoked") > last("joined");
 }
 
 /** The run a seat signal's pair names: the call's own invite, or the ownerless invite its

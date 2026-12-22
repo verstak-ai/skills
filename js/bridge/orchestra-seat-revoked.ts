@@ -3,6 +3,7 @@ import { type CaseEntry, readCaseHistory } from "./orchestra-case-read.ts";
 import type { Run } from "./orchestra-runs.ts";
 
 const reported = new Set<string>();
+const PLATFORM_ENDS = new Set(["gone", "silent", "session_ended"]);
 
 /**
  * A left of reason revoked that is the seat's own end, not a hand (case №6388; nks-api
@@ -10,14 +11,17 @@ const reported = new Set<string>();
  * whatever ended_by says (LAB 08.12: a revoke from another seat's session carries ended_by self
  * and that seat's by.id); with no by, ended_by self — by its socket's token (a stop, a harness
  * event such as a process death, the life check); no ended_by and a platform reason (gone,
- * silent). ended_by person — foreign. Without the new fields — the rule before them (`legacy`).
- * A foreign stop order outranks all (the caller).
+ * silent, session_ended). ended_by person — foreign. Without the new fields — the rule before
+ * them (`legacy`). A foreign stop order outranks all (the caller).
  */
 function ownEnd(e: CaseEntry, seat: string, legacy: () => boolean): boolean {
   if (e.by_standing) return e.by_standing === seat || e.by_standing === e.satellite_of;
   if (e.ended_by === "self") return true;
   if (e.ended_by === "person") return false;
-  if (!e.ended_by && (e.ended_reason === "gone" || e.ended_reason === "silent")) return true;
+  // The platform's end has a reason of its own and no ended_by (#4911: silent, session_ended,
+  // gone). session_ended — the holder's session ended and its wait ran out (case №6688 [13]: our
+  // run's seat, read as a person's revoke, refused the role at [24]).
+  if (!e.ended_by && e.ended_reason && PLATFORM_ENDS.has(e.ended_reason)) return true;
   return legacy();
 }
 
@@ -92,6 +96,8 @@ export async function seatRevoked(
     const relevant = runs.filter((r) => r.room === room);
     const seats = (r: Run): string[] =>
       [...new Set([...(r.dormant?.seats ?? []), r.standing_id])].filter((s): s is string => !!s);
+    // Without the left's own marks, only a clean exit of ours tells our release from a revoke by
+    // the account's person (the machine and the person share it) — never a live row's seat.
     const own = new Set(
       relevant.filter((r) => r.closed === "client_exited" && !r.foreign_stop).flatMap(seats),
     );

@@ -9,6 +9,7 @@ import { VERSION } from "../shared/version.ts";
 import { stoppedDuring, stopsNow } from "./holdstate.ts";
 import { confirmFlat, flatOwnership, flatScope } from "./skillcatchup-guard.ts";
 import { pinnedSkillManifest } from "./skillcatchup-manifest.ts";
+import { removeRetired } from "./skillcatchup-retired.ts";
 import { runSkillUpdater } from "./skillcatchup-run.ts";
 import { refreshSkills } from "./skillrefresh.ts";
 import { skillsAttr } from "./skillset.ts";
@@ -69,7 +70,9 @@ export async function updateFlatSkills(root: string, before: string): Promise<st
       mayHaveWritten = true;
       await runSkillUpdater(args, timeout, allowed);
       assertAllowed();
-      const removed = confirmFlat(root, manifest);
+      confirmFlat(root, manifest);
+      const removed = removeRetired(root, manifest, assertAllowed);
+      confirmFlat(root, manifest);
       const after = skillsAttr();
       if (after.name !== SKILL_SET || after.version !== VERSION || !after.stamp)
         throw new Error("post_read_version_or_stamp");

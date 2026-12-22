@@ -17,6 +17,7 @@ import {
 import { CFG } from "./config.ts";
 import { heldSince, recordAt, seatKeyOf } from "./deadseat.ts";
 import { closeDeadSeats } from "./deadstop.ts";
+import { parkable, parkHeld } from "./dshparkend.ts";
 import { END_EVENTS, type EndEvent, reportEnd } from "./endreport.ts";
 import { endOnWord } from "./endword.ts";
 import { localSocketPathOf, releaseStanding, standingIdIn } from "./hold.ts";
@@ -109,7 +110,14 @@ export function closeRun(
         `${why} under bb thread ${bbThread()} without the harness's end — a transport restart, the seat is kept`,
       );
     const away = awayAnnounced() || restart;
-    const mortal = !CFG.satellite && !paused && !handover && !away && !seatless();
+    // The seat of an orchestrator's own dsh run is parked, not closed by the window: the run may
+    // sleep, and a word to its seat must reach the machine (dshparkend.ts, #13573). Parked here,
+    // at the decision: a holder gone between the check and the park leaves the seat to the
+    // ordinary death window, never to nobody (PR #1096 review).
+    const park =
+      !now && !CFG.satellite && !paused && !handover && !away && parkable() && parkHeld();
+    if (park) log(`${why}: the seat parked for its dsh run's sleep (#13573)`);
+    const mortal = !CFG.satellite && !paused && !handover && !away && !seatless() && !park;
     // A satellite's end is its death, as the harness's word is: a seat answered late goes at once (lateSeat).
     R.late = mortal && !now ? "window" : (CFG.satellite || mortal) && !paused ? "now" : "hold";
     const dying = mortal && !!H.currentKey;
@@ -333,8 +341,15 @@ export function localEnd(msg: JsonRpcMessage): Promise<JsonRpcMessage> | null {
   // Who archived the session (the end word's kind, #12823): a short word, else none.
   const by = typeof params?.by === "string" && /^[a-z_]{1,32}$/.test(params.by) ? params.by : null;
   return closeRun(words(RUN_END).pluginEnd(), false, true, event, by)
-    .then(({ failed, revoked, probably }) =>
-      answer({ ended: true, failed, revoked, probably, ids: R.ids }),
+    .then(({ failed, revoked, probably, seats }) =>
+      answer({
+        ended: true,
+        failed,
+        revoked,
+        probably,
+        ids: R.ids,
+        ...(seats?.length ? { seats } : {}),
+      }),
     )
     .catch((e: Error) => answer({ ended: false, word: e.message }));
 }

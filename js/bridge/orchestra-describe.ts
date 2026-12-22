@@ -10,7 +10,8 @@ import { tool } from "../delivery/index.ts";
 import { words } from "../shared/lang.ts";
 import { mcpSession } from "../shared/mcpsession.ts";
 import { nodeBody } from "./node-body.ts";
-import { LAUNCHER_MAX, parseLauncher } from "./orchestra-launchers.ts";
+import { harnessRefusal } from "./orchestra-harnesses.ts";
+import { type Adapter, LAUNCHER_MAX, parseLauncher } from "./orchestra-launchers.ts";
 import { throughGate } from "./returngate.ts";
 import { throughWindow } from "./windowfetch.ts";
 
@@ -18,6 +19,8 @@ const w = (): OrchestraWords => words(ORCHESTRA);
 
 export interface LauncherSpec {
   launcher: string;
+  adapter?: Adapter;
+  harness?: string;
   models: string[];
   limit?: number;
   host?: string;
@@ -31,8 +34,19 @@ export function launcherSpecOf(v: unknown): LauncherSpec | null {
   const models = Array.isArray(x.models)
     ? x.models.filter((m): m is string => typeof m === "string" && m.trim() !== "")
     : [];
+  const rawAdapter =
+    typeof x.adapter === "string" && x.adapter.trim() ? x.adapter.trim() : undefined;
+  if (
+    rawAdapter !== undefined &&
+    rawAdapter !== "orca" &&
+    rawAdapter !== "bridge" &&
+    rawAdapter !== "bb"
+  )
+    throw new Error("adapter_unsupported");
   return {
     launcher: x.launcher.trim(),
+    ...(rawAdapter ? { adapter: rawAdapter } : {}),
+    ...(typeof x.harness === "string" && x.harness.trim() ? { harness: x.harness.trim() } : {}),
     models: models.map((m) => m.trim()),
     ...(Number.isSafeInteger(x.limit) ? { limit: x.limit as number } : {}),
     ...(typeof x.host === "string" && x.host.trim() ? { host: x.host.trim() } : {}),
@@ -92,13 +106,17 @@ export async function ensureLauncher(
     if (!spec.models.length) throw new Error(w().describeNoModel(spec.launcher));
     if (spec.limit !== undefined && spec.limit < 0)
       throw new Error(w().describeFailed(spec.launcher, "limit"));
+    const chosenAdapter: Adapter = spec.adapter ?? "orca";
+    const chosenHarness = spec.harness ?? (chosenAdapter === "bridge" ? "dsh" : "opencode");
+    const badHarness = harnessRefusal(chosenAdapter, chosenHarness);
+    if (badHarness) throw new Error(w().describeFailed(spec.launcher, badHarness));
     const holon = await agentsHolon(s);
     const description = JSON.stringify({
       launcher: spec.launcher,
       ...(spec.host ? { host: spec.host } : {}),
-      adapter: "orca",
+      adapter: chosenAdapter,
       limit: spec.limit ?? 1,
-      harnesses: { opencode: { models: spec.models } },
+      harnesses: { [chosenHarness]: { models: spec.models } },
     });
     const made = await s.call(tool("add_phenomenon"), {
       realm: "mind",

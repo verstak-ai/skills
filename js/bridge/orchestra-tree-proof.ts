@@ -9,17 +9,19 @@ import { type Run, runIdentity } from "./orchestra-runs.ts";
  * armed the sleep — the sleep's own end needs no fresh proof; the seat's own farewell
  * (dormant_seat_left, #4929) is as final; so is the daemon's observed close of a launch that
  * never sat or of a row already ended (#11099). */
+const ownExited = (r: Run): boolean => !!(r.dsh?.exit || r.bb?.exit);
+
 const provenNow = (r: Run): boolean =>
   r.stop_outcome === "stopped" ||
   r.reaped === REAPED_OVER ||
   r.why === "seat_gone_after_exit" ||
   r.why === "dormant_seat_left" ||
-  (r.why === "dormant_share_claimed" && !!r.dsh?.exit) ||
-  (!!r.dsh?.exit && !r.standing_id) ||
-  (!!r.dormant && !!r.dsh?.exit) ||
+  (r.why === "dormant_share_claimed" && ownExited(r)) ||
+  (ownExited(r) && !r.standing_id) ||
+  (!!r.dormant && ownExited(r)) ||
   // The daemon's own end of a seat whose process its pair proved gone (#12941): whatever the
   // revoke's outcome, the client is over.
-  (!!r.own_revoke && !!r.dsh?.exit);
+  (!!r.own_revoke && ownExited(r));
 
 /** Proven now, or proven before for this very run; another run's proof proves nothing. */
 export const clientGone = (r: Run): boolean =>

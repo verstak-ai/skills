@@ -63,6 +63,20 @@ export const H = scoped(() => ({
 
 let holderSeqCounter = 0;
 
+/** The hello frame proves holding: from the ring if already here, else awaited up to the timeout. */
+export function awaitHello(timeoutMs: number): Promise<Frame | null> {
+  const seen = H.door?.ring.find((r) => r.frame?.type === "hello")?.frame ?? null;
+  if (seen) return Promise.resolve(seen);
+  return new Promise((resolve) => {
+    const done = (f: Frame | null): void => {
+      H.helloWaiters.delete(done);
+      resolve(f);
+    };
+    H.helloWaiters.add(done);
+    setTimeout(() => done(null), timeoutMs).unref();
+  });
+}
+
 /** Irreversible 16-hex fingerprint of a channel socket URL — rotates on every take/reissue (#11537). */
 export const holderGenOf = (url: string | null | undefined): string | null =>
   url ? createHash("sha256").update(url).digest("hex").slice(0, 16) : null;

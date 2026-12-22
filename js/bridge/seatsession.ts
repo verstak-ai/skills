@@ -16,9 +16,17 @@ export const mainSeatIdBy = (read: () => string | null): void => {
   mainSeat = read;
 };
 
+/** Who hears that a seat is bound again (dshparkhand.ts): handed down, as mainSeatIdBy. */
+const boundHearers: ((seat: string) => void)[] = [];
+export const onSeatBound = (hear: (seat: string) => void): void => {
+  boundHearers.push(hear);
+};
+
 /** The seat is bound in `session` now; `seat` — the main seat by default. */
 export function seatBoundIn(session: string | null, seat: string | null = mainSeat()): void {
-  if (session && seat) bound.set(seat, session);
+  if (!session || !seat) return;
+  bound.set(seat, session);
+  for (const hear of boundHearers) hear(seat);
 }
 
 /** The session's standing bound by the server's sign on the handshake's standing header

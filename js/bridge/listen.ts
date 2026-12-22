@@ -6,8 +6,11 @@ import { LISTEN } from "../delivery/index.ts";
 import { NOTIFIED_CLIENTS, PI_CLIENT } from "../shared/clients.ts";
 import { lang, words } from "../shared/lang.ts";
 import { defaultAuthDir } from "../shared/standings.ts";
+import { bbThread } from "./bbrun.ts";
+import { bbWakeHeld } from "./bbwake.ts";
 import { CFG } from "./config.ts";
 import { doors, heldKey } from "./hold.ts";
+import { isOrchestraLaunch } from "./orchestra-launch.ts";
 import { state } from "./transport.ts";
 
 /** Handshake client name — tells the bridge the harness (graph nks-dev: #5047). */
@@ -23,11 +26,15 @@ export function listenBlock(realm?: string): string | null {
   return words(LISTEN).block(listenLine(key));
 }
 
+/** The seat's door: the graph named, else the one the bridge leads. */
+const doorOf = (key: string) => doors().find((d) => d.key === key);
+
 /** The listen line when no watchdog is attached to this graph's seat and the harness needs one; else null. */
 export function unheardListenBlock(realm?: string): string | null {
   const key = heldKey(realm);
-  if (!key || NOTIFIED_CLIENTS.has(clientName())) return null;
-  if ((doors().find((d) => d.key === key)?.clients.size ?? 0) > 0) return null;
+  if (!key || NOTIFIED_CLIENTS.has(clientName()) || isOrchestraLaunch(key)) return null;
+  const door = doorOf(key);
+  if ((door?.clients.size ?? 0) > 0 || bbWakeHeld(door)) return null;
   return words(LISTEN).unheard(listenLine(key));
 }
 
@@ -54,13 +61,14 @@ function listenLine(key: string): string {
   // claude-code observed in the Claude Code handshake; Codex by substring, its handshake not observed.
   // agy (#11439) by either spelling, its handshake not observed either — so the line for an
   // unknown harness carries its recipe too.
-  return NOTIFIED_CLIENTS.has(client)
-    ? W.self(client === PI_CLIENT)
-    : client === "claude-code"
-      ? W.claude(monitor, exit)
-      : /codex/i.test(client)
-        ? W.codexLine(codex, exit)
-        : /antigravity|\bagy\b/i.test(client)
-          ? W.agyLine(agy)
-          : W.any(monitor, exit, codex, agy);
+  if (NOTIFIED_CLIENTS.has(client)) return W.self(client === PI_CLIENT);
+  if (isOrchestraLaunch(key)) return W.orchestra();
+  // Inside BB the bridge wakes the thread itself: no blocking watchdog-exit command.
+  if (bbWakeHeld(doorOf(key))) return W.bbWake();
+  // No bb CLI to wake with: the BB plugin does. The command would lock the thread (#14391).
+  if (bbThread()) return W.bbPlugin(key);
+  if (client === "claude-code") return W.claude(monitor, exit);
+  if (/codex/i.test(client)) return W.codexLine(codex, exit);
+  if (/antigravity|\bagy\b/i.test(client)) return W.agyLine(agy);
+  return W.any(monitor, exit, codex, agy);
 }

@@ -4,7 +4,9 @@
 import { readFileSync } from "node:fs";
 
 import { envName } from "../delivery/index.ts";
+import { hookClientCapabilities } from "../shared/dev-oracle.ts";
 import { evaluateLifecycleHook } from "../shared/lifecycle-hook.ts";
+import { isDelegatedHookPayload } from "../shared/memory-hook-spawn.ts";
 import type { SeamLifecycleHookRequest } from "../shared/seam.ts";
 import { seamSocketPath } from "../shared/seam-entrance.ts";
 import { sendHook } from "../shared/seam-hook-client.ts";
@@ -29,6 +31,15 @@ interface HookInput {
   transcript_path?: unknown;
   stop_hook_active?: unknown;
   session_id?: unknown;
+  // origin.kind ("task-notification" / "human") observed in Claude Code 2.1.273–2.1.277
+  // transcripts (rituals-turn.test.mjs; graph @nks/nks-dev, #9342, #12132, #12604); remaining
+  // fields below are defensive non-human stdin guards.
+  origin?: { kind?: unknown };
+  role?: unknown;
+  isMeta?: unknown;
+  isSidechain?: unknown;
+  isCompactSummary?: unknown;
+  isSynthetic?: unknown;
 }
 
 function hookInput(): HookInput {
@@ -84,23 +95,43 @@ async function main(): Promise<void> {
         : undefined;
 
     const lang = process.env[envName("BRIDGE_LANG")];
+    const userPrompt = typeof input.prompt === "string" ? input.prompt : undefined;
+    const transcriptPath =
+      typeof input.transcript_path === "string" ? input.transcript_path : undefined;
+    const delegated = isDelegatedHookPayload({
+      cwd: dir,
+      userPrompt,
+      transcriptPath,
+    });
+    const capabilities = hookClientCapabilities(dir, authDir);
     const req: SeamLifecycleHookRequest = {
       harness: "claude-code",
       event,
       cwd: dir,
       source,
       ...(lang ? { lang } : {}),
-      ...(typeof input.prompt === "string" ? { user_prompt: input.prompt } : {}),
+      ...(userPrompt !== undefined ? { user_prompt: userPrompt } : {}),
       ...(typeof input.tool_name === "string" ? { tool_name: input.tool_name } : {}),
       ...(input.tool_input && typeof input.tool_input === "object"
         ? { tool_input: input.tool_input }
         : {}),
       ...(shellCalls ? { shell_calls: shellCalls } : {}),
-      ...(typeof input.transcript_path === "string"
-        ? { transcript_path: input.transcript_path }
-        : {}),
+      ...(transcriptPath !== undefined ? { transcript_path: transcriptPath } : {}),
       ...(input.stop_hook_active === true ? { stop_hook_active: true } : {}),
       ...(sessionId ? { session_id: sessionId, ancestors: ancestors() } : {}),
+      ...(capabilities ? { capabilities } : {}),
+      ...(delegated ? { delegated: true } : {}),
+      ...(input.isMeta === true ||
+      input.isSidechain === true ||
+      input.isCompactSummary === true ||
+      input.isSynthetic === true ||
+      (typeof input.role === "string" && input.role !== "user") ||
+      (typeof input.origin?.kind === "string" && input.origin.kind !== "human") ||
+      (event === "UserPromptSubmit" &&
+        typeof input.source === "string" &&
+        !["human", "user", "interactive"].includes(input.source))
+        ? { non_user: true }
+        : {}),
     };
 
     const daemonReply = await sendHook(seamSocketPath(authDir), dir, HOOK_BUILD, req, TIMEOUT_MS);

@@ -4,7 +4,7 @@
 import { method } from "../delivery/index.ts";
 import type { Bridge } from "../shared/bridge-client.ts";
 import { markFrame } from "../shared/frame-text.ts";
-import type { SeatKey } from "../shared/seat.ts";
+import type { LeftSeat, SeatKey } from "../shared/seat.ts";
 import { authDir } from "./bridge-io.ts";
 import { casesLeft } from "./casesleft.ts";
 import { live } from "./endgate.ts";
@@ -46,7 +46,7 @@ export interface Leads {
   /** The child's bridge word: "held" names the seat. true — the child is ended, do not deliver to it. */
   heard(child: string, kind: unknown, place?: Place | null): boolean;
   /** A child of a previous plugin instance returns as a lead — with its errand case and said turn. */
-  back(child: string, was: Partial<Snapshot> & { name?: string; of?: Place | null }): void;
+  back(child: string, was: Returned): void;
   /** The seat could not be returned — the bridge goes down, the parent gets a word without a wake-up. */
   fail(child: string, why: string): Promise<void>;
   /** What of the lead survives a reload — into the loss marker. */
@@ -65,6 +65,9 @@ export interface Released {
   word: string;
   place: Place | null;
   off: boolean;
+  /** The child's own seat id its bridge reported left (RunEnd.seats): the launcher's revoke goes
+   * by it — a newer holder of the same name is never taken off (#7621, #7505). */
+  id?: string | null;
 }
 
 /**
@@ -74,6 +77,8 @@ export interface Released {
 export interface RunEnd {
   failed: string[];
   revoked: SeatKey[];
+  /** The seats left, as a revoke by hand names them — id and role (#11232); an older bridge: none. */
+  seats?: LeftSeat[];
 }
 
 /** Its cases are not here: whether a leave is the last, the platform says (casesleft.ts). */
@@ -82,6 +87,15 @@ export interface Snapshot {
   /** A leave accepted and waiting for its turn's end — it must survive a reload (№1317 [19]). */
   leaving?: string;
 }
+
+/** What a loss marker record of a child says about its lead (records.ts LostEntry). */
+export type Returned = Partial<Snapshot> & {
+  name?: string;
+  of?: Place | null;
+  /** The child's own seat as held; an older marker without it — its hold record by `key`. */
+  seat?: Place | null;
+  key?: string | null;
+};
 
 export interface LeadDoors {
   say: Say;
@@ -136,7 +150,10 @@ export function leadDoors(
       if (!got?.ended) return null;
       // A bare name (an older bridge) is no seat: it confirms nothing.
       const revoked = (got.revoked ?? []).filter((k: any) => typeof k?.name === "string");
-      return { failed: got.failed ?? [], revoked };
+      const seats = (Array.isArray(got.seats) ? got.seats : []).filter(
+        (k: any) => typeof k?.name === "string" && typeof k?.karta === "string",
+      );
+      return { failed: got.failed ?? [], revoked, ...(seats.length ? { seats } : {}) };
     },
     sits: (child, realm) => casesLeft(slots.get(child)?.bridge, realm),
     seal: (child) => end(child, null),

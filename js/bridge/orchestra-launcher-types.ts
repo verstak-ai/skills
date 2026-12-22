@@ -1,9 +1,10 @@
 import type { ExecSpec } from "./exec-spec.ts";
+import type { BbSpec } from "./orchestra-bb.ts";
 import type { ClonePolicy } from "./orchestra-clone.ts";
 import type { DshSpec } from "./orchestra-dsh.ts";
 import type { HeadlessSpec } from "./orchestra-headless-types.ts";
 
-export type Adapter = "orca" | "bridge";
+export type Adapter = "orca" | "bridge" | "bb";
 /** The adapter each known harness is raised by; a harness of the other one is refused. */
 export const HARNESS_ADAPTER: Record<string, Adapter> = {
   opencode: "orca",
@@ -21,6 +22,8 @@ export interface HarnessOffer {
   dsh?: DshSpec;
   /** A headless harness of an adapter-bridge description — pi, claude (#12904). */
   headless?: HeadlessSpec;
+  /** A thread harness raised through the local `bb` CLI under adapter "bb" (#13430, #13431). */
+  bb?: BbSpec;
 }
 export interface Launcher {
   launcher: string;
@@ -28,8 +31,10 @@ export interface Launcher {
   recordedAt?: string;
   /** Absent — legacy offers answer any machine; exec requires an explicit matching host. */
   host: string | null;
-  /** "orca" — Orca raises opencode; "bridge" — the bridge raises dsh itself, no Orca (#10096). */
+  /** "orca" — Orca raises opencode; "bridge" — bridge process; "bb" — local bb CLI (#13431). */
   adapter: Adapter;
+  /** Optional shared `bb` CLI binary path for an adapter "bb" description (#13430). */
+  bin?: string;
   limit: number;
   harnesses: Record<string, HarnessOffer>;
   checkouts: Record<string, string>;

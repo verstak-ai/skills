@@ -1,10 +1,17 @@
-.PHONY: build validate check-bundles check-surface surface surface-asset check test hooks deps check-core check-api-paths lint format format-check typecheck build-js build-release check-js check-frozen pack-opencode
+.PHONY: check-bb-plugin build validate check-bundles check-surface surface surface-asset check test hooks deps check-core check-api-paths lint format format-check typecheck build-js build-release check-js check-frozen pack-opencode
 
 # Run the full CI gate locally: frontmatter contract + bundle sync + surface lint
 # + the JS ladder (core boundary → lint → format → types → shipped outputs are a
 # release build → the behavioural suites). Needs `make deps` once per clone.
 # check-frozen joins once the first release has shipped the frozen outputs.
-check: validate check-bundles check-surface check-core check-api-paths lint format-check typecheck check-js test
+check: validate check-bundles check-surface check-core check-api-paths lint format-check typecheck check-js check-bb-plugin test
+
+BB_PLUGIN := extensions/bb-verstak-wakeup
+check-bb-plugin:
+	@cd $(BB_PLUGIN) && npm ci --ignore-scripts --no-fund --no-audit
+	@cd $(BB_PLUGIN) && npm run -s typecheck && npm test
+	@if command -v bb >/dev/null 2>&1; then cd $(BB_PLUGIN) && bb plugin build; \
+	else echo "bb unavailable, skipping plugin build"; fi
 
 # The dev toolchain for js/ — typescript, esbuild, eslint, prettier, and the pi and
 # OpenCode types the core is checked against. Nothing here ships: the outputs under

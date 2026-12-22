@@ -29,6 +29,8 @@ export interface Seat {
   doing?: string;
   /** register: true — opened by this call, false — already existed. */
   opened?: boolean;
+  /** register/list: house secretary seat UUID screening this seat, or null when unscreened (#12999). */
+  secretary?: string | null;
 }
 
 /** A seat is live only by api status; any other or missing value is not live. */
@@ -56,6 +58,7 @@ const SEAT_KEYS: Record<string, (v: unknown) => boolean> = {
   realm: is.str,
   doing: is.str,
   opened: is.bool,
+  secretary: is.strOrNull,
 };
 
 export const structuredOf = (reply: JsonRpcMessage | null): unknown =>

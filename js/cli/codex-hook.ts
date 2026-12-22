@@ -3,10 +3,19 @@
 // PostToolUse and Stop via the machine daemon with local fallback, and merges into hooks.json.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { join, normalize, relative, sep } from "node:path";
 
-import { envName, HOME_BRIDGE_FILE, HOME_DIR } from "../delivery/index.ts";
+import {
+  BRIDGE_FILE,
+  BRIDGE_SKILL,
+  envName,
+  HOME_BRIDGE_FILE,
+  HOME_DIR,
+  PLUGIN_NAME,
+} from "../delivery/index.ts";
+import { hookClientCapabilities } from "../shared/dev-oracle.ts";
 import { evaluateLifecycleHook } from "../shared/lifecycle-hook.ts";
+import { isDelegatedHookPayload } from "../shared/memory-hook-spawn.ts";
 import type { SeamLifecycleHookRequest } from "../shared/seam.ts";
 import { seamSocketPath } from "../shared/seam-entrance.ts";
 import { sendHook } from "../shared/seam-hook-client.ts";
@@ -55,6 +64,12 @@ function shellCommandOf(input: Record<string, unknown> | undefined): string {
   return typeof input.cmd === "string" ? input.cmd : "";
 }
 
+export const CODEX_SESSION_END_MAX_TIMEOUT_SEC = 3;
+
+function hookTimeoutSec(event: string): number {
+  return event === "SessionEnd" ? CODEX_SESSION_END_MAX_TIMEOUT_SEC : 10;
+}
+
 export function installCodexHooks(codexHome: string, bridgePath: string): string {
   mkdirSync(codexHome, { recursive: true });
   const file = join(codexHome, "hooks.json");
@@ -68,15 +83,47 @@ export function installCodexHooks(codexHome: string, bridgePath: string): string
   >;
   doc.hooks = hooks;
   const cmd = `node "${bridgePath}" codex-hook`;
-  for (const ev of ["SessionStart", "PreToolUse", "PostToolUse", "Stop"] as const) {
-    const list = Array.isArray(hooks[ev]) ? hooks[ev] : [];
-    const present = list.some((e) =>
-      ((e as { hooks?: { command?: unknown }[] })?.hooks ?? []).some(
-        (h) => typeof h?.command === "string" && /\bcodex-hook\b/.test(h.command),
-      ),
+  const isOwnCommand = (command: unknown): boolean => {
+    if (command === cmd) return true;
+    if (typeof command !== "string") return false;
+    const match = /^node\s+(?:"([^"]+)"|'([^']+)'|([^\s"'\\]+))\s+codex-hook\s*$/.exec(command);
+    if (!match) return false;
+    const path = normalize(match[1] || match[2] || match[3]);
+    if (path === normalize(bridgePath) || path === join(homedir(), HOME_DIR, HOME_BRIDGE_FILE))
+      return true;
+    const parts = relative(join(codexHome, "plugins", "cache"), path).split(sep);
+    return (
+      parts.length === 7 &&
+      !!parts[0] &&
+      parts[0] !== ".." &&
+      parts[1] === PLUGIN_NAME &&
+      !!parts[2] &&
+      parts[2] !== ".." &&
+      ["skills", BRIDGE_SKILL, "scripts", BRIDGE_FILE].every((part, i) => parts[i + 3] === part)
     );
-    if (!present) list.push({ hooks: [{ type: "command", command: cmd, timeout: 10 }] });
-    hooks[ev] = list;
+  };
+  for (const ev of ["SessionStart", "PreToolUse", "PostToolUse", "Stop", "SessionEnd"] as const) {
+    const list = Array.isArray(hooks[ev]) ? hooks[ev] : [];
+    let present = false;
+    for (const entry of list) {
+      if (!entry || typeof entry !== "object") continue;
+      const group = entry as { hooks?: { command?: unknown; timeout?: unknown }[] };
+      if (!Array.isArray(group.hooks)) continue;
+      for (const h of group.hooks) {
+        if (!isOwnCommand(h?.command)) continue;
+        present = true;
+        h.command = cmd;
+        if (
+          ev === "SessionEnd" &&
+          (typeof h.timeout !== "number" || h.timeout > CODEX_SESSION_END_MAX_TIMEOUT_SEC)
+        )
+          h.timeout = CODEX_SESSION_END_MAX_TIMEOUT_SEC;
+      }
+    }
+    if (!present && ev !== "SessionEnd") {
+      list.push({ hooks: [{ type: "command", command: cmd, timeout: hookTimeoutSec(ev) }] });
+    }
+    if (ev !== "SessionEnd" || Array.isArray(hooks[ev])) hooks[ev] = list;
   }
   writeFileSync(file, `${JSON.stringify(doc, null, 2)}\n`);
   return file;
@@ -106,13 +153,18 @@ export async function runCodexHook(argv: string[]): Promise<void> {
     const toolName = typeof input.tool_name === "string" ? input.tool_name : "";
     const cmd = shellCommandOf(input.tool_input);
     const lang = process.env[envName("BRIDGE_LANG")];
+    const userPrompt = typeof input.prompt === "string" ? input.prompt : undefined;
+    const transcriptPath =
+      typeof input.transcript_path === "string" ? input.transcript_path : undefined;
+    const capabilities = hookClientCapabilities(dir, authDir);
+    const delegated = isDelegatedHookPayload({ cwd: dir, userPrompt, transcriptPath });
     const req: SeamLifecycleHookRequest = {
       harness: "codex",
       event,
       cwd: dir,
       source: typeof input.source === "string" ? input.source : "startup",
       ...(lang ? { lang } : {}),
-      ...(typeof input.prompt === "string" ? { user_prompt: input.prompt } : {}),
+      ...(userPrompt !== undefined ? { user_prompt: userPrompt } : {}),
       ...(toolName ? { tool_name: toolName } : {}),
       ...(input.tool_input && typeof input.tool_input === "object"
         ? { tool_input: input.tool_input }
@@ -120,10 +172,10 @@ export async function runCodexHook(argv: string[]): Promise<void> {
       ...(event === "PostToolUse" && (SHELL_TOOLS.has(toolName) || !!cmd)
         ? { shell_calls: [{ command: cmd, ...shellOutput(input.tool_response) }] }
         : {}),
-      ...(typeof input.transcript_path === "string"
-        ? { transcript_path: input.transcript_path }
-        : {}),
+      ...(transcriptPath !== undefined ? { transcript_path: transcriptPath } : {}),
       ...(input.stop_hook_active === true ? { stop_hook_active: true } : {}),
+      ...(capabilities ? { capabilities } : {}),
+      ...(delegated ? { delegated: true } : {}),
     };
     const daemon = await sendHook(seamSocketPath(authDir), dir, HOOK_BUILD, req, TIMEOUT_MS);
     const reply = daemon?.evaluated

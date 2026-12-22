@@ -60,8 +60,10 @@ export function writeServerChoice(authDir: string, url: string): string {
 const cfgSlot = scoped(() => ({ cfg: null as Config | null }));
 export const CFG: Config = new Proxy({} as Config, {
   get: (_, k) => (cfgSlot.cfg ? Reflect.get(cfgSlot.cfg, k) : undefined),
+  set: (_, k, v) => (cfgSlot.cfg ? Reflect.set(cfgSlot.cfg, k, v) : false),
   has: (_, k) => !!cfgSlot.cfg && Reflect.has(cfgSlot.cfg, k),
 });
+export const hasConfig = (): boolean => cfgSlot.cfg !== null;
 
 export function setConfig(cfg: Config): void {
   cfgSlot.cfg = cfg;
@@ -114,6 +116,8 @@ export function readArgs(argv: string[]): Config {
     satellite: false,
     tools: null,
     capabilities: null,
+    pinnedCapabilities: false,
+    envPat: false,
   };
   const envCaps = envOf(envName("BRIDGE_CAPABILITIES"))?.trim();
   if (envCaps) {
@@ -124,6 +128,7 @@ export function readArgs(argv: string[]): Config {
         2,
       );
     cfg.capabilities = parsed;
+    cfg.pinnedCapabilities = true;
   }
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -141,6 +146,7 @@ export function readArgs(argv: string[]): Config {
           2,
         );
       cfg.capabilities = parsed;
+      cfg.pinnedCapabilities = true;
     } else if (a === "--tools") {
       // Harness tool set (narrow.ts): comma-separated names, the tool prefix optional.
       const names = (argv[++i] ?? "")
@@ -160,14 +166,14 @@ export function readArgs(argv: string[]): Config {
     else if (!a.startsWith("--") && !cfg.serverUrl) cfg.serverUrl = a;
     else throw new ArgsError(`unknown argument: ${a}`, 2);
   }
-  if (!cfg.capabilities && !cfg.satellite && !cfg.tools) {
-    const devCaps = devOracleCapabilities(sessionCwd(), cfg.authDir);
-    if (devCaps) cfg.capabilities = parseCapabilities(devCaps);
-  }
   if (!cfg.serverUrl) {
     const selected = selectedServer(cfg.authDir);
     cfg.serverUrl = selected.url;
     cfg.serverSource = selected.source;
+  }
+  if (!cfg.capabilities && !cfg.satellite && !cfg.tools) {
+    const devCaps = devOracleCapabilities(sessionCwd(), cfg.authDir, cfg.serverUrl);
+    if (devCaps) cfg.capabilities = parseCapabilities(devCaps);
   }
   try {
     new URL(cfg.serverUrl);
@@ -189,8 +195,10 @@ function readPat(cfg: Config): void {
   if (fromEnv) {
     cfg.pat = fromEnv;
     cfg.patSource = envName("BRIDGE_TOKEN");
+    cfg.envPat = true;
     return;
   }
+  cfg.envPat = false;
   const file = join(cfg.authDir, "token");
   try {
     const text = readFileSync(file, "utf8").trim();

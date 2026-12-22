@@ -145,3 +145,9 @@ test("the Claude Code plugin record names the bridge through the exact ${CLAUDE_
     "the file must ship",
   );
 });
+
+test("Codex requires the bridge before a spawned agent can start", () => {
+  const { verstak } = readJson(join(ROOT, ".codex-plugin", "plugin.json")).mcpServers;
+  assert.equal(verstak.required, true);
+  assert.equal(verstak.startup_timeout_sec, 60);
+});

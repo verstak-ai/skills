@@ -1,8 +1,15 @@
 // The stdio bridge cannot see prompts. Only the initial user prompt supplies this fallback.
 // Session-local, never the server process's environment (graph @nks/nks-dev, #9959).
 import { SPAWNED_FOR, tool } from "../delivery/index.ts";
+import { isStrictEmptyStatusSeating, unset } from "../shared/busyargs.ts";
 import { words } from "../shared/lang.ts";
-import { mergeSpawn, parseSpawn, sameSpawn, spawnReceipt } from "../shared/spawned-for.ts";
+import {
+  isEmptySpawnPlaceholder,
+  mergeSpawn,
+  parseSpawn,
+  sameSpawn,
+  spawnReceipt,
+} from "../shared/spawned-for.ts";
 import { spawnAdmission, type SpawnStart } from "./spawn-admission.ts";
 import { createSpawnRetries } from "./spawn-retries.ts";
 
@@ -12,9 +19,9 @@ const targetOf = (args: Record<string, unknown>): string =>
 // A stand that does more than register: it must reach the bridge even on a held seat.
 const STAND_ACTS = ["status", "room", "room_karta", "take", "mute_siblings", "repeat_knock"];
 
-const takenWord = (e: SpawnStart | undefined): string | null =>
+const takenWord = (e: SpawnStart | undefined, useCollab = false): string | null =>
   e?.pair && e.claimed && e.realm && !e.told
-    ? words(SPAWNED_FOR).taken(e.realm, e.pair.room, e.pair.invite)
+    ? words(SPAWNED_FOR).taken(e.realm, e.pair.room, e.pair.invite, useCollab)
     : null;
 
 export function createSpawnStarts(
@@ -57,7 +64,7 @@ export function createSpawnStarts(
       if (e?.pair && !e.claimed) throw new Error(words(SPAWNED_FOR).echo());
     },
     verify(session: string, args: Record<string, unknown>, result: unknown) {
-      if (!args.spawned_for) return;
+      if (args.spawned_for == null || isEmptySpawnPlaceholder(args.spawned_for)) return;
       const r = result as {
         isError?: boolean;
         structuredContent?: { place?: { name?: string } };
@@ -85,14 +92,18 @@ export function createSpawnStarts(
       }
     },
     /** After the confirmed claim, until delivered: the case the seat was taken for — join it before work. */
-    taken(session: string): string | null {
-      return takenWord(starts.get(session));
+    taken(session: string, useCollab = false): string | null {
+      return takenWord(starts.get(session), useCollab);
     },
     /** The word went into a model request: told, not before — a lost request leaves it for the next. */
     delivered(session: string, sent: readonly string[]) {
       const e = starts.get(session);
-      const word = takenWord(e);
-      if (e && word && sent.includes(word)) e.told = true;
+      if (
+        e &&
+        [takenWord(e, false), takenWord(e, true)].some((word) => !!word && sent.includes(word))
+      ) {
+        e.told = true;
+      }
     },
     prompt: spawnAdmission(starts, readContext, (pair) => retries.before(pair)),
     /**
@@ -104,6 +115,7 @@ export function createSpawnStarts(
       name: string,
       args: Record<string, unknown>,
       holding = true,
+      useCollab = false,
     ): string | undefined {
       const entry = starts.get(session);
       if (entry?.error) throw entry.error;
@@ -113,6 +125,9 @@ export function createSpawnStarts(
       ))
         return;
       if (entry?.pending) throw new Error(words(SPAWNED_FOR).initial());
+      if (args.spawned_for === null || isEmptySpawnPlaceholder(args.spawned_for)) {
+        delete args.spawned_for;
+      }
       const target = targetOf(args);
       const explicit = Object.hasOwn(args, "spawned_for")
         ? parseSpawn(args.spawned_for)
@@ -123,12 +138,23 @@ export function createSpawnStarts(
       );
       if (!pair) return;
       if (holding && entry?.claimed && entry.place && entry.pair && sameSpawn(pair, entry.pair)) {
-        if (name === tool("stand") && STAND_ACTS.some((k) => Object.hasOwn(args, k))) return;
+        const hasAct = STAND_ACTS.some((k) =>
+          k === "status"
+            ? typeof args.status === "string" && !isStrictEmptyStatusSeating(args)
+            : !unset(args[k]),
+        );
+        // A busy line or a model on the held seat registers nothing: no pair goes, no receipt is
+        // asked of its answer (#13942 — the repeated pair demanded a register's receipt).
+        if (name === tool("stand") && hasAct) {
+          delete args.spawned_for;
+          return;
+        }
         return words(SPAWNED_FOR).held(
           entry.place,
           entry.realm ?? String(args.realm),
           pair.room,
           pair.invite,
+          useCollab,
         );
       }
       if (entry && !entry.target) entry.target = target;

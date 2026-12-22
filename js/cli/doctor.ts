@@ -32,7 +32,7 @@ import {
   PLUGIN_FILE,
   PLUGIN_NAME,
 } from "../delivery/index.ts";
-import { repoContractWarning } from "../shared/covercontract.ts";
+import { repoAgentsBudgetWarning, repoContractWarning } from "../shared/covercontract.ts";
 import { homeBridgePath } from "../shared/home.ts";
 import { namedFetch } from "../shared/http.ts";
 import { words } from "../shared/lang.ts";
@@ -460,6 +460,8 @@ export async function runDoctor(argv: string[]): Promise<void> {
   out(`node: ${process.version}`);
   const warning = repoContractWarning(process.cwd());
   if (warning) out(warning);
+  const budgetWarning = repoAgentsBudgetWarning(process.cwd());
+  if (budgetWarning) out(budgetWarning);
   homeCopyReport();
   latestReport();
   await daemonReport();
@@ -467,6 +469,6 @@ export async function runDoctor(argv: string[]): Promise<void> {
   if (CFG.pat) await patReport();
   else grantReport();
   harnessReport();
-  skillsReport(out, codexHomes());
+  await skillsReport(out, codexHomes());
   await subagentsReport(out);
 }

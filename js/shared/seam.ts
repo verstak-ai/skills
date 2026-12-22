@@ -15,6 +15,7 @@ import { connect, type Socket } from "node:net";
 
 import { ENV_PREFIX, envName, PRODUCT } from "../delivery/product.ts";
 import { ID_PREFIX } from "../delivery/protocol.ts";
+import { HARNESS_ENV } from "./harness-env.ts";
 import { SEAM_PROTOCOL } from "./seam-protocol.ts";
 import { type MachineSnapshot } from "./snapshot.ts";
 
@@ -77,38 +78,37 @@ export interface SeamHello {
   /** Sessionless harness hook message (e.g. Antigravity); used together with probe for old daemon compatibility. */
   hook?: SeamHookRequest;
 }
-
 export interface SeamHookRef {
   /** Server standing_id UUID of the seat life. */
   id: string;
   /** 16-hex holder generation fingerprint (rotates on take/socket reissue). */
   gen: string;
 }
-
 /**
  * A Claude Code hook naming its session (#12751): the session id from the hook's input and the
  * pids above the hook process — the Claude Code process among them is the parent of its bridge.
  */
-export interface SeamSessionHookRequest {
+export interface SeamSessionHookRequest extends Pick<
+  SeamLifecycleHookRequest,
+  "user_prompt" | "non_user" | "delegated"
+> {
   harness: "claude-code";
   event: string;
   session_id: string;
   ancestors: number[];
 }
-
 export type SeamHookRequest =
   SeamAgyHookRequest | SeamSessionHookRequest | SeamLifecycleHookRequest;
-
 export type SeamLifecycleEvent =
   | "SessionStart"
   | "UserPromptSubmit"
+  | "PersonSaid"
   | "PreToolUse"
   | "PostToolUse"
   | "PreInvocation"
   | "PostInvocation"
   | "Stop"
   | "SessionEnd";
-
 export interface SeamLifecycleHookRequest {
   harness: "claude-code" | "antigravity" | "opencode" | "pi" | "codex" | "dsh";
   event: SeamLifecycleEvent;
@@ -130,8 +130,10 @@ export interface SeamLifecycleHookRequest {
   termination_reason?: string;
   context_restored?: boolean;
   capabilities?: string;
+  delegated?: boolean;
+  non_user?: boolean;
+  observed_at?: string;
 }
-
 export interface SeamAgyHookRequest {
   harness: "antigravity";
   event: "SessionStart" | "PreToolUse" | "PreInvocation" | "PostInvocation" | "Stop";
@@ -151,11 +153,14 @@ export interface SeamAgyHookRequest {
   transcript_path?: string;
   /** True once on the first PreInvocation after a new CHECKPOINT compaction entry (#12141, #12944). */
   context_restored?: boolean;
+  capabilities?: string;
+  delegated?: boolean;
 }
 
 export interface SeamHookResponse {
   /** True when the daemon matched conversation_id to a live harness session. */
   bound: boolean;
+  person_refused?: boolean;
   /** A session hook: how many bridges of that harness process took the session id. */
   named?: number;
   /** True when the usage snapshot was taken by the bound session. */
@@ -270,9 +275,6 @@ const PASS_ENV = new Set([
   "all_proxy",
 ]);
 
-// What the harness says of its own run (bridge/bbrun.ts): read by the session, never handed
-// to a daemon the session raises — the daemon outlives that run.
-const HARNESS_ENV = new Set(["OPENCODE_CLIENT", "BB_THREAD_ID"]);
 /** The harness session a harness raising a bridge per session names in its env (#12751): the session's, never the daemon's. */
 export const HARNESS_SESSION_ENV = envName("HARNESS_SESSION");
 /** Optional harness conversation transcript file path for the local graph oracle (#12952). */
@@ -281,6 +283,8 @@ export const HARNESS_TRANSCRIPT_ENV = envName("HARNESS_TRANSCRIPT");
 export const BRIDGE_CAPABILITIES_ENV = envName("BRIDGE_CAPABILITIES");
 /** Optional undocumented developer oracle switch (#12993): session-scoped, never inherited by a daemon. */
 export const DEV_ORACLE_ENV = envName("DEV_ORACLE");
+/** Background worker launch basis (#13173): session-scoped, never inherited by a daemon. */
+export const SPAWNED_FOR_ENV = envName("SPAWNED_FOR");
 
 /** A session environment key: its value is the harness's, not the daemon's. */
 export const isSessionEnvKey = (k: string): boolean =>
@@ -315,6 +319,7 @@ export function daemonEnv(env: NodeJS.ProcessEnv = process.env): Record<string, 
   delete out[HARNESS_TRANSCRIPT_ENV];
   delete out[BRIDGE_CAPABILITIES_ENV];
   delete out[DEV_ORACLE_ENV];
+  delete out[SPAWNED_FOR_ENV];
   for (const k of BASE_ENV) if (env[k] !== undefined) out[k] = env[k]!;
   return out;
 }

@@ -6,6 +6,7 @@
 // for a clean one. Without a login it prints result ERROR and does not exit (#12907): the
 // observer ends such a process past a grace (orchestra-dsh-proc.ts). The launch's mark is
 // `--log-file <private path>`; the continuation is `--conversation <id>`.
+import { closeSync, fstatSync, openSync, readSync } from "node:fs";
 import { join } from "node:path";
 
 import type { HeadlessKind, TurnRead } from "./orchestra-headless-types.ts";
@@ -15,6 +16,37 @@ import { DORMANT_WINDOW_MS } from "./orchestra-window.ts";
 const MODES = ["accept-edits", "auto", "plan"];
 const DURATION = /^\d+(ms|s|m|h)$/;
 const str = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
+const LOG_TAIL_BYTES = 16_384;
+// Observed live on agy 1.5.27 (#13218): quota 429 with an active timer logs only to `--log-file`.
+// Pure ASCII pattern matched on `latin1`-decoded bytes so 1 code unit === 1 file byte across UTF-8.
+const LOG_QUOTA_ERR =
+  /(?:ResourceExhausted,[ \t]*HTTP[ \t]*429|RESOURCE_EXHAUSTED[ \t]*\(code[ \t]*429\))[^\r\n]*usage limit reached|Print mode:[ \t]*turn ended with error/gi;
+
+function readLogFailure(markPath: string): { final: string; markEnd: number } | null {
+  let fd: number;
+  try {
+    fd = openSync(markPath, "r");
+  } catch {
+    return null;
+  }
+  try {
+    const size = fstatSync(fd).size;
+    if (size <= 0) return null;
+    const start = Math.max(0, size - LOG_TAIL_BYTES);
+    const buf = Buffer.allocUnsafe(size - start);
+    const got = readSync(fd, buf, 0, buf.length, start);
+    const tail = buf.subarray(0, got).toString("latin1");
+    LOG_QUOTA_ERR.lastIndex = 0;
+    let lastEnd = -1;
+    for (let m = LOG_QUOTA_ERR.exec(tail); m; m = LOG_QUOTA_ERR.exec(tail))
+      lastEnd = start + m.index + m[0].length;
+    return lastEnd >= 0 ? { final: "ERROR", markEnd: lastEnd } : null;
+  } catch {
+    return null;
+  } finally {
+    closeSync(fd);
+  }
+}
 
 export const AGY: HeadlessKind = {
   keys: ["mode", "print_timeout"],
@@ -43,11 +75,13 @@ export const AGY: HeadlessKind = {
     spec.mode ?? "auto",
     "--log-file",
     mark,
+    ...((spec.mode ?? "auto") !== "plan" ? ["--dangerously-skip-permissions"] : []),
     "-p",
     brief,
   ],
-  // agy may print result ERROR and stay (#12907): its process is ended past a grace.
+  // agy may print result ERROR and stay (#12907), or log quota 429 only to `--log-file` (#13218).
   hangsAfterError: true,
+  logFailure: readLogFailure,
   turn(events) {
     const out: TurnRead = {};
     for (const e of events) {

@@ -6,6 +6,7 @@ import { DEFAULT_LANG, type Lang } from "./lang.ts";
 /** The product name, lower case, as in the home, file and client names. */
 export const PRODUCT = "verstak";
 /** The product name in variable names. */
+export const OPENCLAW_SESSION_KEY = `agent:main:${PRODUCT}`;
 const UPPER = PRODUCT.toUpperCase();
 
 /** Prefix of the delivery's environment variables; the daemon takes a session's env by it. */

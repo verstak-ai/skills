@@ -128,7 +128,7 @@ export function placeFields(
   locale?: string;
   person_said_at?: string;
   person_tracked?: true;
-  secretary?: "auto";
+  secretary?: "auto" | null;
   attrs: Record<string, unknown>;
 } {
   const harness = harnessName();

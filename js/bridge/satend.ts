@@ -6,6 +6,7 @@ import { type SeatKey } from "../shared/seat.ts";
 import { type Revokes, revokeSatellitePlaces } from "./caseexit.ts";
 import { type EndEvent, reportEnd } from "./endreport.ts";
 import { standingIdIn } from "./hold.ts";
+import { leftSeats } from "./leftseats.ts";
 import { normKarta } from "./names.ts";
 import { canonRealm } from "./realms.ts";
 import { log } from "./streams.ts";
@@ -26,7 +27,7 @@ export async function endSatellite(
 ): Promise<Revokes> {
   const none: Revokes = { failed: [], revoked: [], probably: [] };
   if (!places.length) return none;
-  if (!socket) return revokeSatellitePlaces(places);
+  if (!socket) return revokeSatellitePlaces(places, ids);
   const r = await reportEnd(socket, event, { legacy: true });
   if (r.how === "moved") {
     log(`the satellite's token is not current — another holder took it or it ended; not revoked`);
@@ -36,7 +37,7 @@ export async function endSatellite(
   // by the channel's term.
   if (r.how !== "stopped") {
     log(`the satellite's end event: ${r.how} (${r.why}) — no revoke by name`);
-    return { ...none, failed: places.map((s) => s.name ?? "") };
+    return { ...none, failed: places.map((s) => s.name ?? ""), seats: leftSeats(places, ids) };
   }
   // A seat its ended[] does not name is another holder's now: left alone. A seat with no id
   // known is the one an unclaimed ended id names — when it is the only such seat (deadstop.ts).

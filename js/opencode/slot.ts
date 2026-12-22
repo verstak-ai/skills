@@ -28,4 +28,6 @@ export interface Slot extends KeptSlot, SatelliteSlot {
   busy: number;
   /** Stopped by the plugin itself — its exit is not a loss of hearing. */
   ownStop: boolean;
+  /** The root bridge's last listed profile ("raw" or comma-separated capabilities), synced on relist. */
+  listedProfile?: string;
 }

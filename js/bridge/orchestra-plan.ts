@@ -7,6 +7,7 @@
 // needed: it is the look before switching on. The caller reads Orca's version and schema.
 import { ORCHESTRA, type OrchestraWords } from "../delivery/index.ts";
 import { words } from "../shared/lang.ts";
+import { bbBin } from "./orchestra-bb.ts";
 import { cloneTarget } from "./orchestra-clone.ts";
 import { runtimeOver, specOf } from "./orchestra-cloning.ts";
 import { readDemands } from "./orchestra-demands.ts";
@@ -120,13 +121,14 @@ async function planResolved(
       refuse(roleWhy);
       continue;
     }
-    // Orca is not asked in a dry run: an Orca description is judged able to name the checkout.
+    // Orca and bb are not asked for checkouts in a dry run: their descriptions are judged able to name the checkout.
     const resolved = resolveInvite(
       row,
       ls,
       runs,
       (l, repo) =>
         l.adapter === "orca" ||
+        l.adapter === "bb" ||
         typeof checkoutFor(l, repo, () => ({ code: "no_checkout" })) === "string",
     );
     if ("code" in resolved) {
@@ -146,12 +148,21 @@ async function planResolved(
       ? dshReady(offer.dsh)
       : offer.headless
         ? headlessReady(offer.headless)
-        : null;
+        : offer.bb
+          ? bbBin(offer.bb.bin)
+            ? null
+            : { code: "bb_missing" }
+          : null;
     if (ready && "code" in ready) {
       refuse(ready.code);
       continue;
     }
-    const got = checkoutFor(own, repository, () => ({ code: dsh ? "no_checkout" : ORCA }), home);
+    const got = checkoutFor(
+      own,
+      repository,
+      () => ({ code: dsh ? "no_checkout" : offer.bb ? "bb" : ORCA }),
+      home,
+    );
     if (typeof got === "string") {
       const uncovered = await coverRefusal(got, realm, Number(row.karta), canon, !!home);
       if (uncovered) {
@@ -173,7 +184,7 @@ async function planResolved(
         else if ("code" in c) say(w().planNoClone(c.code));
         else say(w().planClone(c.url, c.destination));
       }
-    } else {
+    } else if (got.code !== "bb") {
       refuse(got.code);
       continue;
     }

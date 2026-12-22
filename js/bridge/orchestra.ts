@@ -145,6 +145,7 @@ export function orchestraServe(authDir: string, net?: OrchestraNet): OrchestraSe
             n.mcp?.() ?? "",
             orchestraAdmitted(authDir),
             heldBy(n.seats ?? (() => [])),
+            n.seats,
           )
         : undefined;
     const own = (): Promise<string | null> =>

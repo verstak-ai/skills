@@ -7,9 +7,10 @@
 // of its own hears only that one — the delivery keeps silent there until the transition.
 import { ORACLE_WORDS, PREPARE } from "../delivery/index.ts";
 import { backfillLocalOrigin } from "../shared/binding.ts";
-import { repoContractWarning } from "../shared/covercontract.ts";
+import { repoAgentsBudgetWarning, repoContractWarning } from "../shared/covercontract.ts";
 import { wordsIn } from "../shared/lang.ts";
 import {
+  isCollabOnlyCaps,
   isMediatorCaps,
   isNarrowMediatorCaps,
   parseCapSet,
@@ -29,6 +30,8 @@ import type { Context } from "./plugin.ts";
 
 type Part = { type?: string; text?: string };
 type Result = { content?: string | Part[]; metadata?: { exit?: unknown } };
+/** The session's root by the parent chain (sessionroots.ts): the fence is the root session's own. */
+type RootOf = (session: string) => Promise<string>;
 
 // A folder gets an instance of the plugin per spelling (/tmp and /private/tmp): one line per
 // call across the instances of the process, keyed by the call's id; a call without one — each.
@@ -50,7 +53,11 @@ function pathsOf(tool: string, input: unknown): string[] {
   return tool === "write" || tool === "edit" ? [String(i.path ?? i.filePath ?? "")] : [];
 }
 
-export function createRites(ctx: Context, resolveAuthDir?: () => string) {
+export function createRites(
+  ctx: Context,
+  resolveAuthDir?: () => string,
+  rootOf: RootOf = (s) => Promise.resolve(s),
+) {
   const loc = (ctx as { location?: { directory?: unknown } }).location;
   const own = typeof loc?.directory === "string" && loc.directory ? loc.directory : null;
   /** The session's directory and its cover where the delivery speaks; else null. */
@@ -62,6 +69,23 @@ export function createRites(ctx: Context, resolveAuthDir?: () => string) {
   const started = new Set<string>();
   return {
     forget: (session: string): void => void started.delete(session),
+    capsOf: (session: string): string | undefined =>
+      resolveSessionCapabilities(
+        session,
+        () => (own ? resolveEffectiveCaps(undefined, own, resolveAuthDir?.()) : undefined),
+        resolveAuthDir?.(),
+      ),
+    collabOnly: (session: string): boolean =>
+      isCollabOnlyCaps(
+        resolveSessionCapabilities(
+          session,
+          // The folder's own profile, not "unknown": a miss latched as "raw" would hide a
+          // narrow mediator profile from every later reader (#13267) — the fence and the
+          // call guard would go quiet.
+          () => (own ? resolveEffectiveCaps(undefined, own, resolveAuthDir?.()) : undefined),
+          resolveAuthDir?.(),
+        ),
+      ),
     /** The turn's end (turnend.ts): no cover — on, a frame proves the seat; else by its rituals field. */
     async turnOn(session: string): Promise<boolean> {
       const dir = (await sessionDirectory(ctx, session)) ?? own;
@@ -75,6 +99,7 @@ export function createRites(ctx: Context, resolveAuthDir?: () => string) {
       const dir = (await sessionDirectory(ctx, session)) ?? own;
       const warning = dir ? repoContractWarning(dir, ritualCover(dir)?.lang) : null;
       const c = await coverOf(session);
+      const budgetWarn = c ? repoAgentsBudgetWarning(c.dir, c.cover.lang, c.cover.root) : null;
       const devCaps = c ? resolveEffectiveCaps(undefined, c.dir, resolveAuthDir?.()) : undefined;
       if (session.trim()) latchSessionCapabilities(session, devCaps ?? "raw", resolveAuthDir?.());
       const capSet = parseCapSet(devCaps);
@@ -90,7 +115,7 @@ export function createRites(ctx: Context, resolveAuthDir?: () => string) {
             })
           : startWord(c.cover)
         : null;
-      return [warning, start].filter(Boolean).join("\n\n") || null;
+      return [warning, budgetWarn, start].filter(Boolean).join("\n\n") || null;
     },
     /** Fire background safety memory hook (#12994) when narrow-mediator mode is active. */
     async memorySync(
@@ -111,6 +136,7 @@ export function createRites(ctx: Context, resolveAuthDir?: () => string) {
       spawnDetachedMemorySync({
         cwd: dir,
         ...(ad ? { authDir: ad } : {}),
+        sessionId: session,
         trigger,
         userPrompt,
         previousAssistantReply,
@@ -121,15 +147,19 @@ export function createRites(ctx: Context, resolveAuthDir?: () => string) {
       const tool = (ctx as Partial<Pick<Context, "tool">>).tool;
       if (typeof tool?.hook !== "function") return false;
       await tool.hook("execute.before", async (t) => {
-        const c = await coverOf(String(t.sessionID));
+        const sid = String(t.sessionID);
+        const c = await coverOf(sid);
         if (c) {
           const devCaps = resolveSessionCapabilities(
-            t.sessionID,
+            sid,
             () => resolveEffectiveCaps(undefined, c.dir, resolveAuthDir?.()),
             resolveAuthDir?.(),
           );
+          // The fence is the root session's (#13267): a child session is not the narrow main
+          // session, its door and ontology reads are not refused.
           if (
             isNarrowMediatorCaps(devCaps) &&
+            (await rootOf(sid)) === sid &&
             touchesHiddenSkill(
               t.tool,
               t.input as Record<string, unknown> | undefined,

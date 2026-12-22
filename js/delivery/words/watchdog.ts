@@ -6,6 +6,15 @@ export interface WatchdogWords {
   doer: (text: string) => string;
   listening: (key: string | undefined, tail?: string) => string;
   listeningCodex: (key: string | undefined, thread: string | undefined) => string;
+  listeningOpenClaw: (key: string | undefined, url: string, sessionKey: string) => string;
+  openClawDelivered: (url: string, status: number) => string;
+  openClawRetry: (why: string, delayMs: number) => string;
+  openClawRefused: (status: number, why: string) => string;
+  openClawStandFailed: (why: string) => string;
+  openClawNoUrl: () => string;
+  openClawNoToken: () => string;
+  openClawNeedPair: () => string;
+  openClawBadUrl: (url: string) => string;
   backfilled: (count: string) => string;
   frames: (n: number) => string;
   noHeld: () => string;
@@ -44,6 +53,19 @@ export const WATCHDOG: Readonly<Record<Lang, WatchdogWords>> = {
     listening: (key, tail = "") => `listening on standing ${key}${tail}`,
     listeningCodex: (key, thread) =>
       `listening on standing ${key}; putting frames into thread ${thread}`,
+    listeningOpenClaw: (key, url, sessionKey) =>
+      `listening on standing ${key}; forwarding frames to OpenClaw ${url} (${sessionKey})`,
+    openClawDelivered: (url, status) => `frame delivered to OpenClaw ${url} (HTTP ${status})`,
+    openClawRetry: (why, delayMs) =>
+      `OpenClaw did not accept the frame (${why}) — retrying in ${delayMs}ms, .seen unchanged`,
+    openClawRefused: (status, why) =>
+      `DOER: OpenClaw refused the frame (HTTP ${status}${why ? `: ${why}` : ""})`,
+    openClawStandFailed: (why) => `DOER: could not hold the standing for OpenClaw — ${why}`,
+    openClawNoUrl: () => "OpenClaw URL required: --url <http(s)://...> (or VERSTAK_OPENCLAW_URL)",
+    openClawNoToken: () => "OpenClaw token required: --token <token> (or VERSTAK_OPENCLAW_TOKEN)",
+    openClawNeedPair: () =>
+      "--realm and --karta must be given together (launchd seat-holding mode)",
+    openClawBadUrl: (url) => `invalid --url (expected http:// or https://): ${url}`,
     backfilled: (count) => ` (${count} back-dated)`,
     frames: (n) => `${n} ${n === 1 ? "frame" : "frames"}`,
     noHeld: () =>

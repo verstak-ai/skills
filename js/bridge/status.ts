@@ -7,7 +7,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 
 import { STATUS, tool } from "../delivery/index.ts";
-import { takingArgs } from "../shared/busyargs.ts";
+import { isStrictEmptyStatusSeating, takingArgs, unset } from "../shared/busyargs.ts";
 import { words } from "../shared/lang.ts";
 import { scoped } from "../shared/scope.ts";
 import { socketPathOf, standingsDirOf } from "../shared/standings.ts";
@@ -125,8 +125,7 @@ export type StatusOnly = { reply: JsonRpcMessage } | { miss: StatusMiss | null; 
  */
 export async function standStatusOnly(msg: JsonRpcMessage): Promise<StatusOnly> {
   const a = msg.params?.arguments ?? {};
-  if (typeof a.status !== "string") return { miss: null };
-  const unset = (v: unknown): boolean => v == null || v === false || v === "";
+  if (typeof a.status !== "string" || isStrictEmptyStatusSeating(a)) return { miss: null };
   const extra = takingArgs(a);
   const realm = typeof a.realm === "string" ? a.realm.trim() : "";
   if (!realm) return { miss: null };

@@ -8,6 +8,7 @@ import { type Frame } from "../shared/channel.ts";
 import { words } from "../shared/lang.ts";
 import { runIn, type Scope, scoped } from "../shared/scope.ts";
 import { ownPidAlive } from "../shared/seam-entrance.ts";
+import { attachBbWake, detachBbWake } from "./bbwake.ts";
 import { bridgeBorn } from "./bridge-births.ts";
 import { harnessName } from "./client.ts";
 import { type ChannelEvent, Door, type DoorHooks } from "./door.ts";
@@ -155,6 +156,7 @@ export function addExtra(
   const place = { standing: s, door };
   deriveAddress(place, primaryAddress);
   door.open();
+  attachBbWake(door);
   extras.set(key, place);
   writeRecord(place, ch);
   standingLog(`held ${key} beside the channel`);
@@ -204,6 +206,7 @@ export function dropExtra(
   const handover = !forget && !as ? handoverReason() : null;
   if (handover) {
     p.door.broadcast({ kind: "handover", key, text: handover });
+    detachBbWake(p.door);
     p.door.handedOver = true; // what the gate holds for it goes to the successor (ordergate.ts spillHeld)
     p.door.close();
     return standingLog(`handed over ${key} beside the channel: ${handover}`);
@@ -216,6 +219,7 @@ export function dropExtra(
     p.door.broadcast({ kind: "released", key, text: reason, own: true, ...(ended && { ended }) });
   } else if (as === "beside")
     p.door.broadcast({ kind: "released", key, text: reason, beside: true });
+  detachBbWake(p.door);
   p.door.close();
   if (forget) {
     dropHoldRecord(key);
@@ -264,7 +268,7 @@ export function learnFromHello(hello: Frame | null, primary: Place | null): void
       p.door.address = e.standing;
       p.door.addressDerived = false;
     }
-    noteServerSecretary(p.standing, typeof e.secretary === "string" ? e.secretary : null);
+    noteServerSecretary(p.standing, typeof e.secretary === "string" ? e.secretary : null, true);
   }
 }
 

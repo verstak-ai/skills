@@ -1,6 +1,11 @@
 // Inbound live-channel filter and proactive `steer` / `followUp` / `silent` dispatcher
 // for the agent-secretary (graph @nks/nks-dev, nodes #12979, #12982).
-import { envName, sanitizeMediatorProse, SECRETARY_PROMPTS } from "../delivery/index.ts";
+import {
+  type DirectReplyAddress,
+  envName,
+  sanitizeMediatorProse,
+  SECRETARY_PROMPTS,
+} from "../delivery/index.ts";
 import { addressedToMine } from "../shared/addressed.ts";
 import { type Frame } from "../shared/channel.ts";
 import { isGraphInbox } from "../shared/graph-inbox.ts";
@@ -19,10 +24,14 @@ export interface SecretaryInboxItem {
   at: string;
   room: string;
   author: string;
+  hasReplySeat?: boolean;
   fromPerson: boolean;
   addressed: boolean;
   kind: string;
   text: string;
+  messageId?: string;
+  realm?: string;
+  karta?: string;
   posture?: "silent" | "follow_up" | "steer";
 }
 
@@ -41,6 +50,21 @@ function windowMs(): number {
   return Number.isFinite(n) && n >= 10 ? n : 900;
 }
 
+function directMetaText(it: SecretaryInboxItem): string {
+  if (it.room || !it.messageId) return "";
+  return ` msg_id=${it.messageId}${it.realm ? ` realm=${it.realm}` : ""}${it.karta ? ` role=#${it.karta}` : ""}`;
+}
+
+function toDirectReply(it: SecretaryInboxItem): DirectReplyAddress | undefined {
+  if (it.room || !it.messageId || !it.hasReplySeat) return undefined;
+  return {
+    messageId: it.messageId,
+    author: it.author,
+    ...(it.karta ? { karta: it.karta } : {}),
+    ...(it.realm ? { realm: it.realm } : {}),
+  };
+}
+
 export function recentSecretaryInboxText(): string {
   const { inboxRing } = inbound;
   if (!inboxRing.length) return "";
@@ -48,7 +72,7 @@ export function recentSecretaryInboxText(): string {
     .slice(-12)
     .map(
       (it) =>
-        `[${it.at.slice(11, 19)}${it.room ? ` case #${it.room}` : ""}${it.fromPerson ? " HUMAN" : ""} ${it.author} (${it.posture ?? "queued"})]: ${it.text}`,
+        `[${it.at.slice(11, 19)}${it.room ? ` case #${it.room}` : ""}${it.fromPerson ? " HUMAN" : ""} ${it.author}${directMetaText(it)} (${it.posture ?? "queued"})]: ${it.text}`,
     )
     .join("\n");
 }
@@ -79,6 +103,12 @@ export function shouldFilterThroughSecretary(data: ChannelEvent): boolean {
   return data.kind === "backlog" || data.kind === "stale";
 }
 
+function nonEmpty(v: unknown): string | undefined {
+  if (typeof v === "number" && Number.isFinite(v)) return String(v);
+  if (typeof v === "string" && v.trim()) return v.trim();
+  return undefined;
+}
+
 function summarizeFrame(
   f: Frame | null | undefined,
   fallbackText: string,
@@ -99,37 +129,36 @@ function summarizeFrame(
       ? (line.author as Record<string, unknown>)
       : null;
   const fromPerson = Boolean(prov?.from_person || lineAuthor?.person || rec.person);
-  const author = String(
-    prov?.from_standing ??
-      lineAuthor?.standing ??
-      lineAuthor?.name ??
-      rec.from ??
-      (fromPerson ? "human" : "peer"),
-  );
+  const replySeat = nonEmpty(prov?.from_standing) ?? nonEmpty(lineAuthor?.standing);
+  const author =
+    replySeat ??
+    nonEmpty(lineAuthor?.name) ??
+    nonEmpty(rec.from) ??
+    (fromPerson ? "human" : "peer");
+  const messageId = !room ? nonEmpty(rec.id) : undefined;
+  const realm = !room ? nonEmpty(rec.realm ?? roomObj?.realm) : undefined;
+  const rawKarta = !room
+    ? (nonEmpty(prov?.from_karta_seq) ?? (fromPerson ? nonEmpty(prov?.user_karta_seq) : undefined))
+    : undefined;
+  const karta = rawKarta ? rawKarta.replace(/^#/, "") : undefined;
   const kind = String(rec.event_kind ?? rec.kind ?? rec.type ?? "message");
   const body = String(rec.body ?? rec.text ?? line?.done ?? fallbackText ?? "")
     .replace(/\s+/g, " ")
     .trim()
     .slice(0, 500);
-  if (!body && (kind === "room.joined" || kind === "room.left")) {
-    return {
-      at: new Date().toISOString(),
-      room,
-      author,
-      fromPerson,
-      addressed: false,
-      kind,
-      text: `${kind} (${author})`,
-    };
-  }
+  const joinedOrLeft = !body && (kind === "room.joined" || kind === "room.left");
   return {
     at: new Date().toISOString(),
     room,
     author,
+    ...(replySeat ? { hasReplySeat: true } : {}),
     fromPerson,
-    addressed: f ? addressedToMine(f) : false,
+    addressed: joinedOrLeft ? false : f ? addressedToMine(f) : false,
     kind,
-    text: body || kind,
+    text: joinedOrLeft ? `${kind} (${author})` : body || kind,
+    ...(messageId ? { messageId } : {}),
+    ...(realm ? { realm } : {}),
+    ...(karta ? { karta } : {}),
   };
 }
 
@@ -192,7 +221,7 @@ async function flushInboundBatch(): Promise<void> {
   const eventLines = active
     .map(
       (it, idx) =>
-        `${idx + 1}. [case=${it.room || "-"} kind=${it.kind} from=${it.author} from_person=${it.fromPerson} addressed_to_me=${it.addressed}] ${it.text}`,
+        `${idx + 1}. [case=${it.room || "-"}${directMetaText(it)} kind=${it.kind} from=${it.author} from_person=${it.fromPerson} addressed_to_me=${it.addressed}] ${it.text}`,
     )
     .join("\n");
   const userMsg = [
@@ -224,7 +253,13 @@ async function flushInboundBatch(): Promise<void> {
         { role: "system", content: P.inboundTriage() },
         { role: "user", content: userMsg },
       ],
-      { sessionKey: ctx.sessionKey, maxTokens: 320, temperature: 0 },
+      {
+        sessionKey: ctx.sessionKey,
+        maxTokens: 320,
+        temperature: 0,
+        usageSource: "secretary.triage",
+        usageSurface: "background",
+      },
     );
     models.push(res.model);
     tokens = res.completion.usage?.total_tokens ?? 0;
@@ -246,7 +281,21 @@ async function flushInboundBatch(): Promise<void> {
   if ((hasHuman || hasClosing || hasDirectAsk) && posture === "silent") posture = "steer";
   if (posture !== "silent" && !summary) {
     const first = active.find((x) => x.fromPerson) ?? active.find((x) => x.addressed) ?? active[0];
-    summary = P.fallbackHumanSteer(first.room, first.author, first.text);
+    summary = P.fallbackHumanSteer(first.room, first.author, first.text, toDirectReply(first));
+  }
+  if (posture !== "silent") {
+    for (const it of active) {
+      const rep = toDirectReply(it);
+      if (!rep) continue;
+      const hasAll =
+        summary.includes(`in_reply_to=${rep.messageId}`) &&
+        summary.includes(rep.author) &&
+        (!rep.karta || summary.includes(`#${rep.karta}`)) &&
+        (!rep.realm || summary.includes(rep.realm));
+      if (!hasAll) {
+        summary = `${summary} ${P.directReplyTag(rep)}`.trim();
+      }
+    }
   }
 
   for (const it of active) {

@@ -14,6 +14,7 @@ import { sameSeat } from "../shared/seat.ts";
 import { createCascade } from "./cascade.ts";
 import type { LeadDoors, Leads, RunEnd } from "./leaddoors.ts";
 import type { Up } from "./leadframes.ts";
+import { returnedSeat } from "./leadseat.ts";
 import { unrevokedWord, W } from "./leadwords.ts";
 import { type Place, standsBy } from "./satellite.ts";
 
@@ -82,7 +83,7 @@ export function createLeads(d: LeadDoors): Leads {
     await d.end(child).catch((e: Error) => d.say(W().notDown(who(l, child), e.message), "warning"));
     const failed = run?.failed ?? null;
     if (kind !== "lost" && !own && (failed === null || failed.length))
-      await tell(unrevokedWord(who(l, child), failed), false);
+      await tell(unrevokedWord(who(l, child), failed, run?.seats), false);
     return run;
   }
 
@@ -185,14 +186,18 @@ export function createLeads(d: LeadDoors): Leads {
         // the call's graph (rN, slug) goes by the launcher's bridge first (#8191, #7599).
         const asked = String(args.realm ?? "").trim();
         const realm =
-          asked && !asked.startsWith("@") && run?.revoked.length ? await canon(asked) : asked;
+          asked && !asked.startsWith("@") && (run?.revoked.length || run?.seats?.length)
+            ? await canon(asked)
+            : asked;
         const seat = place && {
           realm: realm || place.realm,
           karta: args.karta == null ? place.karta : String(args.karta),
           name: place.name,
         };
         const off = !!seat && !!run?.revoked.some((k) => sameSeat(k, seat));
-        return { word: W().release(who(l, child)), place, off };
+        // Left on the board: the child's bridge names its own seat's id — the revoke goes by it.
+        const id = (seat && run?.seats?.find((k) => k.id && sameSeat(k, seat))?.id) || null;
+        return { word: W().release(who(l, child)), place, off, ...(id ? { id } : {}) };
       }
       return null;
     },
@@ -227,7 +232,8 @@ export function createLeads(d: LeadDoors): Leads {
       if (over.has(child)) return;
       const l = stood(child, false);
       if (was.noted) l.noted = true; // the turn was told to the parent by the previous instance
-      if (was.name && was.of) l.place ??= { ...was.of, name: was.name }; // revoke by name before "held"
+      // A revoke before "held" names the child's own seat, never the launcher's role (#7505).
+      l.place ??= returnedSeat(was) ?? undefined;
       // A leave the previous instance had already accepted is not lost to the reload: the
       // turn's end it waited for may never reach this instance — its end still comes (the
       // regression of №1317 [19]; a terminal event

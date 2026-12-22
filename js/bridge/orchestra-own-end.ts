@@ -33,19 +33,23 @@ const UNSERVED = new Set(["expired", "failed", "refused"]);
  * person's order on the seat is answered by nothing at all.
  */
 export const ownEndDue = (r: Run): boolean =>
-  !!r.dsh?.exit &&
+  !!(r.dsh?.exit || r.bb?.exit) &&
   !!r.standing_id &&
   (!r.order_id || !!r.foreign_stop || UNSERVED.has(r.stop_outcome ?? ""));
 
 /** End the row of a gone process; its seat by its own hand. */
 export async function endOwnSeat(base: string, token: string, r: Run): Promise<OwnEnd> {
   if (!ownEndDue(r)) return "none";
-  const now = await runProcess(r);
-  if ("unknown" in now) {
-    r.why = `own_end_unread ${now.unknown}`;
-    return "kept";
+  if (r.bb) {
+    if (!r.bb.stopped && !r.bb.exit) return "none";
+  } else {
+    const now = await runProcess(r);
+    if ("unknown" in now) {
+      r.why = `own_end_unread ${now.unknown}`;
+      return "kept";
+    }
+    if (!("gone" in now)) return "none";
   }
-  if (!("gone" in now)) return "none";
   // A person's order on the seat: its trace stands — no revoke, no order of ours (U6).
   if (r.foreign_stop) {
     r.own_revoke = "person_order";
@@ -56,7 +60,9 @@ export async function endOwnSeat(base: string, token: string, r: Run): Promise<O
   r.state = "ended";
   // The sleep's own verdict at this exit names the end (the seat left, the share went on).
   if (!SLEEP_ENDS.has(r.why ?? ""))
-    r.why = dshFailure(r) ?? `${ownTag(r)}_ended_${r.dsh?.final ?? "no_final"}`;
+    r.why = r.bb
+      ? `bb_ended_${r.bb.final ?? "no_final"}`
+      : (dshFailure(r) ?? `${ownTag(r)}_ended_${r.dsh?.final ?? "no_final"}`);
   return "ended";
 }
 

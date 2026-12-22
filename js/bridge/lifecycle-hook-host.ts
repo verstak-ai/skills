@@ -3,11 +3,19 @@
 // evaluation and automatic `attrs.repository` backfill on the first git push after `origin` appears.
 import { standingRites } from "../cli/hookkinds.ts";
 import { lastTurn } from "../cli/turnread.ts";
-import { tool } from "../delivery/index.ts";
+import { COVER, LANGS, ORACLE_WORDS, tool } from "../delivery/index.ts";
 import { backfillLocalOrigin } from "../shared/binding.ts";
+import { repoAgentsBudgetWarning } from "../shared/covercontract.ts";
+import { forcedLang, type Lang, wordsIn } from "../shared/lang.ts";
 import { evaluateLifecycleHook } from "../shared/lifecycle-hook.ts";
-import { isNarrowMediatorCaps, resolveEffectiveCaps } from "../shared/mediator-lifecycle.ts";
+import {
+  isNarrowMediatorCaps,
+  parseCapSet,
+  resolveEffectiveCaps,
+} from "../shared/mediator-lifecycle.ts";
+import { isDelegatedHookPayload } from "../shared/memory-hook-spawn.ts";
 import { repoRoot } from "../shared/reposigns.ts";
+import { ritualCover } from "../shared/ritualcover.ts";
 import { pushed } from "../shared/ritualjudge.ts";
 import { runIn } from "../shared/scope.ts";
 import type {
@@ -21,11 +29,14 @@ import { lostWord } from "../shared/turnend.ts";
 import { handleAgyHook } from "./agy-hook-host.ts";
 import { callTool } from "./call.ts";
 import { CFG } from "./config.ts";
+import { dshPerson } from "./dsh-person-host.ts";
 import { triggerDaemonMemorySync } from "./memory-sync.ts";
+import { oracleEnginePath } from "./oracle-engine-load.ts";
 import { otherRealm } from "./realms.ts";
 import type { BridgeSession } from "./session.ts";
-import { handleSessionHook } from "./session-hook-host.ts";
+import { handleSessionHook, isClaudeHumanPrompt } from "./session-hook-host.ts";
 import { state } from "./transport.ts";
+import { recordTurnEnd } from "./turn-person.ts";
 
 const syncedOriginHolons = new Set<string>();
 
@@ -89,6 +100,24 @@ export function handleDaemonHook(
   authDir: string,
   req: SeamHookRequest,
 ): SeamHookResponse {
+  if (
+    req.harness === "dsh" &&
+    (req.event === "PersonSaid" ||
+      (req.event === "UserPromptSubmit" &&
+        "observed_at" in req &&
+        !!req.observed_at &&
+        !("user_prompt" in req && req.user_prompt)))
+  ) {
+    const life = req as SeamLifecycleHookRequest;
+    const outcome = life.session_id
+      ? dshPerson(engines, attached, life.session_id, life.observed_at)
+      : "retry";
+    return {
+      bound: outcome === "taken",
+      ...(outcome === "refused" ? { person_refused: true } : {}),
+      evaluated: true,
+    };
+  }
   let base: SeamHookResponse = { bound: false };
   if (req.harness === "claude-code" && "session_id" in req && req.session_id) {
     base = handleSessionHook(engines, attached, {
@@ -96,6 +125,9 @@ export function handleDaemonHook(
       event: req.event,
       session_id: req.session_id,
       ancestors: req.ancestors ?? [],
+      ...("user_prompt" in req && typeof req.user_prompt === "string"
+        ? { user_prompt: req.user_prompt, non_user: req.non_user, delegated: req.delegated }
+        : {}),
     });
   } else if (req.harness === "antigravity" && "conversation_id" in req && req.conversation_id) {
     base = handleAgyHook(engines, req as SeamAgyHookRequest);
@@ -121,47 +153,123 @@ export function handleDaemonHook(
   }
 
   const sessionId =
-    ("session_id" in req && req.session_id) ||
-    ("conversation_id" in req && req.conversation_id) ||
+    ("session_id" in req && req.session_id?.trim()) ||
+    ("conversation_id" in req && req.conversation_id?.trim()) ||
     undefined;
-  if (
-    isNarrowMediatorCaps(
-      resolveSessionCapabilities(
-        sessionId,
-        () => resolveEffectiveCaps(life.capabilities, dir, authDir),
-        authDir,
-      ),
-    )
-  ) {
+  const effectiveCaps =
+    life.capabilities !== undefined
+      ? resolveEffectiveCaps(life.capabilities, dir, authDir)
+      : resolveSessionCapabilities(
+          sessionId,
+          () => resolveEffectiveCaps(life.capabilities, dir, authDir),
+          authDir,
+        );
+  if (isNarrowMediatorCaps(effectiveCaps)) {
+    // Claude Code's own end of turn closes the window of the human's word (turn-person.ts).
+    if (life.event === "Stop" && sessionId && oracleEnginePath())
+      recordTurnEnd(authDir, sessionId, new Date().toISOString());
     if (
-      life.event === "UserPromptSubmit" ||
+      (life.event === "UserPromptSubmit" &&
+        (life.harness !== "claude-code" || isClaudeHumanPrompt(life))) ||
       (life.event === "PreInvocation" && life.transcript_path)
     ) {
-      triggerDaemonMemorySync(engines, authDir, {
-        cwd: dir,
-        trigger: "user_word",
-        ...(life.user_prompt ? { userPrompt: life.user_prompt } : {}),
-        ...(life.transcript_path ? { transcriptPath: life.transcript_path } : {}),
-      });
+      const delegated =
+        Boolean(life.delegated) ||
+        isDelegatedHookPayload({
+          cwd: dir,
+          userPrompt: life.user_prompt,
+          transcriptPath: life.transcript_path,
+          delegated: life.delegated,
+        });
+      if (!delegated) {
+        triggerDaemonMemorySync(engines, authDir, {
+          cwd: dir,
+          ...(sessionId ? { sessionId } : {}),
+          trigger: "user_word",
+          ...(life.user_prompt ? { userPrompt: life.user_prompt } : {}),
+          ...(life.transcript_path ? { transcriptPath: life.transcript_path } : {}),
+          delegated,
+        });
+      }
     } else if (
       (life.event === "Stop" || life.event === "SessionEnd") &&
       !life.stop_hook_active &&
       !life.continuation_active &&
       life.transcript_path
     ) {
-      triggerDaemonMemorySync(engines, authDir, {
-        cwd: dir,
-        trigger: "session_end",
-        transcriptPath: life.transcript_path,
-      });
+      const delegated =
+        Boolean(life.delegated) ||
+        isDelegatedHookPayload({
+          cwd: dir,
+          transcriptPath: life.transcript_path,
+          delegated: life.delegated,
+        });
+      if (!delegated) {
+        triggerDaemonMemorySync(engines, authDir, {
+          cwd: dir,
+          ...(sessionId ? { sessionId } : {}),
+          trigger: "session_end",
+          transcriptPath: life.transcript_path,
+          delegated,
+        });
+      }
     }
   }
 
-  const mergedMessages = [...(base.messages ?? []), ...(evaluated?.messages ?? [])];
+  if (
+    req.harness === "antigravity" &&
+    req.event === "PreInvocation" &&
+    (req as SeamAgyHookRequest).context_restored &&
+    !base.messages?.length &&
+    isNarrowMediatorCaps(effectiveCaps)
+  ) {
+    const cover = ritualCover(dir, COVER, authDir);
+    if (cover) {
+      const reqLang: Lang | undefined = (LANGS as readonly string[]).includes(req.lang ?? "")
+        ? (req.lang as Lang)
+        : undefined;
+      const capSet = parseCapSet(effectiveCaps);
+      base = {
+        ...base,
+        messages: [
+          wordsIn(ORACLE_WORDS, cover.lang ?? reqLang).oracleCompact({
+            graph: cover.graph,
+            holon: cover.holon,
+            role: cover.role,
+            hasSecretary: capSet.has("secretary") || capSet.has("collab"),
+            hasOracle: true,
+          }),
+        ],
+      };
+    }
+  }
+
+  const mergedMessages = [
+    ...new Set([
+      ...(base.messages ?? []),
+      ...sessionStartAgentsWarnings(life, dir, authDir),
+      ...(evaluated?.messages ?? []),
+    ]),
+  ];
   return {
     ...base,
     ...evaluated,
     ...(mergedMessages.length ? { messages: mergedMessages } : {}),
     evaluated: true,
   };
+}
+
+function sessionStartAgentsWarnings(
+  req: SeamLifecycleHookRequest,
+  dir: string,
+  authDir: string,
+): string[] {
+  if (req.event !== "SessionStart" || (req.source || "startup") === "compact") return [];
+  const cover = ritualCover(dir, COVER, authDir);
+  if (!cover) return [];
+  const reqLang: Lang | undefined = (LANGS as readonly string[]).includes(req.lang ?? "")
+    ? (req.lang as Lang)
+    : undefined;
+  const warning = repoAgentsBudgetWarning(dir, reqLang ?? forcedLang() ?? cover.lang, cover.root);
+  return warning ? [warning] : [];
 }

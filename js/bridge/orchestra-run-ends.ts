@@ -4,6 +4,7 @@
 import { ORCHESTRA } from "../delivery/index.ts";
 import { words } from "../shared/lang.ts";
 import type { OpenOrder } from "./demand-rows.ts";
+import { terminateBbNoSeat } from "./orchestra-bb-proc.ts";
 import { dshTerminate } from "./orchestra-dsh-proc.ts";
 import { ownTag } from "./orchestra-headless.ts";
 import { orcaClose } from "./orchestra-orca.ts";
@@ -30,6 +31,14 @@ export async function expireLaunches(
         await dshTerminate(r, "no_seat");
         r.why = `${ownTag(r)}_no_seat_terminated`;
         said.push(w().leadRow(r.realm, r.room, r.invite, r.why));
+        continue;
+      }
+      if (r.bb) {
+        if (r.bb.exit) continue;
+        if (await terminateBbNoSeat(r, now)) {
+          r.why = "bb_no_seat_terminated";
+          said.push(w().leadRow(r.realm, r.room, r.invite, r.why));
+        }
         continue;
       }
       if (r.exec || r.tree) {

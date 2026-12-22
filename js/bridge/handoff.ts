@@ -21,13 +21,21 @@ import { localSocketAlive } from "./sweep.ts";
 /** Kept seat sockets, per process: the daemon awaits them all before leaving. */
 const pending = new Set<Promise<void>>();
 
-function keepUntilEvicted(holder: Holder, key: string, statusUrl: string | null): void {
+type SpillNative = (put: (raw: string) => void) => Promise<void>;
+
+function keepUntilEvicted(
+  holder: Holder,
+  key: string,
+  statusUrl: string | null,
+  spillNative?: SpillNative,
+): void {
   const path = spoolFilePathOf(CFG.authDir, key);
   const door = socketPathOf(CFG.authDir, key);
   openSpool(path);
   // What the gate holds goes first: in this bridge's memory it would be lost (ordergate.ts).
   const spilled = spillHeld((raw) => spoolFrame(path, raw));
   if (spilled) log(`place ${key}: ${spilled} frame(s) held by the gate go to the handover spool`);
+  const native = spillNative?.((raw) => spoolFrame(path, raw));
   let timer: ReturnType<typeof setTimeout> | undefined;
   let over = false;
   const done = new Promise<void>((resolve) => {
@@ -35,9 +43,11 @@ function keepUntilEvicted(holder: Holder, key: string, statusUrl: string | null)
       if (over) return;
       over = true;
       clearTimeout(timer);
-      closeSpool(path);
-      log(`place ${key} handed over: ${why}`);
-      void Promise.resolve(after).then(() => resolve());
+      void Promise.allSettled([native, after]).then(() => {
+        closeSpool(path);
+        log(`place ${key} handed over: ${why}`);
+        resolve();
+      });
     };
     timer = setTimeout(() => {
       // No successor: the busy line leaves with the seat (graph @nks/nks-dev, nodes #5059, #6017).
@@ -86,8 +96,9 @@ export function letGo(
   keepFor: string | null,
   reason: string,
   statusUrl: string | null = null,
+  spillNative?: SpillNative,
 ): void {
-  if (holder && keepFor) return keepUntilEvicted(holder, keepFor, statusUrl);
+  if (holder && keepFor) return keepUntilEvicted(holder, keepFor, statusUrl, spillNative);
   if (holder?.alive) E.pulse?.("last", holder); // the seat's last pulse before its socket goes (pulse.ts)
   holder?.close(reason);
 }

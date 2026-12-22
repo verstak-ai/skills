@@ -20,9 +20,11 @@ import {
   type CompletedShellCall,
   usageParamsOf,
 } from "../shared/agy-transcript.ts";
+import { readServerFlowMode } from "../shared/flow-mode.ts";
+import { envHookCapabilities } from "../shared/hook-client-caps.ts";
 import { wordsIn } from "../shared/lang.ts";
 import { evaluateLifecycleCore } from "../shared/lifecycle-core.ts";
-import { ritualCover } from "../shared/ritualcover.ts";
+import { readRitualCover } from "../shared/ritualcover-read.ts";
 import type { SeamHookRequest, SeamLifecycleHookRequest } from "../shared/seam.ts";
 import { sendHook } from "../shared/seam-hook-client.ts";
 import { seamSocketPath } from "../shared/seam-path.ts";
@@ -32,6 +34,8 @@ type AgyEvent = "SessionStart" | "PreToolUse" | "PreInvocation" | "PostInvocatio
 
 const SOCKET_TIMEOUT_MS = Number(process.env[envName("AGY_HOOK_TIMEOUT_MS")]) || 300;
 const HOOK_BUILD = `v${VERSION}+agy-hook`;
+const ORCHESTRA_WORKTREE_RE = /(?:^|[/\\])\.worktrees[/\\]orchestra-[^/\\]+(?:[/\\]|$)/i;
+const SUBAGENT_TRANSCRIPT_RE = /(?:^|[/\\])(?:subagents[/\\]|agent-[^/\\]+$)/i;
 
 interface HookInput {
   conversationId?: string;
@@ -143,6 +147,12 @@ async function main(): Promise<void> {
     }
 
     const lang = process.env[envName("BRIDGE_LANG")];
+    const capabilities = envHookCapabilities(cwd, authDir);
+    const delegated = Boolean(
+      process.env[envName("SPAWNED_FOR")]?.trim() ||
+      ORCHESTRA_WORKTREE_RE.test(cwd) ||
+      (input.transcriptPath && SUBAGENT_TRANSCRIPT_RE.test(input.transcriptPath)),
+    );
     const req: SeamHookRequest = {
       harness: "antigravity",
       event,
@@ -160,6 +170,8 @@ async function main(): Promise<void> {
       ...(event === "Stop" && input.terminationReason
         ? { termination_reason: input.terminationReason }
         : {}),
+      ...(capabilities ? { capabilities } : {}),
+      ...(delegated ? { delegated: true } : {}),
     };
 
     const daemonReply = await sendHook(
@@ -202,12 +214,25 @@ async function main(): Promise<void> {
     if (event === "PreInvocation" && justCompacted && nextState) {
       nextState.notified_checkpoint = nextState.checkpoints;
       writeAgyCursor(cursorFile, agyCursorDir(authDir), nextState);
-      const cover = hasExplicitTarget ? ritualCover(cwd, COVER, authDir) : null;
-      const msgs = reply?.messages?.length
-        ? reply.messages
-        : cover
-          ? [wordsIn(AGY_COMPACT_BARE, cover.lang).bare()]
-          : [];
+      const cover = hasExplicitTarget ? readRitualCover(cwd, COVER, authDir) : null;
+      let msgs = reply?.messages ?? [];
+      if (!msgs.length && cover) {
+        const rawCaps =
+          capabilities ?? (readServerFlowMode(authDir) === "mediated" ? "oracle,collab" : "");
+        const capSet =
+          rawCaps && rawCaps !== "raw"
+            ? new Set(
+                rawCaps
+                  .split(",")
+                  .map((s) => s.trim().toLowerCase())
+                  .filter(Boolean),
+              )
+            : null;
+        const narrow = Boolean(capSet?.has("oracle") && !capSet.has("graph"));
+        const hasSec = Boolean(capSet?.has("collab") || capSet?.has("secretary"));
+        const w = wordsIn(AGY_COMPACT_BARE, cover.lang);
+        msgs = [narrow ? w.bareNarrow(hasSec) : w.bare()];
+      }
       if (msgs.length) return void out({ injectSteps: sysSteps(msgs), terminationBehavior: "" });
       return void out(fallback);
     }

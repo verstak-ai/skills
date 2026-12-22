@@ -8,7 +8,11 @@ const PROTOCOL = "2025-06-18";
 
 type Rpc = {
   id?: unknown;
-  result?: { isError?: boolean; content?: { type?: string; text?: string }[] };
+  result?: {
+    isError?: boolean;
+    content?: { type?: string; text?: string }[];
+    structuredContent?: unknown;
+  };
   error?: unknown;
 };
 
@@ -28,10 +32,18 @@ function answers(text: string): Rpc[] {
     });
 }
 
+export interface McpCallResult {
+  isError: boolean;
+  text: string;
+  structured?: unknown;
+}
+
 export interface McpSession {
   open: () => Promise<void>;
   /** The answer's text; a refusal (error or isError) throws. */
   call: (name: string, args: Record<string, unknown>) => Promise<string>;
+  /** The answer with refusal text and structuredContent preserved. */
+  callResult: (name: string, args: Record<string, unknown>) => Promise<McpCallResult>;
   close: () => Promise<void>;
 }
 
@@ -68,6 +80,22 @@ export function mcpSession(
     if (!("id" in body)) return null;
     return answers(await res.text()).find((a) => a.id === body.id) ?? null;
   };
+  const callResult = async (
+    name: string,
+    args: Record<string, unknown>,
+  ): Promise<McpCallResult> => {
+    const a = await post({ id: ++n, method: "tools/call", params: { name, arguments: args } });
+    if (a?.error) {
+      const msg = (a.error as { message?: unknown })?.message;
+      return { isError: true, text: typeof msg === "string" ? msg : JSON.stringify(a.error) };
+    }
+    if (!a?.result) return { isError: true, text: "empty response" };
+    return {
+      isError: Boolean(a.result.isError),
+      text: (a.result.content ?? []).map((c) => c.text ?? "").join("\n"),
+      structured: a.result.structuredContent,
+    };
+  };
   return {
     open: async (): Promise<void> => {
       const info = { name: client, version: "1" };
@@ -79,10 +107,11 @@ export function mcpSession(
       await post({ method: "notifications/initialized" });
     },
     call: async (name: string, args: Record<string, unknown>): Promise<string> => {
-      const a = await post({ id: ++n, method: "tools/call", params: { name, arguments: args } });
-      if (!a?.result || a.error || a.result.isError) throw new Error("refused");
-      return (a.result.content ?? []).map((c) => c.text ?? "").join("\n");
+      const r = await callResult(name, args);
+      if (r.isError) throw new Error("refused");
+      return r.text;
     },
+    callResult,
     /** The session ended on the server too (graph @nks/nks-dev, node #9174); a refusal — no matter. */
     close: async (): Promise<void> => {
       if (!sid) return;

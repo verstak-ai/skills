@@ -14,18 +14,25 @@ import type { Run } from "./orchestra-runs.ts";
 export const WAKE_TRIES = 3;
 
 const codeOf = (why: string): { tag: string; rest: string } | null => {
+  if (why.startsWith("bb_")) return { tag: "bb", rest: why.slice(3) };
   const tag = OWN_TAGS.find((t) => why.startsWith(`${t}_`));
   return tag ? { tag, rest: why.slice(tag.length + 1) } : null;
 };
 
 /** The harness exited non-zero before naming the session: it refused the return itself. */
-export const refusedResume = (why: string): boolean =>
-  /^exit_[1-9]\d*$/.test(codeOf(why)?.rest ?? "");
+export const refusedResume = (why: string): boolean => {
+  const c = codeOf(why);
+  if (!c) return false;
+  if (c.tag === "bb") return c.rest === "thread_missing" || /^tell_[1-9]\d*$/.test(c.rest);
+  return /^exit_[1-9]\d*$/.test(c.rest);
+};
 
 /** The harness started and did not return to the session. */
 const attempted = (why: string): boolean => {
-  const rest = codeOf(why)?.rest ?? "";
-  return rest.startsWith("exit_") || rest === "no_session";
+  const c = codeOf(why);
+  if (!c) return false;
+  if (c.tag === "bb") return c.rest === "thread_missing" || c.rest.startsWith("tell_");
+  return c.rest.startsWith("exit_") || c.rest === "no_session";
 };
 
 /** A continuation of `word` came back with `why` and the row slept again: true — the run ends. */

@@ -44,6 +44,8 @@ export async function runOrchestra(argv: string[]): Promise<void> {
   // `on --launcher <name> [--model <id>]… [--limit N] [--host <name>]` describes the launcher in
   // mind unless one lies there already (bridge/orchestra-describe.ts).
   const launcher = take(args, "--launcher");
+  const adapter = take(args, "--adapter");
+  const harness = take(args, "--harness");
   const models = takeAll(args, "--model");
   const limit = take(args, "--limit");
   const host = take(args, "--host");
@@ -57,7 +59,12 @@ export async function runOrchestra(argv: string[]): Promise<void> {
     process.exitCode = 1;
   };
   const describes = launcher !== undefined;
-  const loose = models.length || limit !== undefined || host !== undefined;
+  const loose =
+    models.length ||
+    limit !== undefined ||
+    host !== undefined ||
+    adapter !== undefined ||
+    harness !== undefined;
   // `step --dry-run` is the door's own op: the same reading, judged and said, acting on nothing.
   if (
     !named ||
@@ -95,7 +102,16 @@ export async function runOrchestra(argv: string[]): Promise<void> {
   const extra = {
     ...(onlyCount ? { only } : {}),
     ...(describes
-      ? { launcher: { launcher, models, ...(limit ? { limit: Number(limit) } : {}), host } }
+      ? {
+          launcher: {
+            launcher,
+            ...(adapter ? { adapter } : {}),
+            ...(harness ? { harness } : {}),
+            models,
+            ...(limit ? { limit: Number(limit) } : {}),
+            host,
+          },
+        }
       : {}),
     ...(consent ? { consent } : {}),
     ...(notify !== undefined ? { notify } : {}),

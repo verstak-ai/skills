@@ -31,18 +31,25 @@ export default function (pi: ExtensionAPI) {
   // The channel goes first: it hands out the door through which the tools half
   // passes bridge notifications. If it fails, the door stays a stub.
   let onChannel: (params: unknown) => void = () => {};
+  let listedTools: readonly string[] | null = null;
   try {
     onChannel = setupChannel(pi);
   } catch (e) {
     broken.push(words(PI).channelPart(e instanceof Error ? e.message : String(e)));
   }
   try {
-    setupBridge(pi, (params) => onChannel(params));
+    setupBridge(
+      pi,
+      (params) => onChannel(params),
+      (names) => {
+        listedTools = names;
+      },
+    );
   } catch (e) {
     broken.push(words(PI).toolsPart(e instanceof Error ? e.message : String(e)));
   }
   try {
-    setupLifecycle(pi);
+    setupLifecycle(pi, () => listedTools);
   } catch (e) {
     broken.push(words(PI).lifecyclePart(e instanceof Error ? e.message : String(e)));
   }

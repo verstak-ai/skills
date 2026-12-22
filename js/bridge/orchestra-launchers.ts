@@ -20,7 +20,7 @@ import { parseHarnesses } from "./orchestra-harnesses.ts";
 import type { Adapter, Launcher, Launchers } from "./orchestra-launcher-types.ts";
 import { throughGate } from "./returngate.ts";
 import { throughWindow } from "./windowfetch.ts";
-export type { HarnessOffer, Launcher, Launchers } from "./orchestra-launcher-types.ts";
+export type { Adapter, HarnessOffer, Launcher, Launchers } from "./orchestra-launcher-types.ts";
 
 const SLICE = "slice:orchestra";
 const LIMIT = 50;
@@ -44,12 +44,19 @@ export function parseLauncher(raw: string): Launcher | { code: string; launcher?
   const launcher = d.launcher.trim();
   if (d.host !== undefined && d.host !== null && !str(d.host))
     return { code: "host_invalid", launcher };
-  if (d.adapter !== "orca" && d.adapter !== "bridge")
+  if (d.adapter !== "orca" && d.adapter !== "bridge" && d.adapter !== "bb")
     return { code: "adapter_unsupported", launcher };
   const adapter: Adapter = d.adapter;
+  const topBin =
+    adapter === "bb" && d.bin !== undefined
+      ? str(d.bin) && isAbsolute(d.bin.trim())
+        ? d.bin.trim()
+        : null
+      : undefined;
+  if (topBin === null) return { code: "bb_bin_invalid", launcher };
   if (!Number.isSafeInteger(d.limit) || (d.limit as number) < 0)
     return { code: "limit_missing", launcher };
-  const parsed = parseHarnesses(d.harnesses, adapter);
+  const parsed = parseHarnesses(d.harnesses, adapter, topBin);
   if ("code" in parsed) return { code: parsed.code, launcher };
   const harnesses = parsed.offers;
   const checkouts: Record<string, string> = {};
@@ -80,6 +87,7 @@ export function parseLauncher(raw: string): Launcher | { code: string; launcher?
     launcher,
     host: str(d.host) ? d.host.trim() : null,
     adapter,
+    ...(topBin ? { bin: topBin } : {}),
     limit: d.limit as number,
     harnesses,
     checkouts,

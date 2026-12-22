@@ -9,15 +9,16 @@ import { dirname } from "node:path";
 import { envName } from "../delivery/index.ts";
 import { type Frame } from "../shared/channel.ts";
 import { bindScope } from "../shared/scope.ts";
+import { BB_RUN_TIMEOUT_MS } from "./orchestra-bb.ts";
 import { log } from "./streams.ts";
 
 /** How long the outgoing daemon holds the seat's socket awaiting the successor's eviction. */
 export const HANDOFF_MS = Number(process.env[envName("BRIDGE_DAEMON_HANDOFF_MS")]) || 12_000;
-/** How long the successor waits for the spool's end: the outgoing one's limit plus its exit. */
-const DRAIN_MS = HANDOFF_MS + 5_000;
+/** Wait for the outgoing socket and any already-running native tell, plus the exit margin. */
+const DRAIN_MS = Math.max(HANDOFF_MS, BB_RUN_TIMEOUT_MS) + 5_000;
 const DRAIN_TICK_MS = 200;
 /** Older spooled frames (the seat was gone for long) are replayed marked stale, not live. */
-const SPOOL_LIVE_MS = DRAIN_MS;
+const SPOOL_LIVE_MS = HANDOFF_MS + 5_000;
 
 interface Entry {
   open?: number;

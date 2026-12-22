@@ -43,12 +43,15 @@ import { notPast, ReturnLater } from "./gatestay.ts";
 import { liveHearing, rawSeatRefusal, seatRealm } from "./hearing.ts";
 import { localHints, takeHints } from "./hints.ts";
 import { wakeTakesHints } from "./hintsink.ts";
+import { syncHotConfig } from "./hot-config.ts";
 import { initializeSession } from "./initialize.ts";
 import { returnLaunchSeat } from "./launchreturn.ts";
 import { localLeave } from "./leave.ts";
 import { isMediatorCall, runMediatorCall } from "./mediators.ts";
+import { refuseDelegatedMindWrite } from "./mind-fence.ts";
 import { annotateToolList } from "./moment.ts";
 import { narrowToolList, outsideSetRefusal } from "./narrow.ts";
+import * as oracleCancel from "./oracle-engine-cancel.ts";
 import { localHalted } from "./orderhalt.ts";
 import { ownerRefusal } from "./owner.ts";
 import { isPersonSaidCall, runPersonSaid } from "./person-said.ts";
@@ -68,6 +71,7 @@ import { localEnd } from "./runend.ts";
 import { satelliteChannelRefusal } from "./satellite.ts";
 import { deferredReturn, localSeatless } from "./seatlessgate.ts";
 import { withCallOrigin } from "./seatorigin.ts";
+import { localServiceSlice } from "./serviceslice.ts";
 import { refreshSkills } from "./skillrefresh.ts";
 import { rememberBasis } from "./spawned-for.ts";
 import { isStandCall } from "./stand.ts";
@@ -85,8 +89,6 @@ import { type JsonRpcMessage } from "./types.ts";
 import { takeNotice } from "./update.ts";
 import { isUsageCall, runUsage } from "./usage.ts";
 import { returnLater, syntheticError } from "./verdict.ts";
-
-// After a reopen the tool list is rechecked against the harness's copy, unless the harness's own tools/list is in flight (#5405).
 onReinitialized(() => {
   if (harnessListing()) return;
   return recheckTools(async () => {
@@ -104,8 +106,6 @@ onReinitialized(() => {
     return narrowToolList(reply); // compared with what the harness would see
   }, emit);
 });
-
-/** The delivery-behind notice, once per session, into the first tool reply with a body. */
 function withNotice(reply: JsonRpcMessage): JsonRpcMessage {
   const content = withHeard(reply)?.result?.content; // the server's late busy-line word (#289)
   if (!Array.isArray(content)) return reply;
@@ -115,12 +115,14 @@ function withNotice(reply: JsonRpcMessage): JsonRpcMessage {
   }
   return reply;
 }
-
-// Deliver with one auth/session retry; final failures always answer the request id.
 export async function deliver(msg: JsonRpcMessage, initialized?: () => void): Promise<void> {
+  if (oracleCancel.cancelOracle(msg)) return;
+  msg = oracleCancel.mapOracleCancellation(msg);
   const listed = msg?.method === "tools/list" ? watchHarnessListing(msg, emit) : null;
   try {
-    await deliverOne(msg, initialized);
+    if (isMediatorCall(msg))
+      await oracleCancel.withAcceptedOracle(msg.id, () => deliverOne(msg, initialized), emit);
+    else await deliverOne(msg, initialized);
   } finally {
     listed?.();
     settleOwnRevoke(msg);
@@ -139,8 +141,14 @@ const LOCAL = [
   localRealmList,
   localHints,
   localContextRestored,
+  localServiceSlice,
 ];
 async function deliverOne(msg: JsonRpcMessage, initialized?: () => void): Promise<void> {
+  if (msg?.method === "tools/list" || msg?.method === "tools/call") {
+    syncHotConfig(emit, msg.method === "tools/call");
+  } else if (msg?.method === "initialize") {
+    syncHotConfig(emit, false);
+  }
   if (refuseLaunch(msg)) return;
   const local = LOCAL.reduce((got, f) => got ?? f(msg), localSeatless(msg) ?? contextCall(msg));
   if (local) {
@@ -161,7 +169,9 @@ async function deliverOne(msg: JsonRpcMessage, initialized?: () => void): Promis
   // Across retries the honest verdict is the worst one seen: an attempt that
   // went out with a lost answer is not undone by a later attempt that never left.
   let outcome: Outcome = UpstreamError.NOT_SENT;
+  let lastFailure: unknown;
   const note = (e: unknown) => {
+    lastFailure = e;
     if (!(e instanceof UpstreamError) || e.outcome === UpstreamError.UNKNOWN) {
       outcome = UpstreamError.UNKNOWN;
     }
@@ -192,23 +202,18 @@ async function deliverOne(msg: JsonRpcMessage, initialized?: () => void): Promis
     }
     emit(m);
   };
-
   let endTaking: (() => void) | null = null;
   for (;;) {
     try {
+      oracleCancel.checkOracleCancellation(msg.id);
       if (isCheckCall(msg) && liveHearing()) {
         emit(await resumeByOrigin(msg));
         return;
       }
-      // A call outside the served profile is refused before the wait: it needs neither the
-      // session nor the standing, and the gate once held it to the deadline instead.
+      // A call outside the served profile is refused before the wait without session or standing.
       const outside = outsideSetRefusal(msg);
       if (outside) return void emit(outside);
-      // A tool call that goes straight upstream waits for the harness's initialize HERE —
-      // before the reopen and the standing — so the standing it then ensures is the new
-      // session's, not an absence: a write that passed this point during a repeated
-      // initialize once went into the new session unattributed. The stand tool and the
-      // bridge's own methods answer in their own turn and never wait here (bb9cfa58).
+      // Wait for the harness's initialize before reopen and standing so writes stay attributed (bb9cfa58).
       if (!isInit && !isStand && msg.method === "tools/call" && preinitializeWaiting())
         await awaitPreinitialize();
       // Deferred initialize: the session opens BEFORE the standing is ensured, so the reopen's
@@ -229,6 +234,7 @@ async function deliverOne(msg: JsonRpcMessage, initialized?: () => void): Promis
         await resumeByOrigin(prior).catch((e: Error) => log(`deferred return: ${e.message}`));
       await returnLaunchSeat(msg); // a launch's continuation takes its run's seat back first
       if (isStand) {
+        if (await refuseDelegatedMindWrite(msg)) return;
         emit(await standForHarness(msg, withNotice));
         return;
       }
@@ -256,12 +262,11 @@ async function deliverOne(msg: JsonRpcMessage, initialized?: () => void): Promis
       const onChannel =
         hasId && msg.method === "tools/call" && msg.params?.name === tool("channel");
       const takes = onChannel && ["connect", "mint", "register"].includes(String(ch.action));
-      // One standing per bridge (graph @nks/nks-dev, node #5154); realms compared in one form
-      // (node #5838); a seat-taking move goes as @owner/slug before any check (#8677, hearing.ts).
-      if (takes && ch.realm != null) ch.realm = await seatRealm(ch.realm);
-      else if (onChannel) await resolveAgainstLed(ch.realm);
       if (takes && ch.action === "register" && ch.spawned_for)
         rememberBasis(ch, parseSpawn(ch.spawned_for));
+      if (!isMediatorCall(msg) && (await refuseDelegatedMindWrite(msg))) return;
+      if (takes && ch.realm != null) ch.realm = await seatRealm(ch.realm);
+      else if (onChannel) await resolveAgainstLed(ch.realm);
       // A satellite bridge moves only its own .sub-N seat.
       const satWord =
         hasId && msg.method === "tools/call" && msg.params?.name === tool("channel")
@@ -368,8 +373,12 @@ async function deliverOne(msg: JsonRpcMessage, initialized?: () => void): Promis
       return;
     } catch (e) {
       endTaking?.();
+      if (e instanceof oracleCancel.OracleCancelled)
+        return void emit(oracleCancel.oracleCancelledReply(msg.id, outcome, lastFailure));
       if (e instanceof ReturnLater) return void (hasId && emit(returnLater(msg.id, e, outcome)));
       note(e);
+      if (oracleCancel.isOracleCancelled(msg.id))
+        return void emit(oracleCancel.oracleCancelledReply(msg.id, outcome, e));
       if (
         e instanceof UpstreamError &&
         e.kind === "network" &&

@@ -10,6 +10,32 @@ import { deliveryKeys, eventIn, type Marks, splitBatch } from "./seen.ts";
 const STALE_BURST_KEEP = 20;
 const BODY_CAP = 800;
 
+/** The stale fields of a door event, as any reader gets them (the rest is the reader's). */
+export interface StaleEvent {
+  frames?: Frame[];
+  text?: string;
+  /** An older bridge's event: marks beyond the shown frames, `evs:`/`ev:` as they came. */
+  unshown?: string[];
+}
+
+/**
+ * A stale batch at delivery time, by the listener's memory `has` (shared/stalebatch.ts).
+ * An older bridge's event carries only the shown frames and the marks beyond them
+ * (unshown): then its text and marks are used, shown ones as delivery keys (#5831);
+ * events beyond the shown went in only as a count: `ev:`/`evs:` become `cev:`/`cevs:` (seen.ts).
+ * `riding` — waiting counts printed in the batch, counted in their cases (#9654).
+ */
+export function staleOf(
+  ev: StaleEvent,
+  has: Marks,
+  riding: Frame[] = [],
+): { text: string; keys: string[] } {
+  if (!ev.unshown) return staleBatch(ev.frames ?? [], has, riding);
+  const shown = (ev.frames ?? []).flatMap((f) => deliveryKeys(f));
+  const named = ev.unshown.map((k) => (/^evs?:/.test(k) ? `c${k}` : k));
+  return { text: ev.text ?? "", keys: [...shown, ...named] };
+}
+
 /** A batch's parts as given: its head, the shown as indexes into its frames, whether all are shown. */
 export interface BatchBody {
   head: string;

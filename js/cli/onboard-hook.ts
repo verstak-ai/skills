@@ -4,6 +4,7 @@
 import { readFileSync } from "node:fs";
 
 import { envName, ONBOARD_START } from "../delivery/index.ts";
+import { hookClientCapabilities } from "../shared/dev-oracle.ts";
 import { words } from "../shared/lang.ts";
 import { evaluateLifecycleHook } from "../shared/lifecycle-hook.ts";
 import { repoSigns } from "../shared/reposigns.ts";
@@ -48,6 +49,7 @@ async function main(): Promise<void> {
     }
 
     const lang = process.env[envName("BRIDGE_LANG")];
+    const capabilities = hookClientCapabilities(dir, authDir);
     const req: SeamLifecycleHookRequest = {
       harness: "claude-code",
       event: "SessionStart",
@@ -55,6 +57,7 @@ async function main(): Promise<void> {
       source,
       ...(lang ? { lang } : {}),
       ...(sessionId ? { session_id: sessionId, ancestors: ancestors() } : {}),
+      ...(capabilities ? { capabilities } : {}),
     };
     const daemonReply = await sendHook(seamSocketPath(authDir), dir, HOOK_BUILD, req, TIMEOUT_MS);
     const reply = daemonReply?.evaluated ? daemonReply : evaluateLifecycleHook(req, { authDir });

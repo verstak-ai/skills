@@ -10,7 +10,7 @@ import { personTag, signedAuthor, signOf } from "./on-behalf.ts";
 import { cardRepeatText, cardsIn, hasCards, openCardsText } from "./open-cards.ts";
 import { addresseeOf, need } from "./room-fields.ts";
 import { roomKind } from "./room-kinds.ts";
-import { isLifeCheck } from "./seen.ts";
+import { deliveryKeys, eventIn, isLifeCheck, type Marks } from "./seen.ts";
 
 // The missed-hints block closes a wake's text, and only a wake's (hints.ts).
 export { heldHints, hinted, withHintBlock } from "./hints.ts";
@@ -363,6 +363,27 @@ export function countsWithShown(counted: Frame[], shown: Shown[]): string[] {
   if (!all.length) return lines.map((s) => s.text(true));
   const extra = lines.map((s) => s.frame).filter((f) => caseOf(f) && !all.includes(f));
   return underCounts([...all, ...extra], lines);
+}
+
+/**
+ * Batch heads and the shown records as lines at print time (#6574): a copy whose event is
+ * already in the turn by the listener's memory, or goes as text in this same output
+ * (`shown`), is not counted (seen.ts eventIn). The shown case records are counted in their
+ * case's head and stand under it, without naming the case again (#9654); with nothing
+ * counted they go alone, as they are (countsWithShown). `apart` — frames going as text in
+ * an output of their own right after: not counted, as the shown ones.
+ */
+export function heldText(
+  groups: Frame[][],
+  marks: Marks,
+  shown: Shown[] = [],
+  apart: Frame[] = [],
+): string[] {
+  const carriers = [...shown.map((s) => s.frame), ...apart];
+  const own = new Set(carriers.flatMap((f) => deliveryKeys(f)));
+  const has: Marks = (k) => marks(k) || own.has(k);
+  const counted = groups.flatMap((g) => g.filter((f) => carriers.includes(f) || !eventIn(f, has)));
+  return countsWithShown(counted, shown);
 }
 
 /**

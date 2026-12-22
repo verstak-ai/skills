@@ -9,8 +9,12 @@ export const dshSleepable = (r: Run): boolean =>
   (r.dsh.exit === "0" || r.dsh.exit === "unknown") &&
   !!r.dsh.session;
 
+export const bbSleepable = (r: Run): boolean =>
+  r.bb?.final === "completed" && r.bb.exit === "0" && !!r.bb.thread && !r.bb.archived;
+
 export const opencodeSleepable = (r: Run): boolean =>
   !r.dsh &&
+  !r.bb &&
   r.harness === "opencode" &&
   !!(r.exec?.session || r.process_end?.session) &&
   !!r.process_end &&
@@ -18,4 +22,5 @@ export const opencodeSleepable = (r: Run): boolean =>
   !r.foreign_stop &&
   r.stop_outcome !== "stopped";
 
-export const sessionSleepable = (r: Run): boolean => dshSleepable(r) || opencodeSleepable(r);
+export const sessionSleepable = (r: Run): boolean =>
+  dshSleepable(r) || bbSleepable(r) || opencodeSleepable(r);
