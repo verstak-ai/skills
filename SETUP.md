@@ -420,12 +420,14 @@ first command above.
 **Coming from `verstak-wakeup`** (the name before 4.17.1): BB takes the new name for another
 plugin, and removing the old one deletes its settings and any frames it still holds. So:
 
-1. Wait until the attached threads are idle: frames held for a running turn are then sent.
+1. Wait until the attached threads are idle, so that frames held for a running turn are sent.
 2. Note the seat and thread pairs from `bb verstak list`, and `bridgePath` from
    `bb plugin config verstak-wakeup` if you changed it.
 3. Run `bb plugin remove verstak-wakeup`, then install as above.
-4. Run `bb verstak attach <seat> --thread <thread>` for each pair, and
-   `bb plugin config verstak set bridgePath <path>` if you had one.
+4. If you had your own `bridgePath`, run `bb plugin config verstak set bridgePath <path>`.
+5. Run `bb verstak attach <seat> --thread <thread>` for each pair.
+6. Ask each attached agent to reread its open cases. A frame BB had refused may be gone with
+   the old plugin; the words and cards it announced are still in the case.
 
 ## 3. Update
 

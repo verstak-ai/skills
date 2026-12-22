@@ -57,10 +57,13 @@ export function batches(
  * Runs the jobs of one thread one after another: two seats may wake the same thread, and each must
  * see the turn or the queued wake the other has just made before it sends its own.
  */
-export function threadLane(): <T>(threadId: string, job: () => Promise<T>) => Promise<T> {
+export function threadLane() {
   const tails = new Map<string, Promise<unknown>>();
-  return (threadId, job) => {
-    const run = (tails.get(threadId) ?? Promise.resolve()).then(job);
+  return <T>(threadId: string, job: () => Promise<T>, signal?: AbortSignal): Promise<T | false> => {
+    // Stopped while it waited: its frames are the next watcher's to send.
+    const run = (tails.get(threadId) ?? Promise.resolve()).then(
+      (): Promise<T | false> => (signal?.aborted ? Promise.resolve(false) : job()),
+    );
     const tail = run.catch(() => {}).then(() => {
       if (tails.get(threadId) === tail) tails.delete(threadId);
     });
@@ -74,7 +77,7 @@ export interface PumpOptions {
   binding: WatchBinding;
   /** Resolves when BB accepted the message (or the thread is gone); false — the thread turned busy,
    * its frames wait; throws to keep and retry them. */
-  onWake: (binding: WatchBinding, payload: string) => Promise<void | false>;
+  onWake: (binding: WatchBinding, payload: string, signal: AbortSignal) => Promise<void | false>;
   /** Whether the thread takes a wake now; false holds the frames here. Absent — always. */
   ready?: (binding: WatchBinding) => Promise<boolean>;
   signal: AbortSignal;
@@ -128,7 +131,7 @@ export class DeliveryPump {
             break;
           }
           if (signal.aborted) return;
-          if ((await onWake(binding, unit.map((h) => h.payload).join("\n\n"))) === false) {
+          if ((await onWake(binding, unit.map((h) => h.payload).join("\n\n"), signal)) === false) {
             busy = true;
             break;
           }

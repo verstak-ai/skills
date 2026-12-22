@@ -154,4 +154,13 @@ test("two seats of one thread do not both wake it: the second sees the first one
   assert.deepEqual(sent, ["a"]);
   await assert.rejects(lane("thr_a", async () => Promise.reject(new Error("409"))));
   assert.equal(await lane("thr_a", async () => "goes on"), "goes on");
+
+  const stop = new AbortController();
+  let ran = false;
+  const first = lane("thr_a", () => wait(20));
+  const waiting = lane("thr_a", async () => void (ran = true), stop.signal);
+  stop.abort();
+  await first;
+  assert.equal(await waiting, false);
+  assert.equal(ran, false, "a watcher stopped in the lane sends nothing: its successor has the frame");
 });

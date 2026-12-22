@@ -159,9 +159,11 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
 
   const lane = threadLane();
   /** The look and the send in one lane per thread: another seat's wake may have just started its turn. */
-  const wakeThread = (binding: WatchBinding, rawPayload: string): Promise<void | false> =>
-    lane(binding.threadId, async () =>
-      (await takesWake(binding)) ? deliverWakeup(binding, rawPayload) : false,
+  const wakeThread = (binding: WatchBinding, rawPayload: string, signal: AbortSignal): Promise<void | false> =>
+    lane(
+      binding.threadId,
+      async () => ((await takesWake(binding)) ? deliverWakeup(binding, rawPayload) : false),
+      signal,
     );
 
   const deliverWakeup = async (binding: WatchBinding, rawPayload: string): Promise<void> => {
