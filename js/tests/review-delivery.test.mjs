@@ -222,3 +222,10 @@ test("the channel recipient matcher admits only the own human and their Companio
   assert.equal(admits("@alari", ""), false);
   assert.equal(admits("@alari", "not a handle!"), false);
 });
+
+test("the repository slice distinguishes neighbouring checks before acceptance", async () => {
+  const { HOLON_SLICE } = await import("../delivery/words/holonslice.ts");
+  const checks = HOLON_SLICE.en.checks("@owner/project", "42", 2);
+  assert.match(checks, /actor.*steward/);
+  assert.match(checks, /neighbour/);
+});
