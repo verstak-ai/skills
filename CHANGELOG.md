@@ -1,5 +1,13 @@
 # Changelog
 
+## [4.17.3](https://github.com/verstak-ai/skills/compare/v4.17.2...v4.17.3) (2026-12-22)
+
+
+### Bug Fixes
+
+* AGENTS.md set up by the method stays under the harnesses' byte limits ([#509](https://github.com/verstak-ai/skills/issues/509)) ([04e6b90](https://github.com/verstak-ai/skills/commit/04e6b90b4a661373ca3f175764778b9f4fc89c7a))
+* **codex:** the bridge answers Codex's handshake before the sign-in, so a session opens without login or network ([#511](https://github.com/verstak-ai/skills/issues/511)) ([5512610](https://github.com/verstak-ai/skills/commit/551261030f22c2250c58be8464aac0c6280277fe))
+
 ## [4.17.2](https://github.com/verstak-ai/skills/compare/v4.17.1...v4.17.2) (2026-12-22)
 
 
