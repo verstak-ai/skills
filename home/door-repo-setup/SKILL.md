@@ -21,6 +21,8 @@ Runs **only on the person's direct word** ("set up / update `AGENTS.md`", "we're
 
 ## A compact skeleton for `AGENTS.md`
 
+Aim for 20 KB and keep the whole file at or below 24,000 bytes: past that Antigravity (`agy`) silently cuts it, and Codex cuts at 32,768 bytes together with its global instructions. Measure bytes, not characters. Over the limit → first remove what `verstak` and its methods already say, then move the repository's rules into its holon; checked commands, paths and local exceptions stay. The bridge warns about an oversized file and never shortens it.
+
 Only checked lines go in (no command or path you haven't seen work); where the repository uses Claude Code, add a one-line `CLAUDE.md` holding `@AGENTS.md`:
 
 ```markdown
