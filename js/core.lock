@@ -1,5 +1,5 @@
 # The bridge core, copied from the sibling delivery; refresh with scripts/sync-core.sh.
-commit 2d1be64bf0b1cb4fab54bbc963f551631da6960e
+commit 5b867e318b571e6abb9c8cbb4daf793936119b9e
 deda98ea93dafe22c91f46f43bfae18d7df2b32b151b3e3fe85f112e6021ad25  js/bridge/absorb.ts
 2f41dd76cf2d9fc6adc3f30a2c7d75e978dcfd88a1162c655c6e1fcf17fd8047  js/bridge/addressmark.ts
 7df7c1639b2cc3b14ce4bbbbd5c445f34a237985caa4b7320502ed49a15d1274  js/bridge/agy-hook-host.ts
@@ -588,7 +588,7 @@ db3edef9483a98d0302db85685081724692d7b1105885392c0157d5ccfe74fe5  js/shared/grap
 f6c94db1b1ea897eec2033878b7b3b39ef9f0de6ff9893686cf73a71f8558f83  js/shared/halt-phase.ts
 3162aafabc7ae0d64a8d6f5b5a33d7687c22bb1259668dcf9f339e6bf6d4714b  js/shared/harness-env.ts
 139e1aa476c15c8a053dfa509d2fb33aacdfcd967fc4bfa88882c041c44457b4  js/shared/hints.ts
-e81ff9dad4a5736001dd7a8aa18837a99deecc2f3e5075be7af48c2f7feb6300  js/shared/holonslice.ts
+c8d73cfde00fe36000d28c02034a6fbabee9cc31815a0b280933f6d577ac68cd  js/shared/holonslice.ts
 716a01920f545ff459ca81817831df07ded79536e40585d3807988f565773c37  js/shared/home.ts
 03960477c46b03b8b7e87858c4e6cc2d329b945968510790f505d9610b213ed2  js/shared/hook-client-caps.ts
 994e3b50cee67d44d7c97934e8d9b1b945e12563abfaf908993b7a6bfe90117a  js/shared/http.ts
