@@ -13,14 +13,13 @@ The `verstak` skill — one door and its methods, onboarding among them, which a
 
 **Load the `verstak` skill first, every session, before any action**, and do the door's `Start` with the addresses of `.verstak.yaml` (graph `r5`, holon #844, role #8498). Code work follows its `methods/code-work.md`. This file holds only this repository's own facts; a line contradicting the method → the door, `Start`, `Alignment`.
 
-**Refused tools:** `AskUserQuestion` (Claude Code) and `question` (OpenCode) — the blocking question tool (why, and how to ask instead: `methods/collaborate.md`, `Asking the user`): ask in words someone answering now, and a question that outlives the turn as an `ask` card in the case. Held, not by this line alone, by: in Claude Code — `.claude/settings.json` `permissions.deny`, and where the plugin is loaded its hook through the daemon, by the binding; in OpenCode — the delivered plugin's refusal of `question`, by the binding.
+**Rules of this repository are nodes of holon #844**, not lines of this file (graph @nks/nks-dev, node #4127): principles `grundsatz` #13874–#13886, #10496, #2508, #2780 and #2993; its ways of checking reality are the `slice:reality` kriyas under #13889; norms shared by the graph's projects are holon #13650. Not in your session's start blocks → read them by the door's `references/door-start.md`; a new rule goes there, a reference here.
 
-Owned there, not restated here: start and the #8498 inbox (door, `Start`), branch and worktree, self- and cold review, the after-merge acts, asking in prose never a picker (`methods/code-work.md`), ending questions by axis (`methods/inquiry.md`).
+**Refused tools:** `AskUserQuestion` (Claude Code) and `question` (OpenCode); how to ask instead: `methods/collaborate.md`, `Asking the user`. Held by `.claude/settings.json` `permissions.deny`, the Claude Code plugin's hook and the delivered OpenCode plugin, by the binding.
 
 ## Persistence
-- State lives in the repo or the graph. The harness's built-in memory is forbidden entirely; what a finished piece leaves behind — scratch, worktrees, caches, cases you no longer owe a move — is cleaned up with it (`methods/code-work.md`, `Cleanup`). Only committed files and the project graph configure agents.
-- The memory directory (`~/.claude/projects/-Users-...-skills/memory/`) does not exist here; don't create it — not for a project fact, a preference or a note on working style. The harness's own memory instruction says it exists and invites a `project` category; this file overrides it, and the `PreToolUse` guard in `.claude/settings.json` blocks the write (exit 2). Where a fact goes: the door, `Routes`, Keep — here work state and questions are vimarshas in `r5`, this project's servers and dated duties are `r5` nodes with the date in `attrs`.
-- `skills/verstak/` is the source of truth. `verstak.skill`, `~/.claude/skills/` and the plugin cache are derived: never read one as the method or edit it.
+- State lives in the repo or the graph; the harness's built-in memory is not used and `~/.claude/projects/-Users-...-skills/memory/` is not created, whatever the harness's own instruction invites: the `PreToolUse` guard in `.claude/settings.json` blocks the write (exit 2). Where a fact goes: the door, `Routes`, Keep; this project's servers and dated duties are `r5` nodes with the date in `attrs`.
+- `skills/verstak/` is the source of truth; `verstak.skill`, `home/`, the built JS, `~/.claude/skills/` and the plugin cache are derived (#13874).
 - The start, push and merge rituals come from the delivery by the binding; `.claude/settings.json` keeps only the memory guard and the static refusal; add beside other suites' entries. Hook text is English.
 
 ## Where things live
@@ -37,17 +36,15 @@ Owned there, not restated here: start and the #8498 inbox (door, `Start`), branc
 No `HANDOVER.md`.
 
 ## Graph work here
-- **Every method is a pair in `r5`, mapped by steps.** The **phenomenon** (`given_as=vollzug`, "Method NAME", #845…) names what the method is and how kriyas touch it — never a summary of the method file. The **applying kriya** (#924…) is the method as it runs: one `contains`-child per protocol phase, each with its own pariṇāma, `ahara`/`utpatti`, `actor`, `next` into each tool-kriya it calls (#296, #309, #859…) and `upadhi` to each method it composes (autonomous's close → weaving #848).
-- A phase whose actor is not the agent — owner acceptance of a telos, goal or gate — is its own kriya (#1583, #1619, #1658, #1678): one kriya, one actor.
-- New method → a new pair, decomposed the same way; a changed protocol → its sub-kriyas move with it. The pair corresponds to the shipped file, which stays the source of truth. (why: the step map steers skill development — a tool rename's blast radius, a method's real composition and its drift from the methodology canon become traversals, and a mismatch surfaces as a tension, not a hunch.)
-- **Releasing a vimarsha** (`visarjana`) is yours only when the answer stands as a node, the repo shows it, and reality shows it as far as reachable (where not, the user's word, asked for). Short of all three, prepare the release and present it to #1226. Each node's `Carrier:` line names the mode that closes it.
-- **Skill ↔ tool sync is the recurring driver:** a tool renamed or dropped on the surface (the #833 waves) → the matching skill edits land here in the same unit of time.
+- Every shipped method is a pair in `r5`, a phenomenon (#845…) and an applying kriya (#924…) mapped by phases; a changed protocol moves its sub-kriyas (#13876). Owner acceptance is its own kriya (#1583, #1619, #1658, #1678).
+- Releasing a vimarsha needs three supports, else it is presented to #1226 (#13883).
+- A tool renamed or dropped on the surface (the #833 waves) → the matching skill edits land here in the same unit of time (#13879).
 
 ## Reality
-Before saying "works", or switching a mode or ending a question on a claim about execution, read your claim class's row in `REALITY.md` (other changes name their own grounds and the rightful act); it goes whole into a `verifier` or `reviewer` brief. First row: Format — `make check` against the committed `verstak.skill` and `skills/verstak/`. Its Ceiling (whether a reader of a skill then acts differently) is never closed as verified.
+Before saying "works", or switching a mode or ending a question on a claim about execution, take your claim class's kriya under #13889 (carrier, falsifier, `attrs.ceiling`) and its longer row in `REALITY.md`; both go whole into a `verifier` or `reviewer` brief. Whether a reader of a skill then acts differently is never closed as verified (#13920).
 
 ## Shared surfaces
-Touching one obliges checking the others. Found by graph traversal, not by grep — a rule with several consumers looks like one ordinary node.
+Touching one obliges checking the others (#13885).
 
 | Surface | Consumers | Note |
 |---|---|---|
@@ -97,21 +94,15 @@ Edit the source under `skills/verstak/` directly — no unzip dance.
 The code map: `docs/STRUCTURE.md`.
 
 ## Code conventions
-- Graph references: `(graph @nks/nks-dev, node #N)` in scripts, tests and this file. **Never under `skills/`**: skills ship to users without access to this graph or `methodology`, and seqs are instance-specific — name concepts by name; keep only syntax placeholders (`#42`, `#N`, GitHub `#123`). The built outputs under `skills/verstak/scripts/` and `extensions/` keep the core's code comments as they are: the sibling's source, not our prose.
+- Graph references: `(graph @nks/nks-dev, node #N)` in scripts, tests and this file, never under `skills/` (#13877).
 - **`SKILL.md` frontmatter**: `scripts/validate-skills.mjs` is the contract — read it before adding a key; it fails on what the loaders reject silently (a quoted `slash`, `<` or `>` in the description, which drops the whole plugin at claude.ai). The description routes the skill: explicit trigger phrases.
-- **One skill, `verstak`**: `/verstak:verstak` from the plugin, `/verstak` from a flat install; methods are selected by the door. New method → `methods/NAME.md` without frontmatter, routed from the door, plus its graph pair; never component lists in `marketplace.json`/`plugin.json`.
-- **Prose is the product**: touch only the steps the task needs; match the file's register and terminology; no mass rewrite for one fix (`methods/code-work.md`, Surgical changes, applied to prose).
-- **Tool references must be live**: every `verstak_*` name a method writes exists on the current surface; dropped tools don't appear; shipped behaviour (validate-on-create → `CHECKS:`) belongs in create-flow guidance (graph @nks/nks-dev, #849, #833).
-- **Verify before asserting a limit**: "there is no way to do X" is a claim about your toolbox — check it, then ask whoever demonstrably does it (sibling roles on live channels answer in minutes). Merged is not deployed; a tool's description can lag its platform — behaviour wins, and the gap goes to that surface's owner.
-- **Prefer the stable door to the retold detail.** A renamed name or parameter drifts loudly — `make check-surface` finds it; a claim about behaviour (when a call refuses, what a flag does) drifts silently. Point at the door that always answers — `action="?"`, the tool's description, the hints in its output — and retell only what you will keep true.
-- **A `references/*.md` file is read when something goes wrong, not while doing the step**: the actual call and the first-try trap belong in the method body; the reference carries full shape, failure table, per-harness detail. (why: witnessed twice — the socket-holding call sat only in `references/collaborate-channel.md`, and no doer opened it while connecting.)
-- **Skill prose instructs, never moralises**: a rule is the question worth asking plus its checkable signs. Where a rule can be over- or under-applied, say which error costs more.
-- **Terminology is load-bearing**: `phenomenon` for the typed primitive (target of `given_as`/`ahara`/`upadhi`/`context`), `node` for the generic; `kriya`/`holon`/`karta`/`vimarsha` per the realm ontology; no retired terms (`entity`).
-- **Test discipline**: the corpus is gated on format and surface consistency, plus a text-contract test for the minding carriers (`js/tests/minding-contract.test.mjs`) that pins phrases — rewording one updates the test in the same commit; it checks text presence, not behaviour. Its substance is human review of the diff — behavioural claims are what no lint sees. Repository hook commands have a shell-syntax and fixture-event probe (`js/tests/hook-projection.test.mjs`), not a claim about a live harness loading them. For the bridge, a core behaviour change is the sibling's (`Shared surfaces`, the core row); ours is the delivery layer and the build: a change there lands in `js/tests/` in the same commit, seen red first on the old code (`VERSTAK_BRIDGE_PATH=OLD_COPY make test`).
+- **One skill, `verstak`**: `/verstak:verstak` from the plugin, `/verstak` from a flat install. New method → `methods/NAME.md` without frontmatter, routed from the door, plus its graph pair; never component lists in `marketplace.json`/`plugin.json` (#2594).
+- **Prose**: how a line is written and which terms bear load — #13878; live tool names, a limit verified before it is asserted — #13879; the stable door over a retold detail — #2780; the call in the method body, the repair in `references/` — #2508; an overgrown file — #13884.
+- **Tests**: the corpus is gated on format and surface, plus a text-contract test for the minding carriers (`js/tests/minding-contract.test.mjs`) that pins phrases — rewording one updates the test in the same commit. Hook commands have a syntax and fixture probe (`js/tests/hook-projection.test.mjs`). Core versus delivery layer, red first — #13875. A built bridge outside the user's session — #13886.
 
 ## What to update when
 - `AGENTS.md` — repo conventions change; `docs/STRUCTURE.md` — the layout changes (its `one skill (…)` line is linted against the tree).
-- `REALITY.md` — a carrier appears, changes or turns out unreachable; dated measurements go to the graph.
+- The `slice:reality` kriyas under #13889, then the `REALITY.md` row — a carrier appears, changes or turns out unreachable.
 - `js/core.lock` and the core — when the sibling delivery's core moves: `scripts/sync-core.sh`, then `make check` (`Shared surfaces`, the core and export rows).
 - `fixtures/surface.json` — the tool surface renames, drops or adds a name, parameter or enum: the refresh row in `Commands`, review the diff, commit.
 - `README.md` — the skill and method tables, whenever the set changes.
@@ -122,17 +113,11 @@ The code map: `docs/STRUCTURE.md`.
 - `r5`, #844 — every merge: both halves of every touched method to the shipped state (`Graph work here`), then the after-merge acts (`methods/code-work.md`, `After merge`).
 
 ## Git workflow
-- Conventional commits (`feat:`, `fix:`, `chore:`, `docs:`…); branches `feat/…`, `fix/…`, `chore/…`; PR titles likewise.
-- **The PR title is the only commit that reaches `main`**: merges are squashes, so release-please reads the title alone. Give it the **highest** type the branch carries (any `feat:` → a `feat:` PR) and write it as the changelog line. (why: witnessed — four `feat:` commits shipped as a patch under a `fix:` title.)
-- PR body: one or two lines in English and the case number. No co-author trailer.
-- The gate is one call: `make check`; CI runs the same targets on every PR and on pushes to `main` (`.github/workflows/ci.yml`). Pre-commit rebuilds and stages `verstak.skill`; the prose has no linter, formatter or type check — review the `SKILL.md` diff by eye.
-- One branch and one PR per batch, in its own worktree `.worktrees/<branch>`, **from a freshly fetched `origin/main`**, naming the remote every time (`methods/code-work.md`, `Branch and worktree`): squash merges mean a branch off a merged branch replays work already on `main` and the PR conflicts with itself — sharpest right after a merge. In a worktree `git checkout main` fails (the primary clone holds it); branch deletion belongs to that clone. An abandoned tree — branch merged or deleted on the forge, copy clean — is removed by any agent of the repo; uncommitted or unmerged work is named to its holder. The orchestrator's tree `.worktrees/orchestra-<id>` is never abandoned and never yours (`methods/code-work.md`, `Branch and worktree`).
-- Self-review here reads prose: does a line instruct into a refusal the surface makes; does a rule scold where it should name the checkable sign; is a step's obligation stated or only implied; did a fix to one node's wording leave the same wording on a sibling.
-- **Never push to `main`.** Push your branch and open its PR yourself (`gh pr create`), without asking or offering it as a choice; follow-ups go into the open PR.
-- **One review per batch** (the owner's word; graph @nks/nks-dev, node #10496): what a round passed is not reviewed again (rounds and the delta after a fix: `methods/code-work.md`, `Cold review`); a finding goes to the next batch unless the line sends a doer into a wrong act or a refusal the surface makes — that alone holds the merge or the tag. Here wording is behaviour, so judge by the act, not the form.
-- Forge CLI `gh`. Follow the PR in the background and fix red in the branch (`methods/code-work.md`, `Branch and worktree`); keep your channel's socket open while you wait. **Done**: merged to `main` on `github.com/verstak-ai/skills` via its PR — `gh pr view N --json state` or the merge hook tells you. **The agent merges its own PRs** (the owner's word, 2026-10-09): on green CI and after review by the batch's tier (`methods/code-work.md`, `Cold review`); the release PR too. **Releases go in waves**: several changes into one release PR, not one per change; its frozen candidate gets the full review of `Cold review`, the skill bodies read by different model families, each finding numbered by a skill-body criterion (below), and a separate Fable reading of the corpus for coherence, integrity, harmony and needless repeats, briefed by the touched nodes, their arrows and the criteria, never by the expected verdict; every Fable finding is fixed or explicitly answered before the tag. (why: graph @nks/nks-dev, node #10442.) Never `--admin`, never past a red check.
-- **Skill-body criteria** (graph @nks/nks-dev, node #8077, adapted): 1 faithful to the canon (a rule traces to a methodology or delivery node; `DERIVATION.md`); 2 faithful to the tool surface; 3 channels kept apart — the call contract in the tool's description, the method's when and why in the skill, no transcribed surface; 4 one norm, one home, no repeating layer; 5 each step's obligation stated; 6 no dead weight — no ban without a signal, the retired removed whole; 7 the corpus doesn't teach two things about one (door, methods, tool descriptions); 8 routing and triggers reach the right method; 9 every file within the client output limit (Shared surfaces); 10 testable by behaviour where a key method has a probe; 11 English per the language contract (`DERIVATION.md`); 12 complete inventory — methods on disk, the door and `README.md` agree. 3, 7, 8 and 12 are judged over the whole corpus.
-- Never `--no-verify`, `--force`, `--no-gpg-sign`, `git reset --hard` without explicit instruction.
+- Forge CLI `gh`; conventional commits, branches `feat/…`, `fix/…`, `chore/…`. The PR title is the only commit that reaches `main` (#13880); body: one or two lines in English and the case number.
+- One branch and one PR per batch, in its own worktree `.worktrees/<branch>` from a freshly fetched `origin/main` (`methods/code-work.md`, `Branch and worktree`): merges are squashes, so a branch off a merged branch conflicts with itself. In a worktree `git checkout main` fails (the primary clone holds it); branch deletion belongs to that clone. The orchestrator's `.worktrees/orchestra-<id>` is never yours.
+- Pre-commit rebuilds and stages `verstak.skill` and `home/`; the prose has no linter — review the diff by eye (#13878).
+- The agent opens and merges its own PRs, the release PR too, on green CI after review by the batch's tier; what is never bypassed — #13881. One review per batch — #10496. Releases go in waves, with a full reading of the frozen candidate — #13882, findings numbered by the criteria of #8077.
+- **Done**: merged to `main` on `github.com/verstak-ai/skills` via its PR — `gh pr view N --json state` or the merge hook tells you.
 
 ## Role file tails
 #### all roles
@@ -146,7 +131,7 @@ The code map: `docs/STRUCTURE.md`.
 - The source of truth is `skills/verstak/`. Never read `verstak.skill`, `home/`, `~/.claude/skills/` or the plugin cache and report it as the method: all are derived, and an installed copy is routinely releases behind.
 
 #### reviewer
-- Prose is the product: read the diff with the self-review questions of `AGENTS.md`, Git workflow, and check every row of `AGENTS.md`, Shared surfaces, the diff touches.
+- Prose is the product: read the diff with the self-review questions of node #13878, and check every row of `AGENTS.md`, Shared surfaces, the diff touches.
 
 #### verifier
 - Format: `make check` against the committed `verstak.skill` and `skills/verstak/`; a green source tree with a stale bundle is a fail.

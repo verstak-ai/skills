@@ -1,5 +1,5 @@
 # Reality — what a claim is checked against
-A claim is settled by its canonical carrier — what the work becomes when it runs — not by the source meant to produce it; tests are a rung of evidence, not the carrier. A row marked `(proposed — case #N)` awaits the owner's confirmation; a claim checked on it is at most `provisional`.
+A claim is settled by its canonical carrier — what the work becomes when it runs — not by the source meant to produce it; tests are a rung of evidence, not the carrier. Each class stands as a `slice:reality` kriya with its ceiling under node #13889 (graph @nks/nks-dev); the kriya is changed first, and a row here keeps only the longer how-to. A row marked `(proposed — case #N)` awaits the owner's confirmation; a claim checked on it is at most `provisional`.
 
 | Claim class | Canonical carrier | How to observe | Who can |
 |---|---|---|---|
@@ -37,4 +37,4 @@ A claim is settled by its canonical carrier — what the work becomes when it ru
 
 **Ceiling**: whether an agent that *read* a skill then acts differently. Nothing here observes it: the reader is another agent in another session, and the effect shows up as method drift, not as a failure. Today its only carriers are a case in `@nks/feedback` and the user's word. The intended carrier is an agentic check — in CI, or subagents asked a comprehension question about the skill — and until it exists this class is never closed as verified.
 
-**This table grows by use.** A session that learns a carrier, a reachable or unreachable observation, or a wrong command here proposes the row then, before the work that taught it is closed; dated measurements are graph nodes.
+**The checks grow by use.** A session that learns a carrier, a reachable or unreachable observation, or a wrong command here writes it into the kriya, and the row after it, before the work that taught it is closed; dated measurements are graph nodes.

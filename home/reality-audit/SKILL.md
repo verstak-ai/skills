@@ -65,7 +65,7 @@ A material change after step 1 invalidates the evidence gathered since: rebuild,
 
 **What each level earns:** reading code observes its content, and the step from it to execution → `anumita`; a focused internal or mock test → at most `pratyakshita`; `pramanita` for a behavioural claim → the second level on the canonical carrier with the falsifier executed.
 
-**Kind ceilings.** Classes under *Ceiling* in the repository's `REALITY.md` never come back `verified`: their top is `provisional`, their honest epistemic mode `anumita` or converging independent testimony.
+**Kind ceilings.** Classes bounded by `attrs.ceiling` on the holon's `slice:reality` kriya, or by *Ceiling* in the repository's `REALITY.md`, never come back `verified` beyond that bound; a class recorded as having no reachable observation never comes back `verified`: their top is `provisional`, their honest epistemic mode `anumita` or converging independent testimony.
 
 Required work closes only when every required claim is `verified` or the owner deliberately accepted a named exception. `provisional`, `contradicted` and `blocked` are hand-off states, not synonyms for done.
 

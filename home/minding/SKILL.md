@@ -69,7 +69,7 @@ The user's own + useful later + serves no single project → here; in a reposito
 
 **Whose fact is it?** — where agents misroute most. Infrastructure that exists for **this project** (servers, pipeline, dated duties) is the project graph's, however long it outlives the repo; here goes only the user's **own**. A card carries only its subject's traits: a project's deploy procedure is not a trait of the machine. **Subject and ownership pick the home, not the topic**: the user's own working preference ("show me the plan first", "I review diffs in the terminal") stays theirs when it is about development, and one about how agents work with them goes into the slice — `attrs` `{"slice":"agents"}` (one to their companion alone → `{"slice":"companion"}`, above); an older such card without the label gets it in the same move; a project's rule belongs to the project, set by whoever holds its rules, and is never carried into mind. Route in order:
 
-1. **This** project's fact or rule → its graph, or AGENTS.md.
+1. **This** project's fact or rule → its graph (a repo's rule: the repo's holon); no graph → AGENTS.md.
 2. **Another** area → that area's graph, `posed_to` its steward (anchor where the addressee orients — **inquiry**).
 3. **The user**, no project owns it → here — never what a call can answer (Storage rule), never a copy of a project graph's content.
 
@@ -305,7 +305,7 @@ A finished area is the other occasion. Nobody opens an archived graph; what the 
 - the graph list, access, roles, organization membership; which roles the user holds — derivable;
 - a stored cross-graph agenda (§4);
 - **a dossier on a person** — the role and open matters are modelled (A2b); a judgement of a person is not a node;
-- a project's rules and process — AGENTS.md or the project graph, set by whoever holds them (the user's own working preference, a development one too, is theirs and does go in);
+- a project's rules and process — the project graph (a repo's rule in its holon), AGENTS.md without one, set by whoever holds them (the user's own working preference, a development one too, is theirs and does go in);
 - a copy of a project graph's content.
 
 Nothing leaves here either (Privacy, above).
