@@ -593,7 +593,7 @@ var ROLES = [
 var SPAWNED_FOR_ENV = envName("SPAWNED_FOR");
 
 // js/delivery/version.ts
-var VERSION = "4.17.0";
+var VERSION = "4.17.1";
 
 // js/delivery/words/absorb.ts
 var ABSORB = {
@@ -855,7 +855,7 @@ Frames also come as MCP notifications (logger verstak-channel).`,
     self: (pi) => `The ${pi ? "pi extension" : "OpenCode plugin"} listens itself — no watchdog needed: frames enter the turn by their kind, a graph question posed to a role at the next turn.`,
     orchestra: () => "The bridge orchestrator daemon listens and wakes the session by id — do not start a separate watchdog-exit in an autonomous run.",
     bbWake: () => "The bridge queues frames in this BB thread via bb thread tell. End your turn normally. Never start a watchdog in BB. It blocks the human's next message.",
-    bbPlugin: (key3) => `Inside BB, never start a watchdog. It blocks the human's next message. Use bb verstak attach ${key3} with the Verstak Wakeup plugin, then end your turn. Without the plugin, tell the human that frames wait for the next turn.`,
+    bbPlugin: (key3) => `Inside BB, never start a watchdog. It blocks the human's next message. Use bb verstak attach ${key3} with the BB plugin verstak, then end your turn. Without the plugin, tell the human that frames wait for the next turn.`,
     claude: (monitor, exit) => `Listen: ${monitor}; without Monitor — ${exit}.`,
     codexLine: (codex, exit) => `Listen: ${codex}; without the app-server door — ${exit}.`,
     agy: (self, key3, where) => `in Antigravity CLI (agy) MCP notifications do not wake a sleeping session — keep a background run_command (WaitMsBeforeAsync=500, IsDaemon=false, NotificationTimeoutSeconds large or empty): node "${self}" watchdog-exit ${key3}${where} (it exits zero on messages, and by that exit agy wakes); re-arm immediately after every exit until the command actually goes into the background; one exit may carry several frames — read them all`,
@@ -6648,11 +6648,17 @@ var Door = class {
 };
 
 // js/bridge/bbtell.ts
+var BUSY = /* @__PURE__ */ new Set(["active", "starting", "stopping", "pending"]);
+var WAIT_S = 60;
+var LOOK_AGAIN_MS = 1e3;
 var TellQueue = class {
   items = [];
   bin;
   thread;
   running = null;
+  /** Looking whether the thread is free; `free` — its answer, good for one tell. */
+  looking = null;
+  free = false;
   stopped = false;
   constructor(bin, thread) {
     this.bin = bin;
@@ -6660,7 +6666,10 @@ var TellQueue = class {
   }
   push(item) {
     if (this.stopped) return item.done(false, true);
-    if (item.terminal) for (const waiting of this.items.splice(0)) waiting.done(false);
+    if (item.terminal) {
+      for (const waiting of this.items.splice(0)) waiting.done(false);
+      this.stopLooking();
+    }
     this.items.push(item);
     this.drain();
   }
@@ -6688,10 +6697,47 @@ var TellQueue = class {
   }
   stop(gone = false) {
     this.stopped = true;
+    this.stopLooking();
     for (const item of this.items.splice(0)) item.done(false, gone);
+  }
+  stopLooking() {
+    this.looking?.abort();
+    this.looking = null;
+  }
+  bb(args2, signal, timeoutMs = BB_RUN_TIMEOUT_MS) {
+    return bbRun(this.bin, ["thread", ...args2], void 0, timeoutMs, bbChildEnv(), signal);
+  }
+  /** Whether a turn runs in the thread; an unreadable answer is no turn — the tell itself says. */
+  async busy(signal) {
+    const res = await this.bb(["show", this.thread, "--json"], signal);
+    if (res.code !== 0) return false;
+    try {
+      const status = JSON.parse(res.out)?.thread?.status;
+      return BUSY.has(String(status));
+    } catch {
+      return false;
+    }
+  }
+  async look() {
+    const abort = new AbortController();
+    this.looking = abort;
+    while (this.items.length && !abort.signal.aborted && await this.busy(abort.signal)) {
+      const wait = ["wait", this.thread, "--status", "idle", "--timeout", `${WAIT_S}s`, "--json"];
+      await this.bb(wait, abort.signal, (WAIT_S + 10) * 1e3);
+      if (!abort.signal.aborted) await sleep(LOOK_AGAIN_MS);
+    }
+    if (abort.signal.aborted) return;
+    this.looking = null;
+    this.free = this.items.length > 0;
+    this.drain();
   }
   drain() {
     if (this.running || this.stopped) return;
+    if (this.items.length && !this.items[0].terminal && !this.free) {
+      if (!this.looking) void this.look();
+      return;
+    }
+    this.free = false;
     const item = this.items.shift();
     if (!item) return;
     if (!item.terminal && isCut(item.owner.door.key)) {
@@ -6702,32 +6748,39 @@ var TellQueue = class {
       item.done(true);
       return this.drain();
     }
+    const batch = [item];
+    while (!item.terminal && this.items[0]?.owner === item.owner && !this.items[0].terminal)
+      batch.push(this.items.shift());
+    const done2 = (delivered, gone) => {
+      for (const one of batch) one.done(delivered, gone);
+    };
+    const text5 = batch.map((one) => one.text).filter((t) => t.trim());
     const abort = new AbortController();
     const result = bbRun(
       this.bin,
       ["thread", "tell", this.thread, "--mode", TELL_MODE, "--message-file", "-", "--json"],
-      item.text,
+      text5.join("\n\n"),
       BB_RUN_TIMEOUT_MS,
       bbChildEnv(),
       abort.signal
     ).then((res) => {
       this.running = null;
       if (res.code === 0) {
-        item.done(true);
+        done2(true);
         return this.drain();
       }
       if (abort.signal.aborted) {
-        item.done(false);
+        done2(false);
         return this.drain();
       }
       const said2 = `${res.err}
 ${res.out}`;
       if (threadGone(said2)) {
-        item.done(false, true);
+        done2(false, true);
         log(`bb wake: thread ${this.thread} is gone or archived (${res.code}) — stopping`);
         return this.stop(true);
       }
-      item.done(false);
+      done2(false);
       log(
         `bb wake: bb thread tell ${this.thread} failed (${res.code}): ${said2.trim().slice(0, 300)}; frames left unmarked`
       );

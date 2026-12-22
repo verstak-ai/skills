@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 // js/delivery/version.ts
-var VERSION = "4.17.0";
+var VERSION = "4.17.1";
 var BUILD_MARK = "verstak-build";
 var CHANNEL_MARK = "verstak-build:release";
 
@@ -1270,7 +1270,7 @@ Frames also come as MCP notifications (logger verstak-channel).`,
     self: (pi) => `The ${pi ? "pi extension" : "OpenCode plugin"} listens itself — no watchdog needed: frames enter the turn by their kind, a graph question posed to a role at the next turn.`,
     orchestra: () => "The bridge orchestrator daemon listens and wakes the session by id — do not start a separate watchdog-exit in an autonomous run.",
     bbWake: () => "The bridge queues frames in this BB thread via bb thread tell. End your turn normally. Never start a watchdog in BB. It blocks the human's next message.",
-    bbPlugin: (key3) => `Inside BB, never start a watchdog. It blocks the human's next message. Use bb verstak attach ${key3} with the Verstak Wakeup plugin, then end your turn. Without the plugin, tell the human that frames wait for the next turn.`,
+    bbPlugin: (key3) => `Inside BB, never start a watchdog. It blocks the human's next message. Use bb verstak attach ${key3} with the BB plugin verstak, then end your turn. Without the plugin, tell the human that frames wait for the next turn.`,
     claude: (monitor, exit) => `Listen: ${monitor}; without Monitor — ${exit}.`,
     codexLine: (codex, exit) => `Listen: ${codex}; without the app-server door — ${exit}.`,
     agy: (self, key3, where) => `in Antigravity CLI (agy) MCP notifications do not wake a sleeping session — keep a background run_command (WaitMsBeforeAsync=500, IsDaemon=false, NotificationTimeoutSeconds large or empty): node "${self}" watchdog-exit ${key3}${where} (it exits zero on messages, and by that exit agy wakes); re-arm immediately after every exit until the command actually goes into the background; one exit may carry several frames — read them all`,
@@ -11601,11 +11601,17 @@ function bbChildEnv() {
 }
 
 // js/bridge/bbtell.ts
+var BUSY = /* @__PURE__ */ new Set(["active", "starting", "stopping", "pending"]);
+var WAIT_S = 60;
+var LOOK_AGAIN_MS = 1e3;
 var TellQueue = class {
   items = [];
   bin;
   thread;
   running = null;
+  /** Looking whether the thread is free; `free` — its answer, good for one tell. */
+  looking = null;
+  free = false;
   stopped = false;
   constructor(bin, thread) {
     this.bin = bin;
@@ -11613,7 +11619,10 @@ var TellQueue = class {
   }
   push(item) {
     if (this.stopped) return item.done(false, true);
-    if (item.terminal) for (const waiting2 of this.items.splice(0)) waiting2.done(false);
+    if (item.terminal) {
+      for (const waiting2 of this.items.splice(0)) waiting2.done(false);
+      this.stopLooking();
+    }
     this.items.push(item);
     this.drain();
   }
@@ -11641,10 +11650,47 @@ var TellQueue = class {
   }
   stop(gone = false) {
     this.stopped = true;
+    this.stopLooking();
     for (const item of this.items.splice(0)) item.done(false, gone);
+  }
+  stopLooking() {
+    this.looking?.abort();
+    this.looking = null;
+  }
+  bb(args, signal, timeoutMs = BB_RUN_TIMEOUT_MS) {
+    return bbRun(this.bin, ["thread", ...args], void 0, timeoutMs, bbChildEnv(), signal);
+  }
+  /** Whether a turn runs in the thread; an unreadable answer is no turn — the tell itself says. */
+  async busy(signal) {
+    const res = await this.bb(["show", this.thread, "--json"], signal);
+    if (res.code !== 0) return false;
+    try {
+      const status = JSON.parse(res.out)?.thread?.status;
+      return BUSY.has(String(status));
+    } catch {
+      return false;
+    }
+  }
+  async look() {
+    const abort = new AbortController();
+    this.looking = abort;
+    while (this.items.length && !abort.signal.aborted && await this.busy(abort.signal)) {
+      const wait = ["wait", this.thread, "--status", "idle", "--timeout", `${WAIT_S}s`, "--json"];
+      await this.bb(wait, abort.signal, (WAIT_S + 10) * 1e3);
+      if (!abort.signal.aborted) await sleep(LOOK_AGAIN_MS);
+    }
+    if (abort.signal.aborted) return;
+    this.looking = null;
+    this.free = this.items.length > 0;
+    this.drain();
   }
   drain() {
     if (this.running || this.stopped) return;
+    if (this.items.length && !this.items[0].terminal && !this.free) {
+      if (!this.looking) void this.look();
+      return;
+    }
+    this.free = false;
     const item = this.items.shift();
     if (!item) return;
     if (!item.terminal && isCut(item.owner.door.key)) {
@@ -11655,32 +11701,39 @@ var TellQueue = class {
       item.done(true);
       return this.drain();
     }
+    const batch = [item];
+    while (!item.terminal && this.items[0]?.owner === item.owner && !this.items[0].terminal)
+      batch.push(this.items.shift());
+    const done2 = (delivered, gone) => {
+      for (const one of batch) one.done(delivered, gone);
+    };
+    const text13 = batch.map((one) => one.text).filter((t) => t.trim());
     const abort = new AbortController();
     const result = bbRun(
       this.bin,
       ["thread", "tell", this.thread, "--mode", TELL_MODE, "--message-file", "-", "--json"],
-      item.text,
+      text13.join("\n\n"),
       BB_RUN_TIMEOUT_MS,
       bbChildEnv(),
       abort.signal
     ).then((res) => {
       this.running = null;
       if (res.code === 0) {
-        item.done(true);
+        done2(true);
         return this.drain();
       }
       if (abort.signal.aborted) {
-        item.done(false);
+        done2(false);
         return this.drain();
       }
       const said2 = `${res.err}
 ${res.out}`;
       if (threadGone(said2)) {
-        item.done(false, true);
+        done2(false, true);
         log(`bb wake: thread ${this.thread} is gone or archived (${res.code}) — stopping`);
         return this.stop(true);
       }
-      item.done(false);
+      done2(false);
       log(
         `bb wake: bb thread tell ${this.thread} failed (${res.code}): ${said2.trim().slice(0, 300)}; frames left unmarked`
       );
@@ -13115,7 +13168,7 @@ function createTicker(send3, subOf = () => null) {
   const marked3 = createMarks(subOf);
   let lastAt2 = 0;
   let timer = null;
-  const keyOf6 = (e) => `${e.channel_id}
+  const keyOf7 = (e) => `${e.channel_id}
 ${e.standing_id ?? ""}`;
   function schedule2() {
     if (timer || !waiting2.size) return;
@@ -13134,9 +13187,9 @@ ${e.standing_id ?? ""}`;
   const forget2 = (k) => void (waiting2.delete(k), losts.delete(k), receipts.delete(k));
   function confirm(entries2) {
     const at3 = Date.now();
-    for (const e of entries2) marked3.sent(e, keyOf6(e));
+    for (const e of entries2) marked3.sent(e, keyOf7(e));
     for (const e of entries2) {
-      const k = keyOf6(e);
+      const k = keyOf7(e);
       const receipt2 = receipts.get(k);
       forget2(k);
       try {
@@ -13152,7 +13205,7 @@ ${e.standing_id ?? ""}`;
   });
   return {
     put(e, lost, pulseSent) {
-      const k = keyOf6(e);
+      const k = keyOf7(e);
       waiting2.set(k, { ...waiting2.get(k), ...e });
       if (lost) losts.set(k, lost);
       if (e.pulse) {
@@ -13173,7 +13226,7 @@ ${e.standing_id ?? ""}`;
     },
     take: take3,
     markRefused(channel2, sub, standing2) {
-      const seat2 = standing2 === void 0 ? void 0 : keyOf6({ channel_id: channel2, standing_id: standing2 });
+      const seat2 = standing2 === void 0 ? void 0 : keyOf7({ channel_id: channel2, standing_id: standing2 });
       const { marks, rows } = marked3.refused(channel2, sub, seat2);
       for (const [key3, row] of rows)
         if (typeof row.status === "string" || row.usage)
@@ -16007,12 +16060,14 @@ var C3 = scoped(() => ({ byKey: /* @__PURE__ */ new Map() }));
 function forgetHolonSliceCache() {
   C3.byKey.clear();
 }
+var keyOf6 = (o) => `${o.realm.trim()}#${o.holon.trim().replace(/^#/, "")}
+${o.narrow ? "narrow" : "wide"}`;
+var holonSliceWhole = (o) => C3.byKey.has(keyOf6(o));
 async function holonSlice(call, o) {
   const realm2 = o.realm.trim();
   const holon = o.holon.trim().replace(/^#/, "");
   if (!realm2 || !holon) return null;
-  const key3 = `${realm2}#${holon}
-${o.narrow ? "narrow" : "wide"}`;
+  const key3 = keyOf6(o);
   const cached = C3.byKey.get(key3);
   if (cached && Date.now() < cached.expires) return cached.block;
   try {
@@ -16037,6 +16092,7 @@ ${o.narrow ? "narrow" : "wide"}`;
     const block = parts2.length ? [...parts2, W5.foot(realm2, holon, Boolean(rules?.cut || checks?.cut), o.narrow)].join("\n") : null;
     if (rules && checks && bodiesRead)
       C3.byKey.set(key3, { block, expires: Date.now() + 10 * 6e4 });
+    else C3.byKey.delete(key3);
     return block;
   } catch {
     return null;
@@ -17479,12 +17535,10 @@ async function standTail(stood, realm2 = "") {
   if (read6 && bound3?.data.graph && boundHolon && !given.holonSlices.has(realityKey) && !given.holonByService.has(realityKey)) {
     const boundRealm = resolveMindListedRealm(canonRealm(bound3.data.graph));
     if (sameRealm(rKey, boundRealm)) {
-      holonRules = await holonSlice(callTool2, {
-        realm: realm2,
-        holon: boundHolon,
-        narrow: isNarrowOracle()
-      });
-      if (holonRules && gen && holderGeneration() === gen) given.holonSlices.add(realityKey);
+      const of = { realm: realm2, holon: boundHolon, narrow: isNarrowOracle() };
+      holonRules = await holonSlice(callTool2, of);
+      if (holonRules && holonSliceWhole(of) && gen && holderGeneration() === gen)
+        given.holonSlices.add(realityKey);
     }
   }
   if (read6 && realm2 && bound3 && bound3.data.graph && boundHolon && boundRole && heldRole === boundRole) {
