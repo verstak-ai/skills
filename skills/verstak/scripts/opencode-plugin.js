@@ -359,7 +359,7 @@ var LAUNCH_LINE = new RegExp(
 );
 
 // js/delivery/patterns/mind.ts
-var MIND_ROW = /^\s+(\S[^\n]*?) \(#(\d+), [^\s,)]+([^)\n]*)\)(?: ([^\n]*))?$/;
+var MIND_ROW = /^\s+(?!↳)(\S[^\n]*?) \(#(\d+), [^\s,)]+([^)\n]*)\)(?: ([^\n]*))?$/;
 
 // js/delivery/patterns/mine.ts
 var MINE_ROW = /^\s*[№#]\s*\d+\s/;
@@ -600,7 +600,7 @@ var ROLES = [
 var SPAWNED_FOR_ENV = envName("SPAWNED_FOR");
 
 // js/delivery/version.ts
-var VERSION = "4.17.1";
+var VERSION = "4.17.2";
 var BUILD_MARK = "verstak-build";
 
 // js/delivery/words/absorb.ts
@@ -844,6 +844,7 @@ var HOLON_SLICE = {
   en: {
     mark: () => EN_MARK,
     rules: (realm, holon, n2) => `${EN_MARK} holon rules (${realm}, #${holon}; ${n2}). Keep them on par with this repository's AGENTS.md and above graph standards and personal mind rules.`,
+    unmarked: (realm, holon) => `${EN_MARK} no marked rules in the holon (${realm}, #${holon}). It holds principles, but no active one carries attrs.slice="agents". If some of them are working rules for agents, the holon’s steward marks those.`,
     checks: (realm, holon, n2) => `${EN_MARK} holon acceptance — slice:reality kriyas (${realm}, #${holon}; ${n2}). Shared inputs can bring in a neighbour’s checks. Confirm the actor is this holon’s steward before using a check, then run it on its carrier.`,
     foot: (realm, holon, cut, narrow = false) => (narrow ? `A body — verstak_oracle(realm="${realm}", what="node #N of holon #${holon}: full text", why="apply the holon's rule or acceptance", provenance="holon slice at entry").` : `A body — verstak_look(realm="${realm}", node_id="#N").`) + (cut ? ` This is the first page; the rest lives in holon #${holon}.` : "")
   }
@@ -10842,7 +10843,7 @@ async function withBodies(call, realm, rows) {
 
 // js/shared/mindslice.ts
 var LIMIT2 = 100;
-var NODE_ROW = /^\s+\S.* \(#\d+, /;
+var NODE_ROW = /^\s+(?!↳)\S.* \(#\d+, /;
 var SLICE_ARGS = {
   q: "",
   attrs_filter: "slice:agents,ways",
@@ -12452,7 +12453,7 @@ var S11 = scoped(() => ({ pending: null, fault: null }));
 
 // js/shared/holonslice.ts
 var LIMIT4 = 50;
-var NODE_ROW2 = /^\s+\S.* \(#\d+, /;
+var NODE_ROW2 = /^\s+(?!↳)\S.* \(#\d+, /;
 var INACTIVE = /\b(?:Bd\/[A-Z][a-z]\/[A-Z][a-z]|[A-Z][a-z]\/(?:At|Vk|Ns)\/[A-Z][a-z]|[A-Z][a-z]\/[A-Z][a-z]\/(?:Vi|Vs))\b/;
 var fragment2 = (tail2) => {
   const t = tail2.trimStart();
@@ -12492,13 +12493,15 @@ async function holonSlice(call, o) {
   if (cached && Date.now() < cached.expires) return cached.block;
   try {
     const scope = { realm, context_holon: `#${holon}` };
+    const principles = { ...scope, node_type: "phenomenon", given_as: "grundsatz" };
     const [rules, checks] = await Promise.all([
-      activeRows(call, { ...scope, node_type: "phenomenon", given_as: "grundsatz" }),
+      activeRows(call, { ...principles, attrs_filter: "slice:agents" }),
       activeRows(call, { ...scope, node_type: "kriya", attrs_filter: "slice:reality" })
     ]);
     if (!rules && !checks) return null;
+    const unmarked2 = rules && !rules.rows.length ? await activeRows(call, principles).catch(() => null) : void 0;
     const W7 = words(HOLON_SLICE);
-    let bodiesRead = true;
+    let bodiesRead = unmarked2 !== null;
     const whole = async (rows) => {
       const got = await withBodies(call, realm, rows);
       bodiesRead &&= got.complete;
@@ -12507,9 +12510,12 @@ async function holonSlice(call, o) {
     const parts2 = [];
     if (rules?.rows.length)
       parts2.push(W7.rules(realm, holon, rules.rows.length), ...await whole(rules.rows));
+    if (unmarked2?.rows.length) parts2.push(W7.unmarked(realm, holon));
     if (checks?.rows.length)
       parts2.push(W7.checks(realm, holon, checks.rows.length), ...await whole(checks.rows));
-    const block = parts2.length ? [...parts2, W7.foot(realm, holon, Boolean(rules?.cut || checks?.cut), o.narrow)].join("\n") : null;
+    if (rules?.rows.length || checks?.rows.length)
+      parts2.push(W7.foot(realm, holon, Boolean(rules?.cut || checks?.cut), o.narrow));
+    const block = parts2.length ? parts2.join("\n") : null;
     if (rules && checks && bodiesRead)
       C3.byKey.set(key3, { block, expires: Date.now() + 10 * 6e4 });
     else C3.byKey.delete(key3);
@@ -12631,7 +12637,7 @@ function repoSigns(dir, harness, keys2 = REPO_SIGNS, cover = COVER, authDir2) {
 
 // js/shared/standardslice.ts
 var LIMIT5 = 50;
-var NODE_ROW3 = /^\s+\S.* \(#\d+, /;
+var NODE_ROW3 = /^\s+(?!↳)\S.* \(#\d+, /;
 var HOLON_ROW = /\(#(\d+), holon, ([^)]+)\)/;
 var INACTIVE2 = /\b(?:Bd\/[A-Z][a-z]\/[A-Z][a-z]|[A-Z][a-z]\/(?:At|Vk|Ns)\/[A-Z][a-z]|[A-Z][a-z]\/[A-Z][a-z]\/(?:Vi|Vs))\b/;
 var fragment3 = (tail2) => {

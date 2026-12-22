@@ -1,5 +1,13 @@
 # Changelog
 
+## [4.17.2](https://github.com/verstak-ai/skills/compare/v4.17.1...v4.17.2) (2026-12-22)
+
+
+### Bug Fixes
+
+* a session gets only the repository rules marked slice:agents ([#506](https://github.com/verstak-ai/skills/issues/506)) ([ccf734b](https://github.com/verstak-ai/skills/commit/ccf734bb76ba6e8c3c2d42a894bc2dc9a50171f5))
+* an unmarked holon is told apart from one with no working rules ([#508](https://github.com/verstak-ai/skills/issues/508)) ([bdf1617](https://github.com/verstak-ai/skills/commit/bdf1617a6b2fe46d375d386316f7b9ac133035b2))
+
 ## [4.17.1](https://github.com/verstak-ai/skills/compare/v4.17.0...v4.17.1) (2026-12-22)
 
 
