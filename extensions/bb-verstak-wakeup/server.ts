@@ -104,19 +104,20 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
   const stmtRecordWake = db.prepare(
     `UPDATE bindings
      SET last_wake_at_ms = @now, wake_count = wake_count + 1, last_error = NULL, updated_at_ms = @now
-     WHERE standing_key = @standing_key`,
+     WHERE standing_key = @standing_key AND thread_id = @thread_id`,
   );
   const stmtRecordError = db.prepare(
     `UPDATE bindings
      SET last_error = @error, updated_at_ms = @now
-     WHERE standing_key = @standing_key`,
+     WHERE standing_key = @standing_key AND thread_id = @thread_id`,
   );
 
   // Kept frames and hand detaches live in the plugin's database (store.ts): across BB restarts.
   const store = wakeStore(db);
 
   /** The thread is gone: the binding and the frames kept for it go. */
-  const forgetGone = (standingKey: string): void => {
+  const forgetGone = (standingKey: string, threadId: string): void => {
+    if (stmtGet.get(standingKey)?.thread_id !== threadId) return;
     stmtDeleteKey.run(standingKey);
     store.dropPending(standingKey);
     manager.stopKey(standingKey);
@@ -146,20 +147,21 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
       const thread = await bb.sdk.threads.get({ threadId: binding.threadId });
       if (thread.archivedAt !== null) {
         bb.log.info(`thread ${binding.threadId} is archived; detaching ${binding.standingKey}`);
-        forgetGone(binding.standingKey);
+        forgetGone(binding.standingKey, binding.threadId);
         updatePluginStatus();
         return;
       }
     } catch (err) {
       if (err instanceof experimental_BbHttpError && err.status === 404) {
         bb.log.info(`thread ${binding.threadId} no longer exists; detaching ${binding.standingKey}`);
-        forgetGone(binding.standingKey);
+        forgetGone(binding.standingKey, binding.threadId);
         updatePluginStatus();
         return;
       }
       throw err; // transient: the watcher keeps the frame and retries (watcher.ts drain)
     }
 
+    if (stmtGet.get(binding.standingKey)?.thread_id !== binding.threadId) return;
     const clipped =
       rawPayload.length > MAX_WAKE_CHARS
         ? `${rawPayload.slice(0, MAX_WAKE_CHARS)}\n\n[truncated ${rawPayload.length - MAX_WAKE_CHARS} chars]`
@@ -182,7 +184,7 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
       ],
     });
 
-    stmtRecordWake.run({ standing_key: binding.standingKey, now: Date.now() });
+    stmtRecordWake.run({ thread_id: binding.threadId, standing_key: binding.standingKey, now: Date.now() });
     bb.log.info(`delivered Verstak frame (${clipped.length} chars) for ${binding.standingKey} -> ${binding.threadId}`);
   };
 
@@ -198,6 +200,7 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
           try {
             stmtRecordError.run({
               standing_key: state.standingKey,
+              thread_id: state.threadId,
               error: state.lastError.slice(0, 500),
               now: Date.now(),
             });
@@ -207,7 +210,14 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
         }
         updatePluginStatus();
       },
-      outbox: store.outbox,
+      outbox: {
+        ...store.outbox,
+        // A stopped child may flush stdout after a detach or rebind.
+        hold: (binding, payload) =>
+          stmtGet.get(binding.standingKey)?.thread_id === binding.threadId
+            ? store.outbox.hold(binding, payload)
+            : 0,
+      },
       log: {
         info: (m) => bb.log.info(m),
         warn: (m) => bb.log.warn(m),
@@ -301,7 +311,7 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
       });
     }
 
-    const refusal = refuseAttach(standingKey, places.find((p) => p.standingKey === standingKey));
+    const refusal = refuseAttach(standingKey, places.find((p) => p.standingKey === standingKey), opts.threadId);
     if (refusal) throw refused(refusal);
 
     const parsed = parseStandingKey(standingKey);
@@ -385,6 +395,7 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
         continue;
       }
 
+      if (isBound(place.standingKey) || store.detachedKeys().has(place.standingKey)) continue;
       stmtUpsert.run({
         standing_key: place.standingKey,
         thread_id: threadId,
@@ -409,7 +420,7 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
   bb.events.on("thread.archived", ({ thread }) => {
     const existing = stmtByThread.all(thread.id);
     if (existing.length === 0) return;
-    for (const row of existing) forgetGone(row.standing_key);
+    for (const row of existing) forgetGone(row.standing_key, row.thread_id);
     updatePluginStatus();
     bb.log.info(`auto-detached ${existing.length} Verstak standing(s) for archived thread ${thread.id}`);
   });
@@ -417,7 +428,7 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
   bb.events.on("thread.deleted", ({ thread }) => {
     const existing = stmtByThread.all(thread.id);
     if (existing.length === 0) return;
-    for (const row of existing) forgetGone(row.standing_key);
+    for (const row of existing) forgetGone(row.standing_key, row.thread_id);
     updatePluginStatus();
     bb.log.info(`auto-detached ${existing.length} Verstak standing(s) for deleted thread ${thread.id}`);
   });

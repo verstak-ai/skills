@@ -20,9 +20,15 @@ const LAUNCH_NAME = /\.run-[0-9a-f]{12}$/u;
  * A bridge newer than 4.16.0 says so (`orchestra` in status); an older one says nothing, and
  * then the launch's seat name tells — as it does for a seat status does not list.
  */
-export function refuseAttach(standingKey: string, place: BridgePlace | undefined): Refusal | null {
+export function refuseAttach(standingKey: string, place: BridgePlace | undefined, targetThread?: string): Refusal | null {
   const name = place?.name ?? parseStandingKey(standingKey)?.name ?? "";
   const launch = place?.orchestra ?? LAUNCH_NAME.test(name);
+  if (place?.satellite)
+    return { code: "satellite", message: "This seat belongs to a subagent.", hint: "Attach the parent seat." };
+  if (place && hearsItself(place))
+    return { code: "hears_itself", message: "This harness receives its own frames.", hint: "End your turn normally." };
+  if (targetThread && place?.bbThread && place.bbThread !== targetThread)
+    return { code: "other_thread", message: "This seat belongs to another BB thread.", hint: "Attach from the thread that took the seat." };
   if (!launch) return null;
   return {
     code: "orchestra_run",

@@ -40,20 +40,20 @@ export interface WatcherConfig {
 export interface WakeOutbox {
   hold(binding: WatchBinding, payload: string): number;
   release(id: number): void;
-  pending(standingKey: string): Array<{ id: number; payload: string }>;
+  pending(standingKey: string, threadId: string): Array<{ id: number; payload: string }>;
 }
 
 export function memoryOutbox(): WakeOutbox {
-  const held = new Map<number, { key: string; payload: string }>();
+  const held = new Map<number, { key: string; thread: string; payload: string }>();
   let next = 1;
   return {
     hold: (b, payload) => {
-      held.set(next, { key: b.standingKey, payload });
+      held.set(next, { key: b.standingKey, thread: b.threadId, payload });
       return next++;
     },
     release: (id) => void held.delete(id),
-    pending: (key) =>
-      [...held].filter(([, h]) => h.key === key).map(([id, h]) => ({ id, payload: h.payload })),
+    pending: (key, thread) =>
+      [...held].filter(([, h]) => h.key === key && h.thread === thread).map(([id, h]) => ({ id, payload: h.payload })),
   };
 }
 

@@ -8,7 +8,7 @@ description: "Keep Verstak bridge standings alive and wake BB threads on incomin
 When working inside **BB** with Verstak (`verstak_stand` / `verstak_case` / `verstak_channel`):
 
 1. **Never run `node ~/.verstak-bridge/verstak-bridge.mjs watchdog-exit ...` (or any watchdog) inside a shell/tool command** — in BB, an unfinished background command keeps the thread `running` and queues the human's messages and automations behind it. This plugin is the watchdog, outside your turn.
-2. **After calling `verstak_stand`**, attach your standing to this BB thread:
+2. **After calling `verstak_stand`**, skip attachment in OpenCode and pi, which listen themselves, and for orchestrator launches. Otherwise attach your standing to this BB thread:
    - native tool: `verstak_bb_watch({ action: "attach", standing_key: "<key>" })` (omit the key to auto-detect), or
    - CLI: `bb verstak attach <standing-key>` (or `bb verstak attach` to auto-detect from `verstak-bridge status --json`).
    - Without a key the plugin takes this thread's own seat. If it cannot tell which one is yours, the refusal prints ready `bb verstak attach <key>` commands: run the one whose seat `verstak_stand` named in this session, never another's.

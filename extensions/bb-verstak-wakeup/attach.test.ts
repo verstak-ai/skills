@@ -142,3 +142,16 @@ test("auto-attach leaves alone what a hand detached, an orchestrator launch, a l
     [["free", "thr_free"]],
   );
 });
+
+test("an explicit key cannot attach a self-listening harness or a satellite", () => {
+  for (const harness of ["opencode-verstak", "pi-verstak"]) {
+    assert.equal(refused(place("a", { harness })), "hears_itself");
+  }
+  assert.equal(refused(place("a", { satellite: true })), "satellite");
+});
+
+test("an explicit key cannot transfer a live seat from another BB thread", () => {
+  const seat = place("a", { bbThread: "thr_a" });
+  assert.equal(refuseAttach(seat.standingKey, seat, "thr_b")?.code, "other_thread");
+  assert.equal(refuseAttach(seat.standingKey, seat, "thr_a"), null);
+});

@@ -15,6 +15,7 @@ export const STORE_MIGRATIONS: readonly string[] = [
   `CREATE TABLE IF NOT EXISTS pending_wakes (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     standing_key TEXT NOT NULL,
+    thread_id TEXT NOT NULL,
     payload TEXT NOT NULL,
     created_at_ms INTEGER NOT NULL
   )`,
@@ -38,10 +39,10 @@ export interface WakeStore {
 
 export function wakeStore(db: SqlDb): WakeStore {
   const hold = db.prepare(
-    `INSERT INTO pending_wakes (standing_key, payload, created_at_ms) VALUES (?, ?, ?)`,
+    `INSERT INTO pending_wakes (standing_key, thread_id, payload, created_at_ms) VALUES (?, ?, ?, ?)`,
   );
   const release = db.prepare(`DELETE FROM pending_wakes WHERE id = ?`);
-  const pending = db.prepare(`SELECT id, payload FROM pending_wakes WHERE standing_key = ? ORDER BY id`);
+  const pending = db.prepare(`SELECT id, payload FROM pending_wakes WHERE standing_key = ? AND thread_id = ? ORDER BY id`);
   const dropPending = db.prepare(`DELETE FROM pending_wakes WHERE standing_key = ?`);
   const detach = db.prepare(
     `INSERT INTO detached (standing_key, detached_at_ms) VALUES (?, ?)
@@ -51,10 +52,10 @@ export function wakeStore(db: SqlDb): WakeStore {
   const detached = db.prepare(`SELECT standing_key FROM detached`);
   return {
     outbox: {
-      hold: (b, payload) => Number(hold.run(b.standingKey, payload, Date.now()).lastInsertRowid),
+      hold: (b, payload) => Number(hold.run(b.standingKey, b.threadId, payload, Date.now()).lastInsertRowid),
       release: (id) => void release.run(id),
-      pending: (key) =>
-        (pending.all(key) as Array<{ id: number | bigint; payload: string }>).map((r) => ({
+      pending: (key, thread) =>
+        (pending.all(key, thread) as Array<{ id: number | bigint; payload: string }>).map((r) => ({
           id: Number(r.id),
           payload: r.payload,
         })),

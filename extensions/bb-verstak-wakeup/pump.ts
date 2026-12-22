@@ -46,7 +46,7 @@ export class DeliveryPump {
     while (!signal.aborted) {
       this.kicked = false;
       let refused = 0;
-      for (const held of outbox.pending(binding.standingKey)) {
+      for (const held of outbox.pending(binding.standingKey, binding.threadId)) {
         if (signal.aborted) return;
         try {
           await onWake(binding, held.payload);
