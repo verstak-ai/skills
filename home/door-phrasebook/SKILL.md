@@ -22,6 +22,7 @@ Dividing signs: `verstak`, Step 3 (the two channel pairs carry theirs below). He
 | **entry** ↔ **integrity** | entry reads what's recorded about a place; integrity walks what a change touches: "what breaks", "who should I warn" |
 | **design** ↔ **code-work** | "just do it, we've decided" → code-work |
 | hearing ↔ addressing (**collaborate**) | hearing — arrived, silence, no author: "you can't hear me", "writes have no author". addressing — to whom, what (`Exchange`): "ask the other one", "who owns this" |
+| **foreman** ↔ **architect** | "plan the waves", "who takes each part?" → Chief of Staff. "Can these parts share a contract?" → system architect. |
 | **lead** ↔ **architect** | lead: "this case", "close it", "hand over the lead". architect: "the system", "across holons", "the contract" |
 | **autonomous** ↔ **foreman** | foreman: "spread this across the agents", "who's stuck". autonomous: "work on your own", "take it to merge" |
 | **establish-mcp** ↔ **collaborate** | establish-mcp, connecting and maintaining the bridge: "I don't see the tools", "oauth", "update the bridge". collaborate, the seat and the channel's hearing: "you can't hear me", "the frame didn't arrive". "Writes have no author" — collaborate first; still authorless after standing again → establish-mcp |
@@ -118,7 +119,7 @@ Still unresolved → ask the user in one line, naming both readings and what you
 
 ## foreman — "spread this across the agents"
 
-**Gets:** one dispatcher that hands out work, notices who's stuck, brings up only what needs their word. "take the post" · "who's stuck?" · "task the agents by the graph, not by text" · "accept the work" · "plan the transformation in waves"
+**Gets:** the Chief of Staff, who hands out work, notices who's stuck, and brings up only what needs the user’s word. "assign this area to a deputy chief of staff" → **foreman**, `Deputies`. "take the post" · "who's stuck?" · "task the agents by the graph, not by text" · "accept the work" · "plan the transformation in waves"
 **Elsewhere:** one assignment on the user's word → assistant; a handoff between agents → collaborate · "just do this small thing" → code-work · "an agenda" → assembly. Launched without the user's word → ask whether you coordinate.
 
 ## assistant — "how are things"

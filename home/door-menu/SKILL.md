@@ -37,6 +37,8 @@ At most two reads: `verstak_orient(realm=<graph>, focus=<focus holon>)` and, if 
 | live transformations long unmoved | a stalled direction looks like a moving one |
 | recent changes by another session | someone is near; prevent the collision |
 
+When several agents are waiting, distinguish what they need. Work needs dividing → "have the Chief of Staff coordinate these agents" (**foreman**). Two units disagree about a shared contract → "have the system architect review the contract" (**architect**). Offer the relevant phrase only. A pointer appoints nobody.
+
 ## Only now — the question
 
 Ask **from what you saw**: "I see this — where are we going?", not "how can I help?". Up to fifteen lines:

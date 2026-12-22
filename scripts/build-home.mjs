@@ -145,7 +145,7 @@ const SKILLS = {
   },
   foreman: {
     description:
-      "The tier between the user and their agents, on the user's appointment: the user's word into cases, decisions into the graph, work split across units and accepted back, stalled and empty posts found, escalations filtered and choices put to the user. Triggers: 'take the post', 'split this across the agents', 'run a crew', 'who's stuck', 'who else should we bring up', 'task the agents', 'accept the work', 'plan in waves'. Needs the verstak_* tools.",
+      "Chief of Staff and assignment of cases to a Deputy Chief of Staff, on the user's appointment: the user's word into cases, decisions into the graph, work split across units and accepted back, stalled and empty posts found, escalations filtered and choices put to the user. Triggers: 'take the post', 'split this across the agents', 'run a crew', 'who's stuck', 'who else should we bring up', 'task the agents', 'accept the work', 'plan in waves'. Needs the verstak_* tools.",
   },
   help: {
     description:

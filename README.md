@@ -25,7 +25,7 @@ The door selects methods for reading, writing, designing and weaving through the
 | `entry` | Orient, search and deepen in a realm. |
 | `establish-mcp` | Reach the graph through the shipped stdio-to-HTTP OAuth bridge. |
 | `feedback` | Record reproducible experience about the method and tools. |
-| `foreman` | Coordinate a crew of doers: waves, tasking, acceptance control. |
+| `foreman` | Chief of Staff. Plan waves, assign cases to deputies and check execution. |
 | `forgetting` | Take a word of rejection or a sign of the outdated and let each part go by its kind. |
 | `help` | The person asks how to do something with Verstak, or says it doesn't work: help on the spot and teach the way. |
 | `inquiry` | Anchor, resolve, park or close an open question. |
