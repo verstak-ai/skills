@@ -1,6 +1,6 @@
 // Codex's handshake before the sign-in (graph @nks/nks-dev, node #14518): the plugin marks the
 // bridge a required server, and a required server whose handshake fails ends the whole session.
-// The core answers in the server's place (bridge/earlyanswer.ts) and carries its own suite at the
+// The core answers in the server's place (bridge/handshakeanswer.ts) and carries its own suite at the
 // pinned commit; this one proves our build does it under our names and words, and that any other
 // client keeps the refusal. VERSTAK_BRIDGE_PATH points the probe at another copy.
 import assert from "node:assert/strict";
@@ -13,10 +13,12 @@ import { createInterface } from "node:readline";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 
-import { BUILT_BRIDGE } from "./built.mjs";
+import { BUILT_BRIDGE, REPO } from "./built.mjs";
 import { startFakeServer } from "./fake-server.mjs";
 
 const BRIDGE = process.env.VERSTAK_BRIDGE_PATH || BUILT_BRIDGE;
+// The committed release build: the daemon an updated plugin finds already running.
+const RELEASE = join(REPO, "skills", "verstak", "scripts", "verstak-bridge.mjs");
 const NET_GUARD = `--import=${pathToFileURL(join(import.meta.dirname, "no-network.mjs")).href}`;
 const LIST_CHANGED = "notifications/tools/list_changed";
 const CODEX = "codex-mcp-client";
@@ -31,10 +33,10 @@ async function waitFor(what, fn, ms = 10_000) {
   }
 }
 
-function startBridge(url, home, extra) {
+function startBridge(url, home, extra, path = BRIDGE) {
   const env = { ...process.env };
   for (const k of Object.keys(env)) if (k.startsWith("VERSTAK_")) delete env[k];
-  const proc = spawn(process.execPath, [BRIDGE, url, "--no-browser", "--auth-dir", home], {
+  const proc = spawn(process.execPath, [path, url, "--no-browser", "--auth-dir", home], {
     env: {
       ...env,
       HOME: home,
@@ -81,13 +83,17 @@ function startBridge(url, home, extra) {
   };
 }
 
-async function withBridge(url, extra, fn) {
+async function withBridge(url, extra, fn, firstPath) {
   const home = mkdtempSync(join(tmpdir(), "verstak-codex-hs-"));
-  const b = startBridge(url, home, extra);
+  const bridges = [];
+  const open = (path) => {
+    bridges.push(startBridge(url, home, extra, path));
+    return bridges.at(-1);
+  };
   try {
-    await fn(b);
+    await fn(open(firstPath), open);
   } finally {
-    await b.stop();
+    await Promise.all(bridges.map((b) => b.stop()));
     rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 }
@@ -129,6 +135,27 @@ for (const [mode, extra] of [
       await fake.stop();
     }
   });
+
+test("a daemon of the committed release already running: Codex with no login still shakes hands", async () => {
+  const fake = await startFakeServer();
+  const extra = { VERSTAK_BRIDGE_DAEMON: "1", VERSTAK_BRIDGE_DAEMON_IDLE_MS: "300" };
+  try {
+    await withBridge(
+      fake.mcpUrl,
+      extra,
+      async (holder, open) => {
+        const refused = await holder.initialize("claude-code");
+        assert.ok(linkIn(refused.error), "the release's daemon is up");
+        const b = open(BRIDGE);
+        await shakesHands(b);
+        assert.ok(linkIn((await b.call()).error), "the call must carry the sign-in link");
+      },
+      RELEASE,
+    );
+  } finally {
+    await fake.stop();
+  }
+});
 
 test("Codex with the server unreachable shakes hands, and the call says so", async () => {
   const hole = createServer();

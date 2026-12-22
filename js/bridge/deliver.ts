@@ -28,7 +28,7 @@ import { deafRefusal } from "./deaf.ts";
 // always, answer-lost ones only when they are reads (graph @nks/nks-dev, node #4664) — a
 // write has no version fence and would land twice.
 import { NET_BACKOFF_MS } from "./downwindow.ts";
-import { type Emit, noteLiveList, savedAnswer, withinLimit } from "./earlyanswer.ts";
+import { noteLiveList, savedAnswer, withinLimit } from "./earlyanswer.ts";
 import {
   AuthPending,
   DownError,
@@ -41,6 +41,7 @@ import {
 import { evictedRefusal } from "./evicted.ts";
 import { forHarness, structuredOf } from "./fields.ts";
 import { notPast, ReturnLater } from "./gatestay.ts";
+import { type Emit } from "./handshakeanswer.ts";
 import { liveHearing, rawSeatRefusal, seatRealm } from "./hearing.ts";
 import { localHints, takeHints } from "./hints.ts";
 import { wakeTakesHints } from "./hintsink.ts";

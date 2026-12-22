@@ -1,6 +1,6 @@
 // The bridge's own tools/list over a live session, compared with what the harness was served
 // (toolsync.ts): after a transparent re-open, and after a call that went through while the
-// harness still holds the built-in sign-in list (earlyanswer.ts).
+// harness still holds the built-in sign-in list (handshakeanswer.ts).
 import { ID_PREFIX } from "../delivery/index.ts";
 import { scoped } from "../shared/scope.ts";
 import { annotateToolList } from "./moment.ts";

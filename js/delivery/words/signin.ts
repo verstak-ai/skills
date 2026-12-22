@@ -1,4 +1,4 @@
-// Words of the built-in tool (bridge/earlyanswer.ts): Codex sees it in place of the server's
+// Words of the built-in tool (bridge/handshakeanswer.ts): Codex sees it in place of the server's
 // list when that list could not be had — sign-in, network, a server refusal — and none is saved.
 import type { Lang } from "../lang.ts";
 
