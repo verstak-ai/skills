@@ -1,5 +1,13 @@
 # Changelog
 
+## [4.17.1](https://github.com/verstak-ai/skills/compare/v4.17.0...v4.17.1) (2026-12-22)
+
+
+### Bug Fixes
+
+* **bb:** the BB plugin is named verstak, installs from GitHub with one command and holds frames while a thread is busy ([#502](https://github.com/verstak-ai/skills/issues/502)) ([c15b772](https://github.com/verstak-ai/skills/commit/c15b772ce20760c0503f33475328bdd624fe50b5))
+* **bb:** two seats of one thread wake it once, and one refused frame no longer splits the later ones ([#505](https://github.com/verstak-ai/skills/issues/505)) ([9c24a30](https://github.com/verstak-ai/skills/commit/9c24a3051284f62fd0943922f99113b7dde5b4be))
+
 ## [4.17.0](https://github.com/verstak-ai/skills/compare/v4.16.0...v4.17.0) (2026-12-22)
 
 
