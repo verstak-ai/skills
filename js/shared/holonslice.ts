@@ -10,7 +10,7 @@ import { scoped } from "./scope.ts";
 import { withBodies } from "./slicebodies.ts";
 
 const LIMIT = 50;
-const NODE_ROW = /^\s+\S.* \(#\d+, /;
+const NODE_ROW = /^\s+(?!↳)\S.* \(#\d+, /;
 // Inactive modes: refuted (Bd), past/construct/lost (At/Vk/Ns), deprecated/released (Vi/Vs).
 const INACTIVE =
   /\b(?:Bd\/[A-Z][a-z]\/[A-Z][a-z]|[A-Z][a-z]\/(?:At|Vk|Ns)\/[A-Z][a-z]|[A-Z][a-z]\/[A-Z][a-z]\/(?:Vi|Vs))\b/;
@@ -76,7 +76,11 @@ export async function holonSlice(
     ]);
     if (!rules && !checks) return null;
     // No marked rule while principles stand there: said aloud, never replaced by all of them.
-    const unmarked = rules && !rules.rows.length ? await activeRows(call, principles) : undefined;
+    // A thrown read is a refused one here: it must not take the acceptance already read with it.
+    const unmarked =
+      rules && !rules.rows.length
+        ? await activeRows(call, principles).catch(() => null)
+        : undefined;
     const W = words(HOLON_SLICE);
     let bodiesRead = unmarked !== null;
     const whole = async (rows: string[]) => {

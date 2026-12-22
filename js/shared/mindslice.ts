@@ -17,7 +17,7 @@ export type MindCall = (
 
 const LIMIT = 100;
 /** Any node row of the server's page, a rule or not: the page is full by these, not by parsed rules. */
-const NODE_ROW = /^\s+\S.* \(#\d+, /;
+const NODE_ROW = /^\s+(?!↳)\S.* \(#\d+, /;
 const SLICE_ARGS = {
   q: "",
   attrs_filter: "slice:agents,ways",

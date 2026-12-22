@@ -9,7 +9,12 @@ const page = (rows) => ({ text: ["Found:", ...rows].join("\n") });
 const served = (marked) => async (_name, a) => {
   if (a.node_id) return { text: "⟦\nBody\n⟧" };
   if (a.given_as !== "grundsatz") return page([]);
-  const rule = marked ? ["  📏 Working rule (#51, phenomenon, Pt/Va/Ad, v1)"] : [];
+  const rule = marked
+    ? [
+        "  📏 Working rule (#51, phenomenon, Pt/Va/Ad, v1) · arrows 1→ 1← — text",
+        "     ↳ upadhi ← 🔧 Code change (#53, kriya) — applies the rule",
+      ]
+    : [];
   if (a.attrs_filter === "slice:agents") return page(rule);
   return page([...rule, "  📐 ADR (#52, phenomenon, Pt/Va/Ad, v1)"]);
 };
@@ -17,7 +22,7 @@ const served = (marked) => async (_name, a) => {
 test("the repository slice gives marked rules only", async () => {
   const block = await holonSlice(served(true), { realm: "@acme/a", holon: "5" });
   assert.match(block, /Working rule \(#51\)/);
-  assert.doesNotMatch(block, /ADR|no marked rules/);
+  assert.doesNotMatch(block, /ADR|no marked rules|Code change/);
 });
 
 test("a holon whose principles are all unmarked says so", async () => {
