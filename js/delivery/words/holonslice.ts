@@ -16,7 +16,7 @@ export const HOLON_SLICE: Readonly<Record<Lang, HolonSliceWords>> = {
     rules: (realm, holon, n) =>
       `${EN_MARK} holon rules (${realm}, #${holon}; ${n}). Keep them on par with this repository's AGENTS.md and above graph standards and personal mind rules.`,
     unmarked: (realm, holon) =>
-      `${EN_MARK} no marked rules in the holon (${realm}, #${holon}). It holds principles, but none carries attrs.slice="agents". The holon’s steward marks the rules meant for agents.`,
+      `${EN_MARK} no marked rules in the holon (${realm}, #${holon}). It holds principles, but no active one carries attrs.slice="agents". If some of them are working rules for agents, the holon’s steward marks those.`,
     checks: (realm, holon, n) =>
       `${EN_MARK} holon acceptance — slice:reality kriyas (${realm}, #${holon}; ${n}). Shared inputs can bring in a neighbour’s checks. Confirm the actor is this holon’s steward before using a check, then run it on its carrier.`,
     foot: (realm, holon, cut, narrow = false) =>

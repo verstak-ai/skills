@@ -35,7 +35,7 @@ Only checked lines go in (no command or path you haven't seen work); where the r
 ## Persistence
 State lives in the **repository** or the **graph** (`<graph from the binding: .verstak.yaml or the bridge's registry>`) — the harness's local memory is not used.
 - **Repository**: code, tests, configs, commands and the code map (this file).
-- **Graph**: architectural decisions, their grounds ("why so"), open questions, the map of transformations, this repository's own rules (`grundsatz` in holon `#<holon>`) and the ways of checking reality (`slice:reality` of holon `#<holon>`). Don't retell the graph in code or docs — reference its nodes, unless the repository is public and its readers can't see the graph.
+- **Graph**: architectural decisions, their grounds ("why so"), open questions, the map of transformations, this repository's own rules (`grundsatz` marked `slice:agents` in holon `#<holon>`) and the ways of checking reality (`slice:reality` of holon `#<holon>`). Don't retell the graph in code or docs — reference its nodes, unless the repository is public and its readers can't see the graph.
 - **Whose fact is it?** — a command or a checked fact about the code goes here; a rule of the project goes to its holon, on the project owner's authority; decisions and knowledge that outlive a refactor go to the project's graph; a one-off move of the work goes as lines in a case (`verstak_case`). Nothing of the user's own goes here — where it lives is the `verstak` door's call.
 
 ## Session lifecycle
