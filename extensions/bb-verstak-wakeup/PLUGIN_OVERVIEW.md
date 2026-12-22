@@ -1,15 +1,7 @@
-Deliver live Verstak bridge frames directly into BB agent threads without blocking agent turns or running background shell watchers.
+# Verstak Wakeup
 
-## What you get
+The plugin queues addressed Verstak frames in a BB thread. Its watcher runs in the BB server, so the agent can finish a turn and accept new input. A retry can repeat a frame.
 
-- **Zero-lock live wakeups** inside the BB server: incoming Verstak case cards, channel mentions, and heartbeats wake the attached BB thread immediately without occupying `run_command` or locking the turn.
-- **CLI commands** (`bb verstak attach`, `bb verstak detach`, `bb verstak list`, `bb verstak places`) to attach/detach any BB thread to an Verstak standing (`realm`, `karta`, `standing_key`).
-- **Native delivery** through the BB Plugin SDK, keeping standings alive cleanly across idle turns.
+After `verstak_stand`, use `bb verstak attach` for a seat that needs the plugin. OpenCode, pi and orchestrator launches already have a listener. Never run a watchdog command inside a BB turn.
 
-## How it works
-
-The plugin watches the local `verstak-bridge` spool/watchdog stream on the host machine and dispatches arriving Verstak frames straight to the attached BB thread. Nothing leaves the machine beyond the existing local `verstak-bridge` connection.
-
-## For agents
-
-Use the bundled skill (`skills/`) or call `bb verstak attach` after taking standing via `verstak_stand` — never run `verstak-bridge.mjs watchdog-exit` inside a tool shell call.
+Inspect bindings with `bb verstak list` and available seats with `bb verstak places`. Use `bb verstak detach <key>` to remove a binding and discard its queued frames.

@@ -15,7 +15,7 @@ export const HOLON_SLICE: Readonly<Record<Lang, HolonSliceWords>> = {
     rules: (realm, holon, n) =>
       `${EN_MARK} holon rules (${realm}, #${holon}; ${n}). Keep them on par with this repository's AGENTS.md and above graph standards and personal mind rules.`,
     checks: (realm, holon, n) =>
-      `${EN_MARK} holon acceptance — slice:reality kriyas (${realm}, #${holon}; ${n}). Accept a behaviour claim by running such a kriya on its carrier, not by rereading.`,
+      `${EN_MARK} holon acceptance — slice:reality kriyas (${realm}, #${holon}; ${n}). Shared inputs can bring in a neighbour’s checks. Confirm the actor is this holon’s steward before using a check, then run it on its carrier.`,
     foot: (realm, holon, cut, narrow = false) =>
       (narrow
         ? `A body — verstak_oracle(realm="${realm}", what="node #N of holon #${holon}: full text", why="apply the holon's rule or acceptance", provenance="holon slice at entry").`
