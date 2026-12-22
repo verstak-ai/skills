@@ -3,7 +3,7 @@
 import { fileURLToPath } from "node:url";
 
 import { LISTEN } from "../delivery/index.ts";
-import { NOTIFIED_CLIENTS, PI_CLIENT } from "../shared/clients.ts";
+import { isCodexClient, NOTIFIED_CLIENTS, PI_CLIENT } from "../shared/clients.ts";
 import { lang, words } from "../shared/lang.ts";
 import { defaultAuthDir } from "../shared/standings.ts";
 import { bbThread } from "./bbrun.ts";
@@ -68,7 +68,7 @@ function listenLine(key: string): string {
   // No bb CLI to wake with: the BB plugin does. The command would lock the thread (#14391).
   if (bbThread()) return W.bbPlugin(key);
   if (client === "claude-code") return W.claude(monitor, exit);
-  if (/codex/i.test(client)) return W.codexLine(codex, exit);
+  if (isCodexClient(client)) return W.codexLine(codex, exit);
   if (/antigravity|\bagy\b/i.test(client)) return W.agyLine(agy);
   return W.any(monitor, exit, codex, agy);
 }

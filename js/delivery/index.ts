@@ -191,6 +191,7 @@ export { SAT_PROBE, type SatProbeWords } from "./words/satprobe.ts";
 export { SECRETARY_WORDS, type SecretaryToolWords } from "./words/secretary.ts";
 export { type Kin, SEPARATE, type SeparateWords } from "./words/separate.ts";
 export { SESSION_CHANGE } from "./words/sessionchange.ts";
+export { SIGN_IN_TOOL, type SignInToolWords } from "./words/signin.ts";
 export { SKILL_CATCHUP, type SkillCatchupWords } from "./words/skillcatchup.ts";
 export { SPAWNED_FOR, type SpawnedForWords } from "./words/spawned-for.ts";
 export { STALE, type StaleWords } from "./words/stalebatch.ts";

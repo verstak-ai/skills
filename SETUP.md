@@ -159,10 +159,11 @@ stdio MCP servers — Claude Code, Claude Desktop, Codex, OpenCode, pi, Cursor.
 The plugin (step 1) carries an MCP entry in its manifest: **the bridge from the delivery
 itself**, a stdio process `node …/skills/verstak/scripts/verstak-bridge.mjs`. `codex mcp
 list` shows `verstak`, `command node`, `Auth: Unsupported` — normal: the bridge holds its
-own grant in `~/.verstak-bridge/`; skip `codex mcp login`. The first `verstak_*` call
-without a grant answers with the sign-in address (the bridge also prints it and tries to
-open a browser); after sign-in the next call goes through. Nothing to copy or register; a
-plugin update brings the new bridge.
+own grant in `~/.verstak-bridge/`; skip `codex mcp login`. Without a grant the session
+still opens, on a new machine with the single tool `verstak_me`: its call answers with the
+sign-in address (the bridge also prints it and tries to open a browser). After sign-in the
+next call goes through and the other `verstak_*` tools follow; if they don't appear, open a
+new Codex session. Nothing to copy or register; a plugin update brings the new bridge.
 
 **Lifecycle hooks.** Codex gets the start word, push and merge words, the memory guard and the refusal of the blocking question tool from the bridge's daemon, by the folder's `.verstak.yaml`, once the hooks are installed into `$CODEX_HOME/hooks.json` (machine-local, never in the repository; entries of others kept):
 

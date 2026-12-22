@@ -30,7 +30,6 @@ import { fullBridgeSigint, installCrashWords, startEngine } from "./engine.ts";
 import { NOT_SENT, UNKNOWN } from "./errors.ts";
 import { markFallback } from "./fallback.ts";
 import { currentPatSha, refreshFilePat } from "./hot-config.ts";
-import { harnessLine } from "./linelimit.ts";
 import { lostPlaces, placeWord, realmListAsk, resumeCall, seeSession } from "./lostplaces.ts";
 import { type Raise, raiseDaemon, SELF } from "./raise.ts";
 import { type BridgeSession, openSession } from "./session.ts";
@@ -38,6 +37,7 @@ import { sleep } from "./store.ts";
 import { debug, flushStdout, log, writeTo } from "./streams.ts";
 import { ackWatchdog } from "./thin-ack.ts";
 import { thinGate } from "./thin-gate.ts";
+import { thinHandshake } from "./thin-handshake.ts";
 import { type JsonRpcMessage } from "./types.ts";
 import { syntheticError } from "./verdict.ts";
 
@@ -103,10 +103,8 @@ export function thinMain(argv: string[]): void {
     ackTimeout = true;
     link.destroy();
   });
-  const writeHarness = (m: JsonRpcMessage) => {
-    const line = harnessLine(m, log); // the harness's line limit (linelimit.ts)
-    if (line) writeTo(process.stdout, line);
-  };
+  const handshake = thinHandshake((m) => dispatch(m));
+  const writeHarness = handshake.write;
 
   const toHarness = (msg: JsonRpcMessage) => {
     if (msg.method === undefined && msg.id !== undefined && msg.id !== null) {
@@ -195,7 +193,7 @@ export function thinMain(argv: string[]): void {
   const verdictAll = (why: string, acks: boolean, resend = false): JsonRpcMessage[] => {
     const again: JsonRpcMessage[] = [];
     for (const [k, f] of flights) {
-      if (resend && acks && !f.acked) {
+      if (resend && ((acks && !f.acked) || handshake.repeats(f.msg))) {
         // Cancelled by the harness before it went: neither resend nor answer.
         if (cancelled.delete(k)) flights.delete(k);
         else again.push(f.msg);
@@ -249,7 +247,10 @@ export function thinMain(argv: string[]): void {
       closeGate(key(id));
       send({ ...initCopy, id });
       if (initializedSeen) send({ jsonrpc: "2.0", method: "notifications/initialized" });
-    } else send(queue.splice(queue.indexOf(own), 1)[0]);
+    } else {
+      send(queue.splice(queue.indexOf(own), 1)[0]);
+      if (initializedSeen) handshake.initializedAgain(own, queue).forEach(send);
+    }
     // Beside seats in other graphs come back with the held one (its return registers them,
     // #7602); judged at the return's answer — not back by then is lost, loudly.
     const held = heldKey ? { key: heldKey, realm: live.get(heldKey) ?? "" } : null;
@@ -431,6 +432,7 @@ export function thinMain(argv: string[]): void {
       log(`unparseable line from harness: ${trimmed.slice(0, 120)}`);
       return;
     }
+    handshake.asked(msg);
     if (msg.method === "initialize") initCopy = msg;
     if (msg.method === "notifications/initialized") initializedSeen = true;
     // Cancel of a call not yet sent (waiting for reattach or the gate) or sent unacked

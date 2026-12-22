@@ -146,6 +146,8 @@ test("the Claude Code plugin record names the bridge through the exact ${CLAUDE_
   );
 });
 
+// Required makes a spawned thread wait for the bridge; it is safe only because the bridge answers
+// Codex's handshake before the sign-in (codex-handshake.test.mjs; graph @nks/nks-dev, node #14518).
 test("Codex requires the bridge before a spawned agent can start", () => {
   const { verstak } = readJson(join(ROOT, ".codex-plugin", "plugin.json")).mcpServers;
   assert.equal(verstak.required, true);
