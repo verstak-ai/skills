@@ -1,5 +1,19 @@
 # Changelog
 
+## [4.17.0](https://github.com/verstak-ai/skills/compare/v4.16.0...v4.17.0) (2026-12-22)
+
+
+### Features
+
+* keep a repository's rules and reality checks in its holon, not in AGENTS.md ([#497](https://github.com/verstak-ai/skills/issues/497)) ([792bd9d](https://github.com/verstak-ai/skills/commit/792bd9d72b0b0d0fce977fe012e50a0857a9d2e5)), closes [#6753](https://github.com/verstak-ai/skills/issues/6753)
+* queue BB wakeups without blocking agy and sync the bridge core ([#500](https://github.com/verstak-ai/skills/issues/500)) ([ef7d93a](https://github.com/verstak-ai/skills/commit/ef7d93a6a4fb5dbd97a5f200e4bb54a838fc4d19))
+
+
+### Bug Fixes
+
+* guard repeated BB frames and check repository ownership before acceptance ([#501](https://github.com/verstak-ai/skills/issues/501)) ([b1bac7e](https://github.com/verstak-ai/skills/commit/b1bac7eb185049fa3092f04486c1e35d3f8c90a1))
+* route Chief of Staff and architect requests through the available tools ([#499](https://github.com/verstak-ai/skills/issues/499)) ([6429876](https://github.com/verstak-ai/skills/commit/64298760e6448df2ea311e0feb66713141acbd0e))
+
 ## [4.16.0](https://github.com/verstak-ai/skills/compare/v4.15.1...v4.16.0) (2026-12-12)
 
 
