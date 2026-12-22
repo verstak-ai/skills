@@ -27,7 +27,7 @@ import { BUILT_BRIDGE, BUILT_ONBOARD_HOOK, BUILT_RITUALS_HOOK, REPO } from "./bu
 
 const BRIDGE = process.env.VERSTAK_BRIDGE_PATH || BUILT_BRIDGE;
 
-test("single-door skill fence (BRIDGE_SKILL === PRODUCT): allows verstak door and slim methods, blocks raw ontology/case methods and door-cases across tools", (t) => {
+test("single-door skill fence (BRIDGE_SKILL === PRODUCT): allows verstak door and slim methods, blocks raw methods and allows door references across tools", (t) => {
   assert.equal(BRIDGE_SKILL, PRODUCT);
   const workspace = mkdtempSync(join(tmpdir(), "verstak-fence-ws-"));
   t.after(() => rmSync(workspace, { recursive: true, force: true }));
@@ -74,6 +74,7 @@ test("single-door skill fence (BRIDGE_SKILL === PRODUCT): allows verstak door an
 
   for (const allowedPath of [
     "/opt/plugin/skills/verstak/SKILL.md",
+    "/opt/plugin/skills/verstak/references/door-cases.md",
     "/opt/plugin/skills/verstak/methods/oracle.md",
     "/opt/plugin/skills/verstak/methods/collab.md",
     "/opt/plugin/skills/verstak/methods/work.md",
@@ -99,7 +100,7 @@ test("single-door skill fence (BRIDGE_SKILL === PRODUCT): allows verstak door an
     "/opt/plugin/skills/verstak/methods/writing.md",
     "/opt/plugin/skills/verstak/methods/collaborate.md",
     "/opt/plugin/skills/verstak/methods/autonomous.md",
-    "/opt/plugin/skills/verstak/references/door-cases.md",
+    "/opt/plugin/skills/another/references/door-cases.md",
   ];
   for (const p of blockedPaths) {
     assert.equal(
@@ -370,12 +371,16 @@ test("dev-oracle modes (collab, command, 1, off) and narrow context-gate recover
 
   // 3. Spawned built bridge under --capabilities oracle,collab narrows tools/list and delegates verstak_oracle:
   const receivedOracle = [];
+  const initHeaders = [];
   const srv = createServer(async (req, res) => {
     const chunks = [];
     for await (const c of req) chunks.push(c);
     const body = JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}");
     if (body.method === "initialize") {
-      assert.equal(req.headers["x-capabilities"], "graph,case,oracle,collab");
+      initHeaders.push({
+        caps: req.headers["x-capabilities"] ?? null,
+        client: body.params?.clientInfo?.name,
+      });
       res.writeHead(200, { "content-type": "application/json", "mcp-session-id": "s-up" });
       res.end(
         JSON.stringify({
@@ -531,4 +536,11 @@ test("dev-oracle modes (collab, command, 1, off) and narrow context-gate recover
   assert.ok(!okOracle.result?.isError);
   assert.equal(receivedOracle.length, 1);
   assert.equal(receivedOracle[0].client_context?.graph, "@nks/nks-dev");
+  assert.equal(initHeaders[0]?.caps, "graph,case,oracle,collab");
+  // The pinned core opens an independent, unfiltered stand-slice session for
+  // mediator context; only the harness session advertises its capabilities.
+  assert.ok(
+    initHeaders.slice(1).every((h) => h.client === "stand-slice" && h.caps === null),
+    `unexpected extra initialize headers: ${JSON.stringify(initHeaders)}`,
+  );
 });

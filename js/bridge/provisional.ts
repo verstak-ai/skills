@@ -42,7 +42,7 @@ export function name(base: string, id: string = randomBytes(6).toString("hex")):
 /** A derived name as stood: a provisional seat's fresh suffix, a launch's own one, an agy
  * session's own one. `pair` — the session's launch pair (spawned_for). */
 export const derivedSeat = (derived: string, auto: boolean, pair?: SpawnedFor): string =>
-  auto ? name(derived) : pair && derived ? launchSeatName(derived, pair) : agySeatName(derived);
+  pair && derived ? launchSeatName(derived, pair) : auto ? name(derived) : agySeatName(derived);
 
 /**
  * Runs of one role over one repo and model derive one host.repo.model (#12942): a dormant run in

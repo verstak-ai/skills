@@ -110,4 +110,8 @@ export interface Config {
   tools: Set<string> | null;
   /** `--capabilities`: downstream capability groups (capabilities.ts, narrow.ts); null — all groups. */
   capabilities: Set<CapabilityGroup> | null;
+  /** True when capabilities were fixed by `--capabilities` or `BRIDGE_CAPABILITIES` (disables hot-reload). */
+  pinnedCapabilities?: boolean;
+  /** True when PAT came from `BRIDGE_TOKEN` in the environment (disables `<authDir>/token` hot-reload). */
+  envPat?: boolean;
 }

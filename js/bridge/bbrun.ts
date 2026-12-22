@@ -6,6 +6,11 @@
 import { envOf, scoped } from "../shared/scope.ts";
 
 export const BB_THREAD_ENV = "BB_THREAD_ID";
+/** The bb CLI of this thread's BB install; the bridge runs it to wake the thread. */
+export const BB_CLI_ENV = "BB_CLI";
+/** Where the thread's BB host answers; a bb child needs it when the bridge runs outside BB's env. */
+export const BB_SERVER_URL_ENV = "BB_SERVER_URL";
+export const BB_HOST_DAEMON_PORT_ENV = "BB_HOST_DAEMON_PORT";
 export const ACP_CLIENT_ENV = "OPENCODE_CLIENT";
 
 /** The bb thread the session runs for; null — not under bb. */

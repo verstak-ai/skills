@@ -19,6 +19,9 @@ export interface LostEntry {
   noted?: boolean;
   /** The child's seat name — its revoke by name before "held" after a reload. */
   name?: string;
+  /** The child's own seat as held — graph, role and name: a revoke after a reload names it, never
+   * the launcher's role (a child may stand on another role, #7505). */
+  seat?: { realm: string; karta: string; name: string } | null;
   /** A leave accepted before the stop, waiting for its turn's end — the end must still come (№1317 [19]). */
   leaving?: string;
   /** When the session stood on the seat (its hold record's stoodAt): the era two markers are judged by (case №954). */
@@ -42,6 +45,7 @@ export const entryOf = (e: LostEntry): LostEntry => ({
         ...(e.capabilities ? { capabilities: e.capabilities } : {}),
         ...(e.noted ? { noted: true } : {}),
         ...(e.name ? { name: e.name } : {}),
+        ...(e.seat ? { seat: e.seat } : {}),
         ...(e.leaving ? { leaving: e.leaving } : {}),
       }
     : {}),

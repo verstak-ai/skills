@@ -11,6 +11,8 @@ import { createHash } from "node:crypto";
 import { ORCHESTRA, type OrchestraWords } from "../delivery/index.ts";
 import { type StopAnswer, stopStanding } from "../shared/api/places.ts";
 import { words } from "../shared/lang.ts";
+import { expectOwnStop, parkOf, unpark } from "./dshpark.ts";
+import { caseLed } from "./orchestra-dsh-cases.ts";
 import { signalRun } from "./orchestra-dsh-reinvite.ts";
 import { isHeadless } from "./orchestra-headless.ts";
 import type { Run } from "./orchestra-runs.ts";
@@ -51,7 +53,7 @@ export function foldTape(realm: string, tape: Signal[], runs: Record<string, Run
     let at: Composition = run;
     // A row without its process recorded (a daemon gone between the tree and the launch) has
     // no tree to prove a seat by: its seats stay claims, none bound, none stopped.
-    if (seat && isHeadless(run.harness) && seat !== run.standing_id) {
+    if (seat && !run.bb && isHeadless(run.harness) && seat !== run.standing_id) {
       run.seat_claims ??= {};
       at = run.seat_claims[seat] ??= {};
     } else {
@@ -108,6 +110,34 @@ async function order(base: string, token: string, r: Run, key: string) {
 }
 
 /**
+ * A sleeping run ordered to stop: the park is the seat's holder and carries the order as a live
+ * bridge does (dshparkstop.ts: accepted, the vest by the seat's token, stopped — the api ends the
+ * seat); without a park (a restarted daemon) the order stands for the api. The row ends, its end
+ * and order kept as our own.
+ */
+async function retireAsleep(r: Run, id: string | null): Promise<string> {
+  const seat = r.standing_id ?? "";
+  r.state = "ended";
+  r.why = "dormant_composition_empty";
+  if (id === null) {
+    // The seat is gone already: nothing of ours to end.
+    r.seat_ended = true;
+    r.own_revoke = "gone";
+    unpark(seat, "its seat is gone");
+    return w().leadRow(r.realm, r.room, r.invite, `${r.why}, seat_gone`);
+  }
+  r.sent = [...(r.sent ?? []), { ...(id ? { order: id } : {}), seat, reason: "composition_empty" }];
+  if (id) {
+    r.order_id = id;
+    r.orders = [...(r.orders ?? []), id];
+  }
+  // The parked seat carries our order as any holder does (dshparkstop.ts): confirmed, the seat
+  // ends by the api's taking of the outcome — no own revoke follows it.
+  if (parkOf(seat)) r.own_revoke = "order_carried";
+  return w().leadRow(r.realm, r.room, r.invite, `${r.why}, stop_ordered`);
+}
+
+/**
  * Extinguish our raised seats with an empty composition — at the platform's idle_due, or never
  * having joined a case within the window from the launch (a failed launch, #9970). `reread(realm)`
  * reads the tape again from the fresh cursor — the re-check before the end (#8203); a failed
@@ -122,14 +152,19 @@ export async function quench(
   now = Date.now(),
 ): Promise<string[]> {
   const said = await markEndedSeats(base, token, runs, gone);
+  // A sleeping dsh run is retired the same way, at the platform's idle_due alone: its process is
+  // gone by design, and nothing else of ours ends it (orchestra-dsh-cases.ts, #5042, #10995 v15).
+  const asleep = (r: Run): boolean =>
+    r.state === "dormant" && caseLed(r) && !!r.idle_due && r.rooms === 0;
   const isDue = (r: Run): boolean =>
-    r.state === "raised" &&
     !r.seat_ended &&
-    !r.exec?.exit &&
-    !r.tree?.exit &&
-    r.rooms === 0 &&
     !!r.standing_id &&
-    (!!r.idle_due || (!r.sat && now - Date.parse(r.at) > RAISE_WINDOW_MS));
+    (asleep(r) ||
+      (r.state === "raised" &&
+        !r.exec?.exit &&
+        !r.tree?.exit &&
+        r.rooms === 0 &&
+        (!!r.idle_due || (!r.sat && now - Date.parse(r.at) > RAISE_WINDOW_MS))));
   for (const [key, r] of Object.entries(runs).filter(([, r]) => isDue(r))) {
     if (gone?.gone) break;
     try {
@@ -140,9 +175,17 @@ export async function quench(
         said.push(w().leadRow(r.realm, r.room, r.invite, "composition_changed"));
         continue;
       }
+      const sleeping = asleep(r);
+      // The parked seat takes our own order as ours, not as a hand's end (dshpark.ts).
+      if (sleeping) expectOwnStop(r.standing_id ?? "");
       const got = await order(base, token, r, key);
       // Never sat within the window: the launch failed (#9970) — said so before the stop's outcome.
-      const why = r.sat ? "" : "no_join, ";
+      const why = r.sat || sleeping ? "" : "no_join, ";
+      // A sleeping run ends on the order laid, or on a seat already gone (410).
+      if (sleeping && ((got.status >= 200 && got.status < 300) || got.status === 410)) {
+        said.push(await retireAsleep(r, got.status === 410 ? null : got.id));
+        continue;
+      }
       if (got.status >= 200 && got.status < 300) {
         r.state = "stopping";
         r.stopping_at = new Date(now).toISOString();

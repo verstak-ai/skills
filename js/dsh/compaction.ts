@@ -5,8 +5,14 @@
 // record the word is bare — the role unnamed, the instruction to reread stays.
 import { readFileSync } from "node:fs";
 
-import { COMPACTION } from "../delivery/index.ts";
-import { words } from "../shared/lang.ts";
+import { COMPACTION, COVER, ORACLE_WORDS } from "../delivery/index.ts";
+import { words, wordsIn } from "../shared/lang.ts";
+import {
+  isNarrowMediatorCaps,
+  parseCapSet,
+  resolveEffectiveCaps,
+} from "../shared/mediator-lifecycle.ts";
+import { ritualCover } from "../shared/ritualcover.ts";
 import { holdFilePathOf } from "../shared/standings.ts";
 
 export interface Place {
@@ -32,7 +38,21 @@ export function placeOf(authDir: string, key: string | null): Place | null {
 }
 
 /** The role word after a compaction: by the seat when it is known, bare otherwise. */
-export function roleWord(authDir: string, key: string | null): string {
+export function roleWord(authDir: string, key: string | null, dir = process.cwd()): string {
   const p = placeOf(authDir, key);
+  const devCaps = resolveEffectiveCaps(undefined, dir, authDir);
+  if (isNarrowMediatorCaps(devCaps)) {
+    const cover = ritualCover(dir, COVER, authDir);
+    const capSet = parseCapSet(devCaps);
+    return wordsIn(ORACLE_WORDS, cover?.lang).oracleCompact({
+      graph: p?.realm || cover?.graph || "",
+      holon: cover?.holon,
+      role: p?.karta || cover?.role,
+      seatName: p?.name,
+      hasSecretary: capSet.has("secretary") || capSet.has("collab"),
+      hasGraph: capSet.has("graph"),
+      hasOracle: capSet.has("oracle"),
+    });
+  }
   return p ? words(COMPACTION).back(p.karta, p.name, p.realm) : words(COMPACTION).bare();
 }

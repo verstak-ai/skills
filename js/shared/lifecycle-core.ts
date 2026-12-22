@@ -7,10 +7,16 @@ import { REPO_SIGNS } from "../delivery/patterns/reposigns.ts";
 import { QUESTION_SCOPE } from "../delivery/questions.ts";
 import { ONBOARD_START } from "../delivery/words/onboardstart.ts";
 import { QUESTION_GUARD } from "../delivery/words/question-guard.ts";
+import type { CoverKeys } from "./cover-stamp.ts";
 import { type Lang, wordsIn } from "./lang.ts";
-import { type HookHarness, repoSigns } from "./reposigns.ts";
+import {
+  type HookHarness,
+  readRepoSigns,
+  type RepoSigns,
+  type SignKeys,
+} from "./reposigns-read.ts";
 import { shellNotes, type ShellRite } from "./ritenotes.ts";
-import { ritualCover, startWord } from "./ritualcover.ts";
+import { readRitualCover, type RitualCover, startWord } from "./ritualcover-read.ts";
 import { pushed } from "./ritualjudge.ts";
 import type { SeamHookResponse, SeamLifecycleHookRequest } from "./seam.ts";
 
@@ -28,6 +34,14 @@ export interface LifecycleCoreDeps {
   authDir?: string;
   skipRite?: (root: string, sourceOrTool: string, kind: "start" | ShellRite) => boolean;
   onPush?: (dir: string) => void;
+  coverOf?: (dir: string, cover?: CoverKeys, authDir?: string) => RitualCover | null;
+  signsOf?: (
+    dir: string,
+    harness: HookHarness,
+    keys?: SignKeys,
+    cover?: CoverKeys,
+    authDir?: string,
+  ) => RepoSigns;
 }
 
 export function evaluateLifecycleCore(
@@ -37,29 +51,31 @@ export function evaluateLifecycleCore(
   const dir = req.cwd || process.cwd();
   const harness = req.harness as HookHarness;
   const authDir = deps.authDir;
+  const coverOf = deps.coverOf ?? readRitualCover;
+  const signsOf = deps.signsOf ?? readRepoSigns;
   const reqLang: Lang | undefined = isKnownLang(req.lang) ? req.lang : undefined;
 
   if (req.event === "PreToolUse") {
     const toolName = String(req.tool_name ?? "");
     if (!QUESTION_TOOLS.has(toolName)) return null;
-    const signs = repoSigns(dir, harness, REPO_SIGNS, COVER, authDir);
+    const signs = signsOf(dir, harness, REPO_SIGNS, COVER, authDir);
     const blocked = QUESTION_SCOPE === "all" || signs.cover;
     if (!blocked) return { decision: "allow" };
-    const cover = ritualCover(dir, COVER, authDir);
+    const cover = coverOf(dir, COVER, authDir);
     return { decision: "deny", reason: wordsIn(QUESTION_GUARD, cover?.lang ?? reqLang).guard() };
   }
 
   if (req.event === "SessionStart") {
     const source = req.source || "startup";
     if (source === "compact") return null;
-    const cover = ritualCover(dir, COVER, authDir);
+    const cover = coverOf(dir, COVER, authDir);
     const effectiveLang = cover?.lang ?? reqLang;
     if (cover) {
       const skip = deps.skipRite?.(cover.root, source, "start") ?? false;
       const effective = effectiveLang ? { ...cover, lang: effectiveLang } : cover;
       return cover.on.has("start") && !skip ? { messages: [startWord(effective)] } : {};
     }
-    return repoSigns(dir, harness, REPO_SIGNS, COVER, authDir).verdict === "invite"
+    return signsOf(dir, harness, REPO_SIGNS, COVER, authDir).verdict === "invite"
       ? { messages: [wordsIn(ONBOARD_START, reqLang).start()] }
       : {};
   }
@@ -68,7 +84,7 @@ export function evaluateLifecycleCore(
     if (req.shell_calls?.some((c) => pushed(c, dir))) {
       deps.onPush?.(dir);
     }
-    const cover = ritualCover(dir, COVER, authDir);
+    const cover = coverOf(dir, COVER, authDir);
     if (!cover || !req.shell_calls?.length) return {};
     const effectiveLang = cover.lang ?? reqLang;
     const effective = effectiveLang ? { ...cover, lang: effectiveLang } : cover;

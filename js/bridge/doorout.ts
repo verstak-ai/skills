@@ -4,7 +4,8 @@
 // (ordergate.ts giveOut); under `--capabilities secretary`, incoming work frames pass through the
 // agent-secretary's inbound triage filter before entering the main session.
 import { LOGGERS } from "../delivery/index.ts";
-import { noteSeen } from "../shared/seen.ts";
+import { isGraphInbox } from "../shared/graph-inbox.ts";
+import { deliveryKeys, noteSeen } from "../shared/seen.ts";
 import { type ChannelEvent, type Door } from "./door.ts";
 import { stampHints } from "./hints.ts";
 import { type Frame, H } from "./holdstate.ts";
@@ -32,6 +33,16 @@ export function notify(level: "info" | "warning" | "error", data: ChannelEvent):
 /** An event of another graph's place carries its key so the notification client knows whose it is (#5838). */
 export const keyed = (d: Door, ev: ChannelEvent): ChannelEvent =>
   d === H.door ? ev : { ...ev, key: d.key };
+
+/** Delivery metadata belongs to this local door, never to fields of the server frame. */
+export function frameEvent(raw: string, frame: Frame | null, seen: string): ChannelEvent {
+  return {
+    kind: "frame",
+    raw,
+    frame,
+    ...(isGraphInbox(frame) ? { seen, marks: deliveryKeys(frame) } : {}),
+  };
+}
 
 /**
  * A batch the door's timer fires, through the gate: `marks` — its frames marked seen as it goes

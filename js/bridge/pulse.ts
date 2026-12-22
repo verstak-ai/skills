@@ -13,10 +13,14 @@ import { type Holder } from "../shared/channel.ts";
 import { HOSTED_CLIENTS } from "../shared/clients.ts";
 import { bindScope, scoped } from "../shared/scope.ts";
 import { harnessName } from "./client.ts";
+import { CFG } from "./config.ts";
+import { sessionOfBridge } from "./holdrecord.ts";
 import { H, whenPulsed } from "./holdstate.ts";
 import { onDispatcher } from "./muxhold.ts";
+import { oracleEnginePath } from "./oracle-engine-load.ts";
 import { pendingFrames } from "./pending.ts";
 import { log } from "./streams.ts";
+import { recordTurnEnd } from "./turn-person.ts";
 import { type JsonRpcMessage } from "./types.ts";
 import { lastAgentWork, onAgentWork } from "./work.ts";
 
@@ -141,8 +145,11 @@ export function runPulse(msg: JsonRpcMessage): JsonRpcMessage {
     id: msg.id,
     result,
   });
-  if (!HOSTED_CLIENTS.has(harnessName())) return answer({ taken: false, pulse: null });
   const p = (msg.params ?? {}) as Record<string, unknown>;
+  const ended = iso(p.turn_at);
+  // The turn's end closes the window of the human's word for the local engine (turn-person.ts).
+  if (ended && oracleEnginePath()) recordTurnEnd(CFG.authDir, sessionOfBridge(), ended);
+  if (!HOSTED_CLIENTS.has(harnessName())) return answer({ taken: false, pulse: null });
   const said = { ...P.said };
   if (typeof p.state === "string" && STATES.has(p.state)) said.state = p.state;
   for (const k of MOMENTS) {

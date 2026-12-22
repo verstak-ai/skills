@@ -88,8 +88,18 @@ async function outcome(
   return got.same ? { place: got.own.name, realm: got.own.realm, provisional } : { other: got.own };
 }
 
+/** A refusal said as the call's result, never thrown out of the tool (#13942). */
+export const refused = (e: unknown): SeatAnswer => ({
+  content: (e as Error).message,
+  isError: true,
+  metadata: { isError: true },
+});
+
 export interface SeatAnswer {
   content: string;
+  /** A refusal said as the call's result, not thrown (#13942). */
+  isError?: true;
+  metadata?: { isError: true };
   place?: HeldSeat;
   provisional?: boolean;
   key?: string;

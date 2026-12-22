@@ -1,0 +1,71 @@
+import type { WakeOutbox } from "./watcher.ts";
+
+/** The slice of the plugin's SQLite handle this store uses (bb.storage.database(), node:sqlite). */
+export interface SqlStatement {
+  run(...params: any[]): { lastInsertRowid: number | bigint };
+  all(...params: any[]): unknown[];
+}
+export interface SqlDb {
+  prepare(sql: string): SqlStatement;
+}
+
+/** Appended after the bindings table's migrations, in this order. */
+export const STORE_MIGRATIONS: readonly string[] = [
+  // Frames a watchdog printed (marked delivered at the door) that BB has not accepted yet.
+  `CREATE TABLE IF NOT EXISTS pending_wakes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    standing_key TEXT NOT NULL,
+    payload TEXT NOT NULL,
+    created_at_ms INTEGER NOT NULL
+  )`,
+  // Seats detached by hand: auto-attach leaves them alone, across BB restarts too.
+  `CREATE TABLE IF NOT EXISTS detached (
+    standing_key TEXT PRIMARY KEY,
+    detached_at_ms INTEGER NOT NULL
+  )`,
+];
+
+export interface WakeStore {
+  outbox: WakeOutbox;
+  /** The thread is gone: its seat's kept frames go. */
+  dropPending(standingKey: string): void;
+  /** Detached by hand: kept frames go (no thread wants them), and auto-attach stays away. */
+  detach(standingKey: string): void;
+  /** Attached by hand again: auto-attach may see it again. */
+  undetach(standingKey: string): void;
+  detachedKeys(): Set<string>;
+}
+
+export function wakeStore(db: SqlDb): WakeStore {
+  const hold = db.prepare(
+    `INSERT INTO pending_wakes (standing_key, payload, created_at_ms) VALUES (?, ?, ?)`,
+  );
+  const release = db.prepare(`DELETE FROM pending_wakes WHERE id = ?`);
+  const pending = db.prepare(`SELECT id, payload FROM pending_wakes WHERE standing_key = ? ORDER BY id`);
+  const dropPending = db.prepare(`DELETE FROM pending_wakes WHERE standing_key = ?`);
+  const detach = db.prepare(
+    `INSERT INTO detached (standing_key, detached_at_ms) VALUES (?, ?)
+     ON CONFLICT(standing_key) DO UPDATE SET detached_at_ms = excluded.detached_at_ms`,
+  );
+  const undetach = db.prepare(`DELETE FROM detached WHERE standing_key = ?`);
+  const detached = db.prepare(`SELECT standing_key FROM detached`);
+  return {
+    outbox: {
+      hold: (b, payload) => Number(hold.run(b.standingKey, payload, Date.now()).lastInsertRowid),
+      release: (id) => void release.run(id),
+      pending: (key) =>
+        (pending.all(key) as Array<{ id: number | bigint; payload: string }>).map((r) => ({
+          id: Number(r.id),
+          payload: r.payload,
+        })),
+    },
+    dropPending: (key) => void dropPending.run(key),
+    detach: (key) => {
+      dropPending.run(key);
+      detach.run(key, Date.now());
+    },
+    undetach: (key) => void undetach.run(key),
+    detachedKeys: () =>
+      new Set((detached.all() as Array<{ standing_key: string }>).map((r) => r.standing_key)),
+  };
+}

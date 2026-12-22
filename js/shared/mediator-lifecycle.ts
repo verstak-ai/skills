@@ -6,6 +6,7 @@ import {
   BRIDGE_SKILL,
   COVER,
   envName,
+  type NarrowBriefMode,
   ORACLE_WORDS,
   PRODUCT,
   REPO_SIGNS,
@@ -15,6 +16,7 @@ import { type Lang, wordsIn } from "./lang.ts";
 import type { LifecycleCoreDeps } from "./lifecycle-core.ts";
 import { type HookHarness, repoSigns } from "./reposigns.ts";
 import { ritualCover } from "./ritualcover.ts";
+import { envOf } from "./scope.ts";
 import type { SeamHookResponse, SeamLifecycleHookRequest } from "./seam.ts";
 import { seatByDir } from "./seatbydir.ts";
 import { latchSessionCapabilities, resolveSessionCapabilities } from "./session-caps.ts";
@@ -39,6 +41,22 @@ export function isMediatorCaps(raw: string | undefined): boolean {
   return set.has("oracle") || set.has("collab") || set.has("secretary");
 }
 
+export function isCollabOnlyCaps(raw: string | undefined): boolean {
+  const set = parseCapSet(raw);
+  return (set.has("collab") || set.has("secretary")) && !set.has("case");
+}
+
+export function narrowBriefMode(raw: string | undefined): NarrowBriefMode | undefined {
+  const set = parseCapSet(raw);
+  if (!set.size) return undefined;
+  const hasOracle = set.has("oracle") && !set.has("graph");
+  const hasCollab = (set.has("collab") || set.has("secretary")) && !set.has("case");
+  if (hasOracle && hasCollab) return "oracle_collab";
+  if (hasOracle) return "oracle_case";
+  if (hasCollab) return "graph_collab";
+  return undefined;
+}
+
 const DEFAULT_SINGLE_DOOR = String(BRIDGE_SKILL) === String(PRODUCT);
 
 const RAW_GRAPH_NAMES =
@@ -48,10 +66,10 @@ const RAW_CASE_NAMES =
 const RAW_DOOR_REFS =
   "cases|leading|session-reading|measure|forks|phrasebook|phrasebook-2|door-cases|collaborate-[a-z0-9-]+";
 
-const GRAPH_SKILL_NAME_MULTI_RE = new RegExp(String.raw`^(?:${RAW_GRAPH_NAMES}|${PRODUCT})$`, "i");
+const GRAPH_SKILL_NAME_MULTI_RE = new RegExp(String.raw`^(?:${RAW_GRAPH_NAMES})$`, "i");
 const GRAPH_SKILL_NAME_SINGLE_RE = new RegExp(String.raw`^(?:${RAW_GRAPH_NAMES})$`, "i");
 const FULL_RAW_SKILL_NAME_MULTI_RE = new RegExp(
-  String.raw`^(?:${RAW_GRAPH_NAMES}|${RAW_CASE_NAMES}|${PRODUCT})$`,
+  String.raw`^(?:${RAW_GRAPH_NAMES}|${RAW_CASE_NAMES})$`,
   "i",
 );
 const FULL_RAW_SKILL_NAME_SINGLE_RE = new RegExp(
@@ -91,6 +109,12 @@ const FULL_RAW_SHELL_SINGLE_RE = new RegExp(
   String.raw`(?:[/\\]skills[/\\](?:${RAW_GRAPH_NAMES}|${RAW_CASE_NAMES})\b|[/\\]methods[/\\](?:${RAW_GRAPH_NAMES}|${RAW_CASE_NAMES})\.md\b|[/\\]references[/\\](?:${RAW_DOOR_REFS})(?:\.md\b|[/\\]|$)|\bls\b[^\n;|]*[/\\]skills[/\\]?(?:\s|;|\||2>|$))`,
   "i",
 );
+// Mask only the door's files; leave the rest of a command for the ordinary fence.
+const DOOR_READ_RE = new RegExp(
+  String.raw`[/\\]skills[/\\]${PRODUCT}[/\\](?:SKILL\.md(?![a-z0-9._/-])|references(?![a-z0-9._-])(?!(?:[/\\][^\s"'|;&]*)?[/\\]\.\.(?:[/\\]|$))(?:[/\\][a-z0-9._/-]+)?)`,
+  "gi",
+);
+const withoutDoorReads = (text: string): string => text.replace(DOOR_READ_RE, "/door-file");
 
 function insideWorkspace(target: string, workspaceDir?: string): boolean {
   if (!workspaceDir) return false;
@@ -138,13 +162,21 @@ export function touchesHiddenSkill(
   if (lower === "read" || lower === "read_file") {
     const p = String(input.path ?? input.file_path ?? input.filePath ?? input.Path ?? "");
     if (!p || insideWorkspace(p, workspaceDir)) return false;
+    if (
+      new RegExp(
+        String.raw`(?:^|[/\\])skills[/\\]${PRODUCT}[/\\](?:SKILL\.md$|references(?:[/\\]|$))`,
+        "i",
+      ).test(resolve(workspaceDir ?? process.cwd(), p))
+    )
+      return false;
     return pathRe.test(p);
   }
   if (lower === "grep" || lower === "glob") {
     for (const candidate of [input.path, input.Path, input.include, input.pattern]) {
       const p = typeof candidate === "string" ? candidate.trim() : "";
       if (!p || insideWorkspace(p, workspaceDir)) continue;
-      if (pathRe.test(p) || shellRe.test(p)) return true;
+      const inspected = withoutDoorReads(p);
+      if (pathRe.test(inspected) || shellRe.test(inspected)) return true;
     }
     return false;
   }
@@ -154,7 +186,8 @@ export function touchesHiddenSkill(
     const cmd = root
       ? rawCmd.replaceAll(`${root}${sep}`, "./workspace/").replaceAll(root, "./workspace")
       : rawCmd;
-    return pathRe.test(cmd) || shellRe.test(cmd);
+    const inspected = withoutDoorReads(cmd);
+    return pathRe.test(inspected) || shellRe.test(inspected);
   }
   return false;
 }
@@ -164,9 +197,8 @@ export function resolveEffectiveCaps(
   dir: string,
   authDir?: string,
 ): string | undefined {
-  return (
-    reqCaps || process.env[envName("BRIDGE_CAPABILITIES")] || devOracleCapabilities(dir, authDir)
-  );
+  if (reqCaps === "raw") return undefined;
+  return reqCaps || envOf(envName("BRIDGE_CAPABILITIES")) || devOracleCapabilities(dir, authDir);
 }
 
 export function evaluateMediatorLifecycle(
@@ -179,7 +211,10 @@ export function evaluateMediatorLifecycle(
   const fallback = () => resolveEffectiveCaps(req.capabilities, dir, authDir);
   const isStart = req.event === "SessionStart" && req.source !== "compact";
   const id = req.session_id?.trim() || req.conversation_id?.trim() || undefined;
-  const caps = isStart ? fallback() : resolveSessionCapabilities(id, fallback, authDir);
+  const caps =
+    isStart || req.capabilities !== undefined
+      ? fallback()
+      : resolveSessionCapabilities(id, fallback, authDir);
   if (isStart && id) latchSessionCapabilities(id, caps ?? "raw", authDir);
   if (!caps) return null;
   const capSet = parseCapSet(caps);

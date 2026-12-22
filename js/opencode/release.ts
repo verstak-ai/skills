@@ -35,8 +35,11 @@ export async function revokeAsLauncher(
 ): Promise<string> {
   if (freed.off) return freed.word;
   const p = freed.place;
+  // The child's own seat id, where its bridge reported it: the revoke names that incarnation, not
+  // the name — another holder who took the same name since keeps it (#7621, #7505).
+  const { standing, ...rest } = args;
   const full = {
-    ...args,
+    ...(freed.id ? { ...rest, channel: freed.id } : { ...rest, standing }),
     ...(args.realm == null && p?.realm ? { realm: p.realm } : {}),
     ...(args.karta == null && p?.karta ? { karta: p.karta } : {}),
   };

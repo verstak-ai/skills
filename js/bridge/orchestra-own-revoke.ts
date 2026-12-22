@@ -6,6 +6,8 @@
 // a sleep's end, «session not returnable», or a registration laid on a row its exit had just
 // ended — waits for it as `due`; the observer's pass sends it (exec-exit.ts).
 import { revokeStanding } from "../shared/api/places.ts";
+import { endPark, parkOf, unpark } from "./dshpark.ts";
+import { endHanded } from "./dshparkhand.ts";
 import { runProcess } from "./orchestra-own-proof.ts";
 import type { Run } from "./orchestra-runs.ts";
 import { ORCHESTRA_SESSION_HEADER } from "./orchestra-session.ts";
@@ -16,7 +18,11 @@ export const DUE = "due";
 
 async function revokeOwn(base: string, token: string, r: Run, seat: string): Promise<string> {
   const session = seatSessionOf(seat);
-  if (!session) return "no_seat_session";
+  // A seat parked for a sleep (dshpark.ts, #13573) outlives its MCP session: its own token ends it.
+  // One handed to a continuation the harness refused ends by the handed socket's token.
+  if (!session)
+    return parkOf(seat) ? endPark(seat) : ((await endHanded(seat)) ?? "no_seat_session");
+  unpark(seat, "revoked by its own session");
   try {
     const res = await revokeStanding(base, seat, {
       redirect: "error",
@@ -50,12 +56,13 @@ export async function revokeSeat(base: string, token: string, r: Run, seat: stri
 }
 
 /** Ends that are no own end of the seat: a person's stop of it (its trace stands, U6). */
-const handEnd = (r: Run): boolean =>
+export const handEnd = (r: Run): boolean =>
   !!r.foreign_stop || r.why === "seat_revoked" || /_elsewhere$/.test(r.why ?? "");
 
 /** An ended row of our own process whose seat is still ours: its revoke is due. */
 export function markDue(r: Run): void {
-  if (r.state !== "ended" || !r.dsh || !r.standing_id || r.own_revoke || handEnd(r)) return;
+  if (r.state !== "ended" || (!r.dsh && !r.bb) || !r.standing_id || r.own_revoke || handEnd(r))
+    return;
   r.own_revoke = DUE;
 }
 
@@ -65,10 +72,15 @@ export async function revokeDue(base: string, token: string, r: Run): Promise<bo
   if (r.own_revoke !== DUE || !r.standing_id) return false;
   if (handEnd(r)) {
     r.own_revoke = "person_order";
+    unpark(r.standing_id, "a hand ended the run");
     return true;
   }
-  const now = await runProcess(r);
-  if (!("gone" in now)) return false;
+  if (r.bb) {
+    if (!r.bb.stopped && !r.bb.exit) return false;
+  } else {
+    const now = await runProcess(r);
+    if (!("gone" in now)) return false;
+  }
   await revokeSeat(base, token, r, r.standing_id);
   return true;
 }

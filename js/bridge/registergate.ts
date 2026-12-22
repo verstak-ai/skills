@@ -13,6 +13,7 @@ import { endedSince } from "./endedseats.ts";
 import { H } from "./holdstate.ts";
 import { settleMark } from "./personmark.ts";
 import { placeFields } from "./placefields.ts";
+import { awaitPreinitialize } from "./preinitialize.ts";
 import { type MoveSeat, type RegisterMove, seatIdOf } from "./ratelimit.ts";
 import { racedOpening, refusalOf } from "./refusal.ts";
 import { oneRegisterAtATime, registerKey } from "./registerlock.ts";
@@ -63,7 +64,13 @@ async function returning<R>(
     log(`register not sent: ${shut}`);
     return Promise.resolve(dropped(shut));
   };
-  return move.regate ? throughReturn(go) : go();
+  // The registration's post waits for this session's initialize. Waiting inside a
+  // return slot can occupy both slots and prevent that initialize from entering.
+  if (move.regate) {
+    await awaitPreinitialize();
+    return throughReturn(go);
+  }
+  return go();
 }
 
 /**

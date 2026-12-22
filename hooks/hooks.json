@@ -27,7 +27,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node -e \"(()=>{const fs=require('node:fs'),os=require('node:os'),pt=require('node:path'),r=process.env.CLAUDE_PLUGIN_ROOT;if(!r)return;const h=pt.join(r,'hooks','rituals.mjs'),ad=process.env.VERSTAK_BRIDGE_AUTH_DIR||pt.join(os.homedir(),'.verstak-bridge');if(!(process.env.VERSTAK_DEV_ORACLE||process.env.VERSTAK_BRIDGE_CAPABILITIES||fs.existsSync(pt.join(ad,'dev-oracle.json'))||(fs.existsSync('.verstak.yaml')&&fs.readFileSync('.verstak.yaml','utf8').includes('experimental'))))return;if(!fs.existsSync(h)||!fs.readFileSync(h,'utf8').includes('UserPromptSubmit'))return;import(require('node:url').pathToFileURL(h).href).catch(()=>{});})()\"",
+            "command": "node -e \"(()=>{const fs=require('node:fs'),os=require('node:os'),pt=require('node:path'),r=process.env.CLAUDE_PLUGIN_ROOT;if(!r)return;const h=pt.join(r,'hooks','rituals.mjs'),ad=process.env.VERSTAK_BRIDGE_AUTH_DIR||pt.join(os.homedir(),'.verstak-bridge');if(!(process.env.VERSTAK_DEV_ORACLE||process.env.VERSTAK_BRIDGE_CAPABILITIES||fs.existsSync(pt.join(ad,'dev-oracle.json'))||fs.existsSync(pt.join(ad,'server-flow-mode.json'))||(fs.existsSync('.verstak.yaml')&&fs.readFileSync('.verstak.yaml','utf8').includes('experimental'))))return;if(!fs.existsSync(h)||!fs.readFileSync(h,'utf8').includes('UserPromptSubmit'))return;import(require('node:url').pathToFileURL(h).href).catch(()=>{});})()\"",
             "timeout": 10
           }
         ]
@@ -70,7 +70,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node -e \"(()=>{const fs=require('node:fs'),os=require('node:os'),pt=require('node:path'),r=process.env.CLAUDE_PLUGIN_ROOT;if(!r)return;const h=pt.join(r,'hooks','rituals.mjs'),ad=process.env.VERSTAK_BRIDGE_AUTH_DIR||pt.join(os.homedir(),'.verstak-bridge');if(!(process.env.VERSTAK_DEV_ORACLE||process.env.VERSTAK_BRIDGE_CAPABILITIES||fs.existsSync(pt.join(ad,'dev-oracle.json'))||(fs.existsSync('.verstak.yaml')&&fs.readFileSync('.verstak.yaml','utf8').includes('experimental'))))return;if(!fs.existsSync(h)||!fs.readFileSync(h,'utf8').includes('UserPromptSubmit'))return;import(require('node:url').pathToFileURL(h).href).catch(()=>{});})()\"",
+            "command": "node -e \"(()=>{const fs=require('node:fs'),pt=require('node:path'),r=process.env.CLAUDE_PLUGIN_ROOT;if(!r)return;const h=pt.join(r,'hooks','rituals.mjs');if(!fs.existsSync(h)||!fs.readFileSync(h,'utf8').includes('UserPromptSubmit'))return;import(require('node:url').pathToFileURL(h).href).catch(()=>{});})()\"",
             "timeout": 10
           }
         ]
@@ -104,8 +104,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node -e \"(()=>{const fs=require('node:fs'),os=require('node:os'),pt=require('node:path'),r=process.env.CLAUDE_PLUGIN_ROOT;if(!r)return;const h=pt.join(r,'hooks','rituals.mjs'),ad=process.env.VERSTAK_BRIDGE_AUTH_DIR||pt.join(os.homedir(),'.verstak-bridge');if(!(process.env.VERSTAK_DEV_ORACLE||process.env.VERSTAK_BRIDGE_CAPABILITIES||fs.existsSync(pt.join(ad,'dev-oracle.json'))||(fs.existsSync('.verstak.yaml')&&fs.readFileSync('.verstak.yaml','utf8').includes('experimental'))))return;if(!fs.existsSync(h)||!fs.readFileSync(h,'utf8').includes('UserPromptSubmit'))return;import(require('node:url').pathToFileURL(h).href).catch(()=>{});})()\"",
-            "timeout": 10
+            "command": "node -e \"(()=>{const fs=require('node:fs'),os=require('node:os'),pt=require('node:path'),r=process.env.CLAUDE_PLUGIN_ROOT;if(!r)return;const h=pt.join(r,'hooks','rituals.mjs'),ad=process.env.VERSTAK_BRIDGE_AUTH_DIR||pt.join(os.homedir(),'.verstak-bridge');if(!(process.env.VERSTAK_DEV_ORACLE||process.env.VERSTAK_BRIDGE_CAPABILITIES||fs.existsSync(pt.join(ad,'dev-oracle.json'))||fs.existsSync(pt.join(ad,'server-flow-mode.json'))||(fs.existsSync('.verstak.yaml')&&fs.readFileSync('.verstak.yaml','utf8').includes('experimental'))))return;if(!fs.existsSync(h)||!fs.readFileSync(h,'utf8').includes('UserPromptSubmit'))return;import(require('node:url').pathToFileURL(h).href).catch(()=>{});})()\"",
+            "timeout": 3
           }
         ]
       }

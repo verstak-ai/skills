@@ -6,8 +6,11 @@ export function execPending(authDir: string): boolean {
     return Object.values(readRuns(authDir)).some(
       (r) =>
         (!!(r.exec || r.tree) && LIVE.includes(r.state)) ||
-        ((r.state === "ended" || (r.state === "refused" && !!r.dsh?.exit)) &&
+        ((r.state === "ended" ||
+          r.state === "no_seat" ||
+          (r.state === "refused" && !!r.dsh?.exit)) &&
           r.tree?.state === "ready") ||
+        ((r.state === "ended" || r.state === "no_seat") && !!r.bb?.thread && !r.bb.archived) ||
         // A headless stop sent and not yet seen through (#12904): the observer confirms it.
         (!!r.dsh?.signalled && !r.dsh.terminated) ||
         // An ended row's own revoke not yet sent (#12941): the observer sends it.

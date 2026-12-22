@@ -1,26 +1,14 @@
 // Thin bridge: the agent side of the seam to the machine daemon (wire shared/seam.ts,
-// entrance shared/seam-entrance.ts, daemon daemon.ts). It relays the harness stdio to the
-// daemon of its grant directory as JSON-RPC both ways and keeps only what a break would
-// turn into silence or loss: the harness initialize, calls in flight, the held seat key.
-//
-//   no daemon     raise one detached (`<bridge> daemon`, the newer of own and home copy)
-//                 under the raise lock; not up, entrance not private, or no lock — the full
-//                 bridge in-process, said on stderr, in the first tool answer and as a
-//                 fallback mark (fallback.ts). A raised daemon that exits "daemon busy" is
-//                 waited for, not replaced by the full bridge.
-//   link broken   an acked call gets "outcome unknown"; an unacked one (daemon speaks ack)
-//                 is resent after the reattach; a daemon without ack — always unknown. A
-//                 verdicted id is remembered: its late answer is dropped. Reattach by the
-//                 local session id; a new session replays initialize and resumes the held
-//                 seat by its hold record (resume with its key and the harness session; the
-//                 seats beside come back with it), harness calls wait for these moves (a paused
-//                 satellite takes no seat); not back — a lost notice and a spoken refusal of
-//                 each tool call into its graph, except the stand tool.
+// entrance shared/seam-entrance.ts, daemon daemon.ts). Relays harness stdio to the grant
+// daemon as JSON-RPC both ways, keeping only initialize, calls in flight, and held seat key.
+//   no daemon     raise detached `<bridge> daemon` under the raise lock; not up, entrance not
+//                 private, or no lock — run full bridge in-process (fallback.ts). "daemon busy" waits.
+//   link broken   acked calls get "outcome unknown", unacked (when acking) resend after reattach;
+//                 verdicted late answers are dropped. Reattach by session id; a new session replays
+//                 initialize and resumes the held seat (+ beside seats) behind thinGate; lost seats
+//                 emit a notice and refuse tool calls into their graph except stand.
 //   end           stdin closed, SIGTERM — bye to the daemon with a bounded wait.
-//
-// Default in every harness; BRIDGE_DAEMON=0 (or BRIDGE_NO_DAEMON=1) — always the full
-// bridge. Home sync at start (cli: syncHome/reexec) is done here as in the full bridge;
-// release checks never: only the daemon runs them (the engine, in full mode).
+// Default in every harness; BRIDGE_DAEMON=0 (or BRIDGE_NO_DAEMON=1) — always full in-process.
 import { createInterface } from "node:readline";
 import { PassThrough } from "node:stream";
 
@@ -30,7 +18,6 @@ import {
   connectSeam,
   DAEMON_ENV,
   helloFrame,
-  patShaOf,
   REPLAY_ID_PREFIX,
   SeamError,
   type SeamLink,
@@ -42,6 +29,7 @@ import { DAEMON_BUSY_EXIT, ms } from "./daemon.ts";
 import { fullBridgeSigint, installCrashWords, startEngine } from "./engine.ts";
 import { NOT_SENT, UNKNOWN } from "./errors.ts";
 import { markFallback } from "./fallback.ts";
+import { currentPatSha, refreshFilePat } from "./hot-config.ts";
 import { harnessLine } from "./linelimit.ts";
 import { lostPlaces, placeWord, realmListAsk, resumeCall, seeSession } from "./lostplaces.ts";
 import { type Raise, raiseDaemon, SELF } from "./raise.ts";
@@ -84,7 +72,6 @@ export function thinMain(argv: string[]): void {
   const cfg = parseArgs(argv);
   setConfig(cfg);
   const authDir = cfg.authDir;
-  const patSha = patShaOf(cfg.pat);
   installCrashWords();
 
   let mode: "attaching" | "daemon" | "local" = "attaching";
@@ -291,6 +278,7 @@ export function thinMain(argv: string[]): void {
       `(the machine's daemon is the default; ${DAEMON_ENV}=0 runs the full bridge on purpose).`;
     const input = new PassThrough();
     const output = new PassThrough();
+    refreshFilePat();
     startEngine(cfg);
     const session = openSession({ input, output });
     createInterface({ input: output, terminal: false }).on("line", (line) => {
@@ -342,6 +330,7 @@ export function thinMain(argv: string[]): void {
       watchdog.clearAll();
       link = null;
       if (leaving) return byeDone?.();
+      if (successorAwaited) successorAwaited = Date.now();
       lost(!!w.ack);
     });
     if (!resumed) replay((m) => toDaemon(l, m));
@@ -383,7 +372,13 @@ export function thinMain(argv: string[]): void {
       for (;;) {
         if (leaving) return;
         try {
-          const hello = helloFrame({ build: BUILD, path: SELF, argv, session: sessionId, patSha });
+          const hello = helloFrame({
+            build: BUILD,
+            path: SELF,
+            argv,
+            session: sessionId,
+            patSha: currentPatSha(),
+          });
           return onWelcome(await connectSeam(socketPath, hello, HELLO_MS));
         } catch (e) {
           if (!(e instanceof SeamError)) throw e;

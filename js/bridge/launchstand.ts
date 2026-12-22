@@ -5,6 +5,7 @@
 // in the launch seat's graph — any name, role or model, take or not — answers with the launch seat
 // already held and sends nothing: the launch's name is set by the orchestrator. A stand in another
 // graph (a seat beside) and a busyness line keep their own ways.
+import { isStrictEmptyStatusSeating } from "../shared/busyargs.ts";
 import { claimReceipt, launchSeatHeld } from "./claimseat.ts";
 import { CFG } from "./config.ts";
 import { isParked } from "./hold.ts";
@@ -24,7 +25,8 @@ export async function launchSeatAnswer(msg: JsonRpcMessage): Promise<JsonRpcMess
   // Held and bound in the present server session: a lost binding goes the ordinary way (#9959).
   if (!launchSeatHeld()) return null;
   // A busyness line goes its own way (status.ts standStatusOnly).
-  if (typeof msg.params?.arguments?.status === "string") return null;
+  const a = (msg.params?.arguments ?? {}) as Record<string, unknown>;
+  if (typeof a.status === "string" && !isStrictEmptyStatusSeating(a)) return null;
   const asked = msg.params?.arguments?.realm;
   if (typeof asked === "string" && asked.trim() && otherRealm(asked.trim(), held.realm))
     return null;

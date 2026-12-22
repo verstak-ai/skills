@@ -1,7 +1,7 @@
 // Launch admission precedes automatic replay or any taking path (#9959).
 import { SPAWNED_FOR, tool } from "../delivery/index.ts";
 import { words } from "../shared/lang.ts";
-import { parseSpawn, spawnReceipt } from "../shared/spawned-for.ts";
+import { isEmptySpawnPlaceholder, parseSpawn, spawnReceipt } from "../shared/spawned-for.ts";
 import {
   claimIdentity,
   claimReceipt,
@@ -35,6 +35,7 @@ export function launchAdmission(msg: JsonRpcMessage): JsonRpcMessage | null {
   if (!a || !(stand || (channel && ["connect", "register", "mint"].includes(String(a.action)))))
     return null;
   try {
+    if (a.spawned_for === null || isEmptySpawnPlaceholder(a.spawned_for)) delete a.spawned_for;
     const basis = launchBasis(a);
     if (basis && !stand && a.action !== "register") throw new Error(words(SPAWNED_FOR).connect());
     if (basis) a.spawned_for = basis;

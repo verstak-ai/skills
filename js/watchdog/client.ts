@@ -7,12 +7,9 @@ import { join } from "node:path";
 
 import { type ChannelEvent } from "../bridge/hold.ts";
 import { envName, LANGS } from "../delivery/index.ts";
-import { type Frame } from "../shared/channel.ts";
 import { setCompactCounts } from "../shared/frame-format.ts";
-import { countsWithShown, type Shown } from "../shared/frame-text.ts";
 import { setLang } from "../shared/lang.ts";
-import { carryGraphMarks, deliveryKeys, eventIn, type Marks, seenIds } from "../shared/seen.ts";
-import { staleBatch } from "../shared/stalebatch.ts";
+import { carryGraphMarks, seenIds } from "../shared/seen.ts";
 import { authDirFromEnv, socketPathOf, standingsDirOf } from "../shared/standings.ts";
 import { wd } from "./words.ts";
 
@@ -100,44 +97,13 @@ export function adoptSeenPath(
   return named;
 }
 
-/**
- * A stale batch at delivery time, by the watchdog's memory `has` (shared/stalebatch.ts).
- * An older bridge's event carries only the shown frames and the marks beyond them
- * (unshown): then its text and marks are used, shown ones as delivery keys (#5831);
- * events beyond the shown went in only as a count: `ev:`/`evs:` become `cev:`/`cevs:` (seen.ts).
- * `riding` — waiting counts printed in the batch, counted in their cases (#9654).
- */
-export function staleOf(
-  ev: ChannelEvent,
-  has: Marks,
-  riding: Frame[] = [],
-): { text: string; keys: string[] } {
-  if (!ev.unshown) return staleBatch(ev.frames ?? [], has, riding);
-  const shown = (ev.frames ?? []).flatMap((f) => deliveryKeys(f));
-  const named = ev.unshown.map((k) => (/^evs?:/.test(k) ? `c${k}` : k));
-  return { text: ev.text ?? "", keys: [...shown, ...named] };
-}
+// The stale batch judgement is shared with the bridge's own listeners (shared/stalebatch.ts):
+// kept here as the watchdogs' door, not a second copy.
+export { staleOf } from "../shared/stalebatch.ts";
 
-/**
- * Batch heads and the shown records as lines at print time (#6574): a copy whose event is
- * already in the turn by the watchdog's memory, or goes as text in this same output
- * (`shown`), is not counted (seen.ts eventIn). The shown case records are counted in their
- * case's head and stand under it, without naming the case again (#9654); with nothing
- * counted they go alone, as they are (countsWithShown). `apart` — frames going as text in
- * an output of their own right after: not counted, as the shown ones.
- */
-export function heldText(
-  groups: Frame[][],
-  marks: Marks,
-  shown: Shown[] = [],
-  apart: Frame[] = [],
-): string[] {
-  const carriers = [...shown.map((s) => s.frame), ...apart];
-  const own = new Set(carriers.flatMap((f) => deliveryKeys(f)));
-  const has: Marks = (k) => marks(k) || own.has(k);
-  const counted = groups.flatMap((g) => g.filter((f) => carriers.includes(f) || !eventIn(f, has)));
-  return countsWithShown(counted, shown);
-}
+// The batch text is shared with the bridge's own listeners (shared/wake.ts): kept here as
+// the watchdogs' door, not a second copy.
+export { heldText } from "../shared/frame-text.ts";
 
 export interface AttachOptions {
   onEvent: (ev: ChannelEvent) => void;

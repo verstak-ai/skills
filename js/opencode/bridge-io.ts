@@ -102,6 +102,14 @@ function grantStamp(): string {
 
 export const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
+/**
+ * The one ordering rule of every catalog write (#13267): a list asked at `at` replaces one
+ * asked at `held`. An equal asked_at — two instances of a grant can ask in one millisecond —
+ * leaves the later-arriving answer the winner; a strictly older one is dropped. The catalog
+ * (applyList, writeCache), the known satellite set and the pending doors all order by it.
+ */
+export const listReplaces = (at: number, held: number): boolean => at >= held;
+
 /** The cached catalog and when its list was asked; an earlier build's bare list — asked at 0. */
 function readCacheFile(): { askedAt: number; tools: any[] } | null {
   try {
@@ -125,7 +133,7 @@ export function readCache(): any[] | null {
  */
 export function writeCache(tools: any[], askedAt: number): void {
   try {
-    if ((readCacheFile()?.askedAt ?? 0) > askedAt) return;
+    if (!listReplaces(askedAt, readCacheFile()?.askedAt ?? 0)) return;
     mkdirSync(join(cachePath(), ".."), { recursive: true, mode: 0o700 });
     const tmp = `${cachePath()}.${process.pid}.tmp`;
     writeFileSync(tmp, JSON.stringify({ asked_at: askedAt, tools }), { mode: 0o600 });
@@ -252,7 +260,7 @@ export async function applyList(
   askedAt: number,
   reload: () => Promise<void>,
 ): Promise<"older" | "same" | "changed"> {
-  if (state.askedAt > askedAt) return "older";
+  if (!listReplaces(askedAt, state.askedAt)) return "older";
   const was = { listed: state.listed, askedAt: state.askedAt, source: state.source };
   Object.assign(state, { askedAt, source: words(OPENCODE).fromServer() });
   if (JSON.stringify(list) === JSON.stringify(state.listed)) {

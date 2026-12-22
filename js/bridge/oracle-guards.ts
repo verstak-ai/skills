@@ -1,7 +1,14 @@
 // Mechanical methodological guardrails on inner MCP calls made by the local graph oracle
 // (graph @nks/nks-dev: #10114, #4613, #12956, #12975; methodology: #477, #492, #831).
-import { ORACLE_PATTERNS, ORACLE_WORDS, tool } from "../delivery/index.ts";
+import { MIND_FENCE, ORACLE_PATTERNS, ORACLE_WORDS, tool } from "../delivery/index.ts";
 import { words } from "../shared/lang.ts";
+import {
+  type ActorTier,
+  hasCompanionSliceAttr,
+  isMindRealm,
+  isMindRealmSync,
+  targetsExistingCompanionNode,
+} from "./mind-fence.ts";
 
 export type OracleBranch = "orient" | "ask" | "impact" | "record" | "design" | "reconcile";
 
@@ -27,7 +34,16 @@ export const WRITE_ORACLE_TOOLS = [
 ] as const;
 
 const WRITE_SET = new Set<string>(WRITE_ORACLE_TOOLS);
+const HIST_WRITE_ACTIONS = new Set(["revert", "restore_node", "restore_edge"]);
 const READ_BRANCHES = new Set<OracleBranch>(["orient", "ask", "impact"]);
+
+export function isOracleWriteCall(name: string, args?: Record<string, unknown>): boolean {
+  if (WRITE_SET.has(name)) return true;
+  if (name === tool("history")) {
+    return HIST_WRITE_ACTIONS.has(String(args?.action ?? "").trim());
+  }
+  return false;
+}
 
 const EPISTEMIC_RANK: Record<string, number> = {
   badhita: 0,
@@ -116,6 +132,39 @@ function checkSingleRecordPayload(
   return null;
 }
 
+/** Preflight delegated mind fence before upstream or local oracle execution (#13173, #13174). */
+export async function preflightDelegatedOracleMind(
+  tier: ActorTier,
+  realm: string,
+  trigger: string | undefined,
+  inquiry: string,
+): Promise<{ mindTarget: boolean; refusal: string | null }> {
+  if (tier === "root") return { mindTarget: false, refusal: null };
+  const wantsWrite = Boolean(
+    (trigger && trigger !== "tool") ||
+    ORACLE_PATTERNS.mindWriteImperative.test(inquiry) ||
+    ORACLE_PATTERNS.record.test(inquiry),
+  );
+  if (!(await isMindRealm(realm))) {
+    return { mindTarget: false, refusal: null };
+  }
+  return {
+    mindTarget: true,
+    refusal: wantsWrite ? words(MIND_FENCE).refuseOracleWrite(tier) : null,
+  };
+}
+
+/** Secondary delegated mind check once the local Decision Model chooses `branch` (#13173). */
+export function postPlanDelegatedMindRefusal(
+  tier: ActorTier,
+  mindTarget: boolean,
+  branch: OracleBranch,
+): string | null {
+  return tier !== "root" && mindTarget && branch === "record"
+    ? words(MIND_FENCE).refuseOracleWrite(tier)
+    : null;
+}
+
 /**
  * Validate an inner MCP tool call requested by the oracle model before it hits upstream MCP.
  * Returns null when legal, or an actionable error message fed back to the oracle model.
@@ -127,8 +176,17 @@ export function guardOracleToolCall(
   provenance: string | undefined,
   witness?: TranscriptWitness,
   trigger?: string,
+  opts?: { actorTier?: ActorTier; mindTarget?: boolean },
 ): string | null {
-  if (!WRITE_SET.has(name)) return null;
+  if (!isOracleWriteCall(name, args)) return null;
+  const isMind = Boolean(opts?.mindTarget || isMindRealmSync(args.realm));
+  const tier = opts?.actorTier;
+  if (tier && tier !== "root" && isMind) {
+    return words(MIND_FENCE).guardOracle(name, tier);
+  }
+  if (isMind && hasCompanionSliceAttr(args)) {
+    return words(MIND_FENCE).refuseCompanionPromptWrite(name);
+  }
   if (READ_BRANCHES.has(branch)) {
     return words(ORACLE_WORDS).guardReadOnly(name, branch);
   }
@@ -153,6 +211,31 @@ export function guardOracleToolCall(
     return null;
   }
   return checkSingleRecordPayload(name, args, ceiling, provLabel, ownerWord);
+}
+
+export async function guardOracleInnerCall(
+  name: string,
+  args: Record<string, unknown>,
+  branch: OracleBranch,
+  provenance: string | undefined,
+  witness: TranscriptWitness | undefined,
+  trigger: string | undefined,
+  actorTier: ActorTier,
+): Promise<string | null> {
+  const isWrite = isOracleWriteCall(name, args);
+  const realmStr = String(args.realm ?? "").trim();
+  const mindTarget = isWrite && realmStr ? await isMindRealm(realmStr) : false;
+  if (
+    actorTier === "root" &&
+    mindTarget &&
+    (hasCompanionSliceAttr(args) || (await targetsExistingCompanionNode(realmStr, name, args)))
+  ) {
+    return words(MIND_FENCE).refuseCompanionPromptWrite(name);
+  }
+  return guardOracleToolCall(name, args, branch, provenance, witness, trigger, {
+    actorTier,
+    mindTarget,
+  });
 }
 
 const CHECKS_RE = /(?:⚠️|CHECKS:|\[name_is_long\]|\[application_without_steps\]|\bnot_orphan\b)/;

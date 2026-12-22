@@ -73,4 +73,6 @@ export interface HeadlessKind {
   turn(events: Record<string, unknown>[]): TurnRead;
   /** A turn's failed end may leave the process alive (agy, #12907): ended past a grace. */
   hangsAfterError?: boolean;
+  /** A terminal failure written only to `mark` without a `result` event (agy 429 + timer, #13218). */
+  logFailure?: (markPath: string) => { final: string; markEnd: number } | null;
 }

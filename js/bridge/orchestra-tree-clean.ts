@@ -3,6 +3,7 @@ import { closeSync, existsSync, fstatSync, lstatSync, openSync, unlinkSync } fro
 import { join } from "node:path";
 
 import { readRuns, type Run, runIdentity, writeRuns } from "./orchestra-runs.ts";
+import { evictReproducibleBuildCaches } from "./orchestra-tree-caches.ts";
 import {
   directory,
   type Git,
@@ -17,7 +18,10 @@ import { clientGone, keepProof } from "./orchestra-tree-proof.ts";
 import { recheckDue, recheckKept } from "./orchestra-tree-recheck.ts";
 
 /** Ended — or a dsh launch refused by its own exit before any session (#10777). */
-const over = (r: Run): boolean => r.state === "ended" || (r.state === "refused" && !!r.dsh?.exit);
+const over = (r: Run): boolean =>
+  r.state === "ended" ||
+  (r.state === "refused" && !!(r.dsh?.exit || r.bb?.exit)) ||
+  (r.state === "no_seat" && !!r.bb?.exit);
 
 export async function cleanupTree(
   authDir: string,
@@ -77,6 +81,7 @@ export async function cleanupTree(
       JSON.stringify(await inspectTree(t, execute)) !== JSON.stringify(t.identity)
     )
       return retain("tree_identity_unverified");
+    await evictReproducibleBuildCaches(t, current, execute);
     const invalid = await treeContent(t, execute, true);
     if (invalid) return retain(invalid);
     if (!current()) return "tree_superseded";

@@ -11,6 +11,7 @@
 // hold.ts at load (session.ts).
 import { STOP, type StopWho } from "../delivery/index.ts";
 import { words } from "../shared/lang.ts";
+import { cutBbWake } from "./bbwake.ts";
 import { type Door } from "./door.ts";
 import { noteCut, WHOLE } from "./endedseats.ts";
 import { broadcast, type ChannelEvent, forgetSeat, notify, releasedAsOwn } from "./hold.ts";
@@ -118,6 +119,7 @@ export function heardStop(id: string, to: Addressed = {}): string[] {
   const keys = [...held.map((d) => d.key), ...(seat === "main" ? [WHOLE] : [])];
   noteCut(keys);
   for (const d of held) {
+    cutBbWake(d);
     dropUnsent(d.key, [d]);
     d.stale.drop();
   }

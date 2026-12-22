@@ -3,11 +3,12 @@
 // go and before the revoke; a failed leave only logs, the case lapses by the seat's term.
 import { CASE_EXIT_CLOSED, envName, tool } from "../delivery/index.ts";
 import { scoped } from "../shared/scope.ts";
-import { type SeatKey } from "../shared/seat.ts";
+import { type LeftSeat, type SeatKey } from "../shared/seat.ts";
 import { type Answer, callTool as call } from "./call.ts";
 import { CFG } from "./config.ts";
 import { readHoldRecord, writeHoldRecord } from "./holdrecord.ts";
 import { H } from "./holdstate.ts";
+import { leftSeats, revokeTarget, type SeatIds } from "./leftseats.ts";
 import { normKarta } from "./names.ts";
 import { extraPlaces } from "./places.ts";
 import { canonRealm, otherRealm } from "./realms.ts";
@@ -114,17 +115,20 @@ export async function revokeOwnPlaces(places: Standing[]): Promise<Revokes> {
     failed: [...a.failed, ...b.failed],
     revoked: [...a.revoked, ...b.revoked],
     probably: [...a.probably, ...b.probably],
+    seats: [...(a.seats ?? []), ...(b.seats ?? [])],
   };
 }
 
 /**
  * Revokes' outcome: names left on the board; seats confirmed revoked by canonical graph, role
- * and name (№664); names gone only by the reply's prose — neither failed nor confirmed.
+ * and name (№664); names gone only by the reply's prose — neither failed nor confirmed; the
+ * seats left as a revoke by hand names them — id and role (leftseats.ts, #11232).
  */
 export interface Revokes {
   failed: string[];
   revoked: SeatKey[];
   probably: string[];
+  seats?: LeftSeat[];
 }
 
 /**
@@ -134,12 +138,20 @@ export interface Revokes {
  * releaseStanding and the case exits, so a 4001 close is not taken for a dead token. The answer —
  * names left on the board, and confirmed revokes by canonical graph, role and name (№664).
  */
-export async function revokeSatellitePlaces(places: Standing[]): Promise<Revokes> {
+export async function revokeSatellitePlaces(
+  places: Standing[],
+  ids: SeatIds = new Map(),
+): Promise<Revokes> {
   const failed = new Set(places); // revoked seats are struck out — one name in two graphs is two (#5838)
   const revoked: SeatKey[] = [];
   const probably = new Set<string>();
   const revokes = places.map((s) =>
-    call(tool("channel"), { action: "revoke", realm: s.realm, karta: s.karta, standing: s.name })
+    call(tool("channel"), {
+      action: "revoke",
+      realm: s.realm,
+      karta: s.karta,
+      ...revokeTarget(s, ids),
+    })
       .then((r) => {
         const how = revokeOutcome(r);
         if (how === "failed")
@@ -162,6 +174,7 @@ export async function revokeSatellitePlaces(places: Standing[]): Promise<Revokes
     failed: [...new Set([...failed].map((s) => s.name as string))],
     revoked: [...revoked],
     probably: [...probably],
+    seats: leftSeats(failed, ids),
   };
 }
 

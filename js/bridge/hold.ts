@@ -11,12 +11,13 @@ import { isGraphInbox } from "../shared/graph-inbox.ts";
 import { bindAll } from "../shared/scope.ts";
 import { deliveryKeys, isLifeCheck, noteSeen } from "../shared/seen.ts";
 import { socketPathOf } from "../shared/standings.ts";
+import { attachBbWake, bbHandover, bbWakePossible, detachBbWake } from "./bbwake.ts";
 import { countedBefore } from "./caseseen.ts";
 import { harnessName, notifiedClient } from "./client.ts";
 import { stampOrigin } from "./complete.ts";
 import { CFG } from "./config.ts";
-import { type ChannelEvent, Door, type DoorHooks, ENV_KEY, frameEvent } from "./door.ts";
-import { batchOut, keyed, notify } from "./doorout.ts";
+import { type ChannelEvent, Door, type DoorHooks, ENV_KEY } from "./door.ts";
+import { batchOut, frameEvent, keyed, notify } from "./doorout.ts";
 import { isDelivered, redundantCopy } from "./fanout.ts";
 import { holdStray, letGo, takeSpool } from "./handoff.ts";
 import { restoreHints } from "./hints.ts";
@@ -173,19 +174,7 @@ export function onListenerAttached(fn: () => void): void {
 /** Local clients at all doors now (the sweep.ts liveness probe drops at once; it is not a watchdog). */
 export const localListeners = (): number => doors().reduce((n, d) => n + d.clients.size, 0);
 
-/** The hello frame proves holding: from the ring if already here, else awaited up to the timeout. */
-export function awaitHello(timeoutMs: number): Promise<Frame | null> {
-  const seen = H.door?.ring.find((r) => r.frame?.type === "hello")?.frame ?? null;
-  if (seen) return Promise.resolve(seen);
-  return new Promise((resolve) => {
-    const done = (f: Frame | null): void => {
-      H.helloWaiters.delete(done);
-      resolve(f);
-    };
-    H.helloWaiters.add(done);
-    setTimeout(() => done(null), timeoutMs).unref();
-  });
-}
+export { awaitHello } from "./holdstate.ts";
 
 /** Key of the held standing: the primary or the named graph's place (listen.ts). */
 export const heldKey = (realm?: string): string | null =>
@@ -226,11 +215,10 @@ const held = (): Place | null =>
   H.door && state.standing ? { standing: state.standing, door: H.door } : null;
 
 /**
- * Release everything held: service socket, doors, publication. Idempotent.
- * `forget` also drops hold records (revoke, dead token). `keepBeside`: the same channel
- * reopens and places beside stay on it. `own`: the session's own close, revoke or leave;
- * released carries own and watchdogs leave without alarm (#6638); `ended` — the agent's session
- * ended: watchdogs open no turn more. `keepBusy`: a paused place (suspend.ts).
+ * Release everything held: service socket, doors, publication. Idempotent. `forget` also drops
+ * hold records (revoke, dead token). `keepBeside`: the same channel reopens and places beside
+ * stay on it. `own`: the session's own close, revoke or leave (watchdogs leave without alarm,
+ * #6638); `ended` — the agent's session ended, no turn more. `keepBusy`: a paused place (suspend.ts).
  */
 export function releaseStanding(
   reason: string,
@@ -241,17 +229,20 @@ export function releaseStanding(
   ended = false,
 ): void {
   if (forget && H.currentKey) dropOwnHoldRecord(H.currentKey, H.currentUrl);
+  const handover = !forget ? handoverReason() : null;
+  const outgoing = handover && !ended ? doors() : [];
+  for (const d of outgoing) d.flushBatches();
+  const spillNative = outgoing.length ? bbHandover(outgoing) : undefined;
   if (!keepBeside) dropAllExtras(reason, forget, own, ended);
   if (!H.holder && !H.door) return;
   // An unsent batch leaves now instead of being lost silently (backlog.ts); at the end — no one's.
   void (ended ? H.door?.dropBatches() : H.door?.flushBatches());
   const key = H.currentKey ?? undefined;
-  const handover = handoverReason();
-  if (handover && !forget) {
+  if (handover) {
     // Handed to a successor daemon (daemon.ts), not released: the watchdog re-attaches the
     // same door, the plugin keeps holding, the thin bridge restores the place in a new session.
     standingLog(`handed over ${H.currentKey ?? "?"}: ${handover}`);
-    broadcast({ kind: "handover", key, text: handover });
+    H.door?.broadcast({ kind: "handover", key, text: handover });
   } else {
     standingLog(`released ${H.currentKey ?? "?"}: ${reason}${forget ? " (record dropped)" : ""}`);
     const released: ChannelEvent = {
@@ -261,13 +252,14 @@ export function releaseStanding(
       ...(own && { own }),
       ...(ended && { ended }),
     };
-    broadcast(released);
+    H.door?.broadcast(released);
     notify("info", released); // the OpenCode plugin drops holding on this word, not a guess (#5140)
   }
   const busy = keepBusy ? null : H.currentStatusUrl;
-  letGo(H.holder, handover && !forget ? (key ?? null) : null, reason, busy); // before eviction (#6586)
+  letGo(H.holder, handover ? (key ?? null) : null, reason, busy, spillNative); // before eviction (#6586)
   Object.assign(H, { holder: null, proven: false }); // no holder — no proven hearing
   for (const w of [...H.helloWaiters]) w(null); // no hello will come from a released socket
+  if (H.door) detachBbWake(H.door);
   H.door?.close();
   H.door = null;
   Object.assign(H, { parked: false, unheard: false, currentKey: null, currentUrl: null });
@@ -278,13 +270,16 @@ export function releaseStanding(
 export function holdStanding(url: string, statusUrl?: string | null): string {
   const key = keyFor();
   if (url === H.currentUrl && key === H.currentKey && H.holder?.alive) return key;
-  // Another name: the old place's record is dropped, else a cwd resume would raise it (#5140).
-  // The same place again: places beside stay on the channel (#5838).
+  // Another name: the old place's record is dropped, else a cwd resume would raise it (#5140); the same place again: places beside stay on the channel (#5838).
   const same = !!H.currentKey && H.currentKey === key;
+  const previous = same && bbWakePossible(key) ? H.door : null;
+  const replay = previous?.unmarkedMessages() ?? [];
   releaseStanding(holdWords().newSocket(), !!H.currentKey && H.currentKey !== key, same);
   const status = statusUrl || deriveStatusUrl(url);
   Object.assign(H, { currentKey: key, currentUrl: url, currentStatusUrl: status });
   H.door = new Door(key, doorHooks);
+  if (previous) H.door.seen = previous.seen; // includes marks from the old CLI as it settles
+  for (const { raw, frame } of replay) H.door.push(raw, frame);
   H.door.open();
   restoreHints(CFG.authDir, key, url); // the same holding's debt, kept by an earlier bridge (hints.ts)
   const s = state.standing;
@@ -304,10 +299,11 @@ export function holdStanding(url: string, statusUrl?: string | null): string {
     });
   const ch = channel();
   if (same && ch) repointExtras(ch);
+  if (replay.length) expectHello(); // read orders on the new socket before giving the old debt
   openHolder(url, key);
+  for (const d of doors()) attachBbWake(d); // reconnect can also return parked seats beside
   standingLog(`held ${key}${H.standCwd ? ` cwd=${H.standCwd}` : ""}`);
-  // The plugin learns holding/place from this event (#5140, #6002), not a local socket.
-  // A positive provisional flag is this bridge's promise to honor replacement (#7972).
+  // The plugin learns holding/place from this event (#5140, #6002), not a local socket; a positive provisional flag is this bridge's promise to honor replacement (#7972).
   const place = s ? { realm: s.realm, karta: String(s.karta), name: s.name ?? "" } : undefined;
   notify("info", heldProof(key, place));
   return key;
@@ -321,6 +317,7 @@ export function parkStanding(reason: string): string | null {
   H.holder = null;
   // A left seat awaits no hello: a drop's wait (expectHello) is not the return's (heardOnReturn).
   Object.assign(H, { parked: true, unheard: false, proven: false });
+  for (const d of doors()) detachBbWake(d); // left: nothing to wake until the return
   standingLog(`parked ${H.currentKey}: ${reason}`);
   const text = holdWords().parked(reason);
   broadcast({ kind: "note", text });
@@ -341,6 +338,7 @@ export function resumeStanding(): boolean {
   H.parked = false;
   expectHello();
   openHolder(H.currentUrl, H.currentKey);
+  for (const d of doors()) attachBbWake(d); // the return: the seat is heard again
   standingLog(`resumed ${H.currentKey}: socket reopened on the same address`);
   return true;
 }

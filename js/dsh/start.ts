@@ -8,10 +8,23 @@
 // warned of all the same, and a repository with no sign of alignment (shared/reposigns.ts)
 // hears the onboarding invitation (#11071).
 /* eslint-disable @typescript-eslint/no-explicit-any -- dsh SDK objects without a schema */
-import { COVER, COVER_MIGRATE, DSH, ONBOARD_START, REPO_SIGNS } from "../delivery/index.ts";
-import { repoContractWarning } from "../shared/covercontract.ts";
+import {
+  COVER,
+  COVER_MIGRATE,
+  DSH,
+  ONBOARD_START,
+  ORACLE_WORDS,
+  REPO_SIGNS,
+} from "../delivery/index.ts";
+import { repoAgentsBudgetWarning, repoContractWarning } from "../shared/covercontract.ts";
 import { consumeCoverMigrationNotice } from "../shared/folderreg.ts";
 import { wordsIn } from "../shared/lang.ts";
+import {
+  isMediatorCaps,
+  narrowBriefMode,
+  parseCapSet,
+  resolveEffectiveCaps,
+} from "../shared/mediator-lifecycle.ts";
 import { repoSigns } from "../shared/reposigns.ts";
 import { ritualCover, startWord } from "../shared/ritualcover.ts";
 import type { HeldSeat } from "../shared/sameseat.ts";
@@ -33,14 +46,30 @@ export function startText(
   if (source !== "startup" && source !== "resume") return null;
   const cover = ritualCover(dir, COVER, authDir);
   const warning = repoContractWarning(dir, cover?.lang);
+  const budgetWarn = cover ? repoAgentsBudgetWarning(dir, cover.lang, cover.root) : null;
+  const devCaps = cover ? resolveEffectiveCaps(undefined, dir, authDir) : undefined;
+  const capSet = parseCapSet(devCaps);
+  const narrow = narrowBriefMode(devCaps);
   const W = wordsIn(DSH, cover?.lang);
   // The plugin's seating took the seat before the first prompt (#11076): name it, no stand.
   const tail = seat
-    ? W.startSeated(seat.name, seat.karta, seat.realm, source === "resume")
+    ? W.startSeated(seat.name, seat.karta, seat.realm, source === "resume", narrow)
     : source === "resume"
-      ? W.startResumed()
-      : W.startListen();
-  const start = cover?.on.has("start") ? [startWord(cover), tail].join("\n\n") : null;
+      ? W.startResumed(narrow)
+      : W.startListen(narrow);
+  const head = cover
+    ? isMediatorCaps(devCaps)
+      ? wordsIn(ORACLE_WORDS, cover.lang).oracleStart({
+          graph: cover.graph,
+          holon: cover.holon,
+          role: cover.role,
+          hasSecretary: capSet.has("secretary") || capSet.has("collab"),
+          hasGraph: capSet.has("graph"),
+          hasOracle: capSet.has("oracle"),
+        })
+      : startWord(cover)
+    : null;
+  const start = cover?.on.has("start") && head ? [head, tail].join("\n\n") : null;
   const mig =
     seat &&
     COVER.bindingFile &&
@@ -61,7 +90,7 @@ export function startText(
     repoSigns(dir, "dsh", REPO_SIGNS, COVER, authDir).verdict === "invite"
       ? wordsIn(ONBOARD_START, cover?.lang).start()
       : null;
-  return [warning, start, migWord, invite].filter(Boolean).join("\n\n") || null;
+  return [warning, budgetWarn, start, migWord, invite].filter(Boolean).join("\n\n") || null;
 }
 
 /**

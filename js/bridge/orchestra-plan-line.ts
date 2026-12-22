@@ -1,5 +1,6 @@
 // The command a dry tact says it would run, per adapter (#8202, #9969, #10777, #12904).
 import { type OrchestraWords, SPAWNED_FOR_ENV } from "../delivery/index.ts";
+import { bbSpawnArgv } from "./orchestra-bb.ts";
 import { dshArgv } from "./orchestra-dsh.ts";
 import { HEADLESS } from "./orchestra-headless.ts";
 import { AUTH_DIR_ENV, SERVER_ENV } from "./orchestra-headless-bridge.ts";
@@ -52,6 +53,11 @@ export function planLine(
       `(cwd ${worktree}, env spawned_for)`,
     ].join(" ");
   }
+  if (offer.bb)
+    return [
+      offer.bb.bin ?? own.bin ?? "bb",
+      ...bbSpawnArgv(offer.bb, "<bb project>", worktree, model, "<thread title>"),
+    ].join(" ");
   if (offer.exec)
     return [
       "orca",

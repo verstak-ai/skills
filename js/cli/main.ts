@@ -14,6 +14,8 @@ import { devOracleCapabilities, setDevOracleMode } from "../shared/dev-oracle.ts
 import { words } from "../shared/lang.ts";
 import { parseWatchdogArgs } from "../watchdog/client.ts";
 import { runWatchdogCodex } from "../watchdog/codex.ts";
+import { runWatchdogOpenClaw } from "../watchdog/openclaw.ts";
+import { parseOpenClawArgs } from "../watchdog/openclaw-args.ts";
 import { runWatchdog } from "../watchdog/watchdog.ts";
 import { runWatchdogExit } from "../watchdog/watchdog-exit.ts";
 import { runCodexHook } from "./codex-hook.ts";
@@ -43,7 +45,14 @@ if (optionArgs.includes("--help") || optionArgs.includes("-h")) {
 // Only long-lived runs (bridge, watchdogs) align the home copy first (bridge/update.ts):
 // doctor and update speak of the file that was launched, and the daemon aligns itself,
 // rising as a successor rather than a wrapper.
-const LONG_LIVED = new Set([undefined, "bridge", "watchdog", "watchdog-exit", "watchdog-codex"]);
+const LONG_LIVED = new Set([
+  undefined,
+  "bridge",
+  "watchdog",
+  "watchdog-exit",
+  "watchdog-codex",
+  "watchdog-openclaw",
+]);
 const longLived =
   LONG_LIVED.has(first) ||
   (first !== undefined &&
@@ -69,6 +78,13 @@ const watchdog = ["watchdog", "watchdog-exit", "watchdog-codex"].includes(first 
 if (watchdog) {
   try {
     parseWatchdogArgs(rest);
+  } catch (e) {
+    process.stderr.write(`${e instanceof Error ? e.message : String(e)}\n`);
+    process.exit(2);
+  }
+} else if (first === "watchdog-openclaw") {
+  try {
+    parseOpenClawArgs(rest);
   } catch (e) {
     process.stderr.write(`${e instanceof Error ? e.message : String(e)}\n`);
     process.exit(2);
@@ -125,6 +141,9 @@ function dispatch(): void {
       break;
     case "watchdog-codex":
       runWatchdogCodex(rest);
+      break;
+    case "watchdog-openclaw":
+      runWatchdogOpenClaw(rest);
       break;
     case "doctor":
       void runDoctor(rest);

@@ -4,15 +4,20 @@ import { COVER, COVER_MIGRATE, method } from "../delivery/index.ts";
 import { findBindingUpward } from "../shared/binding.ts";
 import type { Bridge } from "../shared/bridge-client.ts";
 import { consumeCoverMigrationNotice } from "../shared/folderreg.ts";
+import { forgetHolonSliceCache, holonSlice } from "../shared/holonslice.ts";
 import { words } from "../shared/lang.ts";
-import { mindSlice, type MindSliceOptions } from "../shared/mindslice.ts";
-import { standardsSlice } from "../shared/standardslice.ts";
+import { isNarrowMediatorCaps, resolveEffectiveCaps } from "../shared/mediator-lifecycle.ts";
+import { mindSlice, type MindSliceOptions, resolveMindListedRealm } from "../shared/mindslice.ts";
+import { resolveSessionCapabilities } from "../shared/session-caps.ts";
+import { forgetStandardsCache, standardsSlice } from "../shared/standardslice.ts";
 import { textOf } from "./bridge-io.ts";
 
 /** The platform's answer — no longer than this. */
 const SLICE_MS = 10_000;
 
 export async function armCompaction(bridge: Bridge | null): Promise<void> {
+  if (bridge) forgetStandardsCache(bridge);
+  forgetHolonSliceCache();
   await bridge
     ?.request(method("context-restored"), {}, { timeoutMs: 10_000, service: true })
     .catch(() => {});
@@ -38,7 +43,19 @@ export async function sliceBy(
   const personal = await mindSlice(call, { ...options, cacheKey: bridge });
   const dir = await options.dir;
   const bound = dir ? findBindingUpward(dir, COVER, options.authDir) : null;
-  const standards = bound?.data.graph ? await standardsSlice(call, bound.data.graph) : null;
+  const standards = bound?.data.graph
+    ? await standardsSlice(call, resolveMindListedRealm(bound.data.graph), {
+        narrow: options.narrow,
+        cacheKey: bridge,
+      })
+    : null;
+  const holon = bound?.data.holon
+    ? await holonSlice(call, {
+        realm: resolveMindListedRealm(bound.data.graph ?? ""),
+        holon: String(bound.data.holon),
+        narrow: options.narrow,
+      })
+    : null;
   const role = options.seatedRole?.replace(/^#/, "");
   const steward = bound?.data.agent_role ? String(bound.data.agent_role).replace(/^#/, "") : "";
   const mig =
@@ -49,7 +66,7 @@ export async function sliceBy(
     mig && COVER.bindingFile
       ? words(COVER_MIGRATE).notice(COVER.bindingFile, COVER.file, mig.dropped.join(", "))
       : null;
-  return [migWord, standards, personal].filter(Boolean).join("\n\n");
+  return [migWord, holon, standards, personal].filter(Boolean).join("\n\n");
 }
 
 export interface RulesDoors {
@@ -62,24 +79,38 @@ export interface RulesDoors {
   noSatelliteSlice: (s: string) => void;
 }
 
+/** A narrow oracle session without raw graph tools (#13150): the foot points at the oracle. */
+const narrowOf = (s: string, dir: string | null, authDir: string): boolean =>
+  !!dir &&
+  isNarrowMediatorCaps(
+    resolveSessionCapabilities(s, () => resolveEffectiveCaps(undefined, dir, authDir), authDir),
+  );
+
 export function createRulesReader(
   d: RulesDoors,
 ): (s: string, strict?: boolean) => Promise<string> | null {
+  const dirOf = async (s: string): Promise<{ dir: string | null; narrow: boolean }> => {
+    const dir = await d.directoryOf(s);
+    return { dir, narrow: narrowOf(s, dir, d.authDir()) };
+  };
   return (s, strict = false) => {
     if (!d.satellite(s)) {
       const bridge = d.bridgeOf(s);
       return bridge
-        ? sliceBy(bridge, {
-            strict,
-            dir: d.directoryOf(s),
-            authDir: d.authDir(),
-            seatedRole: strict ? null : d.heldRole(s),
-          })
+        ? dirOf(s).then(({ dir, narrow }) =>
+            sliceBy(bridge, {
+              strict,
+              narrow,
+              dir,
+              authDir: d.authDir(),
+              seatedRole: strict ? null : d.heldRole(s),
+            }),
+          )
         : null;
     }
-    return d.rootOf(s).then((root) => {
+    return d.rootOf(s).then(async (root) => {
       const bridge = root !== s ? d.bridgeOf(root) : null;
-      if (bridge) return sliceBy(bridge, { strict, dir: d.directoryOf(s) });
+      if (bridge) return sliceBy(bridge, { strict, ...(await dirOf(s)) });
       d.noSatelliteSlice(s);
       return "";
     });

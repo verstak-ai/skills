@@ -1,0 +1,25 @@
+import type { Lang } from "../lang.ts";
+
+export interface HolonSliceWords {
+  mark: () => string;
+  rules: (realm: string, holon: string, n: number) => string;
+  checks: (realm: string, holon: string, n: number) => string;
+  foot: (realm: string, holon: string, cut: boolean, narrow?: boolean) => string;
+}
+
+const EN_MARK = "Verstak · repository holon:";
+
+export const HOLON_SLICE: Readonly<Record<Lang, HolonSliceWords>> = {
+  en: {
+    mark: () => EN_MARK,
+    rules: (realm, holon, n) =>
+      `${EN_MARK} holon rules (${realm}, #${holon}; ${n}). Keep them on par with this repository's AGENTS.md and above graph standards and personal mind rules.`,
+    checks: (realm, holon, n) =>
+      `${EN_MARK} holon acceptance — slice:reality kriyas (${realm}, #${holon}; ${n}). Accept a behaviour claim by running such a kriya on its carrier, not by rereading.`,
+    foot: (realm, holon, cut, narrow = false) =>
+      (narrow
+        ? `A body — verstak_oracle(realm="${realm}", what="node #N of holon #${holon}: full text", why="apply the holon's rule or acceptance", provenance="holon slice at entry").`
+        : `A body — verstak_look(realm="${realm}", node_id="#N").`) +
+      (cut ? ` This is the first page; the rest lives in holon #${holon}.` : ""),
+  },
+};

@@ -7,6 +7,7 @@ import { tool } from "../protocol.ts";
 
 export interface CompactionWords {
   /** In the compaction request's system: what the summary must keep. */
+  keepNarrow: (karta: string, name: string, realm: string, hasSecretary: boolean) => string;
   keep: (karta: string, name: string, realm: string) => string;
   /** One word in the system of the session's first request after the compaction. */
   back: (karta: string, name: string, realm: string) => string;
@@ -28,6 +29,8 @@ const role = (karta: string, none: string): string => {
 
 export const COMPACTION: Readonly<Record<Lang, CompactionWords>> = {
   en: {
+    keepNarrow: (karta, name, realm, secretary) =>
+      `Keep role ${role(karta, "<role>")}, graph ${realm}, seat ${name}, live cases and what they await. Reload the verstak methods oracle, work${secretary ? ", collab" : ""} and check grounds through verstak_oracle${secretary ? " and verstak_collab" : ""}.`,
     keep: (karta, name, realm) =>
       `Verstak: this summary keeps role ${role(karta, "<role>")} in ${realm}, seat ${name}, the live cases ` +
       `(number, what each waits for), the user's standing words on how agents work verbatim, and the instruction ` +
@@ -47,10 +50,15 @@ export const COMPACTION: Readonly<Record<Lang, CompactionWords>> = {
 };
 
 export interface AgyCompactBareWords {
+  bareNarrow: (secretary: boolean) => string;
   bare: () => string;
 }
 
 /** Antigravity's offline compaction word: the bare word plus its tail (#12944). */
 export const AGY_COMPACT_BARE: Readonly<Record<Lang, AgyCompactBareWords>> = {
-  en: { bare: () => `${COMPACTION.en.bare()} ${AGY_TAIL}` },
+  en: {
+    bareNarrow: (secretary) =>
+      `Context compacted. Reload the verstak methods oracle, work${secretary ? ", collab" : ""} and call verstak_stand(realm=<your graph>, context_restored=true). Recover decisions through verstak_oracle${secretary ? " and verstak_collab" : ""}. Treat transcript.jsonl as a lead only.`,
+    bare: () => `${COMPACTION.en.bare()} ${AGY_TAIL}`,
+  },
 };

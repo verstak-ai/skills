@@ -5,7 +5,7 @@
 // hang in `stopping`.
 import type { Run } from "./orchestra-runs.ts";
 import { seatEndCause } from "./orchestra-seat-end.ts";
-import { dshSleepable } from "./orchestra-sleepable.ts";
+import { bbSleepable, dshSleepable } from "./orchestra-sleepable.ts";
 import { stopLapsed } from "./orchestra-window.ts";
 
 /** A clean dsh exit with no stop order of this life on the row (a continuation clears its
@@ -13,6 +13,7 @@ import { stopLapsed } from "./orchestra-window.ts";
  * window, #10995 rev 4) is no order on the seat: the turn completed, the sleep is judged too —
  * no stop order follows a gone process any more (#12941). */
 export const cleanDshExit = (r: Run): boolean => dshSleepable(r) && !r.foreign_stop && !r.order_id;
+export const cleanBbExit = (r: Run): boolean => bbSleepable(r) && !r.foreign_stop && !r.order_id;
 
 /** The row's stop is our own exit stop on its own seat: recorded sent, or — a row of an
  * earlier build — its order among its own after the client's exit. */

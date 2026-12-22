@@ -16,6 +16,7 @@ import { writeOwned } from "./doorfiles.ts";
 import { seatRealm } from "./hearing.ts";
 import { sessionOfBridge } from "./holdrecord.ts";
 import { canonRealm, resolvedRealm } from "./realms.ts";
+import { bbLaunchRole } from "./spawned-for.ts";
 import { log } from "./streams.ts";
 import { type Standing } from "./transport.ts";
 import type { JsonRpcMessage } from "./types.ts";
@@ -99,6 +100,12 @@ const rmQuiet = (file: string): void => {
  */
 export async function previousRole(msg: JsonRpcMessage, auto: boolean): Promise<JsonRpcMessage> {
   const a = msg.params?.arguments;
+  if (auto && a) {
+    const bbKarta = bbLaunchRole(a);
+    if (bbKarta && normKarta(a.karta) !== bbKarta) {
+      return { ...msg, params: { ...msg.params, arguments: { ...a, karta: bbKarta } } };
+    }
+  }
   const session = sessionOfBridge();
   if (!auto || !a || !session || typeof a.realm !== "string") return msg;
   if (!existsSync(fileOf(session))) return msg; // no mark: no graph to resolve

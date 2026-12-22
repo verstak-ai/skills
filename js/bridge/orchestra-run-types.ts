@@ -34,6 +34,9 @@ export interface Run {
     /** The waking word whose continuations failed after the harness started, and how many
      * times in a row (orchestra-wake-fail.ts, #12946). */
     wake_fails?: { word: number; count: number };
+    /** Words the parked seat took (dshpark.ts, #13573) not yet handed to a launched
+     * continuation: a refused launch keeps them, and the next tact wakes on them again. */
+    seat_words?: number;
   };
   tree?: RunTree;
   exec?: {
@@ -45,6 +48,21 @@ export interface Run {
     incarnation?: string;
     /** Observed exact-client exit, not proof of durable halt. */
     exit?: string;
+  };
+  /** A thread raised and managed through the local `bb` CLI (#13430, #13431). */
+  bb?: {
+    thread?: string;
+    project: string;
+    provider: string;
+    environment?: string;
+    bin?: string;
+    dispatched_at: string;
+    baseline_updated_at?: string;
+    active_seen?: boolean;
+    final?: string;
+    exit?: string;
+    stopped?: string;
+    archived?: string;
   };
   /** A process the bridge started itself (#10777): dsh's, or a headless harness's as `harness`
    * names it (#12904) — the field keeps its name for the rows on disk. Its pid, its event file,
@@ -72,6 +90,8 @@ export interface Run {
     final?: string;
     /** When a failed turn's end was first seen with the process still alive (agy, #12907). */
     final_at?: string;
+    /** A log-only failure candidate waiting for frozen events past grace (agy 429 + timer, #13218). */
+    log_fail?: { at: string; events_bytes: number; mark_end: number; cleared?: boolean };
     /** The process outlived its failed turn past the grace and its stop was sent (#12907). */
     hung?: boolean;
     /** Observed exit: its code, or "unknown" when not proven ours after a restart. */

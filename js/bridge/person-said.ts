@@ -1,13 +1,16 @@
 // A local human-input signal is stamped by the bridge, never by its client.
 import { envName, method } from "../delivery/index.ts";
 import { bindScope, scoped } from "../shared/scope.ts";
-import { readHoldRecord, writeHoldRecord } from "./holdrecord.ts";
+import { CFG } from "./config.ts";
+import { readHoldRecord, sessionOfBridge, writeHoldRecord } from "./holdrecord.ts";
 import { H } from "./holdstate.ts";
 import { onDispatcher, tickFor } from "./muxhold.ts";
+import { oracleEnginePath } from "./oracle-engine-load.ts";
 import { noteMarkHanded, noteTrackedHanded, trackedFor } from "./personmark.ts";
 import { registerMove } from "./ratelimit.ts";
 import { replayRegister } from "./standing.ts";
 import { statusAddress } from "./statusaddr.ts";
+import { recordPersonMark } from "./turn-person.ts";
 import { type JsonRpcMessage } from "./types.ts";
 import { usagePlace } from "./usage.ts";
 
@@ -54,7 +57,16 @@ export async function runPersonSaid(msg: JsonRpcMessage): Promise<JsonRpcMessage
   // A mark later than the clock now: the clock went back (api 0.218.1 stores a future mark as its
   // own now(), no refusal tells it) — a fresh stamp replaces it; the server keeps its greatest.
   const ahead = !!H.personSaidAt && H.personSaidAt > now;
-  if (valid && (observed > now || (!ahead && H.personSaidAt && observed <= H.personSaidAt)))
+  if (valid && observed > now)
+    return {
+      jsonrpc: "2.0",
+      id: msg.id,
+      result: {
+        ...(H.personSaidAt ? { person_said_at: H.personSaidAt } : {}),
+        person_refused: true,
+      },
+    };
+  if (valid && !ahead && H.personSaidAt && observed <= H.personSaidAt)
     return {
       jsonrpc: "2.0",
       id: msg.id,
@@ -63,6 +75,7 @@ export async function runPersonSaid(msg: JsonRpcMessage): Promise<JsonRpcMessage
   const stamp = valid ? observed : now;
   if (!H.personSaidAt || ahead || stamp > H.personSaidAt) H.personSaidAt = stamp;
   const mark = H.personSaidAt;
+  if (oracleEnginePath()) recordPersonMark(CFG.authDir, sessionOfBridge(), mark);
   const key = H.currentKey;
   const rec = key && readHoldRecord(key, true);
   if (key && rec && rec.url === H.currentUrl)

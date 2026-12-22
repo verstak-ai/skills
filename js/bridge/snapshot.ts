@@ -2,11 +2,14 @@
 import { apiBase } from "../shared/api/door.ts";
 import { runIn } from "../shared/scope.ts";
 import { safePlace, type SessionSnapshot } from "../shared/snapshot.ts";
+import { bbThread } from "./bbrun.ts";
+import { bbWakeHeld } from "./bbwake.ts";
 import { harnessName, notifiedClient } from "./client.ts";
 import { CFG } from "./config.ts";
 import { doors, heldPlaces, holdsChannel } from "./hold.ts";
 import { sessionOfBridge } from "./holdrecord.ts";
 import { H } from "./holdstate.ts";
+import { isOrchestraLaunch } from "./orchestra-launch.ts";
 import { observedPlaceAttrs } from "./placefields.ts";
 import { extraPlaces } from "./places.ts";
 import { sentPulse } from "./pulse.ts";
@@ -40,6 +43,7 @@ export function sessionSnapshot(
       ...(H.currentUrl ? { api: apiBase(H.currentUrl) } : {}),
       harness: harnessName(),
       harness_session: sessionOfBridge(),
+      bb_thread_id: bbThread(),
       places: heldPlaces().map((p) => {
         const standing = p.primary
           ? state.standing
@@ -56,7 +60,10 @@ export function sessionSnapshot(
           address: door?.address ?? undefined,
           satellite_of: attrs.satellite_of,
           listening:
-            !H.unheard && holdsChannel() && (notifiedClient() ? attached : !!door?.clients.size),
+            !H.unheard &&
+            holdsChannel() &&
+            (notifiedClient() ? attached : !!door?.clients.size || bbWakeHeld(door)),
+          orchestra: isOrchestraLaunch(p.key),
           ...(last ? { last_work_at: new Date(last).toISOString() } : {}),
           usage: attrs.usage,
           pulse: sentPulse(),

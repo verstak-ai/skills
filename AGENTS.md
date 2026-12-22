@@ -6,7 +6,7 @@ The `verstak` skill — one door and its methods, onboarding among them, which a
 - **Cost of breakage**: a wrong instruction (e.g. a tool the surface dropped) silently degrades every agent that loads the skill; keeping the corpus in sync with the tool surface is the core maintenance obligation
 - **Consumers**: agents in other repos that load the installed skill every session; they learn of breakage only as method drift, never a crash; the bridge's failures land on a human whose browser login went nowhere
 - **Stack**: Markdown skill corpus (one door, methods, references, templates) packed into verstak.skill; the bridge in TypeScript under js/ (the sibling core + our delivery layer), built by esbuild into dependency-free files; Node + bash for build and gate; Claude Code plugin marketplace versioned by release-please
-- **Gate**: make check (validate + check-bundles + check-surface + check-core + check-api-paths + lint + format-check + typecheck + check-js + test); CI runs the same targets
+- **Gate**: make check (validate + check-bundles + check-surface + check-core + check-api-paths + lint + format-check + typecheck + check-js + check-bb-plugin + test); CI runs the same targets
 - **Layout**: code map: docs/STRUCTURE.md (no component READMEs: anything under skills/verstak/ ships in the bundle); traps: graph nodes on #844
 - **Feedback reflection**: yes — default
 - **Workflow-suite interop**: none
@@ -61,7 +61,7 @@ Touching one obliges checking the others (#13885).
 
 ## Stack
 - Distributed as a Claude Code plugin marketplace (`verstak@verstak-ai`) and a Codex plugin of the same name, semver in `.claude-plugin/plugin.json`, bumped by **release-please** from the Conventional Commits on `main` (feat → minor, feat!/BREAKING → major, else patch): merging its release PR writes the version, tags `vX.Y.Z` and cuts a GitHub Release with a `CHANGELOG.md` entry. Never by hand.
-- No runtime dependencies: every shipped file is dependency-free. The bridge is TypeScript under `js/` — the sibling delivery's core copied as is plus our English delivery layer `js/delivery/` — built by esbuild with a dev-only toolchain and the only lockfile in `js/` (Node 22, `.nvmrc`; never at the root: Claude Code runs `npm ci` on a plugin whose root carries one).
+- No runtime dependencies: every shipped file is dependency-free. The bridge is TypeScript under `js/` — the sibling delivery's core copied as is plus our English delivery layer `js/delivery/` — built by esbuild with a dev-only toolchain and a lockfile in `js/` and a separate one for the BB plugin (Node 22, `.nvmrc`; never at the root: Claude Code runs `npm ci` on a plugin whose root carries one).
 - The committed JS outputs (`skills/verstak/scripts/verstak-bridge.mjs`, `skills/verstak/scripts/opencode-plugin.js`, `extensions/verstak.js`, `hooks/onboard.mjs`, `hooks/rituals.mjs`) are a **release build**, written only by the release job (`make build-release` in `bundle-sync`); a working copy builds dev into `dist/dev/`, which the tests run.
 - CI: format and surface lint for the corpus, the JS ladder (core boundary, lint, format, types, release-build check) and behaviour for the bridge — `.github/workflows/ci.yml`.
 
@@ -85,6 +85,7 @@ Edit the source under `skills/verstak/` directly — no unzip dance.
 | Dev build of the shipped JS | `make build-js` (→ `dist/dev/`, ignored) |
 | Release build onto the committed paths | `make build-release` (the release job's; `make check-js` checks the release mark and embedded versions against `js/delivery/version.ts`) |
 | The OpenCode npm archive over the committed outputs | `make pack-opencode` (→ `dist/pack/verstak-opencode-X.Y.Z.tgz`, ignored; the release job attaches it to the GitHub release and publishes it to npm by trusted publishing when the repository variable `NPM_TRUSTED_PUBLISH` is `1`) |
+| BB wakeup plugin | `make check-bb-plugin` installs its dependencies, typechecks, tests and runs `bb plugin build` where available |
 | Bridge behaviour (offline, local fake graph + OAuth server) | `make test` (builds `dist/dev`, then `js/tests/*.test.mjs` with `VERSTAK_BRIDGE_NO_BROWSER=1` and `open`/`xdg-open` stubs first on `PATH` that fail the run if called; `scripts/reap-test-bridges.mjs` then kills and fails on any dev-build bridge left running) |
 | Refresh the surface snapshot: from the asset nks-mcp tags on each release (versioned, via `fj`); fallback — the live server (network + authorized grant, through the bundled bridge) | `make surface-asset V=X.Y.Z`; fallback `make surface` |
 

@@ -25,7 +25,7 @@ const MAX_OFFSET = 500;
 
 export async function realityMigrationSlice(
   call: MindCall,
-  o: { realm: string; holon: string; role: string; dirs: readonly string[] },
+  o: { realm: string; holon: string; role: string; dirs: readonly string[]; narrow?: boolean },
 ): Promise<string | null> {
   const target = o.realm.trim();
   const holon = o.holon.trim().replace(/^#/, "");
@@ -43,7 +43,6 @@ export async function realityMigrationSlice(
         q: "",
         node_type: "kriya",
         context_holon: `#${holon}`,
-        transitive: false,
         attrs_filter: "slice:reality",
         limit: PAGE,
         ...(offset > 0 ? { offset } : {}),
@@ -63,7 +62,7 @@ export async function realityMigrationSlice(
       offset += rows;
       if (offset >= MAX_OFFSET) return null;
     }
-    return words(REALITY_MIGRATE).notice(target, holon, role);
+    return words(REALITY_MIGRATE).notice(target, holon, role, o.narrow);
   } catch {
     return null;
   }

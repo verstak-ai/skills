@@ -7,6 +7,7 @@
 import { LANGS, MIND_ROW, MIND_SLICE, STANDARDS_SLICE, tool } from "../delivery/index.ts";
 import { words } from "./lang.ts";
 import { scoped } from "./scope.ts";
+import { withBodies } from "./slicebodies.ts";
 
 /** One tool call on the account's behalf: the answer's text and whether it was a refusal. */
 export type MindCall = (
@@ -74,6 +75,11 @@ export function rememberMindRealmList(text: string, structured?: unknown): void 
   C.listing = { text, structured, at: Date.now() };
 }
 
+/** Extract the account's handle (without "@") from a `whoami` reply, or null if absent. */
+export function mindHandle(text: string): string | null {
+  return /\bhandle @([A-Za-z0-9_.-]+)/.exec(text)?.[1] ?? null;
+}
+
 async function ownMind(
   call: MindCall,
   key: object,
@@ -84,7 +90,7 @@ async function ownMind(
   if (!cache.handle) {
     const who = await call(tool("me"), { action: "whoami" });
     if (who.isError) throw new Error(who.text);
-    cache.handle = /\bhandle @([A-Za-z0-9_.-]+)/.exec(who.text)?.[1] ?? "";
+    cache.handle = mindHandle(who.text) ?? "";
     if (!cache.handle) throw new Error("account handle unknown");
   }
   const address = `@${cache.handle}/mind`;
@@ -119,6 +125,15 @@ async function ownMind(
   return cache.result ? address : null;
 }
 
+/** The account's own mind graph address, or null when it has none or the check fails (#13150). */
+export async function ownMindAddress(call: MindCall): Promise<string | null> {
+  try {
+    return await ownMind(call, call, {});
+  } catch {
+    return null;
+  }
+}
+
 const brief = (s: string): string => {
   const t = s.replace(/\s+/g, " ").trim();
   return t.length > 120 ? `${t.slice(0, 119)}\u2026` : t || "-";
@@ -126,6 +141,14 @@ const brief = (s: string): string => {
 
 /** A released rule (the volitive mode of the row's head) is no rule, in any wording of its mark. */
 const RELEASED = /\b[A-Z][a-z]\/[A-Z][a-z]\/Vs\b/;
+
+/** Whether a search answer carries at least one active personal rule/way row (#13152). */
+export function hasActiveMindRows(text: string): boolean {
+  return text.split("\n").some((l) => {
+    const [, name, , head] = MIND_ROW.exec(l) ?? [];
+    return Boolean(name && !RELEASED.test(head ?? ""));
+  });
+}
 
 /**
  * The description's fragment of a row's tail: the ` · …` segments before it are arrows and marks.
@@ -148,6 +171,10 @@ export interface MindSliceOptions {
   list?: () => Promise<Listing | null>;
   /** Told when the slice was not read and its refusal is rendered instead. */
   onUnread?: () => void;
+  /** A narrow oracle session without raw graph tools: the foot points at the oracle (#13150). */
+  narrow?: boolean;
+  /** Told how many rules the block lists, when it lists any. */
+  onRules?: (n: number) => void;
 }
 
 /** The slice as a block of lines; strict recovery propagates failures instead of rendering them. */
@@ -172,8 +199,12 @@ export async function mindSlice(call: MindCall, options: MindSliceOptions = {}):
       const line = tail ? fragment(tail) : "";
       return [`  ${name} (#${seq})${line ? ` — ${line}` : ""}`];
     });
-    if (!rows.length) return listed >= LIMIT ? `${W.empty()}\n${W.foot(true, LIMIT)}` : W.empty();
-    return [W.head(rows.length), ...rows, W.foot(listed >= LIMIT, LIMIT)].join("\n");
+    const foot = (cut: boolean) => W.foot(cut, LIMIT, options.narrow);
+    if (!rows.length) return listed >= LIMIT ? `${W.empty()}\n${foot(true)}` : W.empty();
+    options.onRules?.(rows.length);
+    // Bodies in the narrow profile too: the delivery reads by its own full-capability calls.
+    const whole = (await withBodies(call, realm, rows)).rows;
+    return [W.head(rows.length), ...whole, foot(listed >= LIMIT)].join("\n");
   } catch (e) {
     if (options.strict) throw e;
     return unread((e as Error).message);

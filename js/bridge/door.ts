@@ -27,6 +27,7 @@ import {
   socketPathOf,
   standingsDirOf,
 } from "../shared/standings.ts";
+import { frameId } from "../shared/wake.ts";
 import { Backlog } from "./backlog.ts";
 import { CFG } from "./config.ts";
 import { closeServerKeeping, stampOf, unlinkOwned, writeOwned } from "./doorfiles.ts";
@@ -132,19 +133,16 @@ export interface DoorHooks {
   onError: (text: string) => void;
 }
 
-/** Delivery metadata belongs to this local door, never to fields of the server frame. */
-export function frameEvent(raw: string, frame: Frame | null, seen: string): ChannelEvent {
-  return {
-    kind: "frame",
-    raw,
-    frame,
-    ...(isGraphInbox(frame) ? { seen, marks: deliveryKeys(frame) } : {}),
-  };
-}
-
 export class Door {
   readonly key: string;
   readonly clients = new Set<Socket>();
+  /** Called when a local client leaves (bbwake.ts takes over what it did not deliver). */
+  readonly onGone = new Set<() => void>();
+  /**
+   * In-process readers of what this door gives out (the bridge's own wake consumers, not
+   * local clients): they hear every event a watchdog socket would, without a socket.
+   */
+  readonly taps = new Set<(ev: ChannelEvent) => void>();
   /** Its clients' word on the missed hints, and the ring's wait for it (doorhints.ts). */
   readonly hints = new HintAsks();
   /** Clients attached while the orders read after a hello is not through: their ring waits for it (ordergate.ts). */
@@ -248,16 +246,75 @@ export class Door {
     if (this.ring.length > RING) this.ring.shift();
   }
 
+  /** Message debt can outlive the socket that accepted it. Do not copy its hello. */
+  unmarkedMessages(excluded: ReadonlySet<string> = new Set()): { raw: string; frame: Frame }[] {
+    return this.ring
+      .concat(this.blockedGraph)
+      .filter((entry): entry is { raw: string; frame: Frame } => {
+        if (entry.frame?.type !== "message") return false;
+        const id = frameId(entry);
+        return !excluded.has(id) && !this.marks(id);
+      });
+  }
+
   broadcast(ev: ChannelEvent): void {
+    const out = stampHints(ev); // a wake: the hints still open (hints.ts), stamped once
+    for (const tap of this.taps) {
+      try {
+        tap(out);
+      } catch {}
+    }
     for (const c of this.clients) {
       // A client waiting for its ring gets a frame with it — only a hello reaches here while the gate
       // is closed, and the ring holds it; what the gate holds comes after the ring (ordergate.ts).
       if (ev.kind === "frame" && this.attaching.has(c)) continue;
       try {
-        c.write(JSON.stringify(stampHints(ev)) + "\n"); // a wake: the hints still open (hints.ts)
+        c.write(JSON.stringify(out) + "\n");
       } catch {
         this.clients.delete(c);
+        for (const fn of this.onGone) fn();
       }
+    }
+  }
+
+  /** A new listener gets only undelivered frames, then joins live delivery. */
+  replay(put: (ev: ChannelEvent) => void, attached?: (buffered: number) => void): void {
+    // The delivering client marks the ring (the file is reread). Frames held in a room
+    // batch or at the gate come with that batch; a superseded tact is folded (#6569).
+    const folded = foldedTacts(this.ring.map((r) => r.frame));
+    for (const f of folded) if (f.id) noteSeen(this.seenPath, String(f.id), this.seen);
+    const gated = heldIds();
+    const candidates = this.ring
+      .filter(
+        ({ frame }) =>
+          frame?.type !== "message" ||
+          (!folded.has(frame) &&
+            !this.marks(String(frame.id ?? "")) &&
+            !this.roomBatch.holds(frame) &&
+            !gated.has(String(frame.id ?? ""))),
+      )
+      .concat(this.roomBatch.takeGraph(), this.blockedGraph.splice(0))
+      .filter(({ frame }) => !cutFor(this, frame));
+    let waiting = candidates.filter(({ raw, frame }) => this.approveGraph(raw, frame));
+    if (this.blockedGraph.length) {
+      // A failed newer update must never let the older ring copy escape instead.
+      for (const h of candidates)
+        if (h.frame && isGraphInbox(h.frame) && !this.blockedGraph.some((b) => b.frame === h.frame))
+          this.blockedGraph.push({ raw: h.raw, frame: h.frame });
+      waiting = waiting.filter((h) => !isGraphInbox(h.frame));
+    } else this.retirementError = false;
+    const msgs = waiting.flatMap(({ frame }) => (frame?.type === "message" ? [frame] : []));
+    // Folding retires only the old frame id: the kept copy's event is not delivered yet.
+    for (const f of foldedGraph(msgs)) if (f.id) noteSeen(this.seenPath, String(f.id), this.seen);
+    const kept = new Set<Frame | null>(splitBatch(msgs, Infinity, this.marks).kept);
+    const backlog = waiting.filter(({ frame }) => frame?.type !== "message" || kept.has(frame));
+    attached?.(backlog.length);
+    // Case entries not addressed to the seat go first as one counted batch (#6574).
+    const counts = backlog.filter((h): h is { raw: string; frame: Frame } => countOnly(h.frame));
+    const send = (ev: ChannelEvent): void => put(stampHints(ev));
+    if (counts.length) emitBatch(counts, send);
+    for (const { raw, frame } of backlog) {
+      if (!countOnly(frame)) send({ kind: "frame", raw, frame, marks: deliveryKeys(frame) });
     }
   }
 
@@ -285,6 +342,7 @@ export class Door {
       this.clients.delete(sock);
       this.attaching.delete(sock);
       this.hints.gone(sock);
+      for (const fn of this.onGone) fn();
     });
     const onClient = bindScope((sock: Socket) => {
       this.clients.add(sock);
@@ -300,60 +358,13 @@ export class Door {
     const replay = (sock: Socket): void => {
       this.attaching.delete(sock);
       if (this.closed || sock.destroyed) return;
-      // Replay only ring frames no local client has delivered yet (the delivering client
-      // marks them; the file is reread), so a re-armed watchdog never hands the same ring
-      // twice; frames held in a room batch come with it; a tact superseded later in
-      // the ring is folded and marked by the bridge (#6569).
-      const folded = foldedTacts(this.ring.map((r) => r.frame));
-      for (const f of folded) if (f.id) noteSeen(this.seenPath, String(f.id), this.seen);
-      // A frame whose batch the gate holds comes with that batch, after the ring — not twice.
-      const gated = heldIds();
-      const candidates = this.ring
-        .filter(
-          ({ frame }) =>
-            frame?.type !== "message" ||
-            (!folded.has(frame) &&
-              !this.marks(String(frame.id ?? "")) &&
-              !this.roomBatch.holds(frame) &&
-              !gated.has(String(frame.id ?? ""))),
-        )
-        .concat(this.roomBatch.takeGraph(), this.blockedGraph.splice(0))
-        .filter(({ frame }) => !cutFor(this, frame)); // a seat whose stop is heard: its ring to no one
-      const waiting = candidates.filter(({ raw, frame }) => this.approveGraph(raw, frame));
-      if (this.blockedGraph.length) {
-        // A failed newer update must never let the older ring copy escape instead.
-        for (const h of candidates)
-          if (
-            h.frame &&
-            isGraphInbox(h.frame) &&
-            !this.blockedGraph.some((b) => b.frame === h.frame)
-          )
-            this.blockedGraph.push({ raw: h.raw, frame: h.frame });
-        waiting.splice(0, waiting.length, ...waiting.filter((h) => !isGraphInbox(h.frame)));
-      } else this.retirementError = false;
-      const msgs = waiting.flatMap(({ frame }) => (frame?.type === "message" ? [frame] : []));
-      // Folding retires only the old frame id: the kept copy's event is not delivered yet.
-      for (const f of foldedGraph(msgs)) if (f.id) noteSeen(this.seenPath, String(f.id), this.seen);
-      const kept = new Set<Frame | null>(splitBatch(msgs, Infinity, this.marks).kept);
-      const backlog = waiting.filter(({ frame }) => frame?.type !== "message" || kept.has(frame));
-      sock.write(
-        JSON.stringify({
-          kind: "attached",
-          key,
-          buffered: backlog.length,
-          seen: this.seenPath,
-        } satisfies ChannelEvent) + "\n",
+      this.replay(
+        (ev) => void sock.write(JSON.stringify(ev) + "\n"),
+        (buffered) =>
+          void sock.write(
+            JSON.stringify({ kind: "attached", key, buffered, seen: this.seenPath }) + "\n",
+          ),
       );
-      // Case entries not addressed to the seat go first as one counted batch (#6574):
-      // one by one the watchdog would take them for a wake.
-      const counts = backlog.filter((h): h is { raw: string; frame: Frame } => countOnly(h.frame));
-      // A replayed frame wakes now: it takes the session's missed hints open now (hints.ts).
-      const put = (ev: ChannelEvent): void =>
-        void sock.write(JSON.stringify(stampHints(ev)) + "\n");
-      if (counts.length) emitBatch(counts, put);
-      for (const { raw, frame } of backlog) {
-        if (!countOnly(frame)) put({ kind: "frame", raw, frame, marks: deliveryKeys(frame) });
-      }
       // Seat taken and the watchdog re-armed: silence would read as hearing.
       const late = this.hooks.lateEvent();
       if (late) sock.write(JSON.stringify(late) + "\n");
@@ -448,6 +459,7 @@ export class Door {
       } catch {}
     }
     this.clients.clear();
+    this.taps.clear();
     this.hints.clear();
     if (this.freshen) clearInterval(this.freshen);
     const srv = this.server;

@@ -1,0 +1,11 @@
+// What the harness says of its own run (bridge/bbrun.ts): read by the session, never handed
+// to a daemon the session raises — the daemon outlives that run. BB_CLI, BB_SERVER_URL and
+// BB_HOST_DAEMON_PORT let a bb thread's bridge wake its own thread; the thread token
+// (BB_THREAD_TOKEN) is never here and never crosses the seam (shared/seam.ts).
+export const HARNESS_ENV: ReadonlySet<string> = new Set([
+  "OPENCODE_CLIENT",
+  "BB_THREAD_ID",
+  "BB_CLI",
+  "BB_SERVER_URL",
+  "BB_HOST_DAEMON_PORT",
+]);

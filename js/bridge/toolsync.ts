@@ -130,6 +130,14 @@ export function heardListChanged(sent: JsonRpcMessage, emit: (m: JsonRpcMessage)
   tell(emit, `the server said its tool list changed (answering ${sent?.method})`);
 }
 
+/** Local capability hot-reload changed the visible downstream tool set (#13250). */
+export function notifyLocalToolsChanged(emit: (m: JsonRpcMessage) => void, why: string): void {
+  T.served = null;
+  T.actions.clear();
+  T.schemas.clear();
+  tell(emit, why, true);
+}
+
 /** The server session re-opened: `ask` the list over it and compare; `emit` tells the harness. */
 export async function recheckTools(
   ask: () => Promise<JsonRpcMessage | null>,

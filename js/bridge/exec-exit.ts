@@ -2,12 +2,14 @@
 import { createHash } from "node:crypto";
 
 import { stopStanding } from "../shared/api/places.ts";
+import { settleParks } from "./dshparkend.ts";
 import { execExited } from "./exec-client-exit.ts";
 import { execBound, importAttempt } from "./exec-launch.ts";
 import { bindExecRaised } from "./exec-raised.ts";
+import { archiveEndedBb, observeBb } from "./orchestra-bb-proc.ts";
 import { goDormant } from "./orchestra-dsh-dormant.ts";
 import { confirmStop, endDshUnseated, observeDsh } from "./orchestra-dsh-proc.ts";
-import { cleanDshExit, ownStopExpired } from "./orchestra-exit-settle.ts";
+import { cleanBbExit, cleanDshExit, ownStopExpired } from "./orchestra-exit-settle.ts";
 import { foreignStops } from "./orchestra-foreign.ts";
 import { endHung } from "./orchestra-headless-hang.ts";
 import { stopUnserved } from "./orchestra-headless-order.ts";
@@ -65,7 +67,7 @@ export async function observeExec(
     const identity = runIdentity(r);
     if (
       !(r.exec?.exit || r.tree?.exit) &&
-      (r.dsh ? await observeDsh(r, holders) : await execExited(r))
+      (r.dsh ? await observeDsh(r, holders) : r.bb ? await observeBb(r) : await execExited(r))
     ) {
       const latest = readRuns(authDir)[key];
       if (!latest || runIdentity(latest) !== identity) continue;
@@ -100,6 +102,10 @@ export async function observeExec(
     const ended = readRuns(authDir);
     for (const r of Object.values(ended))
       if (await revokeDue(base, token, r)) writeRuns(authDir, ended);
+    // A parked seat whose run is over is let go (dshparkend.ts, #13573).
+    await settleParks(ended);
+    writeRuns(authDir, ended);
+    if (await archiveEndedBb(ended)) writeRuns(authDir, ended);
     await cleanupEndedTrees(authDir, readRuns(authDir));
   } catch {
     process.stderr.write("exec_observer_graph_unreadable\n");
@@ -114,7 +120,14 @@ const ruleOf = (b: StopAnswer): unknown => b.errors?.[0]?.rule;
 /** An ordinary tree run of OpenCode: its terminal holds its own process with the embedded server,
  * so the exact terminal's exit leaves nothing to wake (#9256). */
 const ownProcess = (r: Run): boolean =>
-  !!r.tree && !r.exec && (r.harness === "opencode" || !!r.dsh);
+  !!r.tree && !r.exec && (r.harness === "opencode" || !!r.dsh || !!r.bb);
+
+function endBbUnseated(r: Run, live: boolean): boolean {
+  if (!live || !r.bb?.exit || r.standing_id) return false;
+  r.state = "ended";
+  r.why = r.bb.final === "completed" ? "bb_ended_unseated" : `bb_failed_${r.bb.final ?? "exit"}`;
+  return true;
+}
 
 async function finishExits(
   authDir: string,
@@ -124,10 +137,11 @@ async function finishExits(
 ): Promise<void> {
   const runs = readRuns(authDir);
   for (const [key, r] of Object.entries(runs)) {
-    if (endDshUnseated(r, LIVE.includes(r.state))) {
+    if (endDshUnseated(r, LIVE.includes(r.state)) || endBbUnseated(r, LIVE.includes(r.state))) {
       // A clean exit with the case still open sleeps instead of ending (#10995); the row's
       // recorded end proof stays on it for the sleep's own end.
       await goDormant(base, token, r, boundary);
+      if (r.state === "ended") await archiveEndedBb(runs);
       writeRuns(authDir, runs);
       await cleanupEndedTrees(authDir, runs);
       continue;
@@ -148,7 +162,10 @@ async function finishExits(
     }
     // A clean dsh exit judges the sleep before any stop, as OpenCode's does: an open share
     // sleeps and no order goes out — the seat goes by its own end (#12863).
-    if ((opencodeSleepable(r) || cleanDshExit(r)) && (await goDormant(base, token, r, boundary))) {
+    if (
+      (opencodeSleepable(r) || cleanDshExit(r) || cleanBbExit(r)) &&
+      (await goDormant(base, token, r, boundary))
+    ) {
       writeRuns(authDir, runs);
       continue;
     }
@@ -166,6 +183,7 @@ async function finishExits(
     // (#12941); not read — nothing goes, the next pass reads again.
     const own = await endOwnSeat(base, token, r);
     if (own !== "none") {
+      if (own === "ended") await archiveEndedBb(runs);
       writeRuns(authDir, runs);
       if (own === "ended") await cleanupEndedTrees(authDir, runs);
       continue;
