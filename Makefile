@@ -6,8 +6,9 @@
 # check-frozen joins once the first release has shipped the frozen outputs.
 check: validate check-bundles check-surface check-core check-api-paths lint format-check typecheck check-js check-bb-plugin test
 
-BB_PLUGIN := extensions/bb-verstak-wakeup
+BB_PLUGIN := extensions/bb-verstak
 check-bb-plugin:
+	@node -e 'const p=require("./.bb/plugins.json").plugins.find((x)=>x.name==="verstak"); if(p?.source!=="./$(BB_PLUGIN)"||require("./$(BB_PLUGIN)/package.json").name!=="bb-plugin-verstak"){console.error("check-bb-plugin: .bb/plugins.json does not lead to the verstak plugin in $(BB_PLUGIN)");process.exit(1)}'
 	@cd $(BB_PLUGIN) && npm ci --ignore-scripts --no-fund --no-audit
 	@cd $(BB_PLUGIN) && npm run -s typecheck && npm test
 	@if command -v bb >/dev/null 2>&1; then cd $(BB_PLUGIN) && bb plugin build; \

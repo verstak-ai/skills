@@ -1,4 +1,4 @@
-# bb-plugin-verstak-wakeup
+# bb-plugin-verstak
 
 A native [BB](https://getbb.app) plugin that keeps Verstak bridge standings alive and wakes BB threads automatically when Verstak frames arrive — without blocking agent turns or running background `watchdog-exit` shell processes inside turns.
 
@@ -7,15 +7,15 @@ A native [BB](https://getbb.app) plugin that keeps Verstak bridge standings aliv
 In BB, running `node ~/.verstak-bridge/verstak-bridge.mjs watchdog-exit ...` inside a tool call leaves the turn running and locks the thread against user input and automations. Running the watcher inside the BB server via the BB Plugin SDK keeps:
 
 - **Threads cleanly `idle`** between turns while Verstak standings stay alive.
-- **Queued wakeups** for addressed Verstak frames (case cards, answers, `say`, `ask`, `invite`) formatted as `[verstak frame · ...]`.
+- **Wakeups** for addressed Verstak frames (case cards, answers, `say`, `ask`, `invite`) formatted as `[verstak frame · ...]`.
 - **Automatic lifecycle hygiene**: archiving or deleting a BB thread detaches its watcher cleanly.
 
 ## Surfaces
 
 - **CLI**: `bb verstak attach [standing-key]`, `bb verstak detach <key|--all>`, `bb verstak list`, `bb verstak places`
 - **Agent tool**: `verstak_bb_watch` (`attach`, `detach`, `list`, `places`)
-- **Bundled skill**: `skills/verstak-wakeup/SKILL.md`
-- **Config**: optional `bridgePath` via `bb plugin config verstak-wakeup set bridgePath <path>` (defaults to `~/.verstak-bridge/verstak-bridge.mjs`)
+- **Bundled skill**: `skills/verstak-bb/SKILL.md`
+- **Config**: optional `bridgePath` via `bb plugin config verstak set bridgePath <path>` (defaults to `~/.verstak-bridge/verstak-bridge.mjs`)
 
 ## Which seat a keyless attach takes
 
@@ -25,7 +25,7 @@ In BB, running `node ~/.verstak-bridge/verstak-bridge.mjs watchdog-exit ...` ins
 
 A bridge newer than 4.16.0 can wake a BB thread itself (`bb thread tell`). The bridge yields to the plugin while it listens and takes over after the watcher leaves. Auto-attach skips standings someone already listens to (`listening` in `verstak-bridge status --json`, which includes the bridge's own wake), and standings detached by hand (remembered in the plugin's database, across BB restarts; a hand detach also drops that standing's kept frames). An orchestrator launch's seat is refused (`orchestra_run`): the bridge's orchestrator wakes its thread. A bridge newer than 4.16.0 marks it (`orchestra` in that status); with an older one the plugin goes by the launch's seat name (`….run-<12 hex>`). If `status --json` does not answer, nothing attaches.
 
-A frame the watchdog printed (whatever its exit) is already marked delivered at the bridge's door, so the plugin keeps it in its own database (`pending_wakes`) until BB accepts the send — across a failed send, a BB restart or an unload: retries can repeat a frame. Kept frames belong to the original thread and are never replayed into another thread using the same seat. The watcher re-arms at once; kept frames go to BB oldest first, and one BB keeps refusing is retried on a schedule capped at 5 minutes while later frames are delivered past it.
+A frame the watchdog printed (whatever its exit) is already marked delivered at the bridge's door, so the plugin keeps it in its own database (`pending_wakes`, by seat and thread) until BB accepts the send — across a failed send, a BB restart or an unload: a frame may arrive twice, never not at all. The watcher re-arms at once. While the thread runs a turn, frames gather here instead of BB's queue, so the human's next word never stands behind them; when the thread is free they go as one message, oldest first (up to 16,000 characters, the rest after that turn). A frame printed for one thread is never sent to another the seat is attached to later. A frame BB keeps refusing is retried on a schedule capped at 5 minutes while later frames are delivered past it.
 
 ## Development & Verification
 
@@ -42,7 +42,12 @@ bb plugin build           # dist/server.js, dist/server.meta.json
 ## Install in BB
 
 ```sh
-bb plugin install "$PWD" --yes   # from this directory, after `bb plugin build`
-bb plugin list                   # verstak-wakeup: running
-bb plugin logs verstak-wakeup
+bb plugin install https://github.com/verstak-ai/skills.git --plugin verstak --yes
+bb plugin list                   # verstak: running
+bb plugin logs verstak
+bb plugin update verstak --yes   # later versions
 ```
+
+`--plugin verstak` is needed: the repository is a collection (`.bb/plugins.json`), not a plugin itself. From a checkout: `bb plugin install "$PWD" --yes` in this directory.
+
+Before 4.17.1 the plugin was called `verstak-wakeup`. BB takes the new name for another plugin. Note the seats in `bb verstak list`, run `bb plugin remove verstak-wakeup`, install `verstak`, then run `bb verstak attach <key> --thread <thread>` for each.

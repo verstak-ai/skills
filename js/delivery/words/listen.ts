@@ -44,7 +44,7 @@ export const LISTEN: Readonly<Record<Lang, ListenWords>> = {
     bbWake: () =>
       "The bridge queues frames in this BB thread via bb thread tell. End your turn normally. Never start a watchdog in BB. It blocks the human's next message.",
     bbPlugin: (key) =>
-      `Inside BB, never start a watchdog. It blocks the human's next message. Use bb verstak attach ${key} with the Verstak Wakeup plugin, then end your turn. Without the plugin, tell the human that frames wait for the next turn.`,
+      `Inside BB, never start a watchdog. It blocks the human's next message. Use bb verstak attach ${key} with the BB plugin verstak, then end your turn. Without the plugin, tell the human that frames wait for the next turn.`,
     claude: (monitor, exit) => `Listen: ${monitor}; without Monitor — ${exit}.`,
     codexLine: (codex, exit) => `Listen: ${codex}; without the app-server door — ${exit}.`,
     agy: (self, key, where) =>

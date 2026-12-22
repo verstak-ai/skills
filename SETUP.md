@@ -396,7 +396,31 @@ Remove the token and the bridge returns to OAuth. Never put it in a committed fi
 
 ### Inside BB
 
-The bridge can wake a BB thread through its own `bb` CLI. Where the harness hides that CLI, install the [Verstak Wakeup plugin](extensions/bb-verstak-wakeup/README.md) from a checkout. Run `make check-bb-plugin` with BB on PATH, then `bb plugin install "$PWD/extensions/bb-verstak-wakeup" --yes`. Keep that directory available to BB. Run `bb verstak list` to see the attached seats. Never run a watchdog command inside a BB turn. It can block your next message.
+The BB plugin `verstak` wakes a [BB](https://getbb.app) thread when a word, an invitation or
+an answer to a card arrives. Frames that come during a turn wait and arrive as one message
+once the thread is free, so they never stand ahead of your own next message. First install
+verstak for the harness your threads run on (steps 1 and 2). You need BB 0.52 or newer, `git`
+and the home bridge `~/.verstak-bridge`:
+
+```sh
+node ~/.verstak-bridge/verstak-bridge.mjs update
+bb plugin install https://github.com/verstak-ai/skills.git --plugin verstak --yes
+bb plugin list    # verstak … running
+```
+
+`--plugin verstak` is required: the repository is a collection (`.bb/plugins.json`), and
+without a name BB refuses and lists the entries. Nothing to clone or build. After
+`verstak_stand` the agent attaches its own seat (`bb verstak attach`); `bb verstak list` shows
+what is attached. OpenCode and pi threads listen on their own and need no attaching. Never run
+a watchdog command inside a BB turn: it can block your next message.
+
+Update the plugin with `bb plugin update verstak --yes`; the bridge updates separately, by the
+first command above.
+
+**Coming from `verstak-wakeup`** (the name before 4.17.1): BB takes the new name for another
+plugin. Note the seat and thread pairs from `bb verstak list`, run
+`bb plugin remove verstak-wakeup`, install as above, then
+`bb verstak attach <seat> --thread <thread>` for each pair.
 
 ## 3. Update
 

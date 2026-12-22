@@ -48,6 +48,13 @@ export function forgetHolonSliceCache(): void {
   C.byKey.clear();
 }
 
+const keyOf = (o: { realm: string; holon: string; narrow?: boolean }): string =>
+  `${o.realm.trim()}#${o.holon.trim().replace(/^#/, "")}\n${o.narrow ? "narrow" : "wide"}`;
+
+/** The last read of this slice was whole: a half-read one is said again by the next stand. */
+export const holonSliceWhole = (o: { realm: string; holon: string; narrow?: boolean }): boolean =>
+  C.byKey.has(keyOf(o));
+
 /** The holon's rules and acceptance as one block; nothing active or unread — null. */
 export async function holonSlice(
   call: MindCall,
@@ -56,7 +63,7 @@ export async function holonSlice(
   const realm = o.realm.trim();
   const holon = o.holon.trim().replace(/^#/, "");
   if (!realm || !holon) return null;
-  const key = `${realm}#${holon}\n${o.narrow ? "narrow" : "wide"}`;
+  const key = keyOf(o);
   const cached = C.byKey.get(key);
   if (cached && Date.now() < cached.expires) return cached.block;
   try {
@@ -82,8 +89,10 @@ export async function holonSlice(
       ? [...parts, W.foot(realm, holon, Boolean(rules?.cut || checks?.cut), o.narrow)].join("\n")
       : null;
     // A half-read slice (a search half or a body refused) is not cached: the next stand reads again.
+    // An expired whole one goes too: it must not vouch for this read (holonSliceWhole).
     if (rules && checks && bodiesRead)
       C.byKey.set(key, { block, expires: Date.now() + 10 * 60_000 });
+    else C.byKey.delete(key);
     return block;
   } catch {
     return null;

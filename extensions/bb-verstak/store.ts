@@ -11,7 +11,8 @@ export interface SqlDb {
 
 /** Appended after the bindings table's migrations, in this order. */
 export const STORE_MIGRATIONS: readonly string[] = [
-  // Frames a watchdog printed (marked delivered at the door) that BB has not accepted yet.
+  // Frames a watchdog printed (marked delivered at the door) that BB has not accepted yet;
+  // each belongs to the thread it was printed for (graph @nks/nks-dev, node #14496).
   `CREATE TABLE IF NOT EXISTS pending_wakes (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     standing_key TEXT NOT NULL,
@@ -28,8 +29,8 @@ export const STORE_MIGRATIONS: readonly string[] = [
 
 export interface WakeStore {
   outbox: WakeOutbox;
-  /** The thread is gone: its seat's kept frames go. */
-  dropPending(standingKey: string): void;
+  /** The thread is gone: the frames kept for it go, whatever seat they came by. */
+  dropThread(threadId: string): void;
   /** Detached by hand: kept frames go (no thread wants them), and auto-attach stays away. */
   detach(standingKey: string): void;
   /** Attached by hand again: auto-attach may see it again. */
@@ -42,7 +43,10 @@ export function wakeStore(db: SqlDb): WakeStore {
     `INSERT INTO pending_wakes (standing_key, thread_id, payload, created_at_ms) VALUES (?, ?, ?, ?)`,
   );
   const release = db.prepare(`DELETE FROM pending_wakes WHERE id = ?`);
-  const pending = db.prepare(`SELECT id, payload FROM pending_wakes WHERE standing_key = ? AND thread_id = ? ORDER BY id`);
+  const pending = db.prepare(
+    `SELECT id, payload FROM pending_wakes WHERE standing_key = ? AND thread_id = ? ORDER BY id`,
+  );
+  const dropThread = db.prepare(`DELETE FROM pending_wakes WHERE thread_id = ?`);
   const dropPending = db.prepare(`DELETE FROM pending_wakes WHERE standing_key = ?`);
   const detach = db.prepare(
     `INSERT INTO detached (standing_key, detached_at_ms) VALUES (?, ?)
@@ -52,15 +56,16 @@ export function wakeStore(db: SqlDb): WakeStore {
   const detached = db.prepare(`SELECT standing_key FROM detached`);
   return {
     outbox: {
-      hold: (b, payload) => Number(hold.run(b.standingKey, b.threadId, payload, Date.now()).lastInsertRowid),
+      hold: (b, payload) =>
+        Number(hold.run(b.standingKey, b.threadId, payload, Date.now()).lastInsertRowid),
       release: (id) => void release.run(id),
-      pending: (key, thread) =>
-        (pending.all(key, thread) as Array<{ id: number | bigint; payload: string }>).map((r) => ({
+      pending: (b) =>
+        (pending.all(b.standingKey, b.threadId) as Array<{ id: number | bigint; payload: string }>).map((r) => ({
           id: Number(r.id),
           payload: r.payload,
         })),
     },
-    dropPending: (key) => void dropPending.run(key),
+    dropThread: (threadId) => void dropThread.run(threadId),
     detach: (key) => {
       dropPending.run(key);
       detach.run(key, Date.now());

@@ -1,5 +1,5 @@
 {
-  "name": "bb-plugin-verstak-wakeup",
+  "name": "bb-plugin-verstak",
   "version": "0.1.0",
   "type": "module",
   "keywords": [
@@ -11,7 +11,7 @@
     "bbPluginSdk": ">=0.6.255"
   },
   "bb": {
-    "name": "Verstak Wakeup",
+    "name": "Verstak",
     "description": "Wakes BB threads automatically when Verstak bridge frames arrive, without blocking agent turns or dropping standings.",
     "branding": {
       "icon": "Zap"

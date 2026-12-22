@@ -10,6 +10,7 @@ import {
 } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { attachPlaces, autoAttachable, pickSeat, refuseAttach, type Refusal } from "./attach.ts";
+import { MAX_WAKE_CHARS, threadFree } from "./pump.ts";
 import { STORE_MIGRATIONS, wakeStore } from "./store.ts";
 import {
   buildStandingKey,
@@ -36,7 +37,8 @@ interface BindingRow {
 
 const DEFAULT_BRIDGE_PATH = join(homedir(), ".verstak-bridge", "verstak-bridge.mjs");
 const RECONCILE_INTERVAL_MS = 15_000;
-const MAX_WAKE_CHARS = 16_000;
+/** This plugin's id, as BB stamps it on the queue rows it sent. */
+const PLUGIN_ID = "verstak";
 
 /** The hint rides in the message too: an agent tool's failure shows only the message. */
 const refused = (r: Refusal): PluginCliError =>
@@ -100,6 +102,9 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
        last_error = NULL`,
   );
   const stmtDeleteKey = db.prepare<[string]>(`DELETE FROM bindings WHERE standing_key = ?`);
+  const stmtDeleteBinding = db.prepare<[string, string]>(
+    `DELETE FROM bindings WHERE standing_key = ? AND thread_id = ?`,
+  );
   const stmtDeleteThread = db.prepare<[string]>(`DELETE FROM bindings WHERE thread_id = ?`);
   const stmtRecordWake = db.prepare(
     `UPDATE bindings
@@ -115,12 +120,10 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
   // Kept frames and hand detaches live in the plugin's database (store.ts): across BB restarts.
   const store = wakeStore(db);
 
-  /** The thread is gone: the binding and the frames kept for it go. */
+  /** The thread is gone: its binding and the frames kept for it go; a seat rebound since stays. */
   const forgetGone = (standingKey: string, threadId: string): void => {
-    if (stmtGet.get(standingKey)?.thread_id !== threadId) return;
-    stmtDeleteKey.run(standingKey);
-    store.dropPending(standingKey);
-    manager.stopKey(standingKey);
+    store.dropThread(threadId);
+    if (stmtDeleteBinding.run(standingKey, threadId).changes) manager.stopKey(standingKey);
   };
 
   const listBindings = (): BindingRow[] => stmtAll.all();
@@ -140,6 +143,18 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
   const updatePluginStatus = () => {
     // Status is exposed cleanly via `bb verstak list` and plugin logs;
     // bb.status only signals `needsConfiguration` when bridgePath is missing.
+  };
+
+  const takesWake = async ({ threadId }: WatchBinding): Promise<boolean> => {
+    try {
+      const thread = await bb.sdk.threads.get({ threadId });
+      if (thread.archivedAt !== null) return true; // deliverWakeup detaches it
+      const queue = await bb.sdk.threads.queuedMessages.list({ threadId });
+      return threadFree(thread.status, queue, PLUGIN_ID);
+    } catch (err) {
+      if (err instanceof experimental_BbHttpError && err.status === 404) return true;
+      throw err;
+    }
   };
 
   const deliverWakeup = async (binding: WatchBinding, rawPayload: string): Promise<void> => {
@@ -195,6 +210,7 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
     },
     {
       onWake: deliverWakeup,
+      ready: takesWake,
       onStateChange: (state) => {
         if (state.status === "reconnecting" && state.lastError) {
           try {
@@ -273,7 +289,7 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
     if (!existsSync(bridgePath)) {
       throw new PluginCliError(`verstak-bridge.mjs not found at ${bridgePath}`, {
         code: "bridge_not_found",
-        hint: "Set bridgePath via `bb plugin config verstak-wakeup set bridgePath <path>`.",
+        hint: "Set bridgePath via `bb plugin config verstak set bridgePath <path>`.",
       });
     }
 
@@ -417,7 +433,11 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
     void syncWatchers();
   });
 
+  bb.events.on("thread.idle", ({ thread }) => manager.kickThread(thread.id));
+  bb.events.on("thread.failed", ({ thread }) => manager.kickThread(thread.id));
+
   bb.events.on("thread.archived", ({ thread }) => {
+    store.dropThread(thread.id);
     const existing = stmtByThread.all(thread.id);
     if (existing.length === 0) return;
     for (const row of existing) forgetGone(row.standing_key, row.thread_id);
@@ -426,6 +446,7 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
   });
 
   bb.events.on("thread.deleted", ({ thread }) => {
+    store.dropThread(thread.id);
     const existing = stmtByThread.all(thread.id);
     if (existing.length === 0) return;
     for (const row of existing) forgetGone(row.standing_key, row.thread_id);
@@ -456,7 +477,7 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
       summary: "Wake BB threads on Verstak bridge frames without locking turns",
       commands: {
         attach: cliCommand({
-          summary: "Attach an Verstak standing to a BB thread",
+          summary: "Attach a Verstak standing to a BB thread",
           positionals: [
             {
               name: "key",
@@ -512,7 +533,7 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
           },
         }),
         detach: cliCommand({
-          summary: "Detach an Verstak standing from BB wakeup watching",
+          summary: "Detach a Verstak standing from BB wakeup watching",
           positionals: [
             {
               name: "key",
@@ -622,7 +643,7 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
   bb.agents.registerTool({
     name: "verstak_bb_watch",
     description:
-      "Attach or detach an Verstak bridge standing to a BB thread so incoming Verstak frames wake the thread without running blocking watchdog-exit commands.",
+      "Attach or detach a Verstak bridge standing to a BB thread so incoming Verstak frames wake the thread without running blocking watchdog-exit commands.",
     instructions:
       "In BB, NEVER run `verstak-bridge.mjs watchdog-exit` inside a tool command (it locks the BB thread). Use `verstak_bb_watch` (or `bb verstak attach`) after `verstak_stand` so BB wakes this thread automatically.",
     presentation: {

@@ -41,9 +41,9 @@ test("kept frames come back oldest first and leave once accepted", () => {
     const a = outbox.hold(seat("a"), "first");
     outbox.hold(seat("b"), "other seat");
     outbox.hold(seat("a"), "second");
-    assert.deepEqual(outbox.pending(seat("a").standingKey, seat("a").threadId).map((p) => p.payload), ["first", "second"]);
+    assert.deepEqual(outbox.pending(seat("a")).map((p) => p.payload), ["first", "second"]);
     outbox.release(a);
-    assert.deepEqual(outbox.pending(seat("a").standingKey, seat("a").threadId).map((p) => p.payload), ["second"]);
+    assert.deepEqual(outbox.pending(seat("a")).map((p) => p.payload), ["second"]);
   } finally {
     l.done();
   }
@@ -56,8 +56,8 @@ test("a hand detach drops the seat's kept frames and outlives a BB restart; atta
     first.outbox.hold(seat("a"), "for the old thread");
     first.outbox.hold(seat("b"), "stays");
     first.detach(seat("a").standingKey);
-    assert.deepEqual(first.outbox.pending(seat("a").standingKey, seat("a").threadId), [], "no old frame for a later thread");
-    assert.equal(first.outbox.pending(seat("b").standingKey, seat("b").threadId).length, 1);
+    assert.deepEqual(first.outbox.pending(seat("a")), [], "no old frame for a later thread");
+    assert.equal(first.outbox.pending(seat("b")).length, 1);
 
     const restarted = wakeStore(l.open());
     assert.deepEqual([...restarted.detachedKeys()], [seat("a").standingKey]);
@@ -68,14 +68,24 @@ test("a hand detach drops the seat's kept frames and outlives a BB restart; atta
   }
 });
 
-test("failed sends stay with the original thread across restart and seat reuse", () => {
+test("a rebound seat's kept frames stay with the thread they were printed for, across a restart and a late old watcher", () => {
   const l = lives();
   try {
-    const a = seat("a");
-    wakeStore(l.open()).outbox.hold(a, "private to a");
-    const { outbox } = wakeStore(l.open());
-    assert.deepEqual(outbox.pending(a.standingKey, "thr_b"), []);
-    assert.equal(outbox.pending(a.standingKey, a.threadId)[0]?.payload, "private to a");
+    const old = seat("a");
+    const moved = { ...old, threadId: "thr_new" };
+    const first = wakeStore(l.open());
+    first.outbox.hold(old, "for the old thread");
+    assert.deepEqual(first.outbox.pending(moved), []);
+
+    const restarted = wakeStore(l.open());
+    restarted.outbox.hold(old, "printed late by the old watcher");
+    restarted.outbox.hold(moved, "for the new thread");
+    assert.deepEqual(restarted.outbox.pending(moved).map((p) => p.payload), ["for the new thread"]);
+    assert.equal(restarted.outbox.pending(old).length, 2);
+
+    restarted.dropThread(old.threadId);
+    assert.deepEqual(restarted.outbox.pending(old), []);
+    assert.equal(restarted.outbox.pending(moved).length, 1);
   } finally {
     l.done();
   }

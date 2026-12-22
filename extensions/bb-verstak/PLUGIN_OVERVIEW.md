@@ -1,6 +1,6 @@
-# Verstak Wakeup
+# Verstak
 
-The plugin queues addressed Verstak frames in a BB thread. Its watcher runs in the BB server, so the agent can finish a turn and accept new input. A retry can repeat a frame.
+The plugin wakes a BB thread when an addressed Verstak frame arrives. Frames that come during a turn are held and sent as one message once the thread is free, so your next message never waits behind them. Its watcher runs in the BB server, so the agent can finish a turn and accept new input. A retry can repeat a frame.
 
 After `verstak_stand`, use `bb verstak attach` for a seat that needs the plugin. OpenCode, pi and orchestrator launches already have a listener. Never run a watchdog command inside a BB turn.
 

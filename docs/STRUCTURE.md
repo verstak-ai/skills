@@ -11,7 +11,8 @@ The code map: what the directory tree does not show by itself. Outside `skills/`
   - `home/` — the verstak.ai conversation home's flat catalogue, `home/NAME/SKILL.md` from `scripts/build-home.mjs` (what goes in and how pointers are rewritten: `AGENTS.md`, Shared surfaces, the home row); outside `skills/`, so plugin auto-discovery never ships it.
 
 ## Delivery
-- `extensions/bb-verstak-wakeup/` — separately installed BB plugin, SDK manifest, lockfile, agent instructions and wakeup tests.
+- `.bb/plugins.json` — the index `bb plugin install … --plugin verstak` reads to find the BB plugin.
+- `extensions/bb-verstak/` — separately installed BB plugin `verstak`, SDK manifest, lockfile, agent instructions and wakeup tests.
 - `hooks/hooks.json` — the Claude Code plugin's hooks, read at the plugin root: `SessionStart` on `startup` and `compact` runs `hooks/onboard.mjs` (`js/cli/onboard-hook.ts`, signs in `js/delivery/patterns/reposigns.ts`); `SessionStart` on `startup|resume|clear`, `PreToolUse` on `AskUserQuestion`, on writes and on the narrow-mode skill fence (`Skill|Read|Bash|Grep|Glob`), `UserPromptSubmit`, `PostToolUse` on `Bash`, `Stop` and `SessionEnd` run `hooks/rituals.mjs` (`js/cli/rituals-hook.ts`), which asks the bridge's daemon by the folder's binding. What each says and when it stays silent: their `REALITY.md` rows. A new output waits for its first release (`PENDING` in `js/build.mjs`).
 - `.mcp.json` — the Claude Code record of the MCP server `verstak` (`${CLAUDE_PLUGIN_ROOT}`, which Codex does not resolve); `.codex-plugin/plugin.json` names the bridge inline; `js/tests/codex-plugin.test.mjs` runs Codex's own validator when present.
 - The OpenCode npm archive `verstak-opencode-X.Y.Z.tgz` (`@verstak/opencode`): `scripts/pack-opencode.mjs` packs the committed plugin and bridge into `dist/pack/` (ignored); `.github/workflows/release-please.yml` attaches it to each release and, by trusted publishing, puts the same bytes on npm.
