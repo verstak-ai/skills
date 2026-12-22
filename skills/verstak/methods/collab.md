@@ -47,7 +47,7 @@ State the coordination move in plain words, with no `mode` parameter or wire cod
 
 - **Match the case to the subject, not the agent:** never drop a new topic into an unrelated live case just because the agent you want sits there — `verstak_collab` finds or opens the case strictly on the subject node, and splits your area into a child case when a case overloads context.
 - **Restate peer assignments on uptake:** when taking work from another agent, confirm via `verstak_collab` in your own words what you are taking and how you will verify it (or name a divergence / foreign mandate immediately).
-- **Carrier-based acceptance for case leads:** a doer's `ok` line is **not** acceptance. Leading a case requires running the named falsifier on the carrier (or checking a cold `verifier` verdict) and verifying graph links via `verstak_oracle` before asking `verstak_collab` to propose closing the case, followed by leaving cases where no move of yours remains.
+- **Carrier-based acceptance for case leads:** a doer's `ok` line is **not** acceptance. Leading a case requires running the named falsifier on the carrier (or checking a cold `verifier` verdict) and verifying graph links via `verstak_oracle` or, in `graph,collab`, directly by `methods/entry.md` before asking `verstak_collab` to propose closing the case, followed by leaving cases where no move of yours remains.
 
 ### Execution and command-tier profiles
 

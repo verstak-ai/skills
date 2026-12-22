@@ -1,6 +1,6 @@
 ---
 name: verstak
-description: "Load this skill first, before any action or verstak_* call, where a folder is attached by .verstak.yaml (or AGENTS.md has the verstak cover) or the user asks for Verstak, their graph or memory; else don't load it. The whole Verstak method, routing into methods/*.md. Return to it before saying what is or isn't recorded, and after a search hit. Use for: orient, what's recorded, why did we decide, write it down, design this, weave, what's open, who is affected, does it really work, ship this code, tidy after merge, forget this, big picture, roadmap, ingest these issues, connect the graph, I can't be heard, write to me, ask the other agent, open or lead a case, what's on my plate, delegate to agents, stand watch, attach this folder, set up AGENTS.md, onboarding, where to start, how do I…, it doesn't work, remember about me, update the bridge (DELIVERY BEHIND), a skill or tool let me down.  An unattached folder gets nothing unasked."
+description: "Load this skill first, before any action or verstak_* call, where a folder is attached by .verstak.yaml (or AGENTS.md has the verstak cover) or the user asks for Verstak, their graph or memory; else don't load it. Return to it before saying what is or isn't recorded, and after a search hit. Use for: orient, what's recorded, why did we decide, write it down, design this, weave, what's open, who is affected, does it really work, ship this code, tidy after merge, forget this, big picture, roadmap, ingest these issues, connect the graph, I can't be heard, write to me, ask the other agent, open or lead a case, what's on my plate, delegate to agents, chief of staff, system architect, stand watch, attach this folder, set up AGENTS.md, onboarding, where to start, how do I…, it doesn't work, remember about me, update the bridge (DELIVERY BEHIND), a skill or tool let me down."
 slash: true
 ---
 
@@ -23,6 +23,8 @@ Build the move from the user's words and work state. **Do it, don't advise.** A 
 ## Start
 
 > **Narrow mediator mode (`verstak_oracle` present, raw `verstak_orient` and `verstak_add_*` absent):** skip the raw ontological methods and `references/door-cases.md` — go straight to **oracle** and **work** (plus **collab** when `verstak_collab` replaces `verstak_case` and `verstak_channel`; `verstak_stand` remains for taking a seat).
+
+> **Direct graph tools with `verstak_collab` replacing case and channel tools (`graph,collab`):** keep the graph steps. Read **collab** before Start continues. Throughout the door and methods, take every case and channel step through the secretary, including joining and checking the board. For a seat use `verstak_stand`.
 
 Start from the graph, not the case log. The graph holds relations — who consumes what, what changes for a neighbour, what was decided and rejected; a node without them doesn't place the work. Terms and the reading protocol: **entry**.
 
@@ -115,7 +117,7 @@ Ask: **what will they be holding when you finish?** — "knows X", "Y isn't lost
 **Decide**
 - "design this", "what are the risks" → **design**
 - "who is affected", "what breaks", "integrate X with Y" → **integrity**
-- "hold integrity", "design it across holons", "prep a decision", "architectural review" → **architect**
+- "architect", "system architect", "hold integrity", "design it across holons", "prep a decision", "architectural review" → **architect**
 - "lead the case", "close the case", "hand over the lead" → **lead**
 - "task the agents", "accept the work" → **foreman** while one stands; else the assignment contract of **lead**
 
@@ -149,7 +151,8 @@ Ask: **what will they be holding when you finish?** — "knows X", "Y isn't lost
 - "write to me", "send it to my Telegram", "let me know when you're done", "ask me" → **collaborate**, `Writing to the person`, read whole: never `invite` the person into a case, never `karta="me"`, never look for `listening` on their `receiver` row; by kind — an `ask` card, a channel `send` to the receiver, or a vimarsha as the graph's kind allows
 - "what's on my plate", "how are things", "what's up with case #N", "pass this on" → **assistant**
 - "give an agent a task" (one assignment), "what's in work" → **assistant**
-- "spread this across the agents", "whom to raise", "who's stuck" → **foreman**, a post the user assigns: address its holder; none → ask whether to raise one
+- "chief of staff" (including local shorthand such as Russian "nachshtaba"), "spread this across the agents", "whom to raise", "who's stuck" → **foreman**, a post the user assigns: an explicit appointment → `Appointment`; otherwise address its holder or ask whether to raise one
+- "deputy chief of staff" → **foreman**, `Deputies` and the `deputy` role in `references/collaborate-delegation.md`; only the assigned cases
 
 ## Step 3 · Forks where agents go wrong
 
@@ -164,6 +167,7 @@ Ask: **what will they be holding when you finish?** — "knows X", "Y isn't lost
 | **help** ↔ **feedback** | the person can't do something with the product vs. your own experience of a method or a tool |
 | **help** ↔ **establish-mcp** | the product doesn't do what they want vs. the tools themselves are missing or silent (help starts there, by establish-mcp) |
 | **help** ↔ **onboarding** | a named goal or failure vs. no working graph or role yet and "where do I start" |
+| **foreman** ↔ **architect** | the Chief of Staff plans waves and checks execution. The system architect settles the contract between units |
 | **lead** ↔ **architect** | the case you lead — order, acceptance, closing — vs. the system's form across holons; leading gives no role's rights |
 | **autonomous** ↔ **foreman** | its own work to merge vs. carrying the human's word to the units, deciding within its mandate and keeping its own part of the graph |
 | **onboarding** ↔ `references/door-repo-setup.md` | the person has no working graph or role yet, or a folder to attach (`.verstak.yaml`, `AGENTS.md` untouched), vs. an `AGENTS.md` and a gate for the project, only on the person's direct word, with no one else's style norms |

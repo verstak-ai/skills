@@ -31,7 +31,7 @@ The projected role files carry no `model:` field:
 | `ingester` | middle | the intake and weaving of a story with many doers, by **intake** and the decider's sketch, on its own satellite bridge | `STATUS:` + `NODES:` + transitions, joints and questions of substance (≤16 lines) |
 | `reviewer` | top | cold review of a branch's diff against the trunk, plus a read-only `INTEGRATION` report | `STATUS:` + `NODES:` + `file:line` findings + `INTEGRATION` (≤16 lines) |
 | `verifier` | top | cold acceptance of behaviour on its canonical carrier, by **reality-audit** | `STATUS:` + one `VERDICT: verified\|provisional\|contradicted\|blocked` line per claim, with evidence |
-| `deputy` | middle | leading only the cases of an area the **foreman** assigned (take cards, receipts, deadlines) | `STATUS:` + nodes + the table "subject → case → holder → set → answer → remainder" |
+| `deputy` | middle | Deputy Chief of Staff (`post=deputy-chief-of-staff`), leading only the cases of an area the **foreman** assigned (take cards, receipts, deadlines) | `STATUS:` + nodes + the table "subject → case → holder → set → answer → remainder" |
 
 ## The satellite bridge and the launch rules
 
