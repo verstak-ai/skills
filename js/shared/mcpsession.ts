@@ -4,7 +4,8 @@
 import { namedFetch } from "./http.ts";
 
 const TIMEOUT_MS = 8_000;
-const PROTOCOL = "2025-06-18";
+/** The MCP revision the bridge speaks by itself. */
+export const MCP_PROTOCOL = "2025-06-18";
 
 type Rpc = {
   id?: unknown;
@@ -68,7 +69,7 @@ export function mcpSession(
           "content-type": "application/json",
           accept: "application/json, text/event-stream",
           authorization: `Bearer ${token}`,
-          "mcp-protocol-version": PROTOCOL,
+          "mcp-protocol-version": MCP_PROTOCOL,
           ...(sid ? { "mcp-session-id": sid } : {}),
         },
         body: JSON.stringify({ jsonrpc: "2.0", ...body }),
@@ -102,7 +103,7 @@ export function mcpSession(
       await post({
         id: ++n,
         method: "initialize",
-        params: { protocolVersion: PROTOCOL, capabilities: {}, clientInfo: info },
+        params: { protocolVersion: MCP_PROTOCOL, capabilities: {}, clientInfo: info },
       });
       await post({ method: "notifications/initialized" });
     },

@@ -1,4 +1,4 @@
-import { ID_PREFIX, NOTICE_MARK, tool } from "../delivery/index.ts";
+import { NOTICE_MARK, tool } from "../delivery/index.ts";
 import { REPLAY_ID_PREFIX } from "../shared/seam.ts";
 import { parseSpawn } from "../shared/spawned-for.ts";
 import {
@@ -12,7 +12,7 @@ import {
 import { refusedAudience } from "./audience.ts";
 import { ensureAuth } from "./auth.ts";
 import { localAway } from "./away.ts";
-import { lastServerAnswer, ownClient } from "./cacheanswer.ts";
+import { ownClient } from "./cacheanswer.ts";
 import { crossPlaceRefusal, resolveAgainstLed, serialized } from "./call.ts";
 import { noteCaseRead } from "./caseread.ts";
 import {
@@ -28,6 +28,7 @@ import { deafRefusal } from "./deaf.ts";
 // always, answer-lost ones only when they are reads (graph @nks/nks-dev, node #4664) — a
 // write has no version fence and would land twice.
 import { NET_BACKOFF_MS } from "./downwindow.ts";
+import { type Emit, noteLiveList, savedAnswer, withinLimit } from "./earlyanswer.ts";
 import {
   AuthPending,
   DownError,
@@ -83,29 +84,13 @@ import { saveServerCache, sleep } from "./store.ts";
 import { emit, log } from "./streams.ts";
 import { localSuspend } from "./suspend.ts";
 import { beginTaking } from "./taking.ts";
-import { harnessListing, noteServedTools, recheckTools, watchHarnessListing } from "./toolsync.ts";
-import { onReinitialized, post, reinitialize, state, throughReturn } from "./transport.ts";
+import { recheckSignIn } from "./toolsrecheck.ts";
+import { watchHarnessListing } from "./toolsync.ts";
+import { post, reinitialize, state, throughReturn } from "./transport.ts";
 import { type JsonRpcMessage } from "./types.ts";
 import { takeNotice } from "./update.ts";
 import { isUsageCall, runUsage } from "./usage.ts";
 import { returnLater, syntheticError } from "./verdict.ts";
-onReinitialized(() => {
-  if (harnessListing()) return;
-  return recheckTools(async () => {
-    const id = `${ID_PREFIX}bridge-tools-${++state.reinitCounter}`;
-    let got: JsonRpcMessage | null = null;
-    const msg = { jsonrpc: "2.0" as const, id, method: "tools/list", params: {} };
-    const take = (m: JsonRpcMessage) => {
-      if (m.id === id) got = m;
-    };
-    await post(msg, take, true);
-    const reply = got as JsonRpcMessage | null;
-    if (!reply?.result) return reply;
-    annotateToolList(reply); // the cache keeps the full annotated list
-    saveServerCache({ tools: reply.result });
-    return narrowToolList(reply); // compared with what the harness would see
-  }, emit);
-});
 function withNotice(reply: JsonRpcMessage): JsonRpcMessage {
   const content = withHeard(reply)?.result?.content; // the server's late busy-line word (#289)
   if (!Array.isArray(content)) return reply;
@@ -119,15 +104,20 @@ export async function deliver(msg: JsonRpcMessage, initialized?: () => void): Pr
   if (oracleCancel.cancelOracle(msg)) return;
   msg = oracleCancel.mapOracleCancellation(msg);
   const listed = msg?.method === "tools/list" ? watchHarnessListing(msg, emit) : null;
+  const out = withinLimit(msg, initialized);
   try {
     if (isMediatorCall(msg))
-      await oracleCancel.withAcceptedOracle(msg.id, () => deliverOne(msg, initialized), emit);
-    else await deliverOne(msg, initialized);
+      await oracleCancel.withAcceptedOracle(msg.id, () => deliverOne(msg, emit, initialized), emit);
+    else await deliverOne(msg, out.emit, initialized);
   } finally {
+    out.end();
     listed?.();
     settleOwnRevoke(msg);
     // Publication follows the final answer, not an intermediate retry.
-    if (msg.method === "tools/call") void refreshSkills();
+    if (msg.method === "tools/call") {
+      void refreshSkills();
+      void recheckSignIn();
+    }
   }
 }
 const LOCAL = [
@@ -143,7 +133,11 @@ const LOCAL = [
   localContextRestored,
   localServiceSlice,
 ];
-async function deliverOne(msg: JsonRpcMessage, initialized?: () => void): Promise<void> {
+async function deliverOne(
+  msg: JsonRpcMessage,
+  emit: Emit,
+  initialized?: () => void,
+): Promise<void> {
   if (msg?.method === "tools/list" || msg?.method === "tools/call") {
     syncHotConfig(emit, msg.method === "tools/call");
   } else if (msg?.method === "initialize") {
@@ -194,7 +188,7 @@ async function deliverOne(msg: JsonRpcMessage, initialized?: () => void): Promis
       annotateToolList(m, !!msg.params?.cursor); // the cache keeps the full annotated list
       if (m.result && !msg.params?.cursor) saveServerCache({ tools: m.result });
       m = narrowToolList(m); // the harness gets the narrowed copy, fingerprinted as served
-      if (!msg.params?.cursor) noteServedTools(m.result, msg);
+      if (!msg.params?.cursor) noteLiveList(m, msg);
     }
     if (isToolCall && hasId && m.id === msg.id) {
       heldReply = m;
@@ -407,7 +401,7 @@ async function deliverOne(msg: JsonRpcMessage, initialized?: () => void): Promis
             await sleep(300);
             continue;
           }
-          const standIn = hasId && harness ? lastServerAnswer(msg) : null;
+          const standIn = hasId && harness ? savedAnswer(msg) : null;
           if (standIn) {
             log(`${msg.method} answered from the last server answer — ${errorMessage(authErr)}`);
             if (isInit) initialized?.();
@@ -474,7 +468,7 @@ async function deliverOne(msg: JsonRpcMessage, initialized?: () => void): Promis
         (failure.kind === "network" || (failure.kind === "auth" && harness)) &&
         hasId
       ) {
-        const cached = lastServerAnswer(msg);
+        const cached = savedAnswer(msg);
         if (cached) {
           log(`${failure.message} — ${msg.method} answered from the last server answer`);
           if (isInit) initialized?.();

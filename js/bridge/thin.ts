@@ -26,6 +26,7 @@ import { seamEntranceProblem, seamSocketPath } from "../shared/seam-entrance.ts"
 import { BUILD } from "./build.ts";
 import { parseArgs, setConfig } from "./config.ts";
 import { DAEMON_BUSY_EXIT, ms } from "./daemon.ts";
+import { codexHandshake } from "./earlyanswer.ts";
 import { fullBridgeSigint, installCrashWords, startEngine } from "./engine.ts";
 import { NOT_SENT, UNKNOWN } from "./errors.ts";
 import { markFallback } from "./fallback.ts";
@@ -195,7 +196,9 @@ export function thinMain(argv: string[]): void {
   const verdictAll = (why: string, acks: boolean, resend = false): JsonRpcMessage[] => {
     const again: JsonRpcMessage[] = [];
     for (const [k, f] of flights) {
-      if (resend && acks && !f.acked) {
+      // Codex's handshake applies nothing and must not fail (earlyanswer.ts): it goes again too.
+      const codex = codexHandshake(f.msg, String(initCopy?.params?.clientInfo?.name ?? ""));
+      if (resend && ((acks && !f.acked) || codex)) {
         // Cancelled by the harness before it went: neither resend nor answer.
         if (cancelled.delete(k)) flights.delete(k);
         else again.push(f.msg);

@@ -31,6 +31,9 @@ export const HOSTED_CLIENTS: ReadonlySet<string> = new Set([PI_CLIENT, OPENCODE_
 /** Antigravity harness (CLI, App, IDE): hooks deliver usage and confirm stop via the daemon (#11537). */
 export const isAntigravityClient = (name: string): boolean => /antigravity|\bagy\b/i.test(name);
 
+/** Codex harness: its handshake names it "codex-mcp-client" (codex-cli 0.154.0). */
+export const isCodexClient = (name: string): boolean => /codex/i.test(name);
+
 /** Clients whose usage snapshots the bridge accepts into attrs.usage. */
 export const usageClient = (name: string): boolean =>
   HOSTED_CLIENTS.has(name) || isAntigravityClient(name);
