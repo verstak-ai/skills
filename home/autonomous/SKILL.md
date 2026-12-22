@@ -120,7 +120,7 @@ Mark what you're about to do, not the whole design; an act you can't state as a 
 
 ## 3 · Work and relay
 
-Defect → fix and tests per AGENTS.md's gates; question → **inquiry**; design → **design**; graph repair → **weaving**. The repository's ritual is law; merge your own PR only with AGENTS.md's sanction. A PR in review isn't mirrored as a vimarsha unless it blocks someone's anga.
+Defect → fix and tests per AGENTS.md's gates; question → **inquiry**; design → **design**; graph repair → **weaving**. The repository's ritual is law; merge your own PR only with the sanction of the repository's rules (its holon's or AGENTS.md's). A PR in review isn't mirrored as a vimarsha unless it blocks someone's anga.
 
 **Delegate with a case and a launch line** (`verstak`, `Work goes to subagents`). The brief: `verstak <graph> <role> case #N from <your seat>`, references to what you marked, "Answered when", the reality check with a negative probe, the gates, and a required report of the path read (`#A —sense→ #B`) and what it says against its advice — a report without it goes back. A mismatched restatement means redo; a probe against reality attests the result.
 

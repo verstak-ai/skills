@@ -13,7 +13,7 @@ The `verstak` skill — one door and its methods, onboarding among them, which a
 
 **Load the `verstak` skill first, every session, before any action**, and do the door's `Start` with the addresses of `.verstak.yaml` (graph `r5`, holon #844, role #8498). Code work follows its `methods/code-work.md`. This file holds only this repository's own facts; a line contradicting the method → the door, `Start`, `Alignment`.
 
-**Rules of this repository are nodes of holon #844**, not lines of this file (graph @nks/nks-dev, node #4127): principles `grundsatz` #13874–#13886, #14227, #10496, #2508, #2780 and #2993; its ways of checking reality are the `slice:reality` kriyas under #13889; norms shared by the graph's projects are holon #13650. Not in your session's start blocks → read them by the door's `references/door-start.md`; a new rule goes there, a reference here.
+**Rules of this repository are nodes of holon #844**, not lines of this file (graph @nks/nks-dev, node #4127): principles `grundsatz` #13874–#13886, #14229, #10496, #2508, #2780 and #2993; its ways of checking reality are the `slice:reality` kriyas under #13889; norms shared by the graph's projects are holon #13650. Not in your session's start blocks → read them by the door's `references/door-start.md`; a new rule goes there, a reference here.
 
 **Refused tools:** `AskUserQuestion` (Claude Code) and `question` (OpenCode); how to ask instead: `methods/collaborate.md`, `Asking the user`. Held by `.claude/settings.json` `permissions.deny`, the Claude Code plugin's hook and the delivered OpenCode plugin, by the binding.
 
@@ -116,7 +116,7 @@ The code map: `docs/STRUCTURE.md`.
 - Forge CLI `gh`; conventional commits, branches `feat/…`, `fix/…`, `chore/…`. The PR title is the only commit that reaches `main` (#13880); body: one or two lines in English and the case number.
 - One branch and one PR per batch, in its own worktree `.worktrees/<branch>` from a freshly fetched `origin/main` (`methods/code-work.md`, `Branch and worktree`): merges are squashes, so a branch off a merged branch conflicts with itself. In a worktree `git checkout main` fails (the primary clone holds it); branch deletion belongs to that clone. The orchestrator's `.worktrees/orchestra-<id>` is never yours.
 - Pre-commit rebuilds and stages `verstak.skill` and `home/`; the prose has no linter — review the diff by eye (#13878).
-- The agent opens and merges its own PRs, the release PR too, on green CI after review by the batch's tier; what is never bypassed — #13881. One review per batch — #10496. Releases go in waves, with a full reading of the frozen candidate — #13882, findings numbered by the criteria of #14227.
+- The agent opens and merges its own PRs, the release PR too, on green CI after review by the batch's tier; what is never bypassed — #13881. One review per batch — #10496. Releases go in waves, with a full reading of the frozen candidate — #13882, findings numbered by the criteria of #14229.
 - **Done**: merged to `main` on `github.com/verstak-ai/skills` via its PR — `gh pr view N --json state` or the merge hook tells you.
 
 ## Role file tails
