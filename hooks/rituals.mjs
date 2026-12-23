@@ -106,6 +106,7 @@ var tool = (name) => `${TOOL_PREFIX}${name}`;
 var LOGGERS = { channel: `${PRODUCT}-channel`, bridge: BRIDGE_NAME };
 var ID_PREFIX = `${PRODUCT}-`;
 var FRAME_MARK = `[${PRODUCT}]`;
+var LAYOUT_HEAD = `[${PRODUCT} · `;
 var STRUCTURED_CAPABILITY = `${PRODUCT}/structured`;
 var SPAWN_LINE = `${PRODUCT}/spawned_for:`;
 var HALTS_CAPABILITY = `${PRODUCT}/halts`;
@@ -532,7 +533,7 @@ var ROLES = [
 var SPAWNED_FOR_ENV = envName("SPAWNED_FOR");
 
 // js/delivery/version.ts
-var VERSION = "4.17.3";
+var VERSION = "4.18.0";
 
 // js/delivery/words/take.ts
 var TAKE = {
@@ -629,6 +630,19 @@ var CONTRACT_WORDS = {
   en: {
     unsupported: (n) => `The folder carries an old cover (contract ${n}); old hooks have not been removed. The folder's binding is ${COVER.bindingFile}: \`prepare --ensure\` carries the old block over and takes the old local hooks off`,
     agentsOversize: (bytes, maxBytes = AGENTS_BUDGET.maxBytes, warnBytes = AGENTS_BUDGET.warnBytes) => `Warning: ${COVER.file} is ${bytes} bytes (${bytes > maxBytes ? `above the ${warnBytes}-byte / 24 KB Antigravity agy rule ceiling and the ${maxBytes}-byte / 32 KiB Codex project_doc_max_bytes budget — harnesses silently truncate larger files` : `above the ${warnBytes}-byte / 24 KB Antigravity agy rule ceiling — Antigravity silently truncates larger files; Codex's project_doc_max_bytes ceiling is ${maxBytes} bytes, not exceeded`}); on the owner's request, trim duplicated methodology prose out of ${COVER.file} (never auto-modified).`
+  }
+};
+
+// js/delivery/words/frame-layout.ts
+var FRAME_LAYOUT = {
+  en: {
+    urgent: () => "⚡ User / awaits an answer",
+    yours: () => "📬 To you in cases",
+    background: (cases) => `🔇 background (none to you): ${cases} — to read: ${tool("case")}(action="history", room, since)`,
+    backgroundCase: (label, n, since) => `${label} +${n}${since === null ? "" : ` (since ${since})`}`,
+    cut: (rest, since) => `… [+${rest} chars${since === null ? "" : `, since=${since}`}]`,
+    askSettled: () => "(no longer awaits an answer)",
+    vimarsha: (v) => `❔ vimarsha #${v.seq}${v.name ? ` “${v.name}”` : ""} (${v.realm}${v.version === null ? "" : `, v${v.version}`}) ${v.posed ? "posed to your role" : "changed"}`
   }
 };
 
@@ -771,6 +785,8 @@ var ROOM = {
     objection: (author, reason) => `${author} objects to closing: ${reason}`,
     lateObjection: (author) => `${author} objected after the close`,
     progress: (key, done, verdict, note, author) => `[${key}] [${done}] = ${verdict}${note} · ${author}`,
+    errand: (ask, verdict) => `${verdict === "ok" ? "✓" : "✗"} your assignment [${ask}] = ${verdict}: `,
+    leftToYou: () => "; you, the lead, are the only one left in the case",
     opened: (author) => `case opened by ${author}`,
     joined: (who) => `entered ${who}`,
     left: (who, reason) => `left ${who}${reason ? `; reason: ${reason}` : ""}`,
@@ -2774,7 +2790,7 @@ function speaks(name, input) {
     if (is(t)) return typeof i?.action === "string" && acts.has(i.action);
   return false;
 }
-var marked = (text3) => text3.trimStart().startsWith(FRAME_MARK);
+var marked = (text3) => [FRAME_MARK, LAYOUT_HEAD].some((m) => text3.trimStart().startsWith(m));
 function isClaudeHumanPrompt(req) {
   const prompt2 = req.user_prompt?.trimStart();
   return !!(prompt2 && !req.non_user && !marked(prompt2) && !/^(?:<task-notification>|<event>|\[Monitor )/.test(prompt2));
@@ -3195,7 +3211,9 @@ var unmarked = (text3) => {
   const t = flat2(text3);
   return t.startsWith(FRAME_MARK) ? t.slice(FRAME_MARK.length) : t;
 };
+var MINE = new Set(LANGS.flatMap((l) => [FRAME_LAYOUT[l].urgent(), FRAME_LAYOUT[l].yours()]));
 function quiet2(text3) {
+  if (text3.trimStart().startsWith(LAYOUT_HEAD)) return !text3.split("\n").some((l) => MINE.has(l));
   const whole = unmarked(text3);
   const body = unmarked(withoutHintBlock(text3));
   const withoutCards = body.replace(CARDS, "");
