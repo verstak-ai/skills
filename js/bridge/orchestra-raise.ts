@@ -3,7 +3,8 @@ import { ORCHESTRA, type OrchestraWords } from "../delivery/index.ts";
 import { words } from "../shared/lang.ts";
 import { execRuntime } from "./exec-launch.ts";
 import { execHost } from "./exec-preflight.ts";
-import { type BbProjects, bbProjects, bbReady } from "./orchestra-bb.ts";
+import { bbProjects, bbReady } from "./orchestra-bb.ts";
+import { bbGate, type BbSeen } from "./orchestra-bb-gate.ts";
 import { cloneFound, cloneTaken, cloneTurn, specOf } from "./orchestra-cloning.ts";
 import { dshCheckout } from "./orchestra-dsh-gate.ts";
 import { dormantShare } from "./orchestra-dsh-reinvite.ts";
@@ -34,7 +35,7 @@ export async function raiseRows(
   const said: string[] = [];
   let ready: string | null | undefined;
   let orca: CheckoutOf | string | undefined;
-  let bbProjs: BbProjects | string | undefined;
+  const bb: BbSeen = {};
   let bbVersionSaid = false;
   for (const source of start) {
     if (gone?.gone) break;
@@ -43,8 +44,9 @@ export async function raiseRows(
       invite = Number(source.invite);
     const key = runKey(realm, room, invite);
     if (runs[key]) continue;
-    const no = async (code: string): Promise<void> => {
-      said.push(w().leadRow(realm, room, invite, refuse ? await refuse(source, code) : code));
+    const no = async (code: string, hint = ""): Promise<void> => {
+      const why = refuse ? await refuse(source, code) : code;
+      said.push(w().leadRow(realm, room, invite, hint ? `${why} — ${hint}` : why));
     };
     if (dormantShare(source, runs)) {
       said.push(w().leadRow(realm, room, invite, "dormant_share"));
@@ -60,12 +62,12 @@ export async function raiseRows(
     const homes = [...ls.own.values()].some((l) => l.homes !== undefined);
     if (homes && orca === undefined && [...ls.own.values()].some((l) => l.adapter === "orca"))
       orca = await orcaCheckouts();
-    if (homes && bbProjs === undefined) {
+    if (homes && bb.projects === undefined) {
       const bbDesc = [...ls.own.values()].find((l) => l.adapter === "bb");
       if (bbDesc) {
         const firstSpec = Object.values(bbDesc.harnesses).find((h) => h.bb)?.bb;
         const br = await bbReady(firstSpec ?? { bin: bbDesc.bin });
-        if ("bin" in br) bbProjs = await bbProjects(br.bin);
+        if ("bin" in br) bb.projects = await bbProjects(br.bin);
       }
     }
     const reach = (l: Launcher, repository: string): boolean =>
@@ -74,8 +76,8 @@ export async function raiseRows(
         repository,
         l.adapter === "orca" && typeof orca === "function"
           ? orca
-          : l.adapter === "bb" && typeof bbProjs === "object"
-            ? bbProjs.checkouts
+          : l.adapter === "bb" && typeof bb.projects === "object"
+            ? bb.projects.checkouts
             : () => ({ code: "no_checkout" }),
       ) === "string";
     const resolved = resolveInvite(source, ls, runs, homes ? reach : undefined);
@@ -85,42 +87,38 @@ export async function raiseRows(
     }
     if (resolved.choice) said.push(w().leadRow(realm, room, invite, resolved.choice));
     const { row, own } = resolved;
-    const start = (repo: string, tree: string, bbProject?: string): Promise<string> =>
-      startRun(authDir, row, own, repo, tree, runs, key, canon, gone, take, bbProject);
+    const start = async (repo: string, tree: string, bbProject?: string): Promise<string> => {
+      const got = await startRun(
+        authDir,
+        row,
+        own,
+        repo,
+        tree,
+        runs,
+        key,
+        canon,
+        gone,
+        take,
+        bbProject,
+      );
+      // No row left to speak for a call already taken (its tree was not laid): the case is told,
+      // and the refusal returns the call to the queue (#13826).
+      return !runs[key] && refuse ? refuse(source, got) : got;
+    };
     const offer = own.harnesses[String(row.harness).trim()];
     if (offer.bb) {
-      const br = await bbReady(offer.bb, (v) => {
+      const got = await bbGate(own, offer.bb, row, canon, bb, (v) => {
         if (!bbVersionSaid) {
           bbVersionSaid = true;
           said.push(`bb ${v}`);
         }
       });
-      if ("code" in br) {
-        await no(br.code);
-        continue;
-      }
-      bbProjs ??= await bbProjects(br.bin);
-      const repository = String(row.repository ?? "").trim();
-      const home = homeOf(own, realm, Number(row.karta));
-      const worktree = checkoutFor(
-        own,
-        repository,
-        typeof bbProjs === "string" ? () => ({ code: bbProjs as string }) : bbProjs.checkouts,
-        home,
-      );
-      if (typeof worktree !== "string") {
-        await no(worktree.code);
-        continue;
-      }
-      const uncovered = await coverRefusal(worktree, realm, Number(row.karta), canon, !!home);
-      if (uncovered) {
-        await no(uncovered);
-        continue;
-      }
       if (gone?.gone) break;
-      const project =
-        typeof bbProjs === "object" ? bbProjs.projectOf(worktree, repository) : "proj_personal";
-      said.push(w().leadRow(realm, room, invite, await start(repository, worktree, project)));
+      if ("code" in got) await no(got.code, got.hint);
+      else
+        said.push(
+          w().leadRow(realm, room, invite, await start(got.repository, got.worktree, got.project)),
+        );
       continue;
     }
     const bridged = offer.dsh ?? offer.headless;

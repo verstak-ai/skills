@@ -14,6 +14,12 @@ const stoppedElsewhere = (r: Run): boolean =>
 /** The platform's call: no author at all, neither address nor account id. */
 export const platformCall = (source: Row): boolean => !source.author && !source.author_user_id;
 
+/** Every seat the run is known to have had. */
+const seatsOf = (r: Run): unknown[] =>
+  [r.standing_id, ...(r.dormant?.seats ?? []), ...(r.sent ?? []).map((s) => s.seat)].filter(
+    Boolean,
+  );
+
 /** The call with the inherited row's admission, or why there is none. */
 export function inheritCall(
   source: Row,
@@ -36,6 +42,9 @@ export function inheritCall(
   // The row's author passes the caller gate again: a description no longer naming it refuses.
   if (!heir.author && !heir.author_user_id)
     return { code: "caller_unknown (platform_call, own_run_without_author)" };
+  // The bb thread above is the ended seat's own run's (#14523): the case may have had several runs
+  // of the role, called from different threads. The seat named by none of them — a root thread.
+  const parent = same.find((r) => seatsOf(r).includes(source.gone_standing))?.bb_parent;
   return {
     row: {
       ...source,
@@ -45,6 +54,7 @@ export function inheritCall(
       repository: source.repository ?? heir.repository,
       author: heir.author ?? null,
       ...(heir.author_user_id ? { author_user_id: heir.author_user_id } : {}),
+      ...(parent ? { bb_parent: parent } : {}),
     },
   };
 }

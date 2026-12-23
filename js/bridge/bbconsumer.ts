@@ -3,7 +3,8 @@
 // back what it left undelivered (attached by bbwake.ts, bb run by bbtell.ts).
 import { carryGraphMarks, noteSeen, seenIds } from "../shared/seen.ts";
 import { staleOf } from "../shared/stalebatch.ts";
-import { WakeFeed, wakeText } from "../shared/wake.ts";
+import { WakeFeed } from "../shared/wake.ts";
+import { type WakeParts, wakePartsText } from "../shared/wakeparts.ts";
 import { type TellQueue } from "./bbtell.ts";
 import { type ChannelEvent, type Door } from "./door.ts";
 import { whenOrdersRead } from "./ordergate.ts";
@@ -34,13 +35,13 @@ export class BbWake {
       sink: {
         // A watchdog here (BB plugin or by hand) wakes by its exit: stand down, leave unmarked —
         // also in the grace after it left, where the next one re-arms and meets it in the ring.
-        deliver: (lines) => {
+        deliver: (lines, _ids, parts) => {
           if (door.clients.size > 0 || this.regain) {
             log(`bb wake: a watchdog listens at ${door.key} — it delivers, no tell`);
             this.deferred = true; // taken over when the last client leaves (regain)
             return false;
           }
-          return lines.length ? this.tell(wakeText(lines)) : true; // else only marks
+          return lines.length ? this.tell(wakePartsText([parts]), false, parts) : true; // else only marks
         },
         quiet: (ids) => ids.forEach((k) => noteSeen(door.seenPath, k, door.seen)),
         note: (text) => log(text),
@@ -79,11 +80,12 @@ export class BbWake {
     else replay();
   }
 
-  private tell(text: string, terminal = false): Promise<boolean> {
+  private tell(text: string, terminal = false, parts?: WakeParts): Promise<boolean> {
     return new Promise((done) =>
       this.queue.push({
         owner: this,
         text,
+        ...(parts ? { parts } : {}),
         terminal,
         done: (delivered, gone) => {
           if (gone) this.stop(false); // the thread is gone: no more wakes for this door

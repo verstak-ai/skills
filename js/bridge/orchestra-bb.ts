@@ -1,5 +1,6 @@
 // The bb CLI adapter of the orchestrator (graph @nks/nks-dev, nodes #13430, #13431, #10096).
 import { spawn } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
 
@@ -177,7 +178,31 @@ export async function bbReady(
 
 export interface BbProjects {
   checkouts: CheckoutOf;
-  projectOf: (sourcePath: string, repository: string) => string;
+  /** null — bb has no project for the checkout: it refuses its projectless proj_personal beside
+   * `--environment <path>` with 400 (#13826), so there is nothing to launch under. */
+  projectOf: (sourcePath: string, repository: string) => string | null;
+}
+
+/** Where this machine's bb keeps its own id. */
+export const bbHostFile = (): string =>
+  join(process.env.BB_DATA_DIR?.trim() || join(homedir(), ".bb"), "host-id");
+
+/** This machine's id in bb: its own file, else the only machine bb lists; null — not known. */
+async function bbHost(bin: string): Promise<string | null> {
+  try {
+    const id = readFileSync(bbHostFile(), "utf8").trim();
+    if (id) return id;
+  } catch {
+    /* no such file: ask bb */
+  }
+  const res = await bbRun(bin, ["machine", "list", "--json"], undefined, 10_000);
+  try {
+    const list = res.code === 0 ? (JSON.parse(res.out) as { id?: unknown }[]) : [];
+    const id = Array.isArray(list) && list.length === 1 ? list[0]?.id : undefined;
+    return str(id) ? id : null;
+  } catch {
+    return null;
+  }
 }
 
 export async function bbProjects(bin: string): Promise<BbProjects | string> {
@@ -192,14 +217,19 @@ export async function bbProjects(bin: string): Promise<BbProjects | string> {
   } catch {
     return "bb_projects_unreadable";
   }
+  const sourcesOf = (p: Proj): Src[] => (Array.isArray(p.sources) ? p.sources : []);
+  // bb 0.52.0 writes the machine's real id (#13826); a source without one, or "local", is ours.
+  const unnamed = (s: Src): boolean => !s.hostId || s.hostId === "local";
+  const here = list.some((p) => sourcesOf(p).some((s) => !unnamed(s))) ? await bbHost(bin) : "";
+  if (here === null) return "bb_host_unknown";
   const rows = await Promise.all(
     list.map(async (p) => {
       const url = typeof p.gitRemoteUrl === "string" ? p.gitRemoteUrl.trim() : "";
       const remote = url ? await sshRepository(url, runCmd) : null;
       const key =
         typeof remote === "string" ? remote : remote === null && url ? remoteKey(url) : "";
-      const paths = (Array.isArray(p.sources) ? p.sources : [])
-        .filter((s) => (!s.hostId || s.hostId === "local") && typeof s.path === "string" && s.path)
+      const paths = sourcesOf(p)
+        .filter((s) => (unnamed(s) || s.hostId === here) && typeof s.path === "string" && s.path)
         .map((s) => String(s.path));
       return { id: typeof p.id === "string" ? p.id : "", key, paths };
     }),
@@ -219,9 +249,9 @@ export async function bbProjects(bin: string): Promise<BbProjects | string> {
       if (byPath) return byPath.id;
       const want = repository ? hostFolded(repository) : "";
       const byRepo = want
-        ? rows.find((r) => r.id && r.key && hostFolded(r.key) === want)
+        ? rows.find((r) => r.id && r.paths.length && r.key && hostFolded(r.key) === want)
         : undefined;
-      return byRepo?.id || "proj_personal";
+      return byRepo?.id ?? null;
     },
   };
 }
@@ -232,6 +262,7 @@ export const bbSpawnArgv = (
   worktree: string,
   model: string,
   title: string,
+  parent?: string | null,
 ): string[] => [
   "thread",
   "spawn",
@@ -250,6 +281,8 @@ export const bbSpawnArgv = (
   ...(spec.visibility ? ["--visibility", spec.visibility] : []),
   "--title",
   title,
+  // A place in bb's list alone: the parent's thread is never woken by its child's turns (#14523).
+  ...(parent ? ["--parent-thread", parent, "--parent-notifications", "off"] : []),
   "--prompt-file",
   "-",
   "--json",

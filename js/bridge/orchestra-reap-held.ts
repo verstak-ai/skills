@@ -15,6 +15,10 @@ export interface SeatHolder {
   seats: string[];
   /** The seats' standing ids, null where not known; absent — not read. */
   ids?: (string | null)[];
+  /** The seats' addresses known so far and the bb thread the session runs for (null — not under
+   * bb): whose call it is (orchestra-bb-parents.ts). */
+  addresses?: string[];
+  thread?: string | null;
 }
 /** Why this terminal must not be closed — `client_holds_seat <seat>` or `client_hold_unknown
  * (<refusal>)`; null — every live seat holder was read and none stands in it. */

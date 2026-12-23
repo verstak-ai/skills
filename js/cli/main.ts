@@ -16,6 +16,7 @@ import { parseWatchdogArgs } from "../watchdog/client.ts";
 import { runWatchdogCodex } from "../watchdog/codex.ts";
 import { runWatchdogOpenClaw } from "../watchdog/openclaw.ts";
 import { parseOpenClawArgs } from "../watchdog/openclaw-args.ts";
+import { runWakeText } from "../watchdog/waketext.ts";
 import { runWatchdog } from "../watchdog/watchdog.ts";
 import { runWatchdogExit } from "../watchdog/watchdog-exit.ts";
 import { runCodexHook } from "./codex-hook.ts";
@@ -71,6 +72,7 @@ const longLived =
       "use",
       "check-rituals",
       "daemon",
+      "wake-text",
       "version",
       "-h",
     ].includes(first));
@@ -138,6 +140,9 @@ function dispatch(): void {
       break;
     case "watchdog-exit":
       runWatchdogExit(rest);
+      break;
+    case "wake-text":
+      runWakeText(rest);
       break;
     case "watchdog-codex":
       runWatchdogCodex(rest);

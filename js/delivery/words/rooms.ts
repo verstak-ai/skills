@@ -20,6 +20,10 @@ export interface RoomWords {
   objection: (author: string, reason: string) => string;
   lateObjection: (author: string) => string;
   progress: (key: string, done: string, verdict: string, note: string, author: string) => string;
+  /** Before an outcome line: what was taken by your card [ask] has ended; verdict is ok or bad. */
+  errand: (ask: string, verdict: string) => string;
+  /** The tail of a leaving: you, the lead, are the last one in the case. */
+  leftToYou: () => string;
   opened: (author: string) => string;
   joined: (who: string) => string;
   left: (who: string, reason: string) => string;
@@ -82,6 +86,9 @@ export const ROOM: Readonly<Record<Lang, RoomWords>> = {
     lateObjection: (author) => `${author} objected after the close`,
     progress: (key, done, verdict, note, author) =>
       `[${key}] [${done}] = ${verdict}${note} · ${author}`,
+    errand: (ask, verdict) =>
+      `${verdict === "ok" ? "✓" : "✗"} your assignment [${ask}] = ${verdict}: `,
+    leftToYou: () => "; you, the lead, are the only one left in the case",
     opened: (author) => `case opened by ${author}`,
     joined: (who) => `entered ${who}`,
     left: (who, reason) => `left ${who}${reason ? `; reason: ${reason}` : ""}`,

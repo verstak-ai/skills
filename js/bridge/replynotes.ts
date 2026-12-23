@@ -2,11 +2,13 @@
 // cases it joins (graph @nks/nks-dev, node #6573); a write through a provisional seat makes
 // it the session's own (node #8033).
 import { tool } from "../delivery/index.ts";
+import { noteInvite } from "./bbcaller.ts";
 import { resolveAgainstLed } from "./call.ts";
 import { noteCardAnswer } from "./cardanswered.ts";
 import { noteCaseEntry } from "./caseexit.ts";
 import { noteCaseLeft } from "./caseleft.ts";
 import { SEAT_CALLS, seatCallModel } from "./passportmodel.ts";
+import { standingAddresses } from "./places.ts";
 import { adopts, mainProvisional, noteWork } from "./provisional.ts";
 import type { JsonRpcMessage } from "./types.ts";
 
@@ -24,4 +26,5 @@ export async function noteReply(msg: JsonRpcMessage, reply: JsonRpcMessage): Pro
   if (realm != null && adopts(msg, reply) && mainProvisional())
     await resolveAgainstLed(realm).catch(() => {});
   noteWork(msg, reply);
+  noteInvite(msg, reply, standingAddresses()); // a role it called rises under this session's bb thread (#14523)
 }

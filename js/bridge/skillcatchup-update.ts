@@ -10,7 +10,7 @@ import { stoppedDuring, stopsNow } from "./holdstate.ts";
 import { confirmFlat, flatOwnership, flatScope } from "./skillcatchup-guard.ts";
 import { pinnedSkillManifest } from "./skillcatchup-manifest.ts";
 import { removeRetired } from "./skillcatchup-retired.ts";
-import { runSkillUpdater } from "./skillcatchup-run.ts";
+import { AUDIT_BLOCKED, runSkillUpdater, SKILLS_CLI } from "./skillcatchup-run.ts";
 import { refreshSkills } from "./skillrefresh.ts";
 import { skillsAttr } from "./skillset.ts";
 import { installedSkills } from "./skillwatch.ts";
@@ -46,8 +46,6 @@ export async function updateFlatSkills(root: string, before: string): Promise<st
       assertAllowed();
       flatOwnership(root, manifest); // recheck after taking the writer gate
       const args = [
-        "--yes",
-        "skills",
         "add",
         `https://github.com/${SKILL_SET}/tree/${manifest.sha}`,
         "--skill",
@@ -55,12 +53,12 @@ export async function updateFlatSkills(root: string, before: string): Promise<st
         "--agent",
         "opencode",
         "--global",
-        "--yes",
         "--json",
       ];
       assertAllowed();
-      const surface = await runSkillUpdater(["--yes", "skills", "--version"], 5000, allowed);
-      if (surface !== "1.7.6") throw new Error("unobserved_updater_surface");
+      // The first call on a machine downloads the pinned release, hence the longer term.
+      const surface = await runSkillUpdater(["--version"], 20000, allowed);
+      if (surface !== SKILLS_CLI) throw new Error("unobserved_updater_surface");
       assertAllowed();
       flatOwnership(root, manifest);
       const timeout = Math.min(
@@ -68,7 +66,13 @@ export async function updateFlatSkills(root: string, before: string): Promise<st
         Math.max(100, Number(process.env[envName("SKILLS_UPDATE_TIMEOUT_MS")]) || 20000),
       );
       mayHaveWritten = true;
-      await runSkillUpdater(args, timeout, allowed);
+      try {
+        await runSkillUpdater(args, timeout, allowed);
+      } catch (e) {
+        // The audit refuses before the first write: the set is as it was, the gate may go.
+        if ((e as Error).message === AUDIT_BLOCKED) mayHaveWritten = false;
+        throw e;
+      }
       assertAllowed();
       confirmFlat(root, manifest);
       const removed = removeRetired(root, manifest, assertAllowed);
@@ -97,6 +101,8 @@ export async function updateFlatSkills(root: string, before: string): Promise<st
   } catch (e) {
     if (uncertainGate)
       return words(SKILL_CATCHUP).gate(root, before, VERSION, uncertainGate, (e as Error).message);
+    if ((e as Error).message === AUDIT_BLOCKED)
+      return words(SKILL_CATCHUP).audit(root, before, VERSION, `https://skills.sh/${SKILL_SET}`);
     return words(SKILL_CATCHUP).failed(root, before, VERSION, (e as Error).message, command);
   }
 }

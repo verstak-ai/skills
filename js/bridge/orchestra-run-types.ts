@@ -49,6 +49,21 @@ export interface Run {
     /** Observed exact-client exit, not proof of durable halt. */
     exit?: string;
   };
+  /** A bb launch that failed after its take (#13826): how many times, what it was launched by and
+   * when the call was taken; without `bb` beside it the next tact launches the row again.
+   * `unsure` — the failure does not prove that bb made no thread. */
+  relaunch?: {
+    fails: number;
+    project: string;
+    provider: string;
+    bin?: string;
+    taken: string;
+    unsure?: boolean;
+  };
+  /** The bb thread that called this agent, and the title of its own (#14523): local alone, kept
+   * for a repeat of the launch and for the platform's call after this run's end. */
+  bb_parent?: string;
+  bb_title?: string;
   /** A thread raised and managed through the local `bb` CLI (#13430, #13431). */
   bb?: {
     thread?: string;

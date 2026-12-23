@@ -10,7 +10,7 @@ import { askFromPerson } from "../shared/asks.ts";
 import { classifyOrigin, type Frame } from "../shared/channel.ts";
 import { batchHead, foldAsides } from "../shared/frame-text.ts";
 import { isGraphInbox } from "../shared/graph-inbox.ts";
-import { byKind, deferredMine, roomKind, stackOf } from "../shared/room-kinds.ts";
+import { byKind, deferredMine, launchStep, roomKind, stackOf } from "../shared/room-kinds.ts";
 import { ownRecord } from "../shared/seats.ts";
 import { deliveryKeys, type Marks, noteSeen, splitBatch } from "../shared/seen.ts";
 import { type ChannelEvent, type Door } from "./door.ts";
@@ -160,6 +160,7 @@ export function batchForWatchdogs(
   let human =
     (frame.origin ?? classifyOrigin(frame)) === "human" &&
     !askFromPerson(frame) &&
+    !launchStep(frame) &&
     !ownRecord(frame) &&
     !(frame.addressed === false && /^room\.clos(ing|ed)$/.test(String(f.event_kind)));
   // Two-phase word (graph @nks/nks-dev, node #5953): the word in flight and an abort are

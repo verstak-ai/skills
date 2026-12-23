@@ -6,6 +6,7 @@ import { words } from "../shared/lang.ts";
 import { narrowBriefMode } from "../shared/mediator-lifecycle.ts";
 import { launchExec } from "./exec-launch.ts";
 import { launchBb } from "./orchestra-bb-proc.ts";
+import { bbTitle } from "./orchestra-bb-title.ts";
 import { launchBridged } from "./orchestra-headless-run.ts";
 import type { Launcher } from "./orchestra-launchers.ts";
 import { launchArgv, orcaLaunch } from "./orchestra-orca.ts";
@@ -47,6 +48,12 @@ export async function startRun(
     model: String(row.model).trim(),
     repository,
     worktree,
+    ...(own.harnesses[String(row.harness).trim()].bb
+      ? {
+          bb_title: bbTitle(row),
+          ...(typeof row.bb_parent === "string" ? { bb_parent: row.bb_parent } : {}),
+        }
+      : {}),
     state: "preparing",
     at: new Date().toISOString(),
   };
@@ -97,7 +104,7 @@ export async function startRun(
   const narrow = narrowBriefMode(devOracleCapabilities(run.worktree, authDir));
   const prompt = promptFor(narrow);
   if (!exec && !bridged && !bb && prompt.length > BRIEF_MAX) return "brief_too_long";
-  if (bb) return launchBb(authDir, runs, key, own, bb, bbProject ?? "proj_personal", narrow);
+  if (bb) return launchBb(authDir, runs, key, own, bb, bbProject ?? "", narrow);
   // The pair rides the environment; the brief names the role and the case (#10777); a role
   // raised in its home opens the task with the pair and the role (#11076).
   if (bridged)

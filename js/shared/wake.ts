@@ -15,7 +15,8 @@ import { type Frame } from "./channel.ts";
 import { batchLine, caseKey, frameToText, heldText, type Shown } from "./frame-text.ts";
 import { words } from "./lang.ts";
 import { openCardsText } from "./open-cards.ts";
-import { deliveryKeys, noteSeen } from "./seen.ts";
+import { deliveryKeys, eventIn, noteSeen } from "./seen.ts";
+import { type WakeParts } from "./wakeparts.ts";
 
 const W = () => words(WATCHDOG);
 
@@ -37,7 +38,7 @@ export function frameId(ev: { frame?: Frame | null; raw?: string }): string {
  * (a stale batch); `note` writes for the log, never the doer.
  */
 export interface WakeSink {
-  deliver: (lines: string[], ids: string[]) => boolean | Promise<boolean>;
+  deliver: (lines: string[], ids: string[], parts: WakeParts) => boolean | Promise<boolean>;
   quiet: (ids: string[]) => void;
   note: (text: string) => void;
 }
@@ -201,6 +202,12 @@ export class WakeFeed {
     const counted = new Set(this.pendingGroups.flat());
     for (const group of byCase.values())
       if (group.length > 1) this.pendingGroups.push(group.filter((frame) => !counted.has(frame)));
+    // The same wake as its frames, for a sink that lays out several at once (wakeparts.ts).
+    const shown = this.pendingShown.map((s) => s.frame);
+    const waiting = this.pendingGroups
+      .flat()
+      .filter((f) => shown.includes(f) || !eventIn(f, (k) => this.seen.has(k)));
+    const parts = { frames: [...new Set([...waiting, ...shown])], raw: this.pendingRaw };
     const lines = [
       ...heldText(this.pendingGroups, (k) => this.seen.has(k), this.pendingShown),
       ...this.pendingRaw,
@@ -218,7 +225,7 @@ export class WakeFeed {
     };
     let res: boolean | Promise<boolean>;
     try {
-      res = this.sink.deliver(lines, ids);
+      res = this.sink.deliver(lines, ids, parts);
     } catch {
       res = false;
     }
@@ -253,6 +260,3 @@ export class WakeFeed {
     this.fresh = false;
   }
 }
-
-/** Lines of a burst as one text (the watchdogs print them one per line). */
-export const wakeText = (lines: string[]): string => lines.join("\n");

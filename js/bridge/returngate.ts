@@ -16,10 +16,12 @@
 // (its re-registration, a board read) — a slot of the two, no second draw, and never past a
 // probe out for the server. Every wait here is the session's stay (gatestay.ts): a call whose
 // time at the gate would pass ~20 s is not held — it answers at once, and the return goes on in
-// its place. A bridge outside a daemon is a machine of its own: its gate holds only itself (README).
+// its place. A probe that sent nothing (giveway.ts Unsent) proves nothing of the server: its duty
+// passes to the next at the gate, of any kind, and the rest wait for that one's outcome. A bridge outside a daemon is a machine of its own: its gate holds only itself (README).
 import { envName } from "../delivery/index.ts";
 import { DownError } from "./errors.ts";
 import { stayAt } from "./gatestay.ts";
+import { Unsent } from "./giveway.ts";
 import { sleep } from "./store.ts";
 import { log } from "./streams.ts";
 
@@ -41,6 +43,8 @@ const draw = (): number => FIXED ?? Math.random();
 interface Gate {
   /** The probe's outcome while it is out: null — answered; a DownError — the server is down. */
   probe: Promise<unknown> | null;
+  /** The last probe left unsent and nobody took its duty yet: the next at the gate is the probe. */
+  vacant: boolean;
   /** Sessions waiting for the probe or their turn, of either kind. */
   waiting: number;
   /** Returns waiting or out: none — the next return to come is a probe. */
@@ -65,7 +69,10 @@ async function probeOutcome(g: Gate): Promise<void> {
 const gates = new Map<string, Gate>();
 const gateOf = (server: string): Gate => {
   let g = gates.get(server);
-  if (!g) gates.set(server, (g = { probe: null, waiting: 0, returns: 0, out: 0, turns: [] }));
+  if (!g) {
+    g = { probe: null, vacant: false, waiting: 0, returns: 0, out: 0, turns: [] };
+    gates.set(server, g);
+  }
   return g;
 };
 
@@ -101,6 +108,27 @@ async function knocked<T>(g: Gate, knock: () => Promise<T>): Promise<T> {
 }
 
 /**
+ * `knock` as the machine's probe. Its duty is taken before the first wait here, and its outcome
+ * stands on the gate before anyone waiting for it goes on.
+ */
+async function asProbe<T>(g: Gate, knock: () => Promise<T>): Promise<T> {
+  log("return gate: this session is the machine's probe");
+  g.vacant = false;
+  const run = slot(g).then(() => knocked(g, knock));
+  const over = (e: unknown): DownError | null => {
+    g.probe = null;
+    g.vacant = e instanceof Unsent;
+    return e instanceof DownError ? e : null;
+  };
+  const outcome = (g.probe = run.then(() => over(null), over));
+  try {
+    return await run;
+  } finally {
+    await outcome;
+  }
+}
+
+/**
  * `knock` through the gate. "return" — a session coming back (a reopen after 404, a replayed
  * handshake after a handover, a seat's re-registration): the first return to come when none is
  * waiting or out is the probe, and the other returns and opens wait for its outcome. "open" —
@@ -108,7 +136,7 @@ async function knocked<T>(g: Gate, knock: () => Promise<T>): Promise<T> {
  * nobody waiting, a free slot) it goes at once. All go at most two at a time; every return but
  * the probe draws its random delay, an open — only with more than two waiting. "tail" — a knock
  * of a session that already came back through the gate (#11413): one of the two in flight, no
- * probe, no draw.
+ * probe, no draw. Whatever its kind, a knock that finds a probe's duty vacant takes it.
  */
 export async function throughGate<T>(
   server: string,
@@ -120,43 +148,36 @@ export async function throughGate<T>(
     // Not past the one probe (#11413): a probe out for the server holds the tail too.
     const end = stayAt(() => 0);
     try {
-      await probeOutcome(g);
+      while (g.probe) await probeOutcome(g);
+      if (g.vacant) return await asProbe(g, knock);
       await turn(g);
     } finally {
       end();
     }
     return knocked(g, knock);
   }
-  if (kind === "open" && !g.probe && g.waiting === 0 && g.out < AT_ONCE) {
+  if (kind === "open" && !g.probe && !g.vacant && g.waiting === 0 && g.out < AT_ONCE) {
     g.out++;
     return knocked(g, knock);
   }
-  if (kind === "return" && !g.probe && g.returns === 0) {
-    log("return gate: this session is the machine's probe");
-    g.returns++;
-    const run = slot(g).then(() => knocked(g, knock));
-    g.probe = run.then(
-      () => null,
-      (e: unknown) => (e instanceof DownError ? e : null),
-    );
-    try {
-      return await run;
-    } finally {
-      await g.probe;
-      g.probe = null;
-      g.returns--;
-    }
-  }
+  const first = kind === "return" && !g.probe && g.returns === 0;
   if (kind === "return") g.returns++;
   const came = Date.now();
   try {
+    if (first) return await asProbe(g, knock);
     g.waiting++;
+    let waits = true; // the probe is out, not waiting: only the others share the window
     try {
       const forProbe = stayAt(() => (kind === "return" ? drawnLater(g) : 0));
       try {
-        await probeOutcome(g);
+        while (g.probe) await probeOutcome(g);
       } finally {
         forProbe();
+      }
+      if (g.vacant) {
+        g.waiting--;
+        waits = false;
+        return await asProbe(g, knock);
       }
       // Every return after the probe's outcome spreads over the window (#11375): two returns at
       // once are not two knocks in the same second. An open spreads only in a crowd: a few
@@ -180,7 +201,7 @@ export async function throughGate<T>(
       const now = Date.now();
       log(`return gate: admitted after ${now - came} ms (waited for slot ${now - from} ms)`);
     } finally {
-      g.waiting--;
+      if (waits) g.waiting--;
     }
     return await knocked(g, knock);
   } finally {

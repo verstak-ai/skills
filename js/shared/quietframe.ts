@@ -2,7 +2,15 @@
 // case count lines only, each saying none of the records is the seat's, under a stale batch's
 // head or none. Read back from the words the delivery writes them with (frame-text.ts,
 // stalebatch.ts), whitespace aside: the watchdog wraps long lines (watchdog.ts wrapLines).
-import { FRAME_MARK, FRAME_TEXT, LANGS, ROOM, STALE } from "../delivery/index.ts";
+import {
+  FRAME_LAYOUT,
+  FRAME_MARK,
+  FRAME_TEXT,
+  LANGS,
+  LAYOUT_HEAD,
+  ROOM,
+  STALE,
+} from "../delivery/index.ts";
 import { withoutHintBlock } from "./hints.ts";
 
 const flat = (s: string): string => s.replace(/\s+/g, "");
@@ -103,8 +111,12 @@ const unmarked = (text: string): string => {
   return t.startsWith(FRAME_MARK) ? t.slice(FRAME_MARK.length) : t;
 };
 
+/** The sections layout (frame-layout.ts) names what is the seat's by the title of its section. */
+const MINE = new Set(LANGS.flatMap((l) => [FRAME_LAYOUT[l].urgent(), FRAME_LAYOUT[l].yours()]));
+
 /** A frame's text (under the delivery's mark or not) that addresses nothing to the seat. */
 export function quiet(text: string): boolean {
+  if (text.trimStart().startsWith(LAYOUT_HEAD)) return !text.split("\n").some((l) => MINE.has(l));
   const whole = unmarked(text);
   // The missed-hints block closes a wake's text: context it rides, not an address — told by its
   // seal, never by a word that only starts like its head (hints.ts withoutHintBlock).

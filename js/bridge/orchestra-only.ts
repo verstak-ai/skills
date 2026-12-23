@@ -1,8 +1,10 @@
 // A one-shot UUID/invite selector never rewrites a complete demands snapshot (#8202).
+import { bindParents } from "./orchestra-bb-parents.ts";
 import { readDemands } from "./orchestra-demands.ts";
 import type { OrchestraAnswer } from "./orchestra-door.ts";
 import { readLaunchers } from "./orchestra-launchers.ts";
 import { raiseRows } from "./orchestra-raise.ts";
+import type { SeatHolder } from "./orchestra-reap-held.ts";
 import { accountOfLaunchers, caseRefuser, refuseCall } from "./orchestra-refuse.ts";
 import { roleRefusal } from "./orchestra-role.ts";
 import { readRuns, runKey } from "./orchestra-runs.ts";
@@ -40,6 +42,7 @@ export async function selectedStep(
   boundary: string[],
   only: OnlyInvite,
   gone?: { gone: boolean },
+  seats: SeatHolder[] = [],
 ): Promise<OrchestraAnswer> {
   const snapshot = await readDemands(base, token, realms, boundary, gone);
   if (!snapshot.complete || !token) return { ok: false, said: "only_snapshot_incomplete" };
@@ -51,6 +54,7 @@ export async function selectedStep(
   const roleWhy = await roleRefusal(base, token, row, Object.values(runs));
   if (roleWhy) return { ok: false, said: roleWhy };
   const ls = await readLaunchers(mcp, token);
+  bindParents(authDir, [row], runs, seats, []);
   // Only this row reaches raising; no folding, stop, expiry, cleanup, or cursor writes.
   const said = await raiseRows(
     authDir,

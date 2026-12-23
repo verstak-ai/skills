@@ -10,6 +10,16 @@ export const setCompactCounts = (compact: boolean): void => {
   format.compact = compact;
 };
 
+/**
+ * The sections layout (frame-layout.ts, #14555) for a process that both renders and reads its
+ * frames, as the OpenCode plugin does: no older reader stands between the text and quietframe.ts.
+ */
+const layout = scoped(() => ({ on: false }));
+export const sectionsLayout = (): boolean => layout.on;
+export const setSectionsLayout = (on: boolean): void => {
+  layout.on = on;
+};
+
 /** Unknown readers are not upgraded by the daemon's own version. */
 export function negotiateCounts<T>(params: T): T {
   const p = params as { capabilities?: { experimental?: Record<string, unknown> } } | null;

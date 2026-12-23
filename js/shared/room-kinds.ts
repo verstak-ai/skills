@@ -4,6 +4,7 @@
 import { CASE_LINE, ROOM, ROOM_AUTO, ROOM_REL, VERDICT } from "../delivery/index.ts";
 import { addressedMine, ASK_KINDS, askedMine, askText, askValues } from "./asks.ts";
 import { classifyOrigin, type Frame, isDirectWord } from "./channel.ts";
+import { errandOf, leftToMe } from "./errand.ts";
 import { words } from "./lang.ts";
 import { signedAuthor, signKey, signOf } from "./on-behalf.ts";
 import {
@@ -145,14 +146,17 @@ function kindText(kind: string, v: Rec, f: Rec, pending: boolean, aborted: boole
       return W.objection(n("author"), n("reason"));
     case "late_objection":
       return W.lateObjection(n("author"));
-    case "progress":
-      return W.progress(n("key"), n("done"), n("verdict"), opt(" — ", v.note), n("author"));
+    case "progress": {
+      const errand = errandOf(f);
+      const said = W.progress(n("key"), n("done"), n("verdict"), opt(" — ", v.note), n("author"));
+      return errand ? W.errand(errand, str(obj(f.line).verdict)) + said : said;
+    }
     case "opened":
       return W.opened(n("author"));
     case "joined":
       return W.joined(n("who"));
     case "left":
-      return W.left(n("who"), str(v.reason));
+      return W.left(n("who"), str(v.reason)) + (leftToMe(f) ? W.leftToYou() : "");
     case "invite":
       return W.invite(n("author"), n("who"));
     case "withdraw":
@@ -315,6 +319,10 @@ export function roomKind(frame: Frame | null | undefined): RoomKind | null {
     known: true,
   };
 }
+
+/** Steps of a launch nobody has to act on, whoever they answer and whoever takes them (#14553). */
+export const launchStep = (frame: Frame | null | undefined): boolean =>
+  frame?.event_kind === "room.taken" || frame?.event_kind === "room.joined";
 
 export const byKind = (frame: Frame | null | undefined): boolean => roomKind(frame) !== null;
 

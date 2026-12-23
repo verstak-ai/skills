@@ -2,6 +2,7 @@
 // (graph @nks/nks-dev, nodes #12880, #12887): read on stand above personal mind rules and
 // below the repository's own explicit rules. Silent when the graph holds no standards holon.
 import { MIND_ROW, STANDARDS_SLICE, tool } from "../delivery/index.ts";
+import { ACTIVE_MODES } from "./holonslice.ts";
 import { words } from "./lang.ts";
 import type { MindCall } from "./mindslice.ts";
 import { scoped } from "./scope.ts";
@@ -65,6 +66,7 @@ export async function standardsSlice(
       q: "",
       node_type: "holon",
       attrs_filter: "kind:standards",
+      ...ACTIVE_MODES,
       limit: 10,
     });
     if (holons.isError) return null;
@@ -85,6 +87,7 @@ export async function standardsSlice(
       q: "",
       node_type: "phenomenon",
       context_holon: `#${holonSeq}`,
+      ...ACTIVE_MODES,
       limit: LIMIT,
       include_description: true,
     });

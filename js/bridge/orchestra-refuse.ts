@@ -176,7 +176,9 @@ export async function refuseTaken(
 ): Promise<void> {
   for (const r of Object.values(runs)) {
     const why = r.end?.why ?? r.why;
-    if (r.state !== "refused" || r.case_refused || !why || !led.includes(r.realm)) continue;
+    if (r.state !== "refused" || r.case_refused || !why) continue;
+    // A taken call whose repeat was refused is told even past the boundary: the take is ours.
+    if (!led.includes(r.realm) && !r.relaunch) continue;
     if (!refusable(why)) continue;
     const got = await refuseRow({ ...r }, why, account, post, authDir, server);
     if (got) r.case_refused = refusalCode(why);

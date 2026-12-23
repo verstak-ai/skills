@@ -8,6 +8,8 @@ import { type Frame } from "../shared/channel.ts";
 import { words } from "../shared/lang.ts";
 import { runIn, type Scope, scoped } from "../shared/scope.ts";
 import { ownPidAlive } from "../shared/seam-entrance.ts";
+import { seatHeld, seatLeft } from "./bbcaller.ts";
+import { bbThread } from "./bbrun.ts";
 import { attachBbWake, detachBbWake } from "./bbwake.ts";
 import { bridgeBorn } from "./bridge-births.ts";
 import { harnessName } from "./client.ts";
@@ -61,6 +63,18 @@ const standingIds = (): (string | null)[] => [
   ...extraPlaces().map((x) => x.door.standingId ?? null),
 ];
 
+/** The addresses of those seats, as a call's author names them; one not known yet is left out. */
+export const standingAddresses = (): string[] =>
+  [state.standing ? H.door?.address : null, ...extraPlaces().map((x) => x.door.address)].filter(
+    (a): a is string => !!a,
+  );
+
+/** Whose session it is for a raise it calls (orchestra-bb-parents.ts). */
+const callerFields = (): Pick<SeatHolder, "addresses" | "thread"> => ({
+  addresses: standingAddresses(),
+  thread: bbThread(),
+});
+
 /** The daemon's sessions whose thin bridge lives and stands a seat, by the bridge's pid: a
  * launch's terminal whose client stands here is not reaped (orchestra-reap-held.ts). */
 export function seatHolders(
@@ -75,7 +89,8 @@ export function seatHolders(
     const seats = s.scope ? runIn(s.scope, standingNames) : standingNames();
     const ids = s.scope ? runIn(s.scope, standingIds) : standingIds();
     const born = bridgeBorn(pids, id, pid, attached.has(id));
-    if (seats.length) out.push({ pid, ...(born ? { born } : {}), seats, ids });
+    const caller = s.scope ? runIn(s.scope, callerFields) : callerFields();
+    if (seats.length) out.push({ pid, ...(born ? { born } : {}), seats, ids, ...caller });
   }
   return out;
 }
@@ -201,6 +216,7 @@ export function dropExtra(
   const p = extras.get(key);
   if (!p) return;
   extras.delete(key);
+  seatLeft(p.door.address);
   const former = formerKeysOf(key); // read before the record may go
   // Handed to the successor with the main seat (#7602): its record stays, its watchdog waits.
   const handover = !forget && !as ? handoverReason() : null;
@@ -270,6 +286,7 @@ export function learnFromHello(hello: Frame | null, primary: Place | null): void
     }
     noteServerSecretary(p.standing, typeof e.secretary === "string" ? e.secretary : null, true);
   }
+  for (const p of all(primary)) seatHeld(p.door.address); // whose calls they are (#14523)
 }
 
 /** Seats a frame is addressed to (by id when known, else by its address, learning the id); null — no address. */
