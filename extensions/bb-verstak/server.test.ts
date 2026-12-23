@@ -24,6 +24,9 @@ async function onBb(
     sent: Array<{ threadId: string; text: string }>;
     logs: string[];
     attach: (key: string, thread: string) => Promise<string>;
+    detach: (key: string | null, thread: string) => Promise<string>;
+    /** Every read of a thread from the n-th on waits for the returned release; `waiting` — one does. */
+    stall: (from: number) => { waiting: () => boolean; release: () => void };
     start: () => void;
   }) => Promise<void>,
 ): Promise<void> {
@@ -73,7 +76,14 @@ else { process.stderr.write("listening on it\\n"); setInterval(() => {}, 1000); 
     agents: { registerTool: (t: typeof tool) => void (tool = t) },
     sdk: {
       threads: {
-        get: async () => ({ archivedAt: null, status: "idle", environmentId: null }),
+        get: async () => {
+          reads += 1;
+          if (gate && reads >= gate.from) {
+            gate.waiting = true;
+            await gate.opened;
+          }
+          return { archivedAt: null, status: "idle", environmentId: null };
+        },
         queuedMessages: { list: async () => [] },
         send: async (m: { threadId: string; input: Array<{ text: string }> }) => {
           if (m.input[0]!.text.includes("poison")) throw new Error("HTTP 409");
@@ -82,6 +92,8 @@ else { process.stderr.write("listening on it\\n"); setInterval(() => {}, 1000); 
       },
     },
   };
+  let reads = 0;
+  let gate: { from: number; waiting: boolean; opened: Promise<void> } | null = null;
   const abort = new AbortController();
   let running: Promise<void> | undefined;
   try {
@@ -92,6 +104,20 @@ else { process.stderr.write("listening on it\\n"); setInterval(() => {}, 1000); 
       logs,
       attach: async (standing_key, threadId) =>
         String(await tool!.execute({ action: "attach", standing_key }, { threadId, signal: abort.signal })),
+      detach: async (standing_key, threadId) =>
+        String(
+          await tool!.execute(standing_key ? { action: "detach", standing_key } : { action: "detach", all: true }, {
+            threadId,
+            signal: abort.signal,
+          }),
+        ),
+      stall: (from) => {
+        let release = (): void => undefined;
+        const opened = new Promise<void>((r) => (release = r));
+        const g = { from, waiting: false, opened };
+        gate = g;
+        return { waiting: () => g.waiting, release };
+      },
       start: () => void (running = service!(abort.signal)),
     });
   } finally {
@@ -190,3 +216,18 @@ test("a frame BB refuses among those owed by a seat let go does not hold the oth
     assert.match(sent.map((s) => s.text).join("\n"), /one[\s\S]*two/u);
   });
 });
+
+for (const how of ["by its key", "with all of the thread's"] as const)
+  test(`a seat let go and then detached by hand ${how} sends none of its owed frames, even one on its way`, async () => {
+    await onBb([{ name: "oc", harness: "opencode-verstak", thread: "thr_oc" }], async (t) => {
+      hold(t.db, "oc", "thr_oc", "discarded by hand");
+      const read = t.stall(2); // the first read is the check, the second stands right before the send
+      t.start();
+      await until("the send under way", read.waiting);
+      await t.detach(how === "by its key" ? key("oc") : null, "thr_oc");
+      read.release();
+      await new Promise((r) => setTimeout(r, 200));
+      assert.deepEqual(t.sent, []);
+      assert.deepEqual(kept(t.db), []);
+    });
+  });
