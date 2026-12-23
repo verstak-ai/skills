@@ -166,8 +166,8 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
     }
   };
 
-  /** `released` — the seat is let go already, its owed frames still go to their thread. */
-  const deliverWakeup = async (binding: WatchBinding, rawPayload: string, released = false): Promise<void> => {
+  /** `owedBy` — the seat is let go already, its owed frames go to their thread until this aborts. */
+  const deliverWakeup = async (binding: WatchBinding, rawPayload: string, owedBy?: AbortSignal): Promise<void> => {
     try {
       const thread = await bb.sdk.threads.get({ threadId: binding.threadId });
       if (thread.archivedAt !== null) {
@@ -186,7 +186,10 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
       throw err; // transient: the watcher keeps the frame and retries (watcher.ts drain)
     }
 
-    if (!released && stmtGet.get(binding.standingKey)?.thread_id !== binding.threadId) return;
+    if (owedBy) {
+      // Thrown, not returned: a stopped plugin keeps the frames; a hand detach has dropped them.
+      if (owedBy.aborted) throw new Error("stopped before the send");
+    } else if (stmtGet.get(binding.standingKey)?.thread_id !== binding.threadId) return;
     const clipped =
       rawPayload.length > MAX_WAKE_CHARS
         ? `${rawPayload.slice(0, MAX_WAKE_CHARS)}\n\n[truncated ${rawPayload.length - MAX_WAKE_CHARS} chars]`
@@ -384,6 +387,7 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
       const key = opts.key.trim();
       const res = stmtDeleteKey.run(key);
       manager.stopKey(key);
+      stopOwed(key);
       store.detach(key);
       updatePluginStatus();
       return res.changes;
@@ -395,6 +399,11 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
         manager.stopKey(row.standing_key);
         store.detach(row.standing_key);
       }
+      for (const [key, { threadId }] of [...owed])
+        if (threadId === opts.threadId) {
+          stopOwed(key);
+          store.detach(key);
+        }
       updatePluginStatus();
       return res.changes;
     }
@@ -405,9 +414,9 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
   };
 
   /** Pumps of seats let go, sending what their watchers had printed; no watcher runs beside them. */
-  const owed = new Map<string, AbortController>();
+  const owed = new Map<string, { threadId: string; abort: AbortController }>();
   const stopOwed = (key: string): void => {
-    owed.get(key)?.abort();
+    owed.get(key)?.abort.abort();
     owed.delete(key);
   };
   const stopAllOwed = (): void => [...owed.keys()].forEach(stopOwed);
@@ -440,11 +449,11 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
       }
       if (owed.has(key)) continue;
       const abort = new AbortController();
-      owed.set(key, abort);
+      owed.set(key, { threadId, abort });
       new DeliveryPump({
         outbox: store.outbox,
         binding: seat,
-        onWake: (binding, text) => deliverWakeup(binding, text, true),
+        onWake: (binding, text) => deliverWakeup(binding, text, abort.signal),
         ready: takesWake,
         join: bridgeJoin(
           () => ({ nodeBin: resolveNodeBin(), bridgePath, lang: "en", env: childEnv() }),
