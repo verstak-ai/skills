@@ -18,7 +18,8 @@ import {
   threadOf,
   type Refusal,
 } from "./attach.ts";
-import { MAX_WAKE_CHARS, threadFree } from "./pump.ts";
+import { joinTexts } from "./parts.ts";
+import { batches, MAX_WAKE_CHARS, threadFree } from "./pump.ts";
 import { STORE_MIGRATIONS, wakeStore } from "./store.ts";
 import {
   buildStandingKey,
@@ -165,7 +166,8 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
     }
   };
 
-  const deliverWakeup = async (binding: WatchBinding, rawPayload: string): Promise<void> => {
+  /** `released` — the seat is let go already, its owed frames still go to their thread. */
+  const deliverWakeup = async (binding: WatchBinding, rawPayload: string, released = false): Promise<void> => {
     try {
       const thread = await bb.sdk.threads.get({ threadId: binding.threadId });
       if (thread.archivedAt !== null) {
@@ -184,7 +186,7 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
       throw err; // transient: the watcher keeps the frame and retries (watcher.ts drain)
     }
 
-    if (stmtGet.get(binding.standingKey)?.thread_id !== binding.threadId) return;
+    if (!released && stmtGet.get(binding.standingKey)?.thread_id !== binding.threadId) return;
     const clipped =
       rawPayload.length > MAX_WAKE_CHARS
         ? `${rawPayload.slice(0, MAX_WAKE_CHARS)}\n\n[truncated ${rawPayload.length - MAX_WAKE_CHARS} chars]`
@@ -398,8 +400,13 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
     });
   };
 
-  /** Let go of a bound seat whose harness hears itself: bound by an older version, or before the harness took it. */
-  const releaseSelfHeard = (places: readonly BridgePlace[]): void => {
+  /**
+   * Let go of a bound seat whose harness hears itself: the harness took it after the attach. What
+   * its watcher had printed for this thread is still owed: the door counts it delivered and will
+   * not give it to the harness again, so it goes to the thread from here, once it is free. The
+   * harness may have had the last of it: a frame may come twice, never not at all.
+   */
+  const releaseSelfHeard = async (places: readonly BridgePlace[]): Promise<void> => {
     for (const place of selfHeard(places)) {
       const key = place.standingKey;
       const row = stmtGet.get(key);
@@ -408,21 +415,30 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
         manager.stopKey(key);
         bb.log.info(`let go of ${key}: its harness (${place.harness}) takes the frames itself`);
       }
-      // Bound or not: a watcher killed as it printed keeps its frame after the seat is let go.
       const threadId = threadOf(place);
-      const repeats = threadId ? store.dropRepeats(key, threadId) : 0;
-      if (repeats) bb.log.info(`${repeats} kept repeat(s) of ${key} dropped: ${threadId} has had them`);
-      // Printed while the seat was another thread's: nothing proves this harness has had them.
-      const owed = row ? store.outbox.pending(toWatchBindings([row])[0]!).length : 0;
-      if (owed)
-        bb.log.warn(`${owed} frame(s) kept for ${row!.thread_id} by ${key}: not sent, still in pending_wakes`);
+      if (row && row.thread_id !== threadId) {
+        const left = store.outbox.pending(toWatchBindings([row])[0]!).length;
+        if (left) bb.log.warn(`${left} frame(s) kept for ${row.thread_id} by ${key}: not sent, still in pending_wakes`);
+      }
+      if (!threadId) continue;
+      const { name, realm, karta } = place;
+      const seat = { standingKey: key, threadId, realm, karta: normalizeKarta(karta), name };
+      const owed = batches(store.outbox.pending(seat))[0];
+      if (!owed) continue;
+      try {
+        if (!(await takesWake(seat))) continue; // the next pass looks again
+        await deliverWakeup(seat, joinTexts(owed.map((h) => h.payload)), true);
+        for (const h of owed) store.outbox.release(h.id);
+      } catch (err) {
+        bb.log.warn(`frames owed to ${threadId} by ${key} not sent, kept: ${err instanceof Error ? err.message : String(err)}`);
+      }
     }
   };
 
   const reconcileOnce = async (signal: AbortSignal): Promise<void> => {
     const cfg = await settings.get();
     if (!cfg.enabled) return;
-    if (!cfg.autoAttachWorkspaceThreads && listBindings().length === 0) return;
+    if (!cfg.autoAttachWorkspaceThreads && listBindings().length === 0 && !store.anyPending()) return;
     const bridgePath = cfg.bridgePath.trim() || DEFAULT_BRIDGE_PATH;
     if (!existsSync(bridgePath)) return;
 
@@ -433,7 +449,7 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
       return;
     }
 
-    releaseSelfHeard(places);
+    await releaseSelfHeard(places);
     if (!cfg.autoAttachWorkspaceThreads) return;
 
     let changed = false;
@@ -681,7 +697,7 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
     description:
       "Attach or detach a Verstak bridge standing to a BB thread so incoming Verstak frames wake the thread without running blocking watchdog-exit commands.",
     instructions:
-      "In BB, NEVER run `verstak-bridge.mjs watchdog-exit` inside a tool command (it locks the BB thread). Use `verstak_bb_watch` (or `bb verstak attach`) after `verstak_stand` so BB wakes this thread automatically. In OpenCode and pi do not attach: the harness takes the frames itself — just end your turn.",
+      "In BB, NEVER run `verstak-bridge.mjs watchdog-exit` inside a tool command (it locks the BB thread). Use `verstak_bb_watch` (or `bb verstak attach`) after `verstak_stand` so BB wakes this thread automatically. In OpenCode with the Verstak plugin and in pi do not attach: the harness takes the frames itself — just end your turn.",
     presentation: {
       label: {
         pending: "Updating Verstak BB watcher",

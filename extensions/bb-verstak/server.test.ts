@@ -135,7 +135,7 @@ test("an attach by key: a self-hearing harness's seat is refused and not bound, 
   );
 });
 
-test("a start lets a bound self-hearing seat go before its kept repeats are sent; a deaf one's go out", async () => {
+test("a start lets a bound self-hearing seat go; what was printed for its thread is still sent, once", async () => {
   await onBb(
     [
       { name: "oc", harness: "opencode-verstak", thread: "thr_oc" },
@@ -144,15 +144,15 @@ test("a start lets a bound self-hearing seat go before its kept repeats are sent
     async ({ db, sent, start }) => {
       bind(db, "oc", "thr_oc");
       bind(db, "cc", "thr_cc");
-      hold(db, "oc", "thr_oc", "the harness has had it");
+      hold(db, "oc", "thr_oc", "printed before the harness took the seat");
       hold(db, "cc", "thr_cc", "still owed");
       start();
-      await until("the deaf seat's kept frame", () => sent.length > 0 && kept(db).length === 0);
+      await until("both kept frames", () => kept(db).length === 0);
       assert.deepEqual(bound(db), [key("cc")]);
-      assert.deepEqual(
-        sent.map((s) => [s.threadId, s.text.includes("still owed")]),
-        [["thr_cc", true]],
-      );
+      const to = (thread: string): string[] => sent.filter((s) => s.threadId === thread).map((s) => s.text);
+      assert.equal(to("thr_oc").length, 1);
+      assert.match(to("thr_oc")[0]!, /printed before the harness took the seat/u);
+      assert.equal(to("thr_cc").length, 1);
     },
   );
 });
@@ -169,11 +169,11 @@ test("a seat a self-hearing harness took from another thread: the frames kept fo
   });
 });
 
-test("a repeat kept after the seat was let go (a watcher killed as it printed) goes too", async () => {
+test("frames owed by a seat already let go wait for a send BB takes, then leave", async () => {
   await onBb([{ name: "oc", harness: "opencode-verstak", thread: "thr_oc" }], async ({ db, sent, start }) => {
     hold(db, "oc", "thr_oc", "printed late");
     start();
-    await until("the late repeat dropped", () => kept(db).length === 0);
-    assert.deepEqual(sent, []);
+    await until("the late frame sent", () => kept(db).length === 0);
+    assert.deepEqual(sent.map((s) => s.threadId), ["thr_oc"]);
   });
 });
