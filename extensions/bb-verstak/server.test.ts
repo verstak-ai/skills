@@ -75,8 +75,10 @@ else { process.stderr.write("listening on it\\n"); setInterval(() => {}, 1000); 
       threads: {
         get: async () => ({ archivedAt: null, status: "idle", environmentId: null }),
         queuedMessages: { list: async () => [] },
-        send: async (m: { threadId: string; input: Array<{ text: string }> }) =>
-          void sent.push({ threadId: m.threadId, text: m.input[0]!.text }),
+        send: async (m: { threadId: string; input: Array<{ text: string }> }) => {
+          if (m.input[0]!.text.includes("poison")) throw new Error("HTTP 409");
+          sent.push({ threadId: m.threadId, text: m.input[0]!.text });
+        },
       },
     },
   };
@@ -175,5 +177,16 @@ test("frames owed by a seat already let go wait for a send BB takes, then leave"
     start();
     await until("the late frame sent", () => kept(db).length === 0);
     assert.deepEqual(sent.map((s) => s.threadId), ["thr_oc"]);
+  });
+});
+
+test("a frame BB refuses among those owed by a seat let go does not hold the others", async () => {
+  await onBb([{ name: "oc", harness: "opencode-verstak", thread: "thr_oc" }], async ({ db, sent, start }) => {
+    bind(db, "oc", "thr_oc");
+    for (const text of ["one", "poison", "two"]) hold(db, "oc", "thr_oc", text);
+    start();
+    await until("the good frames sent", () => kept(db).length === 1);
+    assert.deepEqual(kept(db), ["poison"]);
+    assert.match(sent.map((s) => s.text).join("\n"), /one[\s\S]*two/u);
   });
 });

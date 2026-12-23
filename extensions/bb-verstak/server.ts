@@ -18,8 +18,8 @@ import {
   threadOf,
   type Refusal,
 } from "./attach.ts";
-import { joinTexts } from "./parts.ts";
-import { batches, MAX_WAKE_CHARS, threadFree } from "./pump.ts";
+import { bridgeJoin } from "./parts.ts";
+import { DeliveryPump, MAX_WAKE_CHARS, threadFree } from "./pump.ts";
 import { STORE_MIGRATIONS, wakeStore } from "./store.ts";
 import {
   buildStandingKey,
@@ -29,7 +29,7 @@ import {
   parseStandingKey,
   type BridgePlace,
 } from "./bridge.ts";
-import { WatcherManager, type WatchBinding } from "./watcher.ts";
+import { childEnv, WatcherManager, type WatchBinding } from "./watcher.ts";
 
 interface BindingRow {
   standing_key: string;
@@ -259,13 +259,17 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
     const bridgePath = cfg.bridgePath.trim() || DEFAULT_BRIDGE_PATH;
     if (!cfg.enabled) {
       manager.sync([]);
+      stopAllOwed();
       return;
     }
     if (!existsSync(bridgePath)) {
       manager.sync([]);
+      stopAllOwed();
       bb.status.needsConfiguration(`verstak-bridge.mjs not found at ${bridgePath}`);
       return;
     }
+    // Bound again, a seat's kept frames are its own watcher's to send.
+    for (const { standing_key } of listBindings()) stopOwed(standing_key);
     manager.updateConfig(
       {
         nodeBin: resolveNodeBin(),
@@ -400,13 +404,21 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
     });
   };
 
+  /** Pumps of seats let go, sending what their watchers had printed; no watcher runs beside them. */
+  const owed = new Map<string, AbortController>();
+  const stopOwed = (key: string): void => {
+    owed.get(key)?.abort();
+    owed.delete(key);
+  };
+  const stopAllOwed = (): void => [...owed.keys()].forEach(stopOwed);
+
   /**
    * Let go of a bound seat whose harness hears itself: the harness took it after the attach. What
    * its watcher had printed for this thread is still owed: the door counts it delivered and will
    * not give it to the harness again, so it goes to the thread from here, once it is free. The
    * harness may have had the last of it: a frame may come twice, never not at all.
    */
-  const releaseSelfHeard = async (places: readonly BridgePlace[]): Promise<void> => {
+  const releaseSelfHeard = (places: readonly BridgePlace[], bridgePath: string): void => {
     for (const place of selfHeard(places)) {
       const key = place.standingKey;
       const row = stmtGet.get(key);
@@ -420,18 +432,27 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
         const left = store.outbox.pending(toWatchBindings([row])[0]!).length;
         if (left) bb.log.warn(`${left} frame(s) kept for ${row.thread_id} by ${key}: not sent, still in pending_wakes`);
       }
-      if (!threadId) continue;
       const { name, realm, karta } = place;
-      const seat = { standingKey: key, threadId, realm, karta: normalizeKarta(karta), name };
-      const owed = batches(store.outbox.pending(seat))[0];
-      if (!owed) continue;
-      try {
-        if (!(await takesWake(seat))) continue; // the next pass looks again
-        await deliverWakeup(seat, joinTexts(owed.map((h) => h.payload)), true);
-        for (const h of owed) store.outbox.release(h.id);
-      } catch (err) {
-        bb.log.warn(`frames owed to ${threadId} by ${key} not sent, kept: ${err instanceof Error ? err.message : String(err)}`);
+      const seat = { standingKey: key, threadId: threadId ?? "", realm, karta: normalizeKarta(karta), name };
+      if (!threadId || !store.outbox.pending(seat).length) {
+        stopOwed(key);
+        continue;
       }
+      if (owed.has(key)) continue;
+      const abort = new AbortController();
+      owed.set(key, abort);
+      new DeliveryPump({
+        outbox: store.outbox,
+        binding: seat,
+        onWake: (binding, text) => deliverWakeup(binding, text, true),
+        ready: takesWake,
+        join: bridgeJoin(
+          () => ({ nodeBin: resolveNodeBin(), bridgePath, lang: "en", env: childEnv() }),
+          (m) => bb.log.warn(`${key}: ${m}`),
+        ),
+        signal: abort.signal,
+        onFailure: (m) => bb.log.warn(`frames owed to ${threadId} by ${key} not sent, kept: ${m}`),
+      });
     }
   };
 
@@ -449,7 +470,7 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
       return;
     }
 
-    await releaseSelfHeard(places);
+    releaseSelfHeard(places, bridgePath);
     if (!cfg.autoAttachWorkspaceThreads) return;
 
     let changed = false;
@@ -515,11 +536,13 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
         if (signal.aborted) break;
         await reconcileOnce(signal);
       }
+      stopAllOwed();
       await manager.stopAll();
     },
   });
 
   bb.onDispose(async () => {
+    stopAllOwed();
     await manager.stopAll();
   });
 
