@@ -144,7 +144,7 @@ export const ORCHESTRA: Readonly<Record<Lang, OrchestraWords>> = {
   en: {
     usage: () =>
       "usage: orchestra <on|off|status|step [--dry-run]|demands> [--realm <graph>]… [--auth-dir <dir>] [--lang en]\n" +
-      "       orchestra on --launcher <name> [--model <id>]… [--limit N] [--host <machine>] — describes the launcher in mind unless one lies there\n" +
+      "       orchestra on --launcher <name> [--adapter bb|orca|bridge] [--harness <name>] [--model <id>]… [--limit N] [--host <machine>] — describes the launcher in mind unless one lies there\n" +
       "       orchestra on --notify <karta|@handle/graph#karta> — the role told once per change of an incomplete tact\n",
     noDaemon: () =>
       "the machine daemon is not running — the orchestrator lives by the daemon and its local entrance; raise a bridge (any harness session raises the daemon) and retry",
