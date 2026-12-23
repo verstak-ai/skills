@@ -13,7 +13,7 @@ The `verstak` skill — one door and its methods, onboarding among them, which a
 
 **Load the `verstak` skill first, every session, before any action**, and do the door's `Start` with the addresses of `.verstak.yaml` (graph `r5`, holon #844, role #8498). Code work follows its `methods/code-work.md`. This file holds only this repository's own facts; a line contradicting the method → the door, `Start`, `Alignment`.
 
-**Rules of this repository are nodes of holon #844**, not lines of this file (graph @nks/nks-dev, node #4127): principles `grundsatz` #13874–#13886, #14229, #10496, #2508, #2780 and #2993; its ways of checking reality are the `slice:reality` kriyas under #13889; norms shared by the graph's projects are holon #13650. Not in your session's start blocks → read them by the door's `references/door-start.md`; a new rule goes there, a reference here.
+**Rules of this repository are nodes of holon #844**, not lines of this file (graph @nks/nks-dev, node #4127): principles `grundsatz` #13874–#13886, #14229, #10496, #2508, #2780 and #2993; its ways of checking reality are the `slice:reality` kriyas under #13889; norms shared by the graph's projects are holon #13650. Not in your session's start blocks → open them by these numbers; a new rule goes there, a reference here.
 
 **Refused tools:** `AskUserQuestion` (Claude Code) and `question` (OpenCode); how to ask instead: `methods/collaborate.md`, `Asking the user`. Held by `.claude/settings.json` `permissions.deny`, the Claude Code plugin's hook and the delivered OpenCode plugin, by the binding.
 
