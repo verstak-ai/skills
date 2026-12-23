@@ -207,7 +207,11 @@ test("orchestra: the usage names the subcommand, the dry run and the launcher in
   const r = await cli([]);
   const said = `${r.out}${r.err}`;
   assert.match(said, /usage: orchestra <on\|off\|status\|step \[--dry-run\]\|demands>/, said);
-  assert.match(said, /orchestra on --launcher <name> \[--model <id>\]…/, said);
+  assert.match(
+    said,
+    /orchestra on --launcher <name> \[--adapter bb\|orca\|bridge\] \[--harness <name>\] \[--model <id>\]…/,
+    said,
+  );
   // A launcher's attributes without --launcher, or a dry run of anything but step, is no command.
   for (const args of [
     ["on", "--model", "m"],

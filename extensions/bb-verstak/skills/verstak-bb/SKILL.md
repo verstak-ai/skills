@@ -8,11 +8,13 @@ description: "Keep Verstak bridge standings alive and wake BB threads on incomin
 When working inside **BB** with Verstak (`verstak_stand` / `verstak_case` / `verstak_channel`):
 
 1. **Never run `node ~/.verstak-bridge/verstak-bridge.mjs watchdog-exit ...` (or any watchdog) inside a shell/tool command** — in BB, an unfinished background command keeps the thread `running` and queues the human's messages and automations behind it. This plugin is the watchdog, outside your turn.
-2. **After calling `verstak_stand`**, attach your standing to this BB thread, unless one of the two exceptions below holds:
+2. **After calling `verstak_stand`**, attach your standing to this BB thread:
    - native tool: `verstak_bb_watch({ action: "attach", standing_key: "<key>" })` (omit the key to auto-detect), or
    - CLI: `bb verstak attach <standing-key>` (or `bb verstak attach` to auto-detect from `verstak-bridge status --json`).
    - Without a key the plugin takes this thread's own seat. If it cannot tell which one is yours, the refusal prints ready `bb verstak attach <key>` commands: run the one whose seat `verstak_stand` named in this session, never another's.
-   - Not in OpenCode with the Verstak plugin or in pi: the harness takes the frames itself — just end your turn. The plugin refuses such a seat (`hears_itself`).
-   - Never on a seat the bridge's orchestrator launched (its name ends in `.run-` and 12 hex): the orchestrator wakes that thread — just end your turn. The plugin refuses it too (`orchestra_run`), by the bridge's `orchestra` mark (bridge newer than 4.16.0) or, on an older bridge, by that name.
+
+   Two kinds of seat are not attached; just end your turn:
+   - a seat in pi or in OpenCode with the Verstak plugin: the harness takes the frames itself, and this plugin refuses the seat (`hears_itself`). OpenCode with only a plain MCP entry is attached as usual;
+   - a seat the bridge's orchestrator launched (its name ends in `.run-` and 12 hex): the orchestrator wakes that thread. The plugin refuses it too (`orchestra_run`), by the bridge's `orchestra` mark (bridge newer than 4.16.0) or, on an older bridge, by that name.
 3. **End your turn normally.** While the plugin listens, the bridge leaves delivery to it. Frames that arrive during a turn wait outside BB's queue and come as one message `[verstak · <graph> · <seat> (#<role>)]` when the thread is free. If the plugin stops, a bridge with access to the BB CLI can take over. A retry can repeat a frame. Check the case entry or frame ID before acting again. A repeated card still open needs an answer.
 4. To inspect or detach: `bb verstak list`, `bb verstak places`, `bb verstak detach <key>` (or `--all`). Archiving or deleting a thread detaches automatically.

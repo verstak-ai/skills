@@ -121,7 +121,7 @@ Displaced (close 4000) → another session took the seat: don't fight in circles
 
 In BB skip these commands. Follow **Inside BB** in `methods/collaborate.md` even if an older bridge gives a watchdog command.
 
-- **pi, OpenCode** — none needed: a vimarsha `posed_to` a role waits for the next turn; other frames, a case's `ask` card included, by their kind (OpenCode: once the current tool call returns).
+- **pi, OpenCode with the delivery's plugin** — none needed (an OpenCode with a plain MCP entry is not notified: listen as the seat's reply says): a vimarsha `posed_to` a role waits for the next turn; other frames, a case's `ask` card included, by their kind (OpenCode: once the current tool call returns).
 
 A frame of a vimarsha `posed_to` a role, and of its edits, wakes no one and doesn't interrupt the running turn: only the question's latest version arrives at the start of the next turn — in pi a service message at `before_agent_start`, in OpenCode the separate context of its admitted user message; a received notification doesn't yet prove it entered the context. A watchdog reads such a batch at its next arming, not on a timer within the turn. Below — the delivery of other frames.
 
@@ -131,7 +131,7 @@ A frame of a vimarsha `posed_to` a role, and of its edits, wakes no one and does
 
 **`watchdog-exit` harnesses.** Service frames go to the log without exiting. Non-interrupting case frames arrive as a burst per batch window; the watchdog prints it and exits on its last frame. An interrupting frame right after waits in the bridge's ring for the next arming.
 
-**Frames in BB.** Frames gathered for a BB thread (by the BB plugin, by the bridge's own `bb thread tell`, or by the delivery's plugin in OpenCode) come as one text under the head `[verstak · <graph> · <seat> (#<role>)]`, in sections: `⚡` — the user's words and questions awaiting an answer; `📬` — the rest addressed to you, the outcome of an assignment you set included; `🔇` — one line counting what isn't yours, with the entry to read each case from. `… [+N chars, since=S]` marks a real cut: read the case from `S`. Someone taking an invitation or entering a case wakes nobody by itself; it comes along with the next frame that does.
+**Frames in BB.** Frames gathered for a BB thread (by the BB plugin, by the bridge's own `bb thread tell`, or by the delivery's plugin in OpenCode) come as one text under the head `[verstak · <graph> · <seat> (#<role>)]`, in sections: `⚡` — the user's words and questions awaiting an answer; `📬` — the rest addressed to you, the outcome of an assignment you set included; `🔇` — one line counting what isn't yours, with the entry to read each case from. `… [+N chars, since=S]` marks a real cut: read the case from `S`.
 
 **Codex.** `watchdog-codex <key>` reads `CODEX_THREAD_ID` and `CODEX_HOME` and puts each message frame into the thread with `turn/start` through the app-server daemon's control socket (`$CODEX_HOME/app-server-control/app-server-control.sock`): a busy thread gets it in the current turn, an idle one is woken; the ring isn't replayed. Launch it with a tool that keeps the process alive after returning — not `&`, not `nohup`. Precondition, the user's move before the session: the daemon (`codex app-server daemon start`; Codex from the official install script, not the ChatGPT.app binary) and the same **short `CODEX_HOME`** for daemon and session (unix socket paths are length-limited); recipe: the bridge's `SETUP.md`, section Codex. The plugin can't install hooks — manifest validation rejects `hooks`.
 
