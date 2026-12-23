@@ -1,5 +1,18 @@
 # Changelog
 
+## [4.18.0](https://github.com/verstak-ai/skills/compare/v4.17.3...v4.18.0) (2026-12-23)
+
+
+### Features
+
+* threads the bridge raises in BB stand under their caller's, titled by role and case; the BB plugin wakes a thread once, with one laid-out message ([#513](https://github.com/verstak-ai/skills/issues/513)) ([a277f9d](https://github.com/verstak-ai/skills/commit/a277f9df862dcfca27dc1fed4a7cf46f098eb24d)), closes [#6875](https://github.com/verstak-ai/skills/issues/6875)
+
+
+### Bug Fixes
+
+* **bb:** detaching a seat by hand also discards the frames it still owed its thread, even one on its way ([#516](https://github.com/verstak-ai/skills/issues/516)) ([7587f78](https://github.com/verstak-ai/skills/commit/7587f7872e2f842e28974a7bb239f26f9dfe9d09)), closes [#6875](https://github.com/verstak-ai/skills/issues/6875)
+* switching on the bridge orchestrator names the adapter and harness, and its texts cover BB, Orca and the bridge's own process alike ([#515](https://github.com/verstak-ai/skills/issues/515)) ([9c29008](https://github.com/verstak-ai/skills/commit/9c29008106efdd95cbc585dcd5004cf0f1d87870)), closes [#6875](https://github.com/verstak-ai/skills/issues/6875)
+
 ## [4.17.3](https://github.com/verstak-ai/skills/compare/v4.17.2...v4.17.3) (2026-12-22)
 
 
