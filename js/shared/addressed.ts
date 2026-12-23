@@ -3,8 +3,18 @@
 import { closesMine, noteAsk, processAsks } from "./askmemory.ts";
 import { ASK_KINDS, askedMine, askFromPerson } from "./asks.ts";
 import { classifyOrigin, type Frame } from "./channel.ts";
+import { errandOf, leftToMe } from "./errand.ts";
 import { numberedKey } from "./numbering.ts";
-import { byKind, inviteMine, mineOf, obj, roomKind, seatIs, str } from "./room-kinds.ts";
+import {
+  byKind,
+  inviteMine,
+  launchStep,
+  mineOf,
+  obj,
+  roomKind,
+  seatIs,
+  str,
+} from "./room-kinds.ts";
 import { namesAddress, ownRecord, seatOf } from "./seats.ts";
 
 type Rec = Record<string, unknown>;
@@ -89,6 +99,12 @@ export function addressedToMine(frame: Frame | null | undefined): boolean {
   // Question memory before any decision: an accepted answer to me closes the key even if addressed above.
   const closed = rk && ASK_CLOSERS.has(rk.kind) ? askMemory(f) : "";
   if (ownRecord(frame)) return false; // the seat's own record is an echo (#11594)
+  // A call taken and a seat's entry are steps of a launch: they answer my invite, yet ask nothing
+  // of me — counted, never a wake (#14553). A launch that failed says so by `refused` and by the
+  // platform's notice of an unanswered card (#10167), and those wake.
+  if (launchStep(frame)) return false;
+  // What the seat waits for as the one who gave the work: its errand's end, a case left to it alone.
+  if (rk && (errandOf(f) || leftToMe(f))) return true;
   // The named seat, by id first (seatIs): mine, another's, or none named. Another's wins
   // over importance and a reply (#6574); my own question to my seat is an echo.
   const seat = rk ? seatOf(frame, rk.kind) : null;

@@ -4,7 +4,7 @@
 // wakes the session with one word (TURN); the turn that word wakes does not repeat it. Not lost:
 // a console a human wrote into lately, a short line with no question, a turn only frames with
 // nothing addressed to the seat started. The cover's list of rituals names this one TURN_RITE.
-import { FRAME_MARK, tool } from "../delivery/index.ts";
+import { FRAME_MARK, LAYOUT_HEAD, tool } from "../delivery/index.ts";
 import type { Ritual } from "./coverblock.ts";
 
 export const TURN_RITE: Ritual = "turn";
@@ -28,7 +28,8 @@ export function speaks(name: unknown, input: unknown): boolean {
 }
 
 /** Text the delivery laid into the session: a frame, a word of its own. */
-export const marked = (text: string): boolean => text.trimStart().startsWith(FRAME_MARK);
+export const marked = (text: string): boolean =>
+  [FRAME_MARK, LAYOUT_HEAD].some((m) => text.trimStart().startsWith(m));
 
 /**
  * Claude Code UserPromptSubmit filter: `<task-notification>` observed in Claude Code 2.1.273–2.1.277

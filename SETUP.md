@@ -412,7 +412,7 @@ bb plugin list    # verstak … running
 `--plugin verstak` is required: the repository is a collection (`.bb/plugins.json`), and
 without a name BB refuses and lists the entries. Nothing to clone or build. After
 `verstak_stand` the agent attaches its own seat (`bb verstak attach`); `bb verstak list` shows
-what is attached. OpenCode and pi threads listen on their own and need no attaching. Never run
+what is attached. OpenCode (with the plugin) and pi threads take frames themselves; the BB plugin refuses to attach them. Never run
 a watchdog command inside a BB turn: it can block your next message.
 
 Update the plugin with `bb plugin update verstak --yes`; the bridge updates separately, by the
@@ -467,7 +467,7 @@ print nothing; only then the gate removed and the seat taken again.
 
 ```sh
 pgrep -fl "skills add"      # must print nothing
-npx -y skills@1.7.6 add https://github.com/verstak-ai/skills/tree/vVERSION --skill verstak --agent opencode --global -y
+npx -y skills@1.12.2 add https://github.com/verstak-ai/skills/tree/vVERSION --skill verstak --agent opencode --global
 d=$(mktemp -d) && git clone -q --depth 1 --branch vVERSION https://github.com/verstak-ai/skills "$d" && diff -r "$d/skills/verstak" ~/.agents/skills/verstak
 rmdir ~/.agents/.skill-catchup.lock   # only after a silent diff
 ```

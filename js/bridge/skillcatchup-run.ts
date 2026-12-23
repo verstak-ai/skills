@@ -5,15 +5,23 @@ import { homedir } from "node:os";
 import { currentScope } from "../shared/scope.ts";
 import { TOKEN_ENV } from "../shared/seam.ts";
 
+/** The one installer release this catch-up was observed with: npx takes the latest by itself. */
+export const SKILLS_CLI = "1.12.2";
+/** The installer's refusal over critical skills.sh audit findings, before any write. */
+export const AUDIT_BLOCKED = "updater_audit_blocked";
+
 export function runSkillUpdater(
   args: string[],
   timeout = 20000,
   allowed: () => boolean = () => true,
 ): Promise<string> {
   return new Promise((resolve, reject) => {
-    const env = { ...process.env, ...currentScope().origin?.env };
+    const env: NodeJS.ProcessEnv = { ...process.env, ...currentScope().origin?.env };
     delete env[TOKEN_ENV]; // the external installer has no use for the graph bearer
-    const child = spawn("npx", args, {
+    // Non-interactive as an agent, not by `add --yes`: that flag also consents to critical audit
+    // findings, and such consent is a person's (observed on 1.12.2).
+    env.AI_AGENT ||= "opencode";
+    const child = spawn("npx", ["--yes", `skills@${SKILLS_CLI}`, ...args], {
       cwd: homedir(),
       env,
       detached: true,
@@ -26,7 +34,11 @@ export function runSkillUpdater(
       output = (output + data.toString()).slice(-65536);
     };
     child.stdout.on("data", collect);
-    child.stderr.resume(); // npm notices are not the CLI's version stdout
+    // npm notices are not the CLI's version stdout; the audit refusal names its code here alone.
+    let errors = "";
+    child.stderr.on("data", (data: Buffer) => {
+      errors = (errors + data.toString()).slice(-65536);
+    });
     const kill = (signal: NodeJS.Signals): void => {
       try {
         if (child.pid) process.kill(-child.pid, signal);
@@ -59,7 +71,8 @@ export function runSkillUpdater(
       if (expired) return;
       clearTimeout(timer);
       clearInterval(watch);
-      if (code !== 0) reject(new Error(`updater_exit_${code ?? "signal"}`));
+      if (code && errors.includes("[SKILLS_AUDIT_BLOCKED]")) reject(new Error(AUDIT_BLOCKED));
+      else if (code !== 0) reject(new Error(`updater_exit_${code ?? "signal"}`));
       else resolve(output.trim());
     });
   });

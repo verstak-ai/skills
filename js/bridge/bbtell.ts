@@ -1,6 +1,7 @@
 // One bb tell at a time per BB thread for the bridge's own wake (graph @nks/nks-dev,
 // #4057, #13626): which bb and how it is called live in bbcli.ts, the consumer in bbconsumer.ts.
 import { scoped } from "../shared/scope.ts";
+import { type WakeParts, wakePartsText } from "../shared/wakeparts.ts";
 import { bbChildEnv, TELL_MODE, threadGone } from "./bbcli.ts";
 import { type Door } from "./door.ts";
 import { isCut } from "./endedseats.ts";
@@ -22,6 +23,8 @@ export interface TellOwner {
 export interface Tell {
   owner: TellOwner;
   text: string;
+  /** What the text was laid out from: a seat's gathered wakes are laid out together (#14555). */
+  parts?: WakeParts;
   terminal: boolean;
   /** `gone` (optional): the thread is gone or archived, the owner detaches too. */
   done: (delivered: boolean, gone?: boolean) => void;
@@ -30,7 +33,7 @@ export interface Tell {
 /**
  * Tells to one thread, one at a time, and only to a free thread (#14497): while its turn runs
  * the words wait here, not in BB's queue ahead of the human's, and a seat's leave as one
- * message. A terminal word goes at once.
+ * message. A terminal word goes at once, taking only its own seat's waiting words off (#14512).
  */
 export class TellQueue {
   private readonly items: Tell[] = [];
@@ -49,10 +52,11 @@ export class TellQueue {
   push(item: Tell): void {
     if (this.stopped) return item.done(false, true);
     if (item.terminal) {
-      for (const waiting of this.items.splice(0)) waiting.done(false);
+      const key = item.owner.door.key;
+      this.dropWhere((w) => w.owner.door.key === key || isCut(w.owner.door.key));
       this.stopLooking();
-    }
-    this.items.push(item);
+      this.items.splice(this.items.filter((w) => w.terminal).length, 0, item);
+    } else this.items.push(item);
     this.drain();
   }
 
@@ -70,8 +74,12 @@ export class TellQueue {
 
   /** A consumer left: its waiting messages are not delivered (their frames stay unmarked). */
   drop(owner: TellOwner): void {
+    this.dropWhere((w) => w.owner === owner);
+  }
+
+  private dropWhere(gone: (item: Tell) => boolean): void {
     for (let i = this.items.length - 1; i >= 0; i--) {
-      if (this.items[i].owner !== owner) continue;
+      if (!gone(this.items[i])) continue;
       const [item] = this.items.splice(i, 1);
       item.done(false);
     }
@@ -147,7 +155,9 @@ export class TellQueue {
     const done = (delivered: boolean, gone?: boolean): void => {
       for (const one of batch) one.done(delivered, gone);
     };
-    const text = batch.map((one) => one.text).filter((t) => t.trim());
+    const laid = batch.flatMap((one) => one.parts ?? []);
+    const words = batch.filter((one) => laid.length < 2 || !one.parts).map((one) => one.text);
+    const text = [laid.length > 1 ? wakePartsText(laid) : "", ...words].filter((t) => t.trim());
     const abort = new AbortController();
     const result = bbRun(
       this.bin,

@@ -16,6 +16,7 @@
   },
   "include": [
     "server.ts",
+    "server.test.ts",
     "bridge.ts",
     "watcher.ts",
     "watcher.test.ts",

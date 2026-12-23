@@ -1,4 +1,6 @@
 // Launch identity, not a case number (graph @nks/nks-dev, #9959, #6576).
+import { createHash } from "node:crypto";
+
 import { SPAWN_LINE, SPAWNED_FOR } from "../delivery/index.ts";
 import { words } from "./lang.ts";
 import { seatName } from "./seat.ts";
@@ -9,6 +11,13 @@ export interface SpawnedFor {
 }
 export const sameSpawn = (a: SpawnedFor, b: SpawnedFor): boolean =>
   a.invite === b.invite && a.room === b.room;
+
+/** What ends the seat name of a session raised for this call (bridge/provisional.ts, #12942). */
+export const launchSuffix = (pair: SpawnedFor): string =>
+  `.run-${createHash("sha256")
+    .update(`${pair.room.toLowerCase()}|${pair.invite}`)
+    .digest("hex")
+    .slice(0, 12)}`;
 
 /** Empty placeholder emitted by strict JSON-schema tool callers ({invite: 0, room: ""}; #13197). */
 export function isEmptySpawnPlaceholder(value: unknown): boolean {

@@ -11,6 +11,7 @@ import { isGraphInbox } from "../shared/graph-inbox.ts";
 import { bindAll } from "../shared/scope.ts";
 import { deliveryKeys, isLifeCheck, noteSeen } from "../shared/seen.ts";
 import { socketPathOf } from "../shared/standings.ts";
+import { seatLeft } from "./bbcaller.ts";
 import { attachBbWake, bbHandover, bbWakePossible, detachBbWake } from "./bbwake.ts";
 import { countedBefore } from "./caseseen.ts";
 import { harnessName, notifiedClient } from "./client.ts";
@@ -19,6 +20,7 @@ import { CFG } from "./config.ts";
 import { type ChannelEvent, Door, type DoorHooks, ENV_KEY } from "./door.ts";
 import { batchOut, frameEvent, keyed, notify } from "./doorout.ts";
 import { isDelivered, redundantCopy } from "./fanout.ts";
+import { unknownType } from "./frametypes.ts";
 import { holdStray, letGo, takeSpool } from "./handoff.ts";
 import { restoreHints } from "./hints.ts";
 import { dropOwnHoldRecord, keyOf, readHoldRecord, writeHoldRecord } from "./holdrecord.ts";
@@ -260,6 +262,7 @@ export function releaseStanding(
   Object.assign(H, { holder: null, proven: false }); // no holder — no proven hearing
   for (const w of [...H.helloWaiters]) w(null); // no hello will come from a released socket
   if (H.door) detachBbWake(H.door);
+  if (!keepBeside) seatLeft(H.door?.address);
   H.door?.close();
   H.door = null;
   Object.assign(H, { parked: false, unheard: false, currentKey: null, currentUrl: null });
@@ -349,7 +352,7 @@ function deliverTo(d: Door, raw: string, frame: Frame | null, full: Frame | null
   const id = full?.type === "message" && typeof full.id === "string" ? full.id : "";
   if (giveOut(d, full, () => deliverTo(d, raw, frame, full), [raw])) return; // stop heard, seat gone, gate closed (ordergate.ts)
   if (!d.approveGraph(raw, full) || redundantCopy(full, d)) return; // a graph event offered or given (fanout.ts)
-  if (countedBefore(full, d)) return; // addressing marked; a record counted before goes to no one
+  if (unknownType(full) || countedBefore(full, d)) return; // addressing marked; a record counted before goes to no one
   // A repeat of a delivered frame (same id, re-sent after the place returned) is broadcast to no one; clients mark delivered frames themselves, in the file.
   const again = isDelivered(id ? [id] : [], d.seen, seenPath);
   // A stale frame (accepted while unheard, e.g. the predecessor's mail after revoke, or a
@@ -448,6 +451,7 @@ function openHolder(url: string, key: string): void {
       onEvicted: (code) => {
         standingLog(`evicted ${key}: close ${code}`);
         H.evictedKey = key;
+        for (const d of doors()) seatLeft(d.address);
         dropOwnHoldRecord(key, url); // address rotated: own record is dead, the evictor's stays
         E.next?.(key, url, code); // the eviction word and the next move: evicted.ts
       },

@@ -6,15 +6,23 @@
 // shared with the bridge's own BB thread wake (shared/wake.ts); only the delivery differs.
 import { writeSync } from "node:fs";
 
+import { envName } from "../delivery/index.ts";
 import { noteSeen, seenIds } from "../shared/seen.ts";
 import { staleOf } from "../shared/stalebatch.ts";
 import { seenFilePathOf } from "../shared/standings.ts";
 import { WakeFeed } from "../shared/wake.ts";
+import { wakeLine } from "../shared/wakeparts.ts";
 import { adoptSeenPath, attach, resolveStanding } from "./client.ts";
 import { doer, wd } from "./words.ts";
 
 // Stale frames never arrive here one by one: the bridge gathers a burst into one
 // `stale` event (#4881) — noted as seen and waited past, bodies in the log.
+
+/**
+ * The reader takes the wake as parts (wakeparts.ts). A variable, not a flag: a bridge older than
+ * it ignores the variable and prints text, while an unknown flag would end it.
+ */
+const PARTS = process.env[envName("WATCHDOG_PARTS")] === "1";
 
 const wake = (s: string): void => {
   writeSync(1, s + "\n"); // to the doer: what wakes them
@@ -37,8 +45,9 @@ export function runWatchdogExit(argv: string[]): void {
     afterFlush: () => process.exit(0),
     sink: {
       // The exit IS the delivery: print first, then the feed marks what was printed.
-      deliver: (lines) => {
-        for (const s of lines) wake(s);
+      deliver: (lines, _ids, parts) => {
+        if (PARTS) wake(wakeLine(parts));
+        else for (const s of lines) wake(s);
         return true;
       },
       quiet: (ids) => {

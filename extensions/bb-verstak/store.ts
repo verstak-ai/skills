@@ -31,6 +31,8 @@ export interface WakeStore {
   outbox: WakeOutbox;
   /** The thread is gone: the frames kept for it go, whatever seat they came by. */
   dropThread(threadId: string): void;
+  /** Whether any frame at all is still kept. */
+  anyPending(): boolean;
   /** Detached by hand: kept frames go (no thread wants them), and auto-attach stays away. */
   detach(standingKey: string): void;
   /** Attached by hand again: auto-attach may see it again. */
@@ -48,6 +50,7 @@ export function wakeStore(db: SqlDb): WakeStore {
   );
   const dropThread = db.prepare(`DELETE FROM pending_wakes WHERE thread_id = ?`);
   const dropPending = db.prepare(`DELETE FROM pending_wakes WHERE standing_key = ?`);
+  const anyPending = db.prepare(`SELECT 1 FROM pending_wakes LIMIT 1`);
   const detach = db.prepare(
     `INSERT INTO detached (standing_key, detached_at_ms) VALUES (?, ?)
      ON CONFLICT(standing_key) DO UPDATE SET detached_at_ms = excluded.detached_at_ms`,
@@ -66,6 +69,7 @@ export function wakeStore(db: SqlDb): WakeStore {
         })),
     },
     dropThread: (threadId) => void dropThread.run(threadId),
+    anyPending: () => anyPending.all().length > 0,
     detach: (key) => {
       dropPending.run(key);
       detach.run(key, Date.now());

@@ -61,6 +61,10 @@ export interface OrchestraWords {
   leadRow: (realm: string, room: string, invite: number, code: string) => string;
   /** A raise refused, said in the invitation's case now (#12929). */
   caseRefused: (code: string) => string;
+  /** bb_project_missing: the command the user adds the checkout's project to bb with (#13826). */
+  bbProjectHint: (name: string, root: string) => string;
+  /** bb_host_unknown: file — where bb keeps this machine's id. */
+  bbHostHint: (file: string) => string;
   /** The same refusal by this account already stands in the case: no take, no second refusal. */
   caseRefusedAlready: (code: string) => string;
   /** The outcome code of an invitation whose raised seat has ended. */
@@ -87,6 +91,8 @@ export interface OrchestraWords {
   ) => string;
   /** The brief of an agent raised by dsh: its launch line, its seat first, then the case. */
   dshBrief: (realm: string, karta: number, room: string, narrowMode?: NarrowBriefMode) => string;
+  /** Added to the brief of an agent raised in bb (#14523): the parent thread is a place in the list, not an addressee. */
+  bbParentBrief: () => string;
   /** The brief continuing a doze: a word in the case raises the same dsh session. */
   dshContinueSeat: (room: string, words: number, narrowMode?: NarrowBriefMode) => string;
   dshContinue: (room: string, n: number, narrowMode?: NarrowBriefMode) => string;
@@ -126,6 +132,10 @@ const ORACLE_TOPOLOGY_EN = `In ${tool("oracle")} hold the first law "connections
 const withCardRule = (brief: string) =>
   brief +
   " Ask for a decision with an ask card in this case before ending your turn. For a person, name their role and seat and include a recommendation. A channel reply cannot wake this run.";
+
+/** A word of a command the user copies into a terminal: quoted when it carries a space or a sign. */
+const shellWord = (s: string): string =>
+  /^[\w@%+=:,./-]+$/.test(s) ? s : `'${s.replaceAll("'", "'\\''")}'`;
 
 const HEADLESS_CONTINUITY_EN =
   "Do not start watchdog-exit (the orchestrator daemon wakes the session), do not arm multi-minute schedule timers (or poll subagents with repeated schedule timers without TimerCondition), and do not end the turn with an intermediate text summary while unblocked work remains: right after a partial line immediately call the next tool until the final ok outcome or a blocking ask card.";
@@ -184,6 +194,10 @@ export const ORCHESTRA: Readonly<Record<Lang, OrchestraWords>> = {
     leadRow: (realm, room, invite, code) => `${realm} case ${room} invite ${invite}: ${code}`,
     caseRefused: (code) => `${code} (refused in the case)`,
     caseRefusedAlready: (code) => `${code} (refused in the case already)`,
+    bbProjectHint: (name, root) =>
+      `bb has no project for this checkout, add it yourself: bb project create --name ${shellWord(name)} --root ${shellWord(root)}`,
+    bbHostHint: (file) =>
+      `the bridge does not know which of bb's machines is this one: no file ${file}, and bb machine list --json does not name exactly one; start the bb app on this machine`,
     seatEnded: () => "seat_ended",
     dormant: (cursor) => `dormant, waiting after ${cursor || "journal start"}`,
     leadNotAdmitted: () =>
@@ -216,6 +230,8 @@ export const ORCHESTRA: Readonly<Record<Lang, OrchestraWords>> = {
               ? `verstak ${realm} #${karta} case ${room}. First take your seat by the door's Start (${tool("stand")}), follow the method collab (\`methods/collab.md\`), and enter case ${room} via ${tool("collab")}. ${HEADLESS_CONTINUITY_EN}`
               : `verstak ${realm} #${karta} case ${room}. First your seat by the door's Start, then ${tool("case")}(action="join", realm="${realm}", room="${room}").`,
       ),
+    bbParentBrief: () =>
+      "The parent thread in BB only places this thread in its list: reports and questions go through your Verstak case, never through `bb thread tell`.",
     dshContinueSeat: (room, count, mode) =>
       withCardRule(
         `Resume the same seat for case ${room}. Read the ${count} waiting messages and handle your part in that case.${mode ? " Stay in " + mode + " mode." : ""}`,

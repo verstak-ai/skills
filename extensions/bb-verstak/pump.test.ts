@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { batches, DEFAULT_RETRY_MS, DeliveryPump, retryDelay, threadFree, threadLane } from "./pump.ts";
+import { batches, DEFAULT_RETRY_MS, DeliveryPump, retryDelay, threadFree } from "./pump.ts";
 import { memoryOutbox, type WatchBinding } from "./watcher.ts";
 
 test("the retry of a refused send backs off to a cap of 5 minutes", () => {
@@ -27,16 +27,22 @@ const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms)
 function pumped(o: { refuse?: string } = {}) {
   const outbox = memoryOutbox();
   const abort = new AbortController();
-  const t = { busy: true, sent: [] as string[] };
+  const t = { busy: true, down: false, refused: 0, sent: [] as string[] };
   const pump = new DeliveryPump({
     outbox,
     binding: BINDING,
     signal: abort.signal,
     retryMs: [20],
     holdMs: 20,
-    ready: async () => !t.busy,
+    ready: async () => {
+      if (t.down) throw new Error("HTTP 503");
+      return !t.busy;
+    },
     onWake: async (_b, payload) => {
-      if (o.refuse && payload.includes(o.refuse)) throw new Error("HTTP 409");
+      if (o.refuse && payload.includes(o.refuse)) {
+        t.refused += 1;
+        throw new Error("HTTP 409");
+      }
       t.sent.push(payload);
       t.busy = true;
     },
@@ -86,6 +92,116 @@ test("a frame BB refuses inside a joined message does not hold the others", asyn
   }
 });
 
+test("after a refused frame is set apart, later frames are joined again (#14513)", async () => {
+  const p = pumped({ refuse: "poison" });
+  try {
+    for (const f of ["poison", "one", "two"]) p.frame(f);
+    for (let i = 0; i < 8; i++) {
+      p.t.busy = false;
+      await wait(40);
+    }
+    const before = p.t.sent.length;
+    p.t.busy = true;
+    for (const f of ["three", "four", "five"]) p.frame(f);
+    await wait(40);
+    p.t.busy = false;
+    p.pump.kick();
+    await wait(60);
+    assert.deepEqual(p.t.sent.slice(before), ["three\n\nfour\n\nfive"], "one turn, not three");
+    assert.deepEqual(p.outbox.pending(BINDING).map((h) => h.payload), ["poison"], "kept, not lost");
+    assert.ok(p.t.refused > 1, "and tried again");
+  } finally {
+    await p.stop();
+  }
+});
+
+test("several refused frames are set apart one after another, the good ones all go once", async () => {
+  const p = pumped({ refuse: "poison" });
+  try {
+    for (const f of ["one", "poison 1", "two", "three", "poison 2", "four"]) p.frame(f);
+    for (let i = 0; i < 20; i++) {
+      p.t.busy = false;
+      await wait(30);
+    }
+    assert.deepEqual(p.t.sent.join("\n\n").split("\n\n"), ["one", "two", "three", "four"]);
+    assert.deepEqual(p.outbox.pending(BINDING).map((h) => h.payload), ["poison 1", "poison 2"]);
+  } finally {
+    await p.stop();
+  }
+});
+
+test("frames refused only while BB took nothing are joined again once it does (#14513)", async () => {
+  const o: { refuse?: string } = { refuse: "frame" };
+  const p = pumped(o);
+  try {
+    p.t.busy = false;
+    const frames = [1, 2, 3, 4, 5, 6].map((i) => `frame ${i}`);
+    for (const f of frames) p.frame(f);
+    await wait(300);
+    o.refuse = undefined;
+    for (let i = 0; i < 8; i++) {
+      await wait(40);
+      p.t.busy = false;
+    }
+    assert.deepEqual(p.t.sent.join("\n\n").split("\n\n"), frames);
+    assert.ok(p.t.sent.length <= 2, `one probing frame, then the rest together: ${p.t.sent.length} turns`);
+  } finally {
+    await p.stop();
+  }
+});
+
+test("BB not answering the check of the thread does not split the gathered frames", async () => {
+  const p = pumped();
+  try {
+    p.t.down = true;
+    for (const f of ["one", "two", "three"]) p.frame(f);
+    await wait(60);
+    p.t.down = false;
+    p.t.busy = false;
+    await wait(60);
+    assert.deepEqual(p.t.sent, ["one\n\ntwo\n\nthree"]);
+  } finally {
+    await p.stop();
+  }
+});
+
+test("two seats of one thread do not wake it together: the second waits for the turn's end (#14513)", async () => {
+  const t = { busy: false, sent: [] as string[] };
+  const outbox = memoryOutbox();
+  const abort = new AbortController();
+  const seats = ["a", "b"].map((name) => ({ ...BINDING, name, standingKey: `${name}--1--_o_r` }));
+  for (const b of seats) outbox.hold(b, `frame of ${b.name}`);
+  const pumps = seats.map(
+    (binding) =>
+      new DeliveryPump({
+        outbox,
+        binding,
+        signal: abort.signal,
+        holdMs: 20,
+        ready: async () => {
+          const free = !t.busy;
+          await wait(10);
+          return free;
+        },
+        onWake: async (_b, payload) => {
+          await wait(10);
+          t.sent.push(payload);
+          t.busy = true;
+        },
+      }),
+  );
+  try {
+    await wait(120);
+    assert.deepEqual(t.sent, ["frame of a"], "one wake, one turn");
+    t.busy = false;
+    await wait(120);
+    assert.deepEqual(t.sent, ["frame of a", "frame of b"]);
+  } finally {
+    abort.abort();
+    await Promise.all(pumps.map((p) => p.done));
+  }
+});
+
 test("a joined message carries whole frames up to the limit", () => {
   const held = ["aaaa", "bbbb", "cccc", "d".repeat(30)].map((payload, id) => ({ id, payload }));
   assert.deepEqual(batches(held, 10).map((b) => b.map((h) => h.id)), [[0, 1], [2], [3]]);
@@ -98,69 +214,4 @@ test("a thread takes a wake only out of a turn and with no wake of the plugin st
   assert.equal(threadFree("error", [], "me"), true);
   assert.equal(threadFree("idle", [row("me")], "me"), false);
   assert.equal(threadFree("idle", [row(null), row("other"), row("me", "failed_exhausted")], "me"), true);
-});
-
-test("after one refused frame the later ones are joined again (one turn, not one each)", async () => {
-  const p = pumped({ refuse: "poison" });
-  try {
-    for (const f of ["poison", "one"]) p.frame(f);
-    p.t.busy = false;
-    p.pump.kick();
-    await wait(80);
-    assert.deepEqual(p.t.sent, ["one"]);
-    for (const f of ["two", "three", "four"]) p.frame(f);
-    await wait(40);
-    p.t.busy = false;
-    p.pump.kick();
-    await wait(80);
-    assert.deepEqual(p.t.sent, ["one", "two\n\nthree\n\nfour"]);
-    assert.deepEqual(p.outbox.pending(BINDING).map((h) => h.payload), ["poison"]);
-  } finally {
-    await p.stop();
-  }
-});
-
-test("a BB that refuses everything for a while gets the whole message afterwards", async () => {
-  const o: { refuse?: string } = { refuse: "frame" };
-  const p = pumped(o);
-  try {
-    for (let i = 1; i <= 3; i++) p.frame(`frame ${i}`);
-    p.t.busy = false;
-    p.pump.kick();
-    await wait(70);
-    assert.deepEqual(p.t.sent, []);
-    delete o.refuse;
-    await wait(80);
-    assert.equal(p.t.sent[0], "frame 1\n\nframe 2\n\nframe 3");
-  } finally {
-    await p.stop();
-  }
-});
-
-test("two seats of one thread do not both wake it: the second sees the first one's turn", async () => {
-  const lane = threadLane();
-  let busy = false;
-  const sent: string[] = [];
-  const wake = (thread: string, seat: string) =>
-    lane(thread, async () => {
-      const free = !busy;
-      await wait(10);
-      if (!free) return false;
-      await wait(10);
-      busy = true;
-      sent.push(seat);
-    });
-  assert.deepEqual(await Promise.all([wake("thr_a", "a"), wake("thr_a", "b")]), [undefined, false]);
-  assert.deepEqual(sent, ["a"]);
-  await assert.rejects(lane("thr_a", async () => Promise.reject(new Error("409"))));
-  assert.equal(await lane("thr_a", async () => "goes on"), "goes on");
-
-  const stop = new AbortController();
-  let ran = false;
-  const first = lane("thr_a", () => wait(20));
-  const waiting = lane("thr_a", async () => void (ran = true), stop.signal);
-  stop.abort();
-  await first;
-  assert.equal(await waiting, false);
-  assert.equal(ran, false, "a watcher stopped in the lane sends nothing: its successor has the frame");
 });

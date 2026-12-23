@@ -1,9 +1,10 @@
 import { caseRealm } from "../delivery/case-label.ts";
-import { FRAME_MARK, FRAME_TEXT, ROOM } from "../delivery/index.ts";
+import { FRAME_MARK, FRAME_TEXT, LAYOUT_HEAD, ROOM } from "../delivery/index.ts";
 import { addressedToMine, closedQuestion } from "./addressed.ts";
 import { classifyOrigin, type Frame, type FrameOrigin, isDirectWord } from "./channel.ts";
 import { clockNoticeText } from "./clock-notices.ts";
-import { compactCounts } from "./frame-format.ts";
+import { compactCounts, sectionsLayout } from "./frame-format.ts";
+import { layoutText, WAKE_CHARS } from "./frame-layout.ts";
 import { superseded } from "./keyfold.ts";
 import { words as wordsOf } from "./lang.ts";
 import { personTag, signedAuthor, signOf } from "./on-behalf.ts";
@@ -48,7 +49,7 @@ function casesOf(frames: Frame[]): Frame[][] {
 }
 
 /** Case of the frame: number (seq, else id), opening, graph; null — not a case frame. */
-function caseOf(frame: Frame): { room: string; zachin: string; realm: string } | null {
+export function caseOf(frame: Frame): { room: string; zachin: string; realm: string } | null {
   const f = frame as Rec;
   const room = rec(f.room);
   const n = idOf(room.seq) || idOf(room.id);
@@ -123,7 +124,8 @@ function tail(frame: Frame, withReply: boolean): string {
 }
 
 /** Text a plugin puts into the session: its first line carries the delivery's mark. */
-export const markFrame = (text: string): string => `${FRAME_MARK} ${text}`;
+export const markFrame = (text: string): string =>
+  text.startsWith(LAYOUT_HEAD) ? text : `${FRAME_MARK} ${text}`;
 
 /**
  * The reply line under a direct word (#9128): the answer reaches its author under the word
@@ -172,6 +174,9 @@ export function frameToText(
   const cards = openCardsText(frame);
   return hasCards(text, cards) ? text : `${text}\n${cards}`;
 }
+
+/** One record or word whole, without its case's name and the cards: the layout names both once. */
+export const recordText = (frame: Frame): string => frameText(frame, JSON.stringify(frame), false);
 
 function frameText(
   frame: Frame | null | undefined,
@@ -282,6 +287,8 @@ export interface Shown {
   text: (withCase: boolean) => string;
 }
 
+const frameIn = (s: Shown): Frame => s.frame;
+
 /** Batch lines — only those addressed to the seat (#6574); the rest counted in the head. */
 export function batchShown(frames: Frame[]): Shown[] {
   const seen = new Set<string>();
@@ -325,6 +332,10 @@ export function underCounts(
     ...shown.map((s) => s.frame).filter((f) => !counted.includes(f)),
   ],
 ): string[] {
+  if (sectionsLayout()) {
+    const frames = [...counted, ...shown.map(frameIn)];
+    return [layoutText(frames, { cards: cardFrames, maxChars: WAKE_CHARS })];
+  }
   const lines = groupedCounts(counted, shown, incomplete);
   const cards = cardsIn(cardFrames);
   return cards && !lines.some((line) => hasCards(line, cards)) ? [...lines, cards] : lines;
@@ -357,6 +368,7 @@ function groupedCounts(counted: Frame[], shown: Shown[], incomplete: boolean): s
  * the seat are counted in their case and stand under it. Nothing counted — the shown alone.
  */
 export function countsWithShown(counted: Frame[], shown: Shown[]): string[] {
+  if (sectionsLayout()) return [layoutText([...counted, ...shown.map(frameIn)])];
   const asCount = shown.filter((s) => caseOf(s.frame) && !addressedToMine(s.frame));
   const lines = shown.filter((s) => !asCount.includes(s));
   const all = [...counted, ...asCount.map((s) => s.frame).filter((f) => !counted.includes(f))];
@@ -390,7 +402,7 @@ export function heldText(
  * Another's record that closed my question (closes_mine, set by addressedToMine): who
  * answered or whom it is re-asked of — its text stays in history (#6867, #6574).
  */
-function closingOf(frame: Frame): string {
+export function closingOf(frame: Frame): string {
   const n = closedQuestion(frame); // decided here: independent of the count's order
   if (!n) return "";
   const rk = roomKind(frame);

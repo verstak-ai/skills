@@ -23,7 +23,7 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test watcher.test.ts attach.test.ts pump.test.ts store.test.ts"
+    "test": "node --experimental-strip-types --test watcher.test.ts attach.test.ts pump.test.ts parts.test.ts store.test.ts server.test.ts"
   },
   "dependencies": {
     "zod": "^4.6.5"

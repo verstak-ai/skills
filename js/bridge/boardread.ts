@@ -12,6 +12,7 @@
 import { tool } from "../delivery/index.ts";
 import { type Answer, callTool } from "./call.ts";
 import { notPast } from "./gatestay.ts";
+import { givingWay, Unsent } from "./giveway.ts";
 import { log } from "./streams.ts";
 import { throughReturn } from "./transport.ts";
 
@@ -30,8 +31,9 @@ export function boardRead(
   const read = (): Promise<Answer> => {
     if (!gone) return callTool(tool("channel"), { action: "list", realm, karta });
     log(`board read (${why}) not sent: its call was answered meanwhile`);
-    return Promise.resolve({ isError: true, text: "board read not sent: its call was answered" });
+    const value: Answer = { isError: true, text: "board read not sent: its call was answered" };
+    return Promise.reject(new Unsent({ value }));
   };
-  const gated = throughReturn(read);
+  const gated = givingWay<Answer>(throughReturn, read);
   return call ? notPast(gated, () => void (gone = true)) : gated;
 }

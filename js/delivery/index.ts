@@ -78,6 +78,7 @@ export {
   HINTS_KEY,
   HINTS_WAKE_KEY,
   ID_PREFIX,
+  LAYOUT_HEAD,
   LOGGERS,
   method,
   SERVER_LOCALE,
@@ -115,6 +116,7 @@ export { AGY, type AgyWords } from "./words/doctoragy.ts";
 export { HARNESS, type HarnessWords } from "./words/doctorharness.ts";
 export { DOOR, type DoorWords } from "./words/door.ts";
 export { DSH, type DshWords } from "./words/dsh.ts";
+export { FRAME_LAYOUT, type FrameLayoutWords, type VimarshaFacts } from "./words/frame-layout.ts";
 export {
   CASE_LINE,
   type CaseLineWords,

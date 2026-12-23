@@ -173,6 +173,7 @@ export function orchestraServe(authDir: string, net?: OrchestraNet): OrchestraSe
           boundary,
           only,
           gone,
+          net?.seats?.(),
         );
       });
       tacting = next.catch(() => {});

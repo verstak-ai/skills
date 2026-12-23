@@ -15,6 +15,12 @@ export const registerKey = (realm: unknown, karta: unknown, name: unknown): stri
     .trim()
     .toLowerCase()}|${normKarta(karta)}|${normName(name)}`;
 
+/**
+ * The register of this seat in flight or queued, settled; null — none. A re-registration in its
+ * turn at the machine's gate never queues here: it leaves the gate and waits outside (giveway.ts).
+ */
+export const registerInFlight = (key: string): Promise<void> | null => tails.get(key) ?? null;
+
 /** `send` once the register of the same seat before it has its answer (or failed). */
 export function oneRegisterAtATime<T>(key: string, send: () => Promise<T>): Promise<T> {
   const before = tails.get(key) ?? Promise.resolve();

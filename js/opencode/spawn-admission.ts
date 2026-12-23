@@ -1,7 +1,8 @@
 // The prompt hook precedes durable admission. Emptiness is read, never inferred from reload.
-import { FRAME_MARK, SPAWNED_FOR } from "../delivery/index.ts";
+import { SPAWNED_FOR } from "../delivery/index.ts";
 import { words } from "../shared/lang.ts";
 import { firstLineSpawn, mergeSpawn, type SpawnedFor } from "../shared/spawned-for.ts";
+import { marked } from "../shared/turnend.ts";
 
 export interface SpawnStart {
   pair?: SpawnedFor;
@@ -31,7 +32,7 @@ export function spawnAdmission(
   before: (pair: SpawnedFor) => Promise<void> = async () => {},
 ) {
   return async (session: string, text: string, message: string): Promise<string> => {
-    if (text.startsWith(FRAME_MARK)) return text;
+    if (marked(text)) return text;
     const spawn = firstLineSpawn(text);
     const pair = spawn?.pair;
     let entry = starts.get(session);

@@ -7,6 +7,7 @@ import { type ChannelEvent } from "../bridge/hold.ts";
 import { envName, OPENCODE, PLUGIN } from "../delivery/index.ts";
 import { addressedToMine } from "../shared/addressed.ts";
 import { type Frame } from "../shared/channel.ts";
+import { setSectionsLayout } from "../shared/frame-format.ts";
 import { hinted, markFrame } from "../shared/frame-text.ts";
 import { carryGraphReceipt } from "../shared/graph-receipt.ts";
 import { words } from "../shared/lang.ts";
@@ -88,6 +89,8 @@ export function setupChannel(
 ): Channel {
   const W = words(OPENCODE);
   const P = words(PLUGIN);
+  // In a BB thread a person reads the frames too: the sections layout (#14555), as the BB plugin's.
+  setSectionsLayout(!!process.env.BB_THREAD_ID?.trim());
   // The instance's lineage joins the process's: a stop's confirmation waits for descendants other
   // instances serve, and reads their stops by the same chain those instances cut by (cutwait.ts).
   const unshare = shareLineage(parents);

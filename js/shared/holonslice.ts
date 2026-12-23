@@ -22,6 +22,13 @@ const fragment = (tail: string): string => {
   return at < 0 ? "" : t.slice(at + 3);
 };
 
+/** The other modes of each axis: the server drops the inactive before it cuts the page (#14515). */
+export const ACTIVE_MODES = {
+  epistemic_mode: "pratyakshita,anumita,pramanita,kalpita",
+  ontic_mode: "vartamana,anagata",
+  volitive_mode: "chanda,adhimoksha,upeksha",
+};
+
 type Rows = { rows: string[]; cut: boolean };
 
 /** Active rows of a search answer as `  name (#N) — fragment`; a refusal — null. */
@@ -30,6 +37,7 @@ async function activeRows(call: MindCall, args: Record<string, unknown>): Promis
     q: "",
     limit: LIMIT,
     include_description: true,
+    ...ACTIVE_MODES,
     ...args,
   });
   if (got.isError) return null;

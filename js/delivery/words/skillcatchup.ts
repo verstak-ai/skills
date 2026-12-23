@@ -22,6 +22,8 @@ export interface SkillCatchupWords {
     error: string,
     command: string,
   ) => string;
+  /** The installer refused over critical findings of the skills.sh audit; nothing written. */
+  audit: (root: string, installed: string, target: string, url: string) => string;
   updated: (
     root: string,
     installed: string,
@@ -54,6 +56,9 @@ export const SKILL_CATCHUP: Readonly<Record<Lang, SkillCatchupWords>> = {
     notice: (root, source, installed, target, reason, command) =>
       `SKILLS BEHIND: ${JSON.stringify(root)} (${JSON.stringify(source)}) v${installed} < bridge v${target}; ${WHY[reason]}; not updated. ` +
       `Next command: ${command}. After the update reread the verstak skill and the role's methods: a set on disk is not a loaded context.`,
+    audit: (root, installed, target, url) =>
+      `SKILLS BEHIND: ${JSON.stringify(root)} v${installed} < bridge v${target}; the installer refused: the skills.sh security audit has critical findings on this set. Nothing was written, the skills stay at v${installed}. ` +
+      `Installing a set with such findings is the user's decision after reading them: ${url}. Tell the user; the bridge tries again at the next seat-taking.`,
     failed: (root, installed, target, error, command) =>
       `SKILLS BEHIND: ${JSON.stringify(root)} v${installed} < bridge v${target}; ${JSON.stringify(error)}; the update is not confirmed (if it got as far as writing, own files may be partly written). ` +
       `Next command: ${command}.`,

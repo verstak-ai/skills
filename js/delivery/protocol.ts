@@ -25,6 +25,9 @@ export const ID_PREFIX = `${PRODUCT}-`;
  */
 export const FRAME_MARK = `[${PRODUCT}]`;
 
+/** The head of a frame laid out in sections (shared/frame-layout.ts): the product mark in it too. */
+export const LAYOUT_HEAD = `[${PRODUCT} · `;
+
 /**
  * The answer-fields key the bridge declares to the server in `capabilities.experimental` —
  * from the product name, like the other protocol keys.

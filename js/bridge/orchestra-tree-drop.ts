@@ -1,12 +1,12 @@
-// A tree nothing was launched in goes with its row (#10598): Orca never showed it, no agent was
+// A tree nothing was launched in goes, and with it its row (#10598): Orca never showed it, no agent was
 // started, so the call is raised again by a later tact instead of holding a limit slot forever.
 import { existsSync } from "node:fs";
 
 import { type Run, writeRuns } from "./orchestra-runs.ts";
 import { type Git, git, inspectTree, treeContent } from "./orchestra-tree-check.ts";
 
-/** null — tree and row gone, the call is free; else the row stays in ambiguity with this why. */
-export async function dropUnlaunched(
+/** null — the tree is gone, the row stays the caller's to settle; else why the tree was kept. */
+export async function removeUnlaunched(
   authDir: string,
   runs: Record<string, Run>,
   key: string,
@@ -39,6 +39,19 @@ export async function dropUnlaunched(
   } catch {
     return "tree_drop_unverified";
   }
+  return null;
+}
+
+/** null — tree and row gone, the call is free; else the row stays in ambiguity with this why. */
+export async function dropUnlaunched(
+  authDir: string,
+  runs: Record<string, Run>,
+  key: string,
+  execute: Git = git,
+  platform: NodeJS.Platform = process.platform,
+): Promise<string | null> {
+  const kept = await removeUnlaunched(authDir, runs, key, execute, platform);
+  if (kept) return kept;
   delete runs[key];
   writeRuns(authDir, runs);
   return null;

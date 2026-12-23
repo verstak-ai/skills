@@ -77,7 +77,17 @@ export function admit(): Gate {
     if (lock.fault === null) return { refused: true, waitMs: PROBE_WAIT_MS };
     // A filesystem refusal is not the server's word: knock, and mind nothing.
     log(`down window: the probe lock is out of reach (${lock.fault}) — knocking anyway`);
-  } else log("down window: its time is up — this knock is the machine's one probe");
+  } else {
+    // The record was read before the lock: another bridge's whole probe may have fitted in
+    // between — its failure stepped the window, its answer closed it. Judge what stands now.
+    const now = loadDown();
+    const wait = now ? now.notBefore - Date.now() : 0;
+    if (!now || wait > 0) {
+      lock.release();
+      return now ? { refused: true, waitMs: wait } : { refused: false, knock: FREE };
+    }
+    log("down window: its time is up — this knock is the machine's one probe");
+  }
   return {
     refused: false,
     knock: { probe: true, release: lock.held ? lock.release : FREE.release },

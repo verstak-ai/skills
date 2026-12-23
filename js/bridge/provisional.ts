@@ -17,7 +17,7 @@ import { isAntigravityClient } from "../shared/clients.ts";
 import { words } from "../shared/lang.ts";
 import { sessionParentPid } from "../shared/scope.ts";
 import { SERVICE_ID } from "../shared/serviceid.ts";
-import type { SpawnedFor } from "../shared/spawned-for.ts";
+import { launchSuffix, type SpawnedFor } from "../shared/spawned-for.ts";
 import { readsOnly } from "../shared/toolreads.ts";
 import { harnessName } from "./client.ts";
 import {
@@ -51,11 +51,7 @@ export const derivedSeat = (derived: string, auto: boolean, pair?: SpawnedFor): 
  * the same call's continuation (the same pair) derives the same name and returns to its seat.
  */
 export function launchSeatName(derived: string, pair: SpawnedFor): string {
-  const id = createHash("sha256")
-    .update(`${pair.room.toLowerCase()}|${pair.invite}`)
-    .digest("hex")
-    .slice(0, 12);
-  const suffix = `.run-${id}`;
+  const suffix = launchSuffix(pair);
   return derived.slice(0, NAME_MAX - suffix.length).replace(/[.-]+$/, "") + suffix;
 }
 

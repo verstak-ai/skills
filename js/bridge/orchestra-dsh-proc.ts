@@ -107,19 +107,26 @@ export async function dshTerminate(
   }
 }
 
+/** The event file's word onto the row. */
+function takeEvents(r: Run, d: NonNullable<Run["dsh"]>): void {
+  const seen = runEvents(r);
+  // A headless launch assigned its session: another one named is a mismatch, never the run's.
+  if (seen.session && d.assigned && seen.session !== d.assigned) d.mismatch ??= seen.session;
+  else if (seen.session && !d.session && !d.mismatch) d.session = seen.session;
+  if (seen.final) d.final = seen.final;
+}
+
 /** One observation of a live dsh run: events read, a confirmed stop ends its own process; true
  * when its exit is newly seen — the caller records it as the client's exit. */
 export async function observeDsh(r: Run, holders?: () => SeatHolder[]): Promise<boolean> {
   if (!r.dsh || r.dsh.exit) return false;
-  const seen = runEvents(r);
-  // A headless launch assigned its session: another one named is a mismatch, never the run's.
-  const d = r.dsh;
-  if (seen.session && d.assigned && seen.session !== d.assigned) d.mismatch ??= seen.session;
-  else if (seen.session && !d.session && !d.mismatch) d.session = seen.session;
-  if (seen.final) r.dsh.final = seen.final;
+  takeEvents(r, r.dsh);
   if (r.stop_outcome === "stopped") await dshTerminate(r, "stopped", holders);
   const exit = await dshExit(r);
   if (!exit) return false;
+  // The final may have been written after the read above, before the exit: no later pass reads
+  // the file again, and a clean end without its final would not sleep (#10995).
+  takeEvents(r, r.dsh);
   r.dsh.exit = exit;
   return true;
 }

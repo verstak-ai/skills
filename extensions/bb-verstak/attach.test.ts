@@ -34,6 +34,19 @@ test("a bridge that does not mark (4.16.0 and older): a launch's seat name is re
   assert.equal(refuseAttach("plain--931--_nks_nks-dev", undefined), null);
 });
 
+test("a seat of a harness the bridge notifies itself is refused by its key too, a plain MCP entry's is not", () => {
+  for (const harness of ["opencode-verstak", "pi-verstak"]) {
+    const p = place("own", { harness });
+    const r = refuseAttach(p.standingKey, p);
+    assert.equal(r?.code, "hears_itself");
+    assert.match(r.message, new RegExp(harness, "u"));
+  }
+  for (const harness of ["opencode", "claude-code", "antigravity-client", "codex-mcp-client", ""])
+    assert.equal(refused(place("deaf", { harness })), undefined, harness);
+  // both reasons hold: the orchestrator's is said, it names who wakes the thread
+  assert.equal(refused(place("run", { harness: "opencode-verstak", orchestra: true })), "orchestra_run");
+});
+
 test("an attach without the bridge's places fails closed, with the reason", async () => {
   const r = await attachPlaces(() => Promise.reject(new Error("verstak-bridge status timed out after 5000ms")));
   assert.ok(!Array.isArray(r));
@@ -134,7 +147,7 @@ test("auto-attach leaves alone what a hand detached, an orchestrator launch, a l
     place("heard", { listening: true }),
     place("bound"),
     place("elsewhere", { cwd: "/home/dev/project" }),
-    place("oc", { harness: "opencode" }),
+    place("oc", { harness: "opencode-verstak" }),
   ];
   const got = autoAttachable(places, (key) => key.startsWith("bound--"), new Set([places[1]!.standingKey]));
   assert.deepEqual(

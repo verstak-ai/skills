@@ -48,7 +48,7 @@ function noLinks(path: string, budget: { left: number }): void {
   else if (!stat.isFile()) throw new Error("destination_special_file");
 }
 export function flatScope(root: string): SkillLock {
-  // Observed skills 1.7.6 --agent opencode writes this canonical global root only.
+  // Observed skills 1.12.2 --agent opencode writes this canonical global root only.
   if (resolve(root) !== join(homedir(), ".agents", "skills"))
     throw new Error("unsupported_flat_scope");
   realHomePath(root);
