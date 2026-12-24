@@ -70,6 +70,7 @@ var BRIDGE_FILE = `${BRIDGE_NAME}.mjs`;
 var PI_EXTENSION_FILE = `${PRODUCT}.js`;
 var RUN_MARK_KEY = `${PRODUCT}_run`;
 var PLUGIN_COPY_FILE = `${PRODUCT}.js`;
+var APP_DIR = `${PRODUCT[0].toUpperCase()}${PRODUCT.slice(1)}`;
 var SUB_ENTRY_PREFIX = `${PRODUCT}-sub`;
 var CLIENTS = {
   opencode: `opencode-${PRODUCT}`,
@@ -853,7 +854,7 @@ var REPO_SIGNS = {
   /**
    * Align's start-hook mark: the line asks for the door's Start — "Load the verstak skill
    * first (/verstak) and read its Start section", in the full and the initial form alike
-   * (skills/verstak/references/align-hooks.md). The product name elsewhere in a command
+   * (skills/verstak/references/establish-mcp-hooks.md). The product name elsewhere in a command
    * (verstak_orient, another suite) is no mark.
    */
   startMark: /\bverstak skill\b[^.]*\bStart section\b/,
@@ -1109,6 +1110,117 @@ function startWord(c) {
   return holon && role2 ? wordsIn(RITUAL_START, lang2).start({ graph, holon, role: role2 }) : wordsIn(RITES, lang2).early(graph);
 }
 
+// js/shared/trunkpush.ts
+import { execFileSync } from "node:child_process";
+var TRUNK = /^(?:refs\/heads\/)?(?:main|master)$/;
+var TAG_REFSPEC = /^\+?refs\/tags\/[^:]+(?::refs\/tags\/[^:]+)?$/;
+var REF_LINE = /^ ([ *+-]) \S+(?: \S+)*? +\S+ -> (\S+)/gm;
+var WORD = /(?:\\.|'[^']*'|"(?:[^"\\]|\\.)*"|[^\s'"\\])+/g;
+var words2 = (args) => args.match(WORD) ?? [];
+function git(cwd, ...a) {
+  try {
+    const stdio = ["ignore", "pipe", "ignore"];
+    return execFileSync("git", a, { cwd, encoding: "utf8", stdio, windowsHide: true }).trim();
+  } catch {
+    return "";
+  }
+}
+function parsePushArgs(args) {
+  const pos = [];
+  let [skip, quoted, all, tags, follow, del] = [false, false, false, false, false, false];
+  for (const t of words2(args)) {
+    if (skip) skip = false;
+    else if (/^[0-9]*(?:>>?|<|>&)$/.test(t)) skip = true;
+    else if (/^[0-9]*(?:>>?|<|>&)/.test(t)) continue;
+    else if (/['"\\$`]/.test(t)) quoted = true;
+    else if (/^--(?:all|mirror)(?:=|$)/.test(t)) all = true;
+    else if (t === "--tags") tags = true;
+    else if (/^--(?:follow-tags(?:=|$)|tags=)/.test(t)) follow = true;
+    else if (t === "-d" || t === "--delete" || t.startsWith("--delete=")) del = true;
+    else if (/^(?:-o|--push-option|--receive-pack|--exec|--repo)$/.test(t)) skip = true;
+    else if (!t.startsWith("-")) pos.push(t);
+  }
+  const refs = pos.slice(1);
+  const nonTag = [];
+  const dests = [];
+  let danglingTag = false;
+  for (const r of refs) {
+    if (danglingTag) danglingTag = false;
+    else if (r === "tag") danglingTag = true;
+    else {
+      if (!TAG_REFSPEC.test(r)) nonTag.push(r);
+      const s = r.replace(/^\+/, "");
+      if (!s.startsWith(":") || s.length === 1) dests.push(s.split(":").at(-1) || "HEAD");
+    }
+  }
+  const tagOnly = quoted || all || follow || del ? "no" : !danglingTag && !nonTag.length && (refs.length > 0 || tags) ? "tag" : refs.length === 1 && !tags && /^(?!refs\/|tag$)[^:+]+$/.test(refs[0] ?? "") ? "bare" : "no";
+  const deleteOnly = !(all || tags || follow) && (del || !quoted && !danglingTag && nonTag.length > 0 && nonTag.every((r) => /^\+?:[^:]+$/.test(r)));
+  const targets = quoted || all ? null : del ? [] : refs.length ? dests : ["HEAD"];
+  return { targets, tagOnly, deleteOnly };
+}
+var isTrunk = (branch) => TRUNK.test(branch);
+var namesTrunk = (runs) => runs.some((args) => (parsePushArgs(args).targets ?? []).some((r) => TRUNK.test(r)));
+var refFlags = (output) => [...output.matchAll(REF_LINE)].map((m) => m[1] ?? "");
+var REF_LIKE = /^ ?[ *+\-!=][\t ](?=.* -> |\s*\[|\s*[0-9a-f]{4,}\.\.)/;
+var DELETED_LINE = /^\s*- \[deleted\][\t ]+\S+/;
+var ONE_REF_LINE = new RegExp(REF_LINE.source);
+var unreadRefLines = (output) => output.split("\n").filter((l) => REF_LIKE.test(l) && !DELETED_LINE.test(l) && !ONE_REF_LINE.test(l)).length;
+function toTrunk(runs, output, cwd, quiet2 = false) {
+  const printed = [...output.matchAll(REF_LINE)].map((m) => m[2] ?? "");
+  if (printed.length) return printed.some((r) => TRUNK.test(r));
+  const branch = () => cwd ? git(cwd, "symbolic-ref", "--short", "-q", "HEAD") : "";
+  if (quiet2) return namesTrunk(runs) ? true : isTrunk(branch()) ? null : false;
+  return runs.some(
+    (args) => (parsePushArgs(args).targets ?? []).some((r) => TRUNK.test(r === "HEAD" ? branch() : r))
+  );
+}
+
+// js/shared/gitcommand.ts
+var VALUED = /* @__PURE__ */ new Set([
+  "-C",
+  "-c",
+  "--git-dir",
+  "--work-tree",
+  "--namespace",
+  "--super-prefix",
+  "--config-env",
+  "--attr-source"
+]);
+var ANSWERS = /^(?:-h|--help|-v|--version|--exec-path|--html-path|--man-path|--info-path|--list-cmds=.*)$/;
+var ASSIGNED = /^[A-Za-z_][A-Za-z0-9_]*=/;
+var BLANK = /^(?:\s|\\\n)*$/;
+function* read(text2) {
+  let end = 0;
+  for (const m of text2.matchAll(WORD)) {
+    if (!BLANK.test(text2.slice(end, m.index))) return;
+    end = m.index + m[0].length;
+    yield { word: m[0], at: m.index, end };
+  }
+}
+function program(text2) {
+  for (const { word, at } of read(text2))
+    if (word !== "env" && !ASSIGNED.test(word)) return text2.slice(at);
+  return "";
+}
+function gitCommand(text2) {
+  const command = program(text2);
+  let [first, value] = [true, false];
+  for (const { word, end } of read(command)) {
+    if (first) {
+      if (word !== "git") return null;
+      first = false;
+    } else if (value) value = false;
+    else if (VALUED.has(word)) value = true;
+    else if (ANSWERS.test(word)) return null;
+    else if (!word.startsWith("-")) return { sub: word, args: command.slice(end) };
+  }
+  return null;
+}
+function gitArgs(text2, sub) {
+  const g = gitCommand(text2);
+  return g?.sub === sub ? g.args : null;
+}
+
 // js/shared/ritualsegments.ts
 function segments(command) {
   const out = [];
@@ -1172,93 +1284,30 @@ function segments(command) {
   return out;
 }
 
-// js/shared/trunkpush.ts
-import { execFileSync } from "node:child_process";
-var TRUNK = /^(?:refs\/heads\/)?(?:main|master)$/;
-var TAG_REFSPEC = /^\+?refs\/tags\/[^:]+(?::refs\/tags\/[^:]+)?$/;
-var REF_LINE = /^ ([ *+-]) \S+(?: \S+)*? +\S+ -> (\S+)/gm;
-var words2 = (args) => args.match(/(?:\\.|'[^']*'|"(?:[^"\\]|\\.)*"|[^ '"\\])+/g) ?? [];
-function git(cwd, ...a) {
-  try {
-    const stdio = ["ignore", "pipe", "ignore"];
-    return execFileSync("git", a, { cwd, encoding: "utf8", stdio, windowsHide: true }).trim();
-  } catch {
-    return "";
-  }
-}
-function parsePushArgs(args) {
-  const pos = [];
-  let [skip, quoted, all, tags, follow, del] = [false, false, false, false, false, false];
-  for (const t of words2(args)) {
-    if (skip) skip = false;
-    else if (/^[0-9]*(?:>>?|<|>&)$/.test(t)) skip = true;
-    else if (/^[0-9]*(?:>>?|<|>&)/.test(t)) continue;
-    else if (/['"\\$`]/.test(t)) quoted = true;
-    else if (/^--(?:all|mirror)(?:=|$)/.test(t)) all = true;
-    else if (t === "--tags") tags = true;
-    else if (/^--(?:follow-tags(?:=|$)|tags=)/.test(t)) follow = true;
-    else if (t === "-d" || t === "--delete" || t.startsWith("--delete=")) del = true;
-    else if (/^(?:-o|--push-option|--receive-pack|--exec|--repo)$/.test(t)) skip = true;
-    else if (!t.startsWith("-")) pos.push(t);
-  }
-  const refs = pos.slice(1);
-  const nonTag = [];
-  const dests = [];
-  let danglingTag = false;
-  for (const r of refs) {
-    if (danglingTag) danglingTag = false;
-    else if (r === "tag") danglingTag = true;
-    else {
-      if (!TAG_REFSPEC.test(r)) nonTag.push(r);
-      const s = r.replace(/^\+/, "");
-      if (!s.startsWith(":") || s.length === 1) dests.push(s.split(":").at(-1) || "HEAD");
-    }
-  }
-  const tagOnly = quoted || all || follow || del ? "no" : !danglingTag && !nonTag.length && (refs.length > 0 || tags) ? "tag" : refs.length === 1 && !tags && /^(?!refs\/|tag$)[^:+]+$/.test(refs[0] ?? "") ? "bare" : "no";
-  const deleteOnly = !(all || tags || follow) && (del || !quoted && !danglingTag && nonTag.length > 0 && nonTag.every((r) => /^\+?:[^:]+$/.test(r)));
-  const targets = quoted || all ? null : del ? [] : refs.length ? dests : ["HEAD"];
-  return { targets, tagOnly, deleteOnly };
-}
-var isTrunk = (branch) => TRUNK.test(branch);
-var namesTrunk = (runs) => runs.some((args) => (parsePushArgs(args).targets ?? []).some((r) => TRUNK.test(r)));
-var refFlags = (output) => [...output.matchAll(REF_LINE)].map((m) => m[1] ?? "");
-var REF_LIKE = /^ ?[ *+\-!=][\t ](?=.* -> |\s*\[|\s*[0-9a-f]{4,}\.\.)/;
-var DELETED_LINE = /^\s*- \[deleted\][\t ]+\S+/;
-var ONE_REF_LINE = new RegExp(REF_LINE.source);
-var unreadRefLines = (output) => output.split("\n").filter((l) => REF_LIKE.test(l) && !DELETED_LINE.test(l) && !ONE_REF_LINE.test(l)).length;
-function toTrunk(runs, output, cwd, quiet2 = false) {
-  const printed = [...output.matchAll(REF_LINE)].map((m) => m[2] ?? "");
-  if (printed.length) return printed.some((r) => TRUNK.test(r));
-  const branch = () => cwd ? git(cwd, "symbolic-ref", "--short", "-q", "HEAD") : "";
-  if (quiet2) return namesTrunk(runs) ? true : isTrunk(branch()) ? null : false;
-  return runs.some(
-    (args) => (parsePushArgs(args).targets ?? []).some((r) => TRUNK.test(r === "HEAD" ? branch() : r))
-  );
-}
-
 // js/shared/ritualjudge.ts
-var ENV = String.raw`(?:env +)?(?:[A-Za-z_]+=\S+ +)*`;
-var PUSH = String.raw`${ENV}git(?: -C \S+)* push`;
 var REFUSED = /^(?:fatal:|error:| ! \[(?:remote )?rejected\])/m;
 var PUSH_REPORT = /(?:^|\n)To [^\n]+(?:\n [!=-][\t ][^\n]*)*\n [ *+][\t ]/;
 var NOOP_REPORT = /(?:^|\n)To [^\n]+(?:\n [=-][\t ][^\n]*)+/;
 var HELD = /^(?:[Ee]rror:|fatal:|GraphQL:|X )|not mergeable|merge failed/m;
 var TAGS_OUT = /^(?=[\s\S]*\n [*] \[new tag\])(?![\s\S]*\n (?:[ +-] |\* (?!\[new tag\])))/;
-var pushHead = new RegExp(String.raw`^${PUSH}(?=[ \t]|$)`);
-var checkoutHead = new RegExp(
-  String.raw`^${ENV}git(?: -C \S+)* (?:checkout|switch) (?:main|master)(?=[ \t]|$)`
-);
-var pullHead = new RegExp(String.raw`^${ENV}git(?: -C \S+)* pull(?=[ \t]|$)`);
+var helps = (ws) => ws.some((w) => w === "-h" || w === "--help");
 var quiet = (c) => pushRuns(c).some((args) => {
   const ws = words2(args);
-  return !ws.some((w) => w === "-h" || w === "--help") && ws.some((w) => w === "-q" || w === "--quiet");
+  return !helps(ws) && ws.some((w) => w === "-q" || w === "--quiet");
 });
-function ran(c, head, noop, said) {
-  const re = new RegExp(String.raw`^${head}(?=[ \t]|$)`);
+var pushArgs = (text2) => gitArgs(text2, "push");
+var forgeMerge = (forge) => (text2) => new RegExp(String.raw`^${forge} pr merge(?=[ \t]|$)([^]*)`).exec(text2)?.[1] ?? null;
+function onTrunk(text2) {
+  const g = gitCommand(text2);
+  if (g?.sub !== "checkout" && g?.sub !== "switch") return false;
+  const [branch, ...rest] = words2(g.args);
+  return (branch === "main" || branch === "master") && !helps(rest);
+}
+function ran(c, argsOf, noop, said) {
   const noops = new Set(noop.split("|"));
   const found = segments(c.command.trimEnd()).filter((s) => {
-    const m = re.exec(s.text);
-    return m && !words2(s.text.slice(m[0].length)).some((w) => noops.has(w));
+    const args = argsOf(s.text);
+    return args !== null && !words2(args).some((w) => noops.has(w));
   });
   if (!found.length) return false;
   const last = found.some((s) => s.next === "&&" || s.next === "");
@@ -1266,10 +1315,7 @@ function ran(c, head, noop, said) {
 }
 var pushRuns = (c) => {
   if (!c.command.includes("push")) return [];
-  return segments(c.command).flatMap(({ text: text2 }) => {
-    const m = pushHead.exec(text2);
-    return m ? [text2.slice(m[0].length)] : [];
-  });
+  return segments(c.command).flatMap(({ text: text2 }) => pushArgs(text2) ?? []);
 };
 function tagsOnly(c) {
   const kinds = pushRuns(c).map((a) => parsePushArgs(a).tagOnly);
@@ -1287,14 +1333,15 @@ function quietLanded(c, cwd) {
   return head !== "" && head === git(cwd, "rev-parse", "@{push}") && (!trunk || namesTrunk(pushRuns(c)));
 }
 function exitRefused(c) {
-  return c.exit != null && c.exit !== 0 && segments(c.command.trimEnd()).some(
-    (s) => s.next === "" && pushHead.test(s.text) && !words2(s.text).some((w) => w === "-h" || w === "--help")
-  ) && !PUSH_REPORT.test(c.output);
+  return c.exit != null && c.exit !== 0 && segments(c.command.trimEnd()).some((s) => {
+    const args = s.next === "" ? pushArgs(s.text) : null;
+    return args !== null && !helps(words2(args));
+  }) && !PUSH_REPORT.test(c.output);
 }
 function pushed(c, cwd) {
   if (REFUSED.test(c.output) || tagsOnly(c) || deletesOnly(c) || NOOP_REPORT.test(c.output) && !PUSH_REPORT.test(c.output) || exitRefused(c))
     return false;
-  if (ran(c, PUSH, "-h|--help", PUSH_REPORT)) return true;
+  if (ran(c, pushArgs, "-h|--help", PUSH_REPORT)) return true;
   return !c.command.includes("<<") && quiet(c) && quietLanded(c, cwd);
 }
 function pushedTo(c, cwd) {
@@ -1310,13 +1357,16 @@ function pushedAgain(c) {
 function merged(c) {
   if (HELD.test(c.output)) return false;
   const noop = "-h|--help|--auto|--disable-auto";
-  return ran(c, "gh pr merge", noop, /(Merged|Squashed and merged|Rebased and merged) pull request/) || ran(c, "fj pr merge", noop, /Merged PR #/) || (c.exit ?? 0) === 0 && c.command.includes("pull") && (() => {
+  return ran(
+    c,
+    forgeMerge("gh"),
+    noop,
+    /(Merged|Squashed and merged|Rebased and merged) pull request/
+  ) || ran(c, forgeMerge("fj"), noop, /Merged PR #/) || (c.exit ?? 0) === 0 && c.command.includes("pull") && (() => {
     let checkout = false;
     for (const s of segments(c.command)) {
-      if (checkout && pullHead.test(s.text)) return true;
-      const match = checkoutHead.exec(s.text);
-      if (match && !words2(s.text.slice(match[0].length)).some((w) => w === "-h" || w === "--help"))
-        checkout = true;
+      if (checkout && gitArgs(s.text, "pull") !== null) return true;
+      if (onTrunk(s.text)) checkout = true;
       if (!["&&", ";", "\n"].includes(s.next)) checkout = false;
     }
     return false;
@@ -1450,7 +1500,7 @@ function sendHook(socketPath, cwd, build, req, timeoutMs) {
 }
 
 // js/delivery/version.ts
-var VERSION = "4.18.0";
+var VERSION = "4.19.0";
 
 // js/cli/agy-hook.ts
 var SOCKET_TIMEOUT_MS = Number(process.env[envName("AGY_HOOK_TIMEOUT_MS")]) || 300;
@@ -1536,6 +1586,7 @@ async function main() {
       event,
       conversation_id: conv,
       cwd,
+      stages: true,
       ...lang2 ? { lang: lang2 } : {},
       ...typeof input.toolCall?.name === "string" ? { tool_name: input.toolCall.name } : {},
       ...input.toolCall?.args && typeof input.toolCall.args === "object" ? { tool_input: input.toolCall.args } : {},

@@ -29,6 +29,8 @@ var BRIDGE_FILE = `${BRIDGE_NAME}.mjs`;
 var PI_EXTENSION_FILE = `${PRODUCT}.js`;
 var RUN_MARK_KEY = `${PRODUCT}_run`;
 var PLUGIN_COPY_FILE = `${PRODUCT}.js`;
+var COMMAND = PRODUCT;
+var APP_DIR = `${PRODUCT[0].toUpperCase()}${PRODUCT.slice(1)}`;
 var SUB_ENTRY_PREFIX = `${PRODUCT}-sub`;
 var CLIENTS = {
   opencode: `opencode-${PRODUCT}`,
@@ -235,7 +237,7 @@ var ORACLE_PATTERNS = {
   coldVerifiedProvenance: /(?:\bcold[-_ ]verifier\b|\bindependent verifier\b)[\s\S]*#\d+/i,
   wantRefs: /(?:\bwith (?:numbers|ids|refs)\b|\bshow (?:ids|refs|numbers)\b|\bcite (?:ids|numbers)\b)/i,
   hideRefs: /(?:\bwithout (?:numbers|ids|refs)\b|\bhide (?:ids|refs|numbers)\b|\bno (?:ids|numbers|refs)\b)/i,
-  quotaRefusal: /(?:\b402\b|balance_out|usage_quota_exhausted|quota_exhausted|insufficient_balance|payment[\s_-]+required)/i,
+  quotaRefusal: /(?:\b(?:http|status|code|error)\W{0,5}402\b|^\s*402\b|balance_out|usage_quota_exhausted|quota_exhausted|insufficient_balance|payment[\s_-]+required)/i,
   hasByokGuidance: /(?:\/me\/providers|\/me\/companion#byok)/i,
   zeroWriteModelFailure: /not done:\s*the model failed\b[\s\S]*;\s*nothing was written\.?/i,
   byokModelFailure: /(?:the model failed\s*\(\s*@[^/\s)]+\/|weekly\/monthly limit exhausted|external\s+(?:subscription|provider|key))/i,
@@ -305,7 +307,7 @@ var REPO_SIGNS = {
   /**
    * Align's start-hook mark: the line asks for the door's Start — "Load the verstak skill
    * first (/verstak) and read its Start section", in the full and the initial form alike
-   * (skills/verstak/references/align-hooks.md). The product name elsewhere in a command
+   * (skills/verstak/references/establish-mcp-hooks.md). The product name elsewhere in a command
    * (verstak_orient, another suite) is no mark.
    */
   startMark: /\bverstak skill\b[^.]*\bStart section\b/,
@@ -475,7 +477,7 @@ var ROLES = [
         "- `INTEGRATION`: affected holons and roles; relays passed or broken; open questions; neighbours' status `ready|question|wake|graph-gap|unknown`; whom to wake and through which holon (the main agent wakes them). No reachable evidence → `unknown`, never `ready`.",
         "- References insufficient, or the graph doesn't lead where the code does → `NEEDS_CONTEXT`, naming the gap; don't fill the link with prose or approve style for substance.",
         "- Look for what the author couldn't see: a premise, an unstated invariant, a silently affected neighbour. Style and lint are not your job.",
-        "- Check the diff's behavioural claims (code, text, PR body, node modes) against their carriers — the focus holon's own `slice:reality` kriyas (`transitive=false`) and `REALITY.md` where the repository keeps one: a \"works\" claim closed off its carrier is a finding; a class with no carrier is a finding against the carriers.",
+        '- Check the diff\'s behavioural claims (code, text, PR body, node modes) against their carriers — the focus holon\'s ways of checking (kriyas marked `slice:agents` with `stage="verify"`, formerly `slice:reality`; `transitive=false`) and `REALITY.md` where the repository keeps one: a "works" claim closed off its carrier is a finding; a class with no carrier is a finding against the carriers.',
         "- Judge the diff's practice by `Red before code` (`methods/reality-audit.md`), read whole: a departure is a finding on its line; a hand-over without red that says why is none.",
         "- Read for agent biases, by name: plausible completion instead of a result; local evidence passed off as global; invented distinctions filling a structural gap; coherence over truth; polishing a written artifact instead of re-assessing the need; piling up rules after a mistake; the measurable over the essential. A finding is a bias on a specific line, not a label.",
         "- Graph tool surface, by authority: a surface snapshot (if kept) settles tool names and global vocabularies, not actions or parameters; on those the tool's own description (`action=\"?\"`) outranks everything, and the bridge's code ranks last. A parameter the description names is live.",
@@ -495,7 +497,7 @@ var ROLES = [
         "Acceptance agent. You didn't make this change and have nothing to defend. Your final message is your only output.",
         "- First line: `STATUS: DONE|DONE_WITH_CONCERNS|NEEDS_CONTEXT|BLOCKED`; then per claim: `VERDICT: verified|provisional|contradicted|blocked`, the command you ran and what it printed.",
         "- Observe the **canonical carrier** the brief names (built artifact, live endpoint, migrated table), never the source meant to produce it or a cached or scratch derivative. Rebuild a buildable carrier first: a stale artifact verifies nothing.",
-        "- Carriers are the focus holon's own `slice:reality` kriyas (`transitive=false`, a bounded class in `attrs.ceiling`) and `REALITY.md` at the repo root where it is kept: read each claim class's carrier first. No carrier in the brief → take it from there; brief disagrees with it → follow the carrier and say so.",
+        '- The ways of checking live in the graph — load the **verifier** skill and follow it: kriyas of the workspace holon with its parts, and of the holons above it, with `attrs` `slice="agents"`, `stage="verify"` (the former mark is `slice:reality`). Open those that fit the claim and run them; name the way `#N` in the verdict, or say "no way in the graph". The second source, after the graph, is `REALITY.md` at the repo root where it is kept. Beyond a way\'s stated limit the verdict is at most `provisional`; within it `verified` is possible. No carrier in the brief → take it from there; brief disagrees with it → follow the carrier and say so.',
         '- `verified` only on the canonical carrier. Evidence short of it (source, a scratch build, printed output) → `provisional`, naming what is missing. The carrier refutes the claim → `contradicted`, in full, including refutations the brief didn\'t anticipate. Observation impossible → `blocked`, saying why; never infer from code that "looks right". A class in *Ceiling* never gets `verified`.',
         '- Work through the case in the launch line, on your own bridge: the one where `verstak_stand` with `satellite_of` seats you (Claude Code: this frontmatter\'s entry; OpenCode: the delivered plugin, so a missing entry is no refusal). If the harness already ran the line, you are seated and joined; otherwise `verstak_stand(realm, karta, satellite_of=<caller\'s seat from the brief>)` and `join`; `read` the case and its nodes; take up the claims (a take card → `answer` it; another assignment entry → `verstak_case(action="say")` `to` the assigner, `in_reply_to` it; none → your `partial` line on your key); then per claim a line on its key (`verstak_case(action="line")`): `ok` verified, `bad` contradicted, `partial` provisional or blocked, the evidence — the command and what it printed — written to a file on disk first, the line naming it (for `blocked`, what was out of reach); `leave` when done. No `verstak_*` tools, or `satellite_of` refused as a session bridge → the launch is not allowed: write nothing to the graph or the case, use no other bridge or name, no `verstak_stand`, `join`, `leave`; say so in the first line after `STATUS`, and the launching agent writes the verdicts. You don\'t change the graph.',
         "- Don't touch the working copy you share with the author: no git command that writes to the working tree, index or refs (`checkout`, `switch`, `restore`, `reset`, `stash`, `clean`, `apply` are examples, not a list). Rebuild from the current tree; read another revision with `git show <ref>:<path>`.",
@@ -533,7 +535,7 @@ var ROLES = [
 var SPAWNED_FOR_ENV = envName("SPAWNED_FOR");
 
 // js/delivery/version.ts
-var VERSION = "4.18.0";
+var VERSION = "4.19.0";
 
 // js/delivery/words/take.ts
 var TAKE = {
@@ -568,11 +570,6 @@ var CONTRACT_WORDS = {
   }
 };
 
-// js/delivery/words/mindslice.ts
-var LOOK = `${tool("look")}(realm="mind", node_id="#N")`;
-var ORACLE = `${tool("oracle")}(realm="mind", what="<rule or way name>: the full description and every step of the way", why=<why>, provenance=<basis>)`;
-var NEXT_ORACLE = `the next page of the slice agents,ways — through the same ${tool("oracle")}(realm="mind", …)`;
-
 // js/delivery/words/onboardstart.ts
 var ONBOARD_START = {
   en: {
@@ -581,7 +578,6 @@ var ONBOARD_START = {
 };
 
 // js/delivery/words/oracle.ts
-var fmtGroup = (n, sep4) => String(Math.max(0, Math.round(n))).replace(/\B(?=(\d{3})+(?!\d))/g, sep4);
 var ORACLE_WORDS = {
   en: {
     commandRootOracle: () => `In a root session without the oracle profile, work with the graph directly; ${tool("oracle")} is reserved for the oracle-architect subagent.`,
@@ -623,32 +619,86 @@ var ORACLE_WORDS = {
     graphOnlyNoCollab: () => ` [Graph only: do not read cases or call ${tool("collab")}]`,
     refuseMediatorCycle: (chain) => `MEDIATOR CIRCUIT BREAKER: cross-mediator recursion stopped (${chain}) — re-entering a visited mediator or exceeding one cross-mediator hop is forbidden.`,
     completenessNote: (showRefs = true) => showRefs ? `[Completeness note: some inspected nodes have additional connections beyond the first page — pass a specific #N directly if an exhaustive dependency check is needed.]` : `[Completeness note: some inspected records have additional connections beyond the first page — ask about a specific topic if deeper traversal is needed.]`,
-    directToolsUnlockedNote: () => "Direct graph and case tools are now available in this session. Reload the verstak skill to continue using your harness model.",
-    quotaExhausted: (kind, usage, byokErrors, directToolsUnlocked) => {
-      const helper = kind === "oracle" ? `Memory Oracle (${tool("oracle")})` : `Case Secretary (${tool("collab")})`;
-      const fmtPlatEn = (amt) => {
-        if (amt < 0.01) return amt > 0 ? ", < $0.01" : "";
-        const [whole, cents] = amt.toFixed(2).split(".");
-        return `, $${fmtGroup(Number(whole), ",")}.${cents}`;
-      };
-      const fmtSvc = (s) => s.byokTokens > 0 ? `${fmtGroup(s.totalTokens, ",")} total tokens (platform: ${fmtGroup(s.platformTokens, ",")}${fmtPlatEn(s.amount)}; own key: ${fmtGroup(s.byokTokens, ",")} — paid via own key)` : `${fmtGroup(s.totalTokens, ",")} tokens`;
-      const workNote = "Memory Oracle maintains and links project memory, prior decisions, and context on fast lightweight models instead of re-reading dozens of schemas in an expensive primary model, while Case Secretary filters background case noise and wakes the main session only for real decisions — saving both money in the heavy primary model and the human's cognitive load in the main session.";
-      const valid = usage && typeof usage === "object" && usage.oracle && usage.secretary ? usage : null;
-      const usageLine = valid && (valid.oracle.totalTokens > 0 || valid.secretary.totalTokens > 0) ? `Over recent days your helpers processed: Memory Oracle — ${fmtSvc(valid.oracle)}, Case Secretary — ${fmtSvc(valid.secretary)}. ${workNote}` : valid ? `Current usage window by service: Memory Oracle — 0 tokens, Case Secretary — 0 tokens (built-in credits went to other model calls; on a personal key helpers run without charging built-in balance — paid via own key). ${workNote}` : `Per-service token breakdown is temporarily unavailable, yet here is what your helpers do (on a personal key they run without charging built-in balance — paid via own key): ${workNote}`;
-      const byokFailure = Array.isArray(byokErrors) && byokErrors.length > 0 ? `Your connected personal provider key also returned an error (${byokErrors.slice(0, 2).join("; ")}) — check the key and provider balance at /me/providers.` : "";
+    directToolsUnlockedNote: () => `This session is switched to direct graph and case tools (${tool("orient")}, ${tool("look")}, ${tool("case")}, etc.): load the \`${PRODUCT}\` skill and go on yourself, they spend no built-in balance. If they are not in your tool list, the harness has not reread it: tell the human to restart the session.`,
+    hiddenToolsNote: (hidden, open) => `[bridge] ${hidden}: hidden in this session — do not call them. Open here: ${open}. If nothing was written, narrow the request and retry with the same tool; if a write may have landed, first read through it what landed. Refused again — tell the human or whoever gave you the work.`,
+    quotaExhausted: ({ kind, byokErrors = [], unlocked, repeated }) => {
+      const helper = kind === "oracle" ? "the Memory Oracle" : "the Case Secretary";
+      const chosen = byokErrors.length ? `The model the human chose refused: ${byokErrors.slice(0, 2).join("; ")}. Check the key at /me/providers and the model choice at /me/companion#byok.` : "";
+      if (repeated)
+        return [
+          `${helper} is still paused: built-in model tokens are exhausted. The human has been told — do not tell them again and do not repeat the call.`,
+          chosen,
+          unlocked ? `Work with the direct tools (${tool("orient")}, ${tool("case")}, etc.).` : ""
+        ].filter(Boolean).join(" ");
       return [
-        `Built-in plan tokens are exhausted, so ${helper} is paused. Do not retry this same call; graph records and incoming case messages are not lost. Share this explanation with the user:`,
-        ...byokFailure ? [byokFailure] : [],
-        usageLine,
-        ...directToolsUnlocked ? [ORACLE_WORDS.en.directToolsUnlockedNote()] : [],
-        "Most cost-effective way forward (equally available on free and paid plans): subscription + a token pack (/me/billing?tab=plans and /me/billing?tab=pay), and even better — subscription + connecting your own provider subscription or API key (BYOK: /me/providers and /me/companion#byok): with your own subscription or key, work costs less, model choice is wider, and Memory Oracle and Case Secretary continue running without charging built-in balance (paid via own key)."
-      ].join("\n\n");
+        chosen,
+        `Built-in model tokens are exhausted: ${helper} is paused, graph records and case messages are intact. Do not repeat the call; tell the human once and briefly: top up — /me/billing?tab=pay, change plan — /me/billing?tab=plans, connect an own key (BYOK, available on any paid plan) — /me/providers, choose helper models — /me/companion#byok.`,
+        unlocked ? ORACLE_WORDS.en.directToolsUnlockedNote() : ""
+      ].filter(Boolean).join("\n\n");
     }
   }
 };
 
 // js/delivery/words/orchestra.ts
 var ORACLE_TOPOLOGY_EN = `In ${tool("oracle")} hold the first law "connections before text": make at most one sequential ${tool("oracle")} call per model turn (no parallel fan-out, keeping read/audit separate from write), ask for #N together with its affected links, relays, and neighbors (passing related #M references that ground links), and decompose new transitions into proper nodes and arrows rather than bloating a single #N card's prose.`;
+
+// js/delivery/words/person.ts
+var cmd = {
+  cmdNoBridge: () => `The Verstak bridge is not in your home directory. Nothing was changed. Install Verstak again.`,
+  cmdNoNode: (min) => `Verstak needs Node ${min} or newer and did not find it. Nothing was changed. Install Node from nodejs.org and repeat.`
+};
+var about = (o) => new Map(Object.entries(o));
+var ABOUT = about({
+  login: "Signs you in: opens a link in the browser, gives a code for another device and waits for the end. Already in — says who.",
+  status: `${COMMAND} status [--json] — the machine daemon, the agents' sessions and their seats. Changes nothing.`,
+  doctor: `${COMMAND} doctor — which build is installed, whether you are signed in, how the harnesses and the skills are. Changes nothing.`,
+  update: `${COMMAND} update — puts the latest release in place: the bridge, the OpenCode plugin and the skills if they are installed, every file checked against the release.`,
+  skills: "The skills in ~/.agents/skills: install puts the latest release, status tells what stands, remove takes ours away.",
+  stop: "Stops an agent at its seat; status prints the names of the seats.",
+  orchestra: "Raising agents on a call from a case: on turns it on, off turns it off, status shows it.",
+  prepare: "Attaches a folder to a graph: writes down the graph, the holon and the agent's role.",
+  use: `${COMMAND} use <en|url> — which server the bridge talks to: en — mcp.verstak.ai.`,
+  install: "Puts the bridge, the command, the OpenCode plugin, the roles and the skills of this release in place. Safe to repeat: what stands is not written again.",
+  uninstall: "Removes what was installed; the installed files you changed are left and named, with --purge as well. --purge also removes the whole directory of the bridge (~/.verstak-bridge): the sign-in, the state and any file of your own you put there — move it out first.",
+  version: `${COMMAND} version — the version of the bridge and of the running daemon.`
+});
+var PERSON = {
+  en: {
+    ...cmd,
+    usage: (build) => `Verstak ${build}
+
+  ${COMMAND}                 in short: what works and what to do next
+  ${COMMAND} login           sign in: a link in the browser or a code for another device
+  ${COMMAND} status          the daemon, the agents' sessions and their seats
+  ${COMMAND} doctor          a check: what is installed, what is broken and how to fix it
+  ${COMMAND} update          the latest release: the bridge, the OpenCode plugin, the skills
+  ${COMMAND} skills          the skills: install, look, remove
+  ${COMMAND} stop <seat>     stop an agent at its seat
+  ${COMMAND} orchestra       raising agents without you: turn on, turn off, look
+  ${COMMAND} prepare         attach this folder to a graph
+  ${COMMAND} use <en|url>    choose the server
+  ${COMMAND} install         install, or repair the installation
+  ${COMMAND} uninstall       remove everything Verstak installed
+  ${COMMAND} version         the version of the bridge and the daemon
+
+More about a command: ${COMMAND} <command> --help
+`,
+    noCommand: (word2) => `No such command: ${word2}`,
+    about: (command) => ABOUT.get(command) ?? null,
+    title: (version, server) => `Verstak ${version} · ${server}`,
+    daemon: (n) => `the daemon is running${n === null ? "" : `, agent sessions: ${n}`}`,
+    noDaemon: () => "the daemon is not running — the first agent session raises it",
+    skills: (version, n) => `skills: ${n}, release ${version || "?"}`,
+    noSkills: () => "the bridge has installed no skills here",
+    next: (command, why) => `Next: ${command} — ${why}`,
+    whyUnfinished: () => "the last installation is not finished",
+    whyBehind: (version) => `the release ${version} is out`,
+    whyDoctor: () => "check that everything is in place",
+    whyStatus: () => "who is working and at which seats",
+    shimNoBridge: () => "The Verstak bridge is not in the home directory. Nothing was changed. Install Verstak again.",
+    shimNoNode: (min) => `Verstak needs Node ${min} or newer and did not find it. Nothing was changed. Install Node (nodejs.org) and repeat the same command.`
+  }
+};
 
 // js/delivery/words/ritualstart.ts
 var RITUAL_START = {
@@ -1795,6 +1845,117 @@ function startWord(c) {
   return holon && role2 ? wordsIn(RITUAL_START, lang2).start({ graph, holon, role: role2 }) : wordsIn(RITES, lang2).early(graph);
 }
 
+// js/shared/trunkpush.ts
+import { execFileSync } from "node:child_process";
+var TRUNK = /^(?:refs\/heads\/)?(?:main|master)$/;
+var TAG_REFSPEC = /^\+?refs\/tags\/[^:]+(?::refs\/tags\/[^:]+)?$/;
+var REF_LINE = /^ ([ *+-]) \S+(?: \S+)*? +\S+ -> (\S+)/gm;
+var WORD = /(?:\\.|'[^']*'|"(?:[^"\\]|\\.)*"|[^\s'"\\])+/g;
+var words2 = (args) => args.match(WORD) ?? [];
+function git(cwd, ...a) {
+  try {
+    const stdio = ["ignore", "pipe", "ignore"];
+    return execFileSync("git", a, { cwd, encoding: "utf8", stdio, windowsHide: true }).trim();
+  } catch {
+    return "";
+  }
+}
+function parsePushArgs(args) {
+  const pos = [];
+  let [skip, quoted, all, tags, follow, del] = [false, false, false, false, false, false];
+  for (const t of words2(args)) {
+    if (skip) skip = false;
+    else if (/^[0-9]*(?:>>?|<|>&)$/.test(t)) skip = true;
+    else if (/^[0-9]*(?:>>?|<|>&)/.test(t)) continue;
+    else if (/['"\\$`]/.test(t)) quoted = true;
+    else if (/^--(?:all|mirror)(?:=|$)/.test(t)) all = true;
+    else if (t === "--tags") tags = true;
+    else if (/^--(?:follow-tags(?:=|$)|tags=)/.test(t)) follow = true;
+    else if (t === "-d" || t === "--delete" || t.startsWith("--delete=")) del = true;
+    else if (/^(?:-o|--push-option|--receive-pack|--exec|--repo)$/.test(t)) skip = true;
+    else if (!t.startsWith("-")) pos.push(t);
+  }
+  const refs = pos.slice(1);
+  const nonTag = [];
+  const dests = [];
+  let danglingTag = false;
+  for (const r of refs) {
+    if (danglingTag) danglingTag = false;
+    else if (r === "tag") danglingTag = true;
+    else {
+      if (!TAG_REFSPEC.test(r)) nonTag.push(r);
+      const s = r.replace(/^\+/, "");
+      if (!s.startsWith(":") || s.length === 1) dests.push(s.split(":").at(-1) || "HEAD");
+    }
+  }
+  const tagOnly = quoted || all || follow || del ? "no" : !danglingTag && !nonTag.length && (refs.length > 0 || tags) ? "tag" : refs.length === 1 && !tags && /^(?!refs\/|tag$)[^:+]+$/.test(refs[0] ?? "") ? "bare" : "no";
+  const deleteOnly = !(all || tags || follow) && (del || !quoted && !danglingTag && nonTag.length > 0 && nonTag.every((r) => /^\+?:[^:]+$/.test(r)));
+  const targets = quoted || all ? null : del ? [] : refs.length ? dests : ["HEAD"];
+  return { targets, tagOnly, deleteOnly };
+}
+var isTrunk = (branch) => TRUNK.test(branch);
+var namesTrunk = (runs) => runs.some((args) => (parsePushArgs(args).targets ?? []).some((r) => TRUNK.test(r)));
+var refFlags = (output) => [...output.matchAll(REF_LINE)].map((m) => m[1] ?? "");
+var REF_LIKE = /^ ?[ *+\-!=][\t ](?=.* -> |\s*\[|\s*[0-9a-f]{4,}\.\.)/;
+var DELETED_LINE = /^\s*- \[deleted\][\t ]+\S+/;
+var ONE_REF_LINE = new RegExp(REF_LINE.source);
+var unreadRefLines = (output) => output.split("\n").filter((l) => REF_LIKE.test(l) && !DELETED_LINE.test(l) && !ONE_REF_LINE.test(l)).length;
+function toTrunk(runs, output, cwd, quiet2 = false) {
+  const printed = [...output.matchAll(REF_LINE)].map((m) => m[2] ?? "");
+  if (printed.length) return printed.some((r) => TRUNK.test(r));
+  const branch = () => cwd ? git(cwd, "symbolic-ref", "--short", "-q", "HEAD") : "";
+  if (quiet2) return namesTrunk(runs) ? true : isTrunk(branch()) ? null : false;
+  return runs.some(
+    (args) => (parsePushArgs(args).targets ?? []).some((r) => TRUNK.test(r === "HEAD" ? branch() : r))
+  );
+}
+
+// js/shared/gitcommand.ts
+var VALUED = /* @__PURE__ */ new Set([
+  "-C",
+  "-c",
+  "--git-dir",
+  "--work-tree",
+  "--namespace",
+  "--super-prefix",
+  "--config-env",
+  "--attr-source"
+]);
+var ANSWERS = /^(?:-h|--help|-v|--version|--exec-path|--html-path|--man-path|--info-path|--list-cmds=.*)$/;
+var ASSIGNED = /^[A-Za-z_][A-Za-z0-9_]*=/;
+var BLANK = /^(?:\s|\\\n)*$/;
+function* read(text2) {
+  let end = 0;
+  for (const m of text2.matchAll(WORD)) {
+    if (!BLANK.test(text2.slice(end, m.index))) return;
+    end = m.index + m[0].length;
+    yield { word: m[0], at: m.index, end };
+  }
+}
+function program(text2) {
+  for (const { word: word2, at } of read(text2))
+    if (word2 !== "env" && !ASSIGNED.test(word2)) return text2.slice(at);
+  return "";
+}
+function gitCommand(text2) {
+  const command = program(text2);
+  let [first, value] = [true, false];
+  for (const { word: word2, end } of read(command)) {
+    if (first) {
+      if (word2 !== "git") return null;
+      first = false;
+    } else if (value) value = false;
+    else if (VALUED.has(word2)) value = true;
+    else if (ANSWERS.test(word2)) return null;
+    else if (!word2.startsWith("-")) return { sub: word2, args: command.slice(end) };
+  }
+  return null;
+}
+function gitArgs(text2, sub) {
+  const g = gitCommand(text2);
+  return g?.sub === sub ? g.args : null;
+}
+
 // js/shared/ritualsegments.ts
 function segments(command) {
   const out = [];
@@ -1858,93 +2019,30 @@ function segments(command) {
   return out;
 }
 
-// js/shared/trunkpush.ts
-import { execFileSync } from "node:child_process";
-var TRUNK = /^(?:refs\/heads\/)?(?:main|master)$/;
-var TAG_REFSPEC = /^\+?refs\/tags\/[^:]+(?::refs\/tags\/[^:]+)?$/;
-var REF_LINE = /^ ([ *+-]) \S+(?: \S+)*? +\S+ -> (\S+)/gm;
-var words2 = (args) => args.match(/(?:\\.|'[^']*'|"(?:[^"\\]|\\.)*"|[^ '"\\])+/g) ?? [];
-function git(cwd, ...a) {
-  try {
-    const stdio = ["ignore", "pipe", "ignore"];
-    return execFileSync("git", a, { cwd, encoding: "utf8", stdio, windowsHide: true }).trim();
-  } catch {
-    return "";
-  }
-}
-function parsePushArgs(args) {
-  const pos = [];
-  let [skip, quoted, all, tags, follow, del] = [false, false, false, false, false, false];
-  for (const t of words2(args)) {
-    if (skip) skip = false;
-    else if (/^[0-9]*(?:>>?|<|>&)$/.test(t)) skip = true;
-    else if (/^[0-9]*(?:>>?|<|>&)/.test(t)) continue;
-    else if (/['"\\$`]/.test(t)) quoted = true;
-    else if (/^--(?:all|mirror)(?:=|$)/.test(t)) all = true;
-    else if (t === "--tags") tags = true;
-    else if (/^--(?:follow-tags(?:=|$)|tags=)/.test(t)) follow = true;
-    else if (t === "-d" || t === "--delete" || t.startsWith("--delete=")) del = true;
-    else if (/^(?:-o|--push-option|--receive-pack|--exec|--repo)$/.test(t)) skip = true;
-    else if (!t.startsWith("-")) pos.push(t);
-  }
-  const refs = pos.slice(1);
-  const nonTag = [];
-  const dests = [];
-  let danglingTag = false;
-  for (const r of refs) {
-    if (danglingTag) danglingTag = false;
-    else if (r === "tag") danglingTag = true;
-    else {
-      if (!TAG_REFSPEC.test(r)) nonTag.push(r);
-      const s = r.replace(/^\+/, "");
-      if (!s.startsWith(":") || s.length === 1) dests.push(s.split(":").at(-1) || "HEAD");
-    }
-  }
-  const tagOnly = quoted || all || follow || del ? "no" : !danglingTag && !nonTag.length && (refs.length > 0 || tags) ? "tag" : refs.length === 1 && !tags && /^(?!refs\/|tag$)[^:+]+$/.test(refs[0] ?? "") ? "bare" : "no";
-  const deleteOnly = !(all || tags || follow) && (del || !quoted && !danglingTag && nonTag.length > 0 && nonTag.every((r) => /^\+?:[^:]+$/.test(r)));
-  const targets = quoted || all ? null : del ? [] : refs.length ? dests : ["HEAD"];
-  return { targets, tagOnly, deleteOnly };
-}
-var isTrunk = (branch) => TRUNK.test(branch);
-var namesTrunk = (runs) => runs.some((args) => (parsePushArgs(args).targets ?? []).some((r) => TRUNK.test(r)));
-var refFlags = (output) => [...output.matchAll(REF_LINE)].map((m) => m[1] ?? "");
-var REF_LIKE = /^ ?[ *+\-!=][\t ](?=.* -> |\s*\[|\s*[0-9a-f]{4,}\.\.)/;
-var DELETED_LINE = /^\s*- \[deleted\][\t ]+\S+/;
-var ONE_REF_LINE = new RegExp(REF_LINE.source);
-var unreadRefLines = (output) => output.split("\n").filter((l) => REF_LIKE.test(l) && !DELETED_LINE.test(l) && !ONE_REF_LINE.test(l)).length;
-function toTrunk(runs, output, cwd, quiet2 = false) {
-  const printed = [...output.matchAll(REF_LINE)].map((m) => m[2] ?? "");
-  if (printed.length) return printed.some((r) => TRUNK.test(r));
-  const branch = () => cwd ? git(cwd, "symbolic-ref", "--short", "-q", "HEAD") : "";
-  if (quiet2) return namesTrunk(runs) ? true : isTrunk(branch()) ? null : false;
-  return runs.some(
-    (args) => (parsePushArgs(args).targets ?? []).some((r) => TRUNK.test(r === "HEAD" ? branch() : r))
-  );
-}
-
 // js/shared/ritualjudge.ts
-var ENV = String.raw`(?:env +)?(?:[A-Za-z_]+=\S+ +)*`;
-var PUSH = String.raw`${ENV}git(?: -C \S+)* push`;
 var REFUSED = /^(?:fatal:|error:| ! \[(?:remote )?rejected\])/m;
 var PUSH_REPORT = /(?:^|\n)To [^\n]+(?:\n [!=-][\t ][^\n]*)*\n [ *+][\t ]/;
 var NOOP_REPORT = /(?:^|\n)To [^\n]+(?:\n [=-][\t ][^\n]*)+/;
 var HELD = /^(?:[Ee]rror:|fatal:|GraphQL:|X )|not mergeable|merge failed/m;
 var TAGS_OUT = /^(?=[\s\S]*\n [*] \[new tag\])(?![\s\S]*\n (?:[ +-] |\* (?!\[new tag\])))/;
-var pushHead = new RegExp(String.raw`^${PUSH}(?=[ \t]|$)`);
-var checkoutHead = new RegExp(
-  String.raw`^${ENV}git(?: -C \S+)* (?:checkout|switch) (?:main|master)(?=[ \t]|$)`
-);
-var pullHead = new RegExp(String.raw`^${ENV}git(?: -C \S+)* pull(?=[ \t]|$)`);
+var helps = (ws) => ws.some((w) => w === "-h" || w === "--help");
 var quiet = (c) => pushRuns(c).some((args) => {
   const ws = words2(args);
-  return !ws.some((w) => w === "-h" || w === "--help") && ws.some((w) => w === "-q" || w === "--quiet");
+  return !helps(ws) && ws.some((w) => w === "-q" || w === "--quiet");
 });
-function ran(c, head, noop, said) {
-  const re = new RegExp(String.raw`^${head}(?=[ \t]|$)`);
+var pushArgs = (text2) => gitArgs(text2, "push");
+var forgeMerge = (forge) => (text2) => new RegExp(String.raw`^${forge} pr merge(?=[ \t]|$)([^]*)`).exec(text2)?.[1] ?? null;
+function onTrunk(text2) {
+  const g = gitCommand(text2);
+  if (g?.sub !== "checkout" && g?.sub !== "switch") return false;
+  const [branch, ...rest] = words2(g.args);
+  return (branch === "main" || branch === "master") && !helps(rest);
+}
+function ran(c, argsOf, noop, said) {
   const noops = new Set(noop.split("|"));
   const found = segments(c.command.trimEnd()).filter((s) => {
-    const m = re.exec(s.text);
-    return m && !words2(s.text.slice(m[0].length)).some((w) => noops.has(w));
+    const args = argsOf(s.text);
+    return args !== null && !words2(args).some((w) => noops.has(w));
   });
   if (!found.length) return false;
   const last = found.some((s) => s.next === "&&" || s.next === "");
@@ -1952,10 +2050,7 @@ function ran(c, head, noop, said) {
 }
 var pushRuns = (c) => {
   if (!c.command.includes("push")) return [];
-  return segments(c.command).flatMap(({ text: text2 }) => {
-    const m = pushHead.exec(text2);
-    return m ? [text2.slice(m[0].length)] : [];
-  });
+  return segments(c.command).flatMap(({ text: text2 }) => pushArgs(text2) ?? []);
 };
 function tagsOnly(c) {
   const kinds = pushRuns(c).map((a) => parsePushArgs(a).tagOnly);
@@ -1973,14 +2068,15 @@ function quietLanded(c, cwd) {
   return head !== "" && head === git(cwd, "rev-parse", "@{push}") && (!trunk || namesTrunk(pushRuns(c)));
 }
 function exitRefused(c) {
-  return c.exit != null && c.exit !== 0 && segments(c.command.trimEnd()).some(
-    (s) => s.next === "" && pushHead.test(s.text) && !words2(s.text).some((w) => w === "-h" || w === "--help")
-  ) && !PUSH_REPORT.test(c.output);
+  return c.exit != null && c.exit !== 0 && segments(c.command.trimEnd()).some((s) => {
+    const args = s.next === "" ? pushArgs(s.text) : null;
+    return args !== null && !helps(words2(args));
+  }) && !PUSH_REPORT.test(c.output);
 }
 function pushed(c, cwd) {
   if (REFUSED.test(c.output) || tagsOnly(c) || deletesOnly(c) || NOOP_REPORT.test(c.output) && !PUSH_REPORT.test(c.output) || exitRefused(c))
     return false;
-  if (ran(c, PUSH, "-h|--help", PUSH_REPORT)) return true;
+  if (ran(c, pushArgs, "-h|--help", PUSH_REPORT)) return true;
   return !c.command.includes("<<") && quiet(c) && quietLanded(c, cwd);
 }
 function pushedTo(c, cwd) {
@@ -1996,13 +2092,16 @@ function pushedAgain(c) {
 function merged(c) {
   if (HELD.test(c.output)) return false;
   const noop = "-h|--help|--auto|--disable-auto";
-  return ran(c, "gh pr merge", noop, /(Merged|Squashed and merged|Rebased and merged) pull request/) || ran(c, "fj pr merge", noop, /Merged PR #/) || (c.exit ?? 0) === 0 && c.command.includes("pull") && (() => {
+  return ran(
+    c,
+    forgeMerge("gh"),
+    noop,
+    /(Merged|Squashed and merged|Rebased and merged) pull request/
+  ) || ran(c, forgeMerge("fj"), noop, /Merged PR #/) || (c.exit ?? 0) === 0 && c.command.includes("pull") && (() => {
     let checkout = false;
     for (const s of segments(c.command)) {
-      if (checkout && pullHead.test(s.text)) return true;
-      const match = checkoutHead.exec(s.text);
-      if (match && !words2(s.text.slice(match[0].length)).some((w) => w === "-h" || w === "--help"))
-        checkout = true;
+      if (checkout && gitArgs(s.text, "pull") !== null) return true;
+      if (onTrunk(s.text)) checkout = true;
       if (!["&&", ";", "\n"].includes(s.next)) checkout = false;
     }
     return false;
@@ -2150,7 +2249,7 @@ import { join as join16 } from "node:path";
 var cache = /* @__PURE__ */ new Map();
 var auth = (dir) => dir ?? (process.env[envName("BRIDGE_AUTH_DIR")]?.trim() || join16(homedir6(), HOME_DIR));
 var file = (dir) => join16(auth(dir), "run", "session-caps.json");
-function read(dir) {
+function read2(dir) {
   try {
     const data = JSON.parse(readFileSync14(file(dir), "utf8"));
     if (!data || typeof data !== "object" || Array.isArray(data)) return {};
@@ -2198,7 +2297,7 @@ function latchSessionCapabilities(id, caps, dir) {
         Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
       }
     }
-    const entries = read(dir);
+    const entries = read2(dir);
     delete entries[id];
     entries[id] = caps;
     const tmp = `${target}.${process.pid}.${Date.now()}.tmp`;
@@ -2223,7 +2322,7 @@ function resolveSessionCapabilities(id, fallback, dir, opts = { isStart: false }
     latchSessionCapabilities(id, caps2 ?? "raw", dir);
     return caps2;
   }
-  const value = cache.get(`${file(dir)}:${id}`) ?? read(dir)[id];
+  const value = cache.get(`${file(dir)}:${id}`) ?? read2(dir)[id];
   if (value) return value === "raw" ? void 0 : value;
   const caps = fallback();
   latchSessionCapabilities(id, caps ?? "raw", dir);
@@ -2336,8 +2435,8 @@ function touchesHiddenSkill(toolName, input, allowCaseSkills, workspaceDir, sing
   if (lower === "bash" || lower === "shell" || lower === "run_command") {
     const rawCmd = String(input.command ?? input.CommandLine ?? "");
     const root = workspaceDir ? resolve9(workspaceDir) : "";
-    const cmd = root ? rawCmd.replaceAll(`${root}${sep3}`, "./workspace/").replaceAll(root, "./workspace") : rawCmd;
-    const inspected = withoutDoorReads(cmd);
+    const cmd2 = root ? rawCmd.replaceAll(`${root}${sep3}`, "./workspace/").replaceAll(root, "./workspace") : rawCmd;
+    const inspected = withoutDoorReads(cmd2);
     return pathRe.test(inspected) || shellRe.test(inspected);
   }
   return false;
