@@ -125,6 +125,9 @@ bb plugin list    # verstak … running
 bb verstak login  # the sign-in link and, where the server gives one, a code for a phone
 ```
 
+The plugin installs right after it loads, with the orchestrator and the `PATH` edit. To refuse
+either, first run the one line below with `--no-orchestra` or `--no-modify-path`, then add the plugin.
+
 `bb verstak status` shows what stands, `bb verstak setup` installs or finishes. Updates: `bb
 plugin update verstak --yes`; the bridge updates itself. Replacing the earlier
 `verstak-wakeup`: [`SETUP.md`](SETUP.md), `Inside BB`.
