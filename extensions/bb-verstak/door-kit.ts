@@ -1,7 +1,7 @@
 // A machine of paper for the probes of the door (graph @nks/nks-dev, #14570): an isolated HOME, a
 // local server in place of GitHub and a stand-in core that speaks the contract of `install --json`
 // and `login --json` (#14651). Nothing here reaches the network or the machine's own home.
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -68,7 +68,13 @@ export async function onMachine(fn: (m: Machine) => Promise<void>): Promise<void
     home,
     core,
     files: join(root, "files"),
-    control: (c) => writeFileSync(join(root, "control.json"), JSON.stringify(c)),
+    // Atomic: a writeFileSync truncates first, and the stand-in core reads the file the moment
+    // it starts — on a slow disk it could read an empty file between the two.
+    control: (c) => {
+      const file = join(root, "control.json");
+      writeFileSync(`${file}.new`, JSON.stringify(c));
+      renameSync(file + ".new", file);
+    },
     calls: () => {
       const log = join(root, "calls.jsonl");
       if (!existsSync(log)) return [];
