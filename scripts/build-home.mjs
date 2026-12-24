@@ -282,7 +282,7 @@ const SKILLS = {
   "collaborate-delegation": {
     source: "references",
     description:
-      "Reference for the collaborate, foreman, architect and code-work skills: the home set of subagent role files the bridge lays without a model pin, the nine roles and their returns, the satellite entry and the launch rules. Load when one of those skills points here; not a task of its own.",
+      "Reference for the collaborate, foreman, architect and code-work skills: the home set of subagent role files the bridge lays without a model pin, the ten roles and their returns, the satellite entry and the launch rules. Load when one of those skills points here; not a task of its own.",
   },
   "door-repo-setup": {
     source: "references",

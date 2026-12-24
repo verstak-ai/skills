@@ -157,7 +157,7 @@ the bridge it gets no seat, no channel and no self-update (`SETUP.md`).
 
 - `skills/verstak/SKILL.md` — the door, with skill frontmatter.
 - `skills/verstak/methods/*.md` — methods, without frontmatter.
-- `skills/verstak/references/*.md` and `templates/*.md` — supporting material, without frontmatter.
+- `skills/verstak/references/*.md` and `templates/` — supporting material, without frontmatter.
 - `skills/verstak/scripts/verstak-bridge.mjs`, `opencode-plugin.js` — the stdio-to-HTTP OAuth bridge and the OpenCode plugin, built from `js/` (the shared core plus the English delivery layer); `extensions/verstak.js` — the pi extension. Never edited by hand.
 - `verstak.skill` — the only committed derived bundle; contains the complete `verstak/` tree.
 - `verstak-opencode-X.Y.Z.tgz` — not committed: the npm package `@verstak/opencode` (the plugin as `index.js` and the bridge beside it), packed by `make pack-opencode` and attached to each GitHub release by the release job, which publishes the same archive to npm once trusted publishing is on (`NPM_TRUSTED_PUBLISH`).

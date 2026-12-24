@@ -72,12 +72,12 @@ Keep heavy multi-step traversal out of the main session:
 
 Built-in harness memory (`MEMORY.md`, `/tmp` notes, conversation summaries) is **forbidden entirely** — route every durable fact immediately to one of three homes:
 
-1. **Local repository convention**: a build command or a local config → `AGENTS.md` or repository config under the project owner's authority; a rule for agents (a branch ritual, an invariant every edit keeps, a trap of the repository) → the project's graph by **rules**; personal habits go to neither.
+1. **Local repository convention**: a build command or a local config → `AGENTS.md` or repository config under the project owner's authority; a rule for agents (a branch ritual, an invariant every edit keeps, a trap of the repository) → the project graph via `verstak_oracle`, named as a rule for agents, with the stage of work it is needed at (`branch`, `edit`, `push`, `merge`, `human`, `subagent`, `finish`; none — the session's start): the bridge then gives it at that stage; personal habits go to neither.
 2. **Project fact, decision, transition, risk, server, dated duty, or gotcha** → the project graph via `verstak_oracle`; a fact about a **neighboring area or another project** → that project's graph, addressed to its steward.
 3. **The human's own facts and ways (`realm="mind"`):**
    - durable working preferences (report shape, planning, style), cross-project step-by-step ways of doing tasks, personal machines, expiries, people, and ideas beyond one project are searched and recorded via `verstak_oracle(realm="mind", ...)` (`show_refs` defaults to `false` in speech to the person; Companion passes `show_refs=true` for links);
    - **strict privacy:** neither the contents of `mind` nor the fact of writing to personal memory ever enters shared cases, project graphs, PRs, or repository files; project rules and standards always outrank personal preferences;
-   - **way check before starting:** when a task matches a personal step-by-step way (`ways` slice) surfaced by `verstak_stand` or a `mind` lookup, show the steps where only the person reads them (*"you usually do this as: 1, 2, 3 — shall I follow that?"*), and update `verstak_oracle(realm="mind", ...)` immediately if they refine it.
+   - **way check before starting:** when a task matches a personal step-by-step way surfaced by `verstak_stand` or a `mind` lookup, show the steps where only the person reads them (*"you usually do this as: 1, 2, 3 — shall I follow that?"*), and update `verstak_oracle(realm="mind", ...)` immediately if they refine it.
 
 ### Tool and method feedback (an instance, never an opinion)
 

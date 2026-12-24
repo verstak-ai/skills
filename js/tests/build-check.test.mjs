@@ -70,8 +70,14 @@ function check(root) {
   });
 }
 
-test("check-js accepts release outputs carrying exactly the source stamp", (t) => {
-  const result = check(fixture(t));
+test("check-js accepts release outputs carrying exactly the source stamp", async (t) => {
+  // The stamp of this tree, whatever it is: from 4.19.0 on such a release carries its manifest.
+  const version = /^export const VERSION = "([^"]+)";/m.exec(
+    readFileSync(join(REPO, "js/delivery/version.ts"), "utf8"),
+  )[1];
+  const root = gitFixture(t, version);
+  writeFileSync(join(root, MANIFEST), await manifestOf(root));
+  const result = check(root);
   assert.equal(result.status, 0, result.stderr);
 });
 
@@ -166,7 +172,7 @@ async function manifestOf(root) {
 }
 
 test("check-js lets the manifest be absent before the release that first ships it", (t) => {
-  const result = check(fixture(t));
+  const result = check(gitFixture(t, "4.18.0"));
   assert.equal(result.status, 0, result.stderr);
   assert.ok(
     result.stdout.includes(`${MANIFEST}: first ships with ${MANIFEST_FIRST}`),

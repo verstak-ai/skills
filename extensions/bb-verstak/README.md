@@ -7,7 +7,7 @@ A native [BB](https://getbb.app) plugin that installs Verstak on the machine and
 In BB, running `node ~/.verstak-bridge/verstak-bridge.mjs watchdog-exit ...` inside a tool call leaves the turn running and locks the thread against user input and automations. Running the watcher inside the BB server via the BB Plugin SDK keeps:
 
 - **Threads cleanly `idle`** between turns while Verstak standings stay alive.
-- **Wakeups** for addressed Verstak frames (case cards, answers, `say`, `ask`, `invite`) under one head, `[verstak · <graph> · <seat> (#<role>)]`, in sections: the user's words and open questions, what is addressed to the seat, the rest as one count line.
+- **Wakeups** for addressed Verstak frames (case cards, answers, `say`, `ask`, `invite`) under one head, `[verstak · <graph> · <seat> (#<role>)]`, in sections: the user's words and open questions, the platform's wake-ups, what is addressed to the seat, the rest as one count line.
 - **Automatic lifecycle hygiene**: archiving or deleting a BB thread detaches its watcher cleanly.
 
 ## Surfaces

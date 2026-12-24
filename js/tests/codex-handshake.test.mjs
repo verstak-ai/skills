@@ -5,7 +5,7 @@
 // client keeps the refusal. VERSTAK_BRIDGE_PATH points the probe at another copy.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -86,6 +86,16 @@ function startBridge(url, home, extra, path = BRIDGE) {
   };
 }
 
+/** A daemon with a sign-in begun waits for the person past its idle window: the probe ends its own. */
+function endDaemon(home) {
+  try {
+    const pid = Number(/\d+/.exec(readFileSync(join(home, "run", "daemon.lock"), "utf8"))?.[0]);
+    if (pid > 0) process.kill(pid, "SIGKILL");
+  } catch {
+    /* no daemon in this home, or it has left */
+  }
+}
+
 async function withBridge(url, extra, fn, firstPath) {
   const home = mkdtempSync(join(tmpdir(), "verstak-codex-hs-"));
   const bridges = [];
@@ -97,6 +107,7 @@ async function withBridge(url, extra, fn, firstPath) {
     await fn(open(firstPath), open);
   } finally {
     await Promise.all(bridges.map((b) => b.stop()));
+    endDaemon(home);
     rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 }

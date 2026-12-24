@@ -3,8 +3,8 @@
 // speak by the cover of the session's repository — the start word (the early one while the cover
 // names only the graph), the push and merge words by outcome — keep silent on a kind the
 // repository holds itself, and on one the rituals: field leaves out. Each word is the delivery's
-// one text (PREPARE.start, RITES), the same the samples in align-hooks.md and
-// align-harness-surfaces.md print. Temporary repositories only (rites-kit.mjs).
+// one text (PREPARE.start, RITES), the same the samples in establish-mcp-hooks.md and
+// establish-mcp-harness-surfaces.md print. Temporary repositories only (rites-kit.mjs).
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -50,7 +50,7 @@ test("hooks.json: the rituals entry on start (not compact), on writes, after Bas
   );
 });
 
-test("the words are the samples' text: align-hooks.md and align-harness-surfaces.md", () => {
+test("the words are the samples' text: establish-mcp-hooks.md and establish-mcp-harness-surfaces.md", () => {
   const hooks = readFileSync(
     join(REPO, "skills/verstak/references/establish-mcp-hooks.md"),
     "utf8",

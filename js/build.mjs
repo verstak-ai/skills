@@ -129,7 +129,9 @@ if (!markDev) throw new Error(`${MARK_SOURCE}: no CHANNEL_MARK line with the :de
 const DEV_MARK = `"${markDev}"`;
 const RELEASE_MARK = `"${markDev.replace(/:dev$/, ":release")}"`;
 const RELEASE = process.env.VERSTAK_BUILD_CHANNEL === "release";
-const DEV_DIR = process.env.VERSTAK_BUILT_DIR || join(ROOT, "dist", "dev");
+// Never VERSTAK_BUILT_DIR: that names what the suites judge (js/tests/built.mjs), and on the release
+// PR it is the root — a dev build written there would replace the very outputs under test.
+const DEV_DIR = join(ROOT, "dist", "dev");
 
 /** The outputs that embed the delivery's VERSION; the onboarding hook imports only its words. */
 const VERSIONED = new Set([BRIDGE, EXTENSION, PLUGIN]);
