@@ -1,11 +1,11 @@
 ---
 name: collaborate-delegation
-description: "Reference for the collaborate, foreman, architect and code-work skills: the home set of subagent role files the bridge lays without a model pin, the nine roles and their returns, the satellite entry and the launch rules. Load when one of those skills points here; not a task of its own."
+description: "Reference for the collaborate, foreman, architect and code-work skills: the home set of subagent role files the bridge lays without a model pin, the ten roles and their returns, the satellite entry and the launch rules. Load when one of those skills points here; not a task of its own."
 ---
 
 # Delegating to subagents — the home set of role files and their models
 
-The bridge projects the home set of nine role files (`~/.claude/agents/*.md`, and with OpenCode configured `~/.config/opencode/agents/*.md`) deterministically, without a model reading templates:
+The bridge projects the home set of ten role files (`~/.claude/agents/*.md`, and with OpenCode configured `~/.config/opencode/agents/*.md`) deterministically, without a model reading templates:
 
 ```sh
 node ~/.verstak-bridge/verstak-bridge.mjs prepare --roles
@@ -19,7 +19,7 @@ The projected role files carry no `model:` field:
 - **nothing set in mind yet** → the subagent inherits the calling session's model: no question to the person at start, no slide to a cheap model;
 - **the person's preferences in mind about models set or changed** → the bridge gives them with their personal rules at the session's start, and the launching agent passes the chosen model as a parameter of the subagent call (in OpenCode the delivered plugin puts it in). A new choice of the person's takes effect at once in every repository, with no file regenerated.
 
-## Nine roles and their return
+## Ten roles and their return
 
 | Role | Tier | What for | Returns to the caller |
 |---|---|---|---|
@@ -32,6 +32,7 @@ The projected role files carry no `model:` field:
 | `reviewer` | top | cold review of a branch's diff against the trunk, plus a read-only `INTEGRATION` report | `STATUS:` + `NODES:` + `file:line` findings + `INTEGRATION` (≤16 lines) |
 | `verifier` | top | cold acceptance of behaviour on its canonical carrier, by the ways of checking the graph holds (**verifier**) and **reality-audit** | `STATUS:` + one `VERDICT: verified\|provisional\|contradicted\|blocked` line per claim, with evidence |
 | `deputy` | middle | Deputy Chief of Staff (`post=deputy-chief-of-staff`), leading only the cases of an area the **foreman** assigned (take cards, receipts, deadlines) | `STATUS:` + nodes + the table "subject → case → holder → set → answer → remainder" |
+| `oracle-architect` | top | an architectural synthesis across holons and a heavy code-to-graph reconciliation in a narrow session, on a satellite with `--capabilities oracle` (**oracle**, `4`) | a verified synthesis, its evidence ceiling and the forks left to the owner |
 
 ## The satellite bridge and the launch rules
 

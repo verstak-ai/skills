@@ -77,17 +77,17 @@ const STEP: Readonly<Record<StepCode, (s: Said) => string>> = {
   "path.present": (s) => `= PATH: ${s.path} is already seen`,
   "path.skipped": (s) => `– PATH is not changed, as asked. The line for your shell: ${s.why}`,
   "path.unknown": (s) =>
-    `! PATH is not changed: the shell is not known (${s.path || "SHELL is empty"}). ${whole} Add this to its file yourself: ${s.why}`,
+    `! PATH is not changed: the shell is not known (${s.path || "SHELL is empty"}). ${rest} Add this to its file yourself: ${s.why}`,
   "path.torn": (s) =>
-    `! PATH is not changed: ${s.path} holds the beginning of Verstak's block without its end, the file is left alone. ${whole} Remove what is left of the block and repeat the same command.`,
+    `! PATH is not changed: ${s.path} holds the beginning of Verstak's block without its end, the file is left alone. ${rest} Remove what is left of the block and repeat the same command.`,
   "path.edited": (s) =>
-    `! PATH is not changed: you changed Verstak's block in ${s.path}, it is left alone. ${whole} Check that a new window sees the command; the line for PATH: ${s.why}`,
+    `! PATH is not changed: you changed Verstak's block in ${s.path}, it is left alone. ${rest} Check that a new window sees the command; the line for PATH: ${s.why}`,
   "opencode.edited": (s) => `– you changed the OpenCode plugin, it is left as it is: ${s.path}`,
   "setup.edited": (s) =>
     `– you changed the instructions for the agent, they are left as they are: ${s.path}`,
   "roles.edited": (s) => `– you changed the role, it is left as it is: ${s.path}`,
   "path.failed": (s) =>
-    `! PATH is not changed: ${s.path} — ${s.why}. ${whole} Add the command's directory to PATH yourself, or fix the cause and repeat the same command.`,
+    `! PATH is not changed: ${s.path} — ${s.why}. ${rest} Add the command's directory to PATH yourself, or fix the cause and repeat the same command.`,
   "opencode.laid": (s) => `✓ OpenCode plugin: ${s.path}`,
   "opencode.same": (s) => `= the OpenCode plugin already stands: ${s.path}`,
   "opencode.absent": () => "– no OpenCode on this machine: its plugin is not needed",

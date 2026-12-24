@@ -5,7 +5,7 @@ description: "Record a rule for agents so that it reaches them at its moment of 
 
 # rules — a rule that reaches the agent at its moment
 
-**Use when:** the person corrects how agents work, or says "here it must be so", "always do so", "never do that", "remember a rule of the project", "a rule for agents", add a rule for agents; a trap of the repository or a new way of checking is found; a record meant for agents must come at its stage of work. Not a personal fact (**minding**) and not an edit of the project's files. Composes **writing**.
+**Use when:** the person corrects how agents work, or says "here it must be so", "always do so", "never do that", "remember a rule of the project", "a rule for agents"; a trap of the repository or a new way of checking is found; a record meant for agents must come at its stage of work. Not a personal fact (**minding**) and not an edit of the project's files. Composes **writing**.
 
 What is recorded with the mark below, the bridge itself puts into the agent's turn: at the session's start, or at the named stage of work, whole. Nobody needs to read rules out of the graph by memory; your work is to record one so that the right rule comes in time and takes nobody else's turn.
 
@@ -24,9 +24,9 @@ A correction about the course of a one-off job ("no tests this time") does not b
 |---|---|---|
 | the person — how agents are to work with them, in any project | the personal graph `mind`, by **minding** | the agent, from their word |
 | this repository | the folder's holon (`holon` of `.verstak.yaml`), or the part of it the rule is about; a folder without our binding has no bridge to give a rule — there `AGENTS.md` | the holon's steward |
-| every repository of the working graph | the graph's holon of shared norms: `verstak_search(realm=<graph>, q="", node_type="holon", attrs_filter="kind:standards")` | its steward |
+| every repository of the working graph | the graph's holon of shared norms: `verstak_search(realm=<graph>, q="", node_type="holon", attrs_filter="kind:standards")`; none → ask the graph's owner where the shared norms live, don't create the holon | its steward |
 
-Not the steward — record a question to them (`posed_to`, **writing**); don't put up the rule's node. The scope unclear from the words — ask the person in one line: "only here, or everywhere you work?" A build command, a path, how the code is put together — facts about the code: they live in the repository's files, not here.
+Not the steward — record a question to them (`posed_to`, **writing**); don't write the rule's node yourself. The scope unclear from the words — ask the person in one line: "only here, or everywhere you work?" A build command, a path, how the code is put together — facts about the code: they live in the repository's files, not here.
 
 ## 3. Kind and mark
 

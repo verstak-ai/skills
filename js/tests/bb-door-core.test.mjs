@@ -76,8 +76,8 @@ async function doorScene(t, fn) {
   Object.assign(process.env, source.env, {
     HOME: home,
     USERPROFILE: home,
-    [envName("NO_UPDATE")]: "1",
-    [envName("NO_BROWSER")]: "1",
+    [envName("BRIDGE_NO_UPDATE")]: "1",
+    [envName("BRIDGE_NO_BROWSER")]: "1",
     [envName("ORCHESTRA_DEFAULT")]: "0",
   });
   let memory = {};

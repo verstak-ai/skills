@@ -88,6 +88,16 @@ test("install: every step code and refusal code has a word, and the word never i
   assert.equal(INSTALL.en.step("bridge.nothing", said), "bridge.nothing");
 });
 
+test("install: a step that failed says the rest stands — the bridge is home before any of them", () => {
+  const said = { path: "/h/.zshenv", why: "EACCES" };
+  for (const code of ["command", "path", "opencode", "setup", "roles", "skills"]
+    .map((part) => `${part}.failed`)
+    .concat("command.foreign", "path.unknown", "path.torn", "path.edited", "skills.foreign")) {
+    assert.match(INSTALL.en.step(code, said), /The rest is installed\./, code);
+    assert.doesNotMatch(INSTALL.en.step(code, said), /Nothing on the machine has changed/, code);
+  }
+});
+
 test("install: a refusal before the first write says the machine is whole; our command is named", () => {
   const said = { path: "/h", why: "v4.19.0" };
   for (const code of [
@@ -273,4 +283,15 @@ test("the CLI help and the update words name the new subcommands and our home up
   // No word of the delivery names the tool the wave retired.
   const words = readdirSync(new URL("../delivery/words", import.meta.url));
   assert.ok(!words.some((f) => /^(holonslice|mindslice|standards)\.ts$/.test(f)), words.join());
+});
+
+test("the help names prepare's present flags, none the binding retired", () => {
+  const line = CLI.en
+    .usage()
+    .split("\n")
+    .find((l) => l.includes(`${HOME_BRIDGE_FILE} prepare `));
+  assert.ok(line, "the help has a line for prepare");
+  for (const flag of ["--mode", "--ensure", "--roles", "--mute-onboard"])
+    assert.ok(line.includes(flag), flag);
+  assert.doesNotMatch(line, /--contract|--stamp|--case|cover, stubs/);
 });

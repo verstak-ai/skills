@@ -1,7 +1,7 @@
 // The project cover a root session seats itself by and the alignment signs read (the core's
 // shared/cover.ts, shared/reposigns.ts): the file in the session's directory and the root key of
 // its YAML front matter, under which align writes graph, holon, agent_role, contract and stamp
-// (graph @nks/nks-dev, node #9316; skills/verstak/templates/agents-template.md). The older flat
+// (graph @nks/nks-dev, node #9316). The older flat
 // form — keys by the repository's language (#8497), English only here — is read in passing. A
 // sibling delivery names its own keys, and they are not listed here.
 

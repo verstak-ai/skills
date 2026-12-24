@@ -38,7 +38,7 @@ const PRESENT = {
     "Subject and ownership pick the home, not the topic",
     // a way of doing dictated in steps is structure in mind; a new task shows it first (graph @nks/nks-dev, nodes #9648-#9650)
     "an umbrella kriya for the task, named by its kind",
-    'with `attrs` `{"slice":"ways"}`',
+    'with `attrs` `{"slice":"agents"}` (the rules of the start then bring it)',
     "so the check travels with the record to an agent that finds it without this method",
     '"is this your way, or this project\'s?"',
     "**A new task from the user → their way first.**",

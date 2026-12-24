@@ -31,7 +31,7 @@ Run every check before publishing (`methods/product-roadmap.md`, Step 8). A PASS
 
 - [ ] **No zero-arrow role; every role carries `manifested_as`** — real `actor`/`steward` arrows, checked by `verstak_look` on each. Worker/CI/cron is a ⚙️ phenomenon.
 - [ ] **Runtime operators not collapsed**: actors only contributors + a generic end user → look in the ground for admin/moderator/staff, each an active `adhikarin` 能 a direction targets.
-- [ ] Every direction's figure on ground is a real arrow (leading kriya → `upadhi`/`context` → ground capability), or marked as new ground.
+- [ ] Every direction's figure on ground is a real arrow (leading kriya → `upadhi` → ground capability), or marked as new ground.
 - [ ] "Reading the field" present — driver roles (+ targets), structural risks, figure-on-ground map — terms glossed.
 - [ ] Prose claims ⊆ graph structure — in doubt, the claim-audit mode of `methods/integrity.md` over the artifact.
 
