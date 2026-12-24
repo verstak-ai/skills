@@ -19,7 +19,7 @@ import { setupChannel } from "./channel.ts";
 import { setupCommands } from "./commands.ts";
 import { createCompaction } from "./compaction.ts";
 import { setupContextGate } from "./context-gate.ts";
-import { directWord, standDirect } from "./direct.ts";
+import { directWord, readsHidden, standDirect } from "./direct.ts";
 import { idleHalf, type Listed } from "./half.ts";
 import { createHalts } from "./halts.ts";
 import { createHookContext } from "./hook-context.ts";
@@ -43,6 +43,7 @@ import { startWords, watchCover } from "./rootseat-start.ts";
 import { createRoots } from "./sessionroots.ts";
 import { setupSkillReads } from "./skillread.ts";
 import { createSpawnStarts } from "./spawned-for.ts";
+import { createStartRules } from "./startrules.ts";
 import * as st from "./stopturn.ts";
 import { type Say, setupTools } from "./tools.ts";
 import { createTurnEnds } from "./turnend.ts";
@@ -67,7 +68,6 @@ async function setup(ctx: Context): Promise<() => Promise<void>> {
 
   // Root sessions, their parents and when each was seen (sessionroots.ts).
   const { roots, seen, parents, rootOf, freshestRoot } = createRoots(ctx);
-  const createdHere = new Set<string>();
   const spawnStarts = createSpawnStarts(
     (sessionID) => ctx.session.context({ sessionID } as any),
     (word) => say(word, "error"),
@@ -84,7 +84,7 @@ async function setup(ctx: Context): Promise<() => Promise<void>> {
   });
   // The session rituals by the repository's cover: start word, memory guard, push and merge (rites.ts).
   // rootOf — the hidden-skill fence is the root session's alone (#13267).
-  const rites = createRites(ctx, authDir, rootOf);
+  const rites = createRites(ctx, authDir, rootOf, (s) => half.bridgeOf(s));
   // A frame's turn that left its word in the console is woken once (turnend.ts, #9342) — unless
   // the cover's rituals field leaves `turn` out.
   const turns = createTurnEnds(ctx, {
@@ -204,14 +204,12 @@ async function setup(ctx: Context): Promise<() => Promise<void>> {
   );
   const started = startWords(rootSeats, (s) => onboard.prompt(s), closed);
   const rulesOf = createRulesReader({
-    satellite: (s) => half.satellite(s),
     bridgeOf: (s) => half.bridgeOf(s),
     heldRole: (s) => half.held(s)?.place?.karta ?? null,
-    rootOf,
     directoryOf: (s) => archive.directoryOf(s),
     authDir,
-    noSatelliteSlice: (s) => say(W.satelliteNoSlice(s), "info"),
   });
+  const startRules = createStartRules((s) => !!half.held(s)?.place, closed, rulesOf);
   const hookContext = createHookContext(closed);
   cancelContext = () => {
     hookContext.sweep();
@@ -246,8 +244,6 @@ async function setup(ctx: Context): Promise<() => Promise<void>> {
         for (const w of start) ready.put(w);
         // Raised for an invite: the case it was taken for, by the delivery, not the brief (#10043).
         ready.put(spawnStarts.taken(sid, half.collabOnly() || rites.collabOnly(sid)));
-        // A service seating's stand was not read by the model; its rules go beside it.
-        if (start.length && createdHere.has(sid)) ready.put(await (rulesOf(sid) ?? null));
         spawnStarts.guard(sid);
         if (root) await st.personSaid(p, launch, closed(sid), half.bridgeOf(sid), ready.ride);
       } catch (e) {
@@ -260,13 +256,13 @@ async function setup(ctx: Context): Promise<() => Promise<void>> {
   } catch (e) {
     say(W.launchDown((e as Error).message), "error");
   }
-
+  const capsOf = (s: string): string | undefined => half.profileOf(s) ?? rites.capsOf(s);
   // A compacted session with a seat keeps its role (compaction.ts).
   const compaction = createCompaction({
     placeOf: (s) => half.held(s)?.place ?? null,
     closed,
     slice: (s) => rulesOf(s, true),
-    capsOf: (s) => half.profileOf(s) ?? rites.capsOf(s),
+    capsOf,
     say,
   });
   cancelCompaction = () => compaction.sweep();
@@ -283,6 +279,7 @@ async function setup(ctx: Context): Promise<() => Promise<void>> {
         if (hook === "compaction") {
           await armCompaction(half.bridgeOf(sid));
           hookContext.compact(sid);
+          startRules.forget(sid);
           compaction.instruct(req);
         } else await compaction.tell(req);
         if (hook === "context") {
@@ -294,15 +291,16 @@ async function setup(ctx: Context): Promise<() => Promise<void>> {
           }
           if (spawnStarts.has(sid)) half.finishSeat(sid);
           const ready = hookContext.take(sid, req.messages);
-          const direct = directWord(req.tools);
+          const direct = await directWord(req.tools, () => readsHidden(sid, rootOf, capsOf));
           // A word laid by two prompts of one request goes into it once (#9654).
-          for (const text of new Set(direct ? [...ready.words, direct] : ready.words))
+          for (const text of new Set([...ready.words, ...direct]))
             req.system.push({ type: "text", text });
           spawnStarts.delivered(sid, ready.words);
           // Counts wake no turn; take them only when their own root actually requests a model.
           if (ready.ride)
             ch?.ride(sid, (counts) => req.system.push({ type: "text", text: markFrame(counts) }));
         }
+        if (hook === "context" && !stops.halted(sid)) await startRules.lay(sid, req);
         const stop = hook === "context" ? ch?.stopWord(String(req.sessionID)) : null;
         if (stop) req.system.push({ type: "text", text: stop });
       });
@@ -355,8 +353,8 @@ async function setup(ctx: Context): Promise<() => Promise<void>> {
     turns.flushEnd(id);
     for (const x of [hookContext, spawnStarts, commands, pulse, turns, compaction, rootSeats])
       x.forget(id);
-    for (const x of [onboard, rites]) x.forget(id);
-    for (const m of [roots, seen, createdHere, parents]) m.delete(id);
+    for (const x of [onboard, rites, startRules]) x.forget(id);
+    for (const m of [roots, seen, parents]) m.delete(id);
     st.forgetTurns(id);
     ch?.gone(id);
     void usage.flush(id).finally(() => {
@@ -393,7 +391,6 @@ async function setup(ctx: Context): Promise<() => Promise<void>> {
             // data.parentID is the parent, not the root: a grandchild takes its parent's root.
             if (!id) break;
             if (ev.data?.title === keepaliveTitle()) break; // the keepalive service session is no activity
-            createdHere.add(id);
             const parent = ev.data?.parentID;
             if (typeof parent === "string") {
               parents.set(id, parent);

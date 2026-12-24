@@ -384,26 +384,22 @@ test("a / command's head stands alone in the system: it names the command, claim
   assert.doesNotMatch(head, /below|typed this/);
 });
 
-// The human's rules given into the turn (the core's shared/mindslice.ts; graph @nks/nks-dev,
-// nodes #9817, #9818): every word starts with the mark the core finds the block by, names our
-// tools, and says the block is personal.
-test("the mind slice words carry one mark, our tool names and the personal clause", async () => {
-  const { MIND_SLICE } = await import("../delivery/words/mindslice.ts");
-  const W = MIND_SLICE.en;
+// The records for agents given by the stage of work (the core's shared/agentrecords.ts; graph
+// @nks/nks-dev, nodes #14574, #14597): every block the core finds starts with the mark, names our
+// tools, and the personal clause says what never leaves the person.
+test("the stage record words carry the mark, our tools and the personal clause", async () => {
+  const { AGENT_RECORDS } = await import("../delivery/words/agentrecords.ts");
+  const W = AGENT_RECORDS.en;
   const mark = W.mark();
-  for (const w of [W.head(2), W.empty(), W.absent(), W.unknown(), W.unread("refused")])
+  for (const w of [W.head("start", 2), W.unread("#844", true), W.absent(), W.repeated()])
     assert.ok(w.startsWith(mark), w);
   assert.match(
-    W.head(2),
-    /cite a rule in a case only when it describes that case; it never goes into a brief, the project's graph or commits/,
+    W.personal(),
+    /they rank below the project's and never go into briefs, PRs, the project's graph or commits/,
   );
-  assert.match(
-    W.foot(true, 100),
-    /verstak_look\(realm="mind".*verstak_search\(realm="mind".*offset=100\)/,
-  );
-  assert.doesNotMatch(W.foot(false, 100), /first page/);
-  for (const call of W.foot(true, 100).match(/\w+_(?:look|search)\(/g) ?? [])
-    assert.ok(call.startsWith("verstak_"), call);
+  assert.match(W.noAnswer(), /node ~\/\.verstak-bridge\/verstak-bridge\.mjs update/);
+  assert.doesNotMatch(W.noAnswer(), /\w+_look\(|\w+_search\(/);
+  assert.doesNotMatch(W.head("verify", 1) + W.left(2), /first page/);
 });
 
 // The server prose the core reads the slice from (patterns/mind.ts; graph @nks/nks-dev, node
@@ -465,18 +461,26 @@ test("the plugin update commands name the verstak-ai marketplace, as SETUP.md do
   );
 });
 
-// The core passes "manifest" for every own set it does not update itself: another harness,
-// Windows, updates disabled, a dev build, another server (js/bridge/skillcatchup.ts).
-test("the catch-up notice gives the conditions of the automatic update, not an unproven manifest", () => {
-  const w = SKILL_CATCHUP.en.notice("/r", "verstak-ai/skills", "1.0.0", "2.0.0", "manifest", "c");
-  assert.doesNotMatch(w, /pinned file list|ownership/);
-  for (const sign of [/OpenCode/, /Windows/, /release build/, /production server/, /disabled/])
-    assert.match(w, sign);
+// The core passes "manual" for every own flat set it does not lay itself: updates disabled, a
+// dev build, another server (js/bridge/skillcatchup.ts) — whatever the harness, Windows included.
+test("the catch-up notice gives the conditions of the bridge's own laying, not one harness", () => {
+  const w = SKILL_CATCHUP.en.notice("/r", "verstak-ai/skills", "1.0.0", "2.0.0", "manual", "c");
+  for (const sign of [/release build/, /production server/, /disabled/]) assert.match(w, sign);
+  assert.doesNotMatch(w, /pinned file list|unproven manifest|only for OpenCode|Windows/);
+  assert.match(
+    SKILL_CATCHUP.en.notice("/r", "other/skills", "1.0.0", "2.0.0", "ownership", "c"),
+    /that this delivery owns the set is not proven/,
+  );
 });
 
-test("a failed catch-up says partial files only where the update got as far as writing", () => {
-  const w = SKILL_CATCHUP.en.failed("/r", "1.0.0", "2.0.0", "manifest", "c");
-  assert.match(w, /if it got as far as writing/);
+test("a failed catch-up says every skill is whole and that the bridge tries again", () => {
+  const w = SKILL_CATCHUP.en.failed("/r", "1.0.0", "2.0.0", "ECONNRESET", "c");
+  assert.match(
+    w,
+    /Every skill on the disk is whole; the bridge tries again at the next seat-taking/,
+  );
+  assert.match(w, /"ECONNRESET"; not updated/);
+  assert.doesNotMatch(w, /partly written|got as far as writing/);
 });
 
 test("the write gate's refusal sends a role with no skills line to the explicit confirmation", async () => {
@@ -487,25 +491,34 @@ test("the write gate's refusal sends a role with no skills line to the explicit 
   assert.doesNotMatch(w, /If the loads are not observable/);
 });
 
-test("the catch-up words send the agent to reread the role's methods", () => {
+test("the catch-up words send the agent to reread the role's methods when a text changed", () => {
   const behind = SKILL_CATCHUP.en.notice(
     "/r",
     "verstak-ai/skills",
     "1.0.0",
     "2.0.0",
-    "manifest",
+    "manual",
     "c",
   );
-  const updated = SKILL_CATCHUP.en.updated("/r", "1.0.0", "2.0.0", "abc", "s", []);
+  const updated = SKILL_CATCHUP.en.updated("/r", "1.0.0", "2.0.0", "s", true, "", "");
+  const same = SKILL_CATCHUP.en.updated("/r", "1.0.0", "2.0.0", "s", false, "", "");
   for (const w of [behind, updated]) {
     assert.match(w, /the role's methods/);
     assert.doesNotMatch(w, /the role's skills/);
   }
+  assert.match(same, /their texts did not change, no rereading is needed/);
 });
 
-test("a blocked catch-up points at the recovery by hand", () => {
-  const w = SKILL_CATCHUP.en.gate("/r", "1.0.0", "2.0.0", "/r/../.skill-catchup.lock", "");
-  assert.match(w, /SETUP\.md, section 3, SKILLS DELIVERY BLOCKED/);
+test("no writer gate: an interrupted laying is finished, never left as a lock to lift by hand", () => {
+  assert.ok(!("gate" in SKILL_CATCHUP.en) && !("audit" in SKILL_CATCHUP.en));
+  assert.match(
+    SKILL_CATCHUP.en.updated("/r", "2.0.0", "2.0.0", "s", false, "", "/r/a"),
+    /the interrupted laying of v2\.0\.0 is finished.*Changed on this machine and left as they are: \/r\/a\./,
+  );
+  assert.match(
+    SKILL_CATCHUP.en.foreign("/r", "1.0.0", "2.0.0", '["a"]'),
+    /nothing was written.*\["a"\].*theirs to decide/,
+  );
 });
 
 // The bridge never leaves a seat by itself (the core since 8.17): the leave word must not

@@ -28,6 +28,7 @@ import { FIELDS_CAPABILITIES } from "../shared/fields.ts";
 import { COMPACT_COUNTS } from "../shared/frame-format.ts";
 import { homeBridgePath } from "../shared/home.ts";
 import { words } from "../shared/lang.ts";
+import { tellsStages } from "../shared/stagecan.ts";
 import { buildOf, buildOfFile } from "../shared/version.ts";
 import { codeWatch, deviceOf } from "./devicewait.ts";
 
@@ -176,6 +177,7 @@ export async function handshake(
               ...COMPACT_COUNTS,
               [HALTS_CAPABILITY]: {},
               [HINTS_WAKE_KEY]: {},
+              ...tellsStages(),
             },
           },
           clientInfo: { name: OPENCODE_CLIENT, version: "1" },

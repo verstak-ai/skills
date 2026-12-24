@@ -19,10 +19,6 @@ export interface PiWords {
   stillRaising: () => string;
   versionUnreadable: () => string;
   homeNewer: (home: string, packaged: string) => string;
-  noVersion: () => string;
-  replacedSame: (version: string) => string;
-  updated: (was: string, version: string) => string;
-  replaceFailed: (was: string, version: string, message: string) => string;
 }
 
 export const PI: Readonly<Record<Lang, PiWords>> = {
@@ -49,12 +45,5 @@ export const PI: Readonly<Record<Lang, PiWords>> = {
       "Verstak: the delivery carries a bridge, but its version is unreadable — leaving the home copy alone.",
     homeNewer: (home, packaged) =>
       `Verstak: the home bridge is ${home}, the delivery's is ${packaged} — the home one is newer, leaving it alone.`,
-    noVersion: () => "version unreadable",
-    replacedSame: (version) =>
-      `Verstak: the home bridge was replaced with the one the delivery brought — same version (${version}), different bytes. The grant is untouched.`,
-    updated: (was, version) =>
-      `Verstak: the home bridge was updated ${was} → ${version}. The grant is untouched, it lies beside it in separate files.`,
-    replaceFailed: (was, version, message) =>
-      `Verstak: the home bridge is ${was}, the delivery's is ${version}, replacing it failed (${message}). Working with what there is.`,
   },
 };

@@ -2,33 +2,51 @@
 // case №4050): fold the raised tape into the registry, read the complete demands snapshot, settle
 // closed stops (our own and someone else's stop on demand of our seat — orchestra-foreign.ts),
 // extinguish empty compositions of our own launches, raise what the human's
-// launcher descriptions answer. A graph the tact or the snapshot did not read is held alone —
+// launcher descriptions answer — those the machine lacks are written first (orchestra-autoreg.ts).
+// The timer's tact with nothing to raise leaves the descriptions unread (orchestra-descriptions.ts).
+// A graph the tact or the snapshot did not read is held alone —
 // no call of it raised, no stop of it ordered — and the fully read graphs are led (#8202); an
 // error of no graph acts on nothing; without the machine's consent nothing is raised or
 // extinguished.
 import { ORCHESTRA, type OrchestraWords } from "../delivery/index.ts";
 import { words } from "../shared/lang.ts";
 import type { OpenOrder } from "./demand-rows.ts";
+import { registrationDue, registrationUnread } from "./orchestra-autoreg.ts";
 import { bindParents } from "./orchestra-bb-parents.ts";
 import { archiveEndedBb } from "./orchestra-bb-proc.ts";
-import { relaunchBb } from "./orchestra-bb-relaunch.ts";
 import { readDemands, type TactInvites } from "./orchestra-demands.ts";
+import { descriptions, wanted } from "./orchestra-descriptions.ts";
 import { dormantFromEnds, stepDormant } from "./orchestra-dsh-dormant.ts";
 import { foreignStops } from "./orchestra-foreign.ts";
 import { bindOwnSeats } from "./orchestra-headless-seat.ts";
-import { readLaunchers } from "./orchestra-launchers.ts";
+import { judgedRows, judging, rereadLater } from "./orchestra-judged.ts";
+import type { Launchers } from "./orchestra-launchers.ts";
+import type { DefaultScope } from "./orchestra-pass.ts";
 import { closeEnded, expireLaunches, foldTape, quench, settleStops } from "./orchestra-quench.ts";
-import { raiseRows } from "./orchestra-raise.ts";
+import { quietRows, raiseRows } from "./orchestra-raise.ts";
 import { reapOwn } from "./orchestra-reap.ts";
 import { markAbsent } from "./orchestra-reap-absent.ts";
 import { type Held, noHeld, type SeatHolder } from "./orchestra-reap-held.ts";
 import { flushRefusals } from "./orchestra-refusal-store.ts";
-import { accountOfLaunchers, caseRefuser, refuseCall, refuseTaken } from "./orchestra-refuse.ts";
+import {
+  accountOfLaunchers,
+  caseRefuser,
+  refuseCall,
+  refusedAlready,
+  refuseTaken,
+} from "./orchestra-refuse.ts";
+import { relaunchRuns } from "./orchestra-relaunch.ts";
 import { roleRefusal } from "./orchestra-role.ts";
-import { readRuns, syncClosed, writeRuns } from "./orchestra-runs.ts";
-import { withoutRealms } from "./orchestra-runs-delta.ts";
+import { readRuns, type Run, syncClosed, writeRuns } from "./orchestra-runs.ts";
+import { takeBackRows, withoutRealms } from "./orchestra-runs-delta.ts";
 import type { TactFailure } from "./orchestra-scope.ts";
-import { readTape, realmCanon, type TactAct, type TactRead } from "./orchestra-tact.ts";
+import {
+  type Reading,
+  readTape,
+  realmCanon,
+  type TactAct,
+  type TactRead,
+} from "./orchestra-tact.ts";
 import { takeCall } from "./orchestra-take.ts";
 import { cleanupEndedTrees } from "./orchestra-tree-clean.ts";
 
@@ -42,18 +60,24 @@ export function leadAct(
   admitted: boolean,
   held: Held = noHeld,
   seats?: () => SeatHolder[],
+  scope: Promise<DefaultScope> = Promise.resolve(null),
+  /** Nobody asked for this tact: mind is read only for what it has to do (#14681). */
+  timer = false,
 ): TactAct {
   // Without consent the tape is not folded, so its cursors hold: the signals of our own
   // launches wait for the consent's return instead of being lost (#7514, #8202).
   return async (reads, boundary, gone, invited, failed) => {
     if (!admitted) return { said: [w().leadNotAdmitted()], hold: true };
     const unled: TactFailure[] = [];
-    return { said: await lead(reads, boundary, unled, failed ?? [], gone, invited), held: unled };
+    const seen: Reading = {};
+    const said = await lead(reads, boundary, unled, seen, failed ?? [], gone, invited);
+    return { said, held: unled, ...seen };
   };
   async function lead(
     reads: TactRead[],
     boundary: string[],
     unled: TactFailure[],
+    seen: Reading,
     failed: string[],
     gone?: { gone: boolean },
     invited?: TactInvites,
@@ -125,46 +149,23 @@ export function leadAct(
       if (await archiveEndedBb(runs)) writeRuns(authDir, runs);
       await cleanupEndedTrees(authDir, runs);
       bindParents(authDir, demands.start, runs, seats?.() ?? [], led);
-      let launchers;
-      try {
-        launchers = await readLaunchers(mcpUrl, token);
-      } catch (e) {
-        said.push(w().leadNoLaunchers((e as Error).message));
-        return said;
-      }
-      for (const r of launchers.refused)
-        said.push(w().leadDescription(r.what, r.code, r.nodes?.join(", ")));
-      const canon = realmCanon(base, token);
-      const account = accountOfLaunchers(launchers);
-      const post = refuseCall(base, token);
-      const take = takeCall(base, token);
-      const role = (row: Record<string, unknown>): Promise<string | null> =>
-        roleRefusal(base, token, row, Object.values(runs));
-      // A frozen graph's live rows still hold their launchers' limit slots: in sight while
-      // raising (never written — out of this view's delta), out of sight again after it.
-      for (const [key, r] of frozen) runs[key] ??= r;
-      try {
-        // A bb launch that failed after its take goes again by its own row, before any new call.
-        const gates = { ls: launchers, role, canon, take, led };
-        said.push(...(await relaunchBb(authDir, runs, gates, unread, gone)));
-        said.push(
-          ...(await raiseRows(
-            authDir,
-            demands.start,
-            launchers,
-            runs,
-            canon,
-            role,
-            gone,
-            take,
-            caseRefuser(account, post, authDir, base),
-          )),
-        );
-      } finally {
-        for (const [key, r] of frozen) if (runs[key] === r) delete runs[key];
-      }
-      // A launch refused after its take names its code in the case too (#12929).
-      await refuseTaken(runs, account, post, led, authDir, base);
+      const area = await scope;
+      const cards = descriptions(authDir, mcpUrl, token, said, seen);
+      const need = !timer || wanted(authDir, demands.start, runs, area, led);
+      let launchers: Launchers | null = null;
+      if (need || (await registrationDue(authDir)))
+        try {
+          launchers = await cards();
+        } catch (e) {
+          said.push(w().leadNoLaunchers((e as Error).message));
+          rereadLater(authDir);
+          if (need) return said;
+          registrationUnread(authDir);
+        }
+      if (gone?.gone) return said;
+      if (launchers) await raise(demands.start, launchers, runs, area, led, frozen, said, gone);
+      else said.push(...quietRows(authDir, demands.start, runs, area));
+      seen.hanging = judgedRows(authDir, demands.start, runs).length;
       // The dormant rows take their turn after the new calls: a word in the case wakes the
       // continuation, a closed case or a passed window ends the sleep (#10995).
       said.push(
@@ -173,7 +174,7 @@ export function leadAct(
           base,
           token,
           runs,
-          launchers,
+          launchers ?? cards,
           gone,
           undefined,
           undefined,
@@ -187,5 +188,55 @@ export function leadAct(
     } finally {
       writeRuns(authDir, runs);
     }
+  }
+  /** What needs the descriptions: the launches to go again, the new calls, the refusals to name. */
+  async function raise(
+    start: Record<string, unknown>[],
+    ls: Launchers,
+    runs: Record<string, Run>,
+    area: DefaultScope,
+    led: string[],
+    frozen: [string, Run][],
+    said: string[],
+    gone?: { gone: boolean },
+  ): Promise<void> {
+    const canon = realmCanon(base, token);
+    const account = accountOfLaunchers(ls);
+    const post = refuseCall(base, token);
+    const take = takeCall(base, token);
+    const role = (row: Record<string, unknown>): Promise<string | null> =>
+      roleRefusal(base, token, row, Object.values(runs));
+    const refuse = caseRefuser(account, post, authDir, base);
+    const judged = judging(authDir, runs, (row, code) =>
+      refusedAlready(row, code, account, authDir, base),
+    );
+    // A frozen graph's live rows still hold their launchers' limit slots: in sight while
+    // raising (never written — out of this view's delta), out of sight again after it.
+    for (const [key, r] of frozen) runs[key] ??= r;
+    const unread = new Set(frozen.map(([, r]) => r.realm));
+    try {
+      // A launch that never started goes again by its own row, before any new call.
+      const gates = { ls, role, canon, take, led, scope: area };
+      said.push(...(await relaunchRuns(authDir, runs, gates, unread, gone)));
+      said.push(
+        ...(await raiseRows(
+          authDir,
+          start,
+          ls,
+          runs,
+          canon,
+          role,
+          area,
+          gone,
+          take,
+          refuse,
+          judged,
+        )),
+      );
+    } finally {
+      takeBackRows(runs, frozen);
+    }
+    // A launch refused after its take names its code in the case too (#12929).
+    await refuseTaken(runs, account, post, led, authDir, base);
   }
 }

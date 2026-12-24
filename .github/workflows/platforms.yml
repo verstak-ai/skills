@@ -1,0 +1,59 @@
+name: Platforms
+
+# The person's machine is macOS or Windows, and ci.yml runs on Linux only. Here run the suites
+# whose subject depends on the system: the first-installation script in the shells the system has,
+# the skill-set manifest (git's view of the tree), the release gate and the BB plugin's door against
+# the built bridge (graph @nks/nks-dev, node #14570). It is a named list, not the whole suite of the
+# repository: a new suite joins it when what it judges differs between systems.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# As in ci.yml: a new head of a PR cancels the run of the old one, pushes to main all run.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  portable:
+    name: Portable suites — ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      # What fails on one system says nothing of the other.
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # The suites judge the bytes of the release; Git on the Windows image would make them CRLF.
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - run: npm ci --no-fund --no-audit
+        working-directory: js
+      - name: Dev build of js/ in dist/dev
+        run: node js/build.mjs
+      # install-scripts judges the sh script by its text on Windows (the shells of a POSIX home
+      # are not there) and by running it on macOS; the bridge of the probes never leaves the tree.
+      - name: The first installation, the manifest, the release gate and the BB door
+        run: >-
+          node --test --test-timeout=300000
+          js/tests/bb-door-core.test.mjs
+          js/tests/bb-door-names.test.mjs
+          js/tests/build-check.test.mjs
+          js/tests/install-scripts.test.mjs
+          js/tests/skills-manifest.test.mjs
+        env:
+          VERSTAK_BRIDGE_NO_UPDATE: "1"
+          VERSTAK_BRIDGE_NO_BROWSER: "1"
+          VERSTAK_ORCHESTRA_DEFAULT: "0"

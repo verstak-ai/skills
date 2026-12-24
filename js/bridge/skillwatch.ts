@@ -4,6 +4,7 @@ import { join } from "node:path";
 
 import { BRIDGE_FILE, BRIDGE_SKILL, envName } from "../delivery/index.ts";
 import { envOf, scoped } from "../shared/scope.ts";
+import { skillLedgerPath } from "../shared/skillledger.ts";
 import { lockPlaces } from "../shared/skilllock.ts";
 import { safeSkills } from "../shared/snapshot.ts";
 import { normKarta, normName } from "./names.ts";
@@ -58,9 +59,10 @@ function diskVersion(): string {
   } catch {
     /* removed during update */
   }
-  // Locks cover flat installs; file mtimes cover in-place plugin edits too.
+  // The record and the locks cover flat installs; file mtimes cover in-place plugin edits too.
   return [
     root,
+    skillLedgerPath(),
     ...locks,
     ...names.flatMap((n) => [join(root, n), join(root, n, "SKILL.md")]),
     join(root, BRIDGE_SKILL, "scripts", BRIDGE_FILE),

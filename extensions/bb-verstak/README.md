@@ -1,6 +1,6 @@
 # bb-plugin-verstak
 
-A native [BB](https://getbb.app) plugin that keeps Verstak bridge standings alive and wakes BB threads automatically when Verstak frames arrive — without blocking agent turns or running background `watchdog-exit` shell processes inside turns.
+A native [BB](https://getbb.app) plugin that installs Verstak on the machine and keeps Verstak bridge standings alive, waking BB threads automatically when Verstak frames arrive — without blocking agent turns or running background `watchdog-exit` shell processes inside turns.
 
 ## Why
 
@@ -13,9 +13,28 @@ In BB, running `node ~/.verstak-bridge/verstak-bridge.mjs watchdog-exit ...` ins
 ## Surfaces
 
 - **CLI**: `bb verstak attach [standing-key]`, `bb verstak detach <key|--all>`, `bb verstak list`, `bb verstak places`
+- **The core's installation and sign-in**: `bb verstak setup [--plan]`, `bb verstak status`, `bb verstak login` (each with `--json`)
 - **Agent tool**: `verstak_bb_watch` (`attach`, `detach`, `list`, `places`)
 - **Bundled skill**: `skills/verstak-bb/SKILL.md`
-- **Config**: optional `bridgePath` via `bb plugin config verstak set bridgePath <path>` (defaults to `~/.verstak-bridge/verstak-bridge.mjs`)
+- **Config**: optional `bridgePath` via `bb plugin config verstak set bridgePath <path>` (defaults to `~/.verstak-bridge/verstak-bridge.mjs`); `orchestra` off — an installation by the plugin passes `--no-orchestra`
+
+## The door to the core
+
+`door/` knows nothing of BB: it finds the core and a Node 22+ (`look.ts`: `VERSTAK_NODE`, PATH, known places), downloads the bridge of the fresh tag into the plugin's own files directory (`install.ts`), runs its `install --json --door bb@<version>` and reads the events and the exit code, and hands over `login --json` (`login.ts`). It writes nothing outside that directory, never updates the core, compares no versions and reads no graph. `setup*.ts` is the BB side: commands, notifications and words (Verstak speaks English only).
+
+| `install` ended with | The plugin |
+|---|---|
+| 0 | removes the downloaded file, attaches and listens at once, shows the core's words, how to undo it and how to sign in |
+| 4 | the same, and names what is left; `bb verstak setup` finishes it by the installed core, without a download |
+| 3 | shows what is needed from the person; repeats only by `bb verstak setup` |
+| 1, `failed` with `needs` `network` or `retry`; GitHub not reached | repeats itself after 1, 5, 15, then every 60 minutes; if the core's file is home already — by that core, without a download |
+| 1 otherwise, 2, any other code | shows it; repeats only by `bb verstak setup` |
+| no Node, or an older one | downloads nothing, says what to install, looks again every minute |
+| lines of another `protocol` or an unknown event | judges by the exit code, says the core is newer and shows the lines as they came |
+
+The core's file at home is no proof of an installation: the door remembers its own one that was begun and did not come whole (`begun` in `door/memory.ts`), and one cut by a stop of BB goes on at the next start. A core that has stood here and is gone was removed by the person: only `bb verstak setup` brings it back. Outcomes nobody asked for come once as a BB notification (`push-notifications`): it names the action within BB's 180 characters (`setup-note.ts`), and `bb verstak status`, which only reads, shows the last outcome whole, as `setup` said it. BB clears `needs-configuration` only by a reload, so the plugin sets it only for a `bridgePath` of the person's own that is not there; a missing core shows in `bb verstak status`.
+
+Everything runs on the machine of the BB server. A core on another enrolled machine needs a `bb.host` entry, which the plugin does not have. The sources are pointed elsewhere for probes by `VERSTAK_BRIDGE_RELEASES_PAGE_URL` and `VERSTAK_BRIDGE_RAW_URL`. The names in `door/product.ts` are a copy of `js/delivery/product.ts`, held together by `js/tests/bb-door-names.test.mjs`.
 
 ## Which seat a keyless attach takes
 

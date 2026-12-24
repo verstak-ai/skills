@@ -14,6 +14,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
+import { pathToFileURL } from "node:url";
 
 import { BUILT_ONBOARD_HOOK, REPO } from "./built.mjs";
 
@@ -41,7 +42,10 @@ function fixture(t) {
   t.after(() => rmSync(root, { recursive: true, force: true }));
   mkdirSync(join(root, "js/delivery"), { recursive: true });
   copyFileSync(join(REPO, "js/build.mjs"), join(root, "js/build.mjs"));
+  copyFileSync(join(REPO, "js/skills-manifest.mjs"), join(root, "js/skills-manifest.mjs"));
   copyFileSync(join(REPO, "js/delivery/version.ts"), join(root, "js/delivery/version.ts"));
+  // The manifest's name is read from the product source, as text.
+  copyFileSync(join(REPO, "js/delivery/product.ts"), join(root, "js/delivery/product.ts"));
   symlinkSync(join(REPO, "js/node_modules"), join(root, "js/node_modules"), "dir");
   const source = readFileSync(join(root, "js/delivery/version.ts"), "utf8");
   const version = /^export const VERSION = "([^"]+)";/m.exec(source)[1];
@@ -128,6 +132,73 @@ test("check-js rejects a dev-built onboarding hook", (t) => {
   const result = check(root);
   assert.equal(result.status, 1, result.stdout + result.stderr);
   assert.ok(result.stderr.includes(`${HOOK}: carries the dev mark`), result.stderr);
+});
+
+/** The skill-set manifest (graph @nks/nks-dev, node #14570): its committed path and the release that first ships it. */
+const MANIFEST = "skills-manifest.json";
+const MANIFEST_FIRST = "4.19.0";
+
+/** A fixture that is a git repository holding skills/, as the manifest's check needs. */
+function gitFixture(t, v) {
+  // The fixture with every output standing (the onboarding hook among them) at version v.
+  const root = withoutHook(t, v);
+  mkdirSync(join(root, "hooks"), { recursive: true });
+  copyFileSync(join(REPO, HOOK), join(root, HOOK));
+  const git = (...args) =>
+    spawnSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  git("init", "-q");
+  mkdirSync(join(root, "skills/verstak"), { recursive: true });
+  writeFileSync(join(root, "skills/verstak/SKILL.md"), "---\nname: verstak\n---\n\ndoor\n");
+  git("add", "-A");
+  git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "fixture");
+  return root;
+}
+
+async function manifestOf(root) {
+  // A file URL: on Windows the ESM loader takes an absolute path only as file://.
+  const { filesOnDisk, manifestText } = await import(
+    pathToFileURL(join(root, "js/skills-manifest.mjs")).href
+  );
+  const version = /^export const VERSION = "([^"]+)";/m.exec(
+    readFileSync(join(root, "js/delivery/version.ts"), "utf8"),
+  )[1];
+  return manifestText(version, filesOnDisk(root));
+}
+
+test("check-js lets the manifest be absent before the release that first ships it", (t) => {
+  const result = check(fixture(t));
+  assert.equal(result.status, 0, result.stderr);
+  assert.ok(
+    result.stdout.includes(`${MANIFEST}: first ships with ${MANIFEST_FIRST}`),
+    result.stdout,
+  );
+});
+
+test("check-js requires the manifest from the release that first ships it", (t) => {
+  const result = check(withoutHook(t, MANIFEST_FIRST));
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.ok(result.stderr.includes(`${MANIFEST}: missing`), result.stderr);
+});
+
+test("check-js accepts a manifest equal to skills/ and rejects one that differs", async (t) => {
+  const root = gitFixture(t, MANIFEST_FIRST);
+  writeFileSync(join(root, MANIFEST), await manifestOf(root));
+  const good = check(root);
+  assert.equal(good.status, 0, good.stdout + good.stderr);
+  // A skill text changed after the manifest was written: the manifest no longer equals skills/.
+  writeFileSync(join(root, "skills/verstak/SKILL.md"), "---\nname: verstak\n---\n\nchanged\n");
+  const stale = check(root);
+  assert.equal(stale.status, 1, stale.stdout + stale.stderr);
+  assert.match(stale.stderr, /skills-manifest\.json: differs from skills\//);
+  // A manifest of another version names the version, not the files.
+  writeFileSync(join(root, "skills/verstak/SKILL.md"), "---\nname: verstak\n---\n\ndoor\n");
+  writeFileSync(
+    join(root, MANIFEST),
+    (await manifestOf(root)).replace(/"version": "[^"]+"/, '"version": "0.0.1"'),
+  );
+  const other = check(root);
+  assert.equal(other.status, 1, other.stdout + other.stderr);
+  assert.match(other.stderr, /skills-manifest\.json: version 0\.0\.1, the bridge 4\.19\.0/);
 });
 
 test("bundle-sync checks the release build before committing it", () => {

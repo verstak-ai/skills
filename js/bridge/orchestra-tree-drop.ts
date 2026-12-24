@@ -1,5 +1,5 @@
-// A tree nothing was launched in goes, and with it its row (#10598): Orca never showed it, no agent was
-// started, so the call is raised again by a later tact instead of holding a limit slot forever.
+// A tree nothing was launched in goes once its call is refused (#10598, #14522): no agent was
+// started in it, and the refused row holds no limit slot.
 import { existsSync } from "node:fs";
 
 import { type Run, writeRuns } from "./orchestra-runs.ts";
@@ -39,20 +39,5 @@ export async function removeUnlaunched(
   } catch {
     return "tree_drop_unverified";
   }
-  return null;
-}
-
-/** null — tree and row gone, the call is free; else the row stays in ambiguity with this why. */
-export async function dropUnlaunched(
-  authDir: string,
-  runs: Record<string, Run>,
-  key: string,
-  execute: Git = git,
-  platform: NodeJS.Platform = process.platform,
-): Promise<string | null> {
-  const kept = await removeUnlaunched(authDir, runs, key, execute, platform);
-  if (kept) return kept;
-  delete runs[key];
-  writeRuns(authDir, runs);
   return null;
 }

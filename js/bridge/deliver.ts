@@ -76,6 +76,8 @@ import { withCallOrigin } from "./seatorigin.ts";
 import { localServiceSlice } from "./serviceslice.ts";
 import { refreshSkills } from "./skillrefresh.ts";
 import { rememberBasis } from "./spawned-for.ts";
+import { haltForStage, localStage, withWaiting } from "./stagegate.ts";
+import { noteCall } from "./stageword.ts";
 import { isStandCall } from "./stand.ts";
 import { resumeByOrigin, seedReturnHandshake, standForHarness } from "./standdelivery.ts";
 import { ensureStanding, isUnattributed, noteStanding, replyText } from "./standing.ts";
@@ -133,6 +135,7 @@ const LOCAL = [
   localHints,
   localContextRestored,
   localServiceSlice,
+  localStage,
 ];
 async function deliverOne(
   msg: JsonRpcMessage,
@@ -144,6 +147,7 @@ async function deliverOne(
   } else if (msg?.method === "initialize") {
     syncHotConfig(emit, false);
   }
+  noteCall(msg);
   if (refuseLaunch(msg)) return;
   const local = LOCAL.reduce((got, f) => got ?? f(msg), localSeatless(msg) ?? contextCall(msg));
   if (local) {
@@ -296,6 +300,8 @@ async function deliverOne(
       }
       if (await refuseContext(msg)) return;
       if (await refuseRealityWrite(msg)) return;
+      const halted = await haltForStage(msg); // the stage's rules go before its first call (#14600)
+      if (halted) return void emit(halted);
       await sayHoldEnd(msg); // the vest before the token dies with the seat (#12779)
       expectOwnRevoke(msg); // close 4001 may outrun the reply: the bridge must know it revoked
       if (
@@ -362,7 +368,7 @@ async function deliverOne(
         // Hint fields only for the bridge; a session whose wake shows no block keeps them in the text.
         const shown = forHarness(withNotice(takeHints(reply, wakeTakesHints())));
         noteCaseRead(msg.params?.name, msg.params?.arguments, shown); // as the harness gets it (#11594)
-        emit(shown);
+        emit(await withWaiting(msg, shown));
       }
       endTaking?.();
       return;

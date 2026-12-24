@@ -8,6 +8,7 @@
 // `codex exec resume <id> <word>`; resume has no -s, -C or --add-dir — the sandbox rides
 // `-c sandbox_mode=`, the shared git-dir `-c sandbox_workspace_write.writable_roots=`.
 import { PLUGIN_NAME, RUN_MARK_KEY } from "../delivery/index.ts";
+import { modelFlag } from "./orchestra-defaults.ts";
 import { ownBridge } from "./orchestra-headless-bridge.ts";
 import type { HeadlessKind, TurnRead } from "./orchestra-headless-types.ts";
 
@@ -52,8 +53,7 @@ export const CODEX: HeadlessKind = {
         "exec",
         "resume",
         "--json",
-        "-m",
-        model,
+        ...modelFlag(model, "-m"),
         "-c",
         `sandbox_mode=${toml(sandbox)}`,
         ...(gitDir ? ["-c", `sandbox_workspace_write.writable_roots=[${toml(gitDir)}]`] : []),
@@ -64,8 +64,7 @@ export const CODEX: HeadlessKind = {
     return [
       "exec",
       "--json",
-      "-m",
-      model,
+      ...modelFlag(model, "-m"),
       "-s",
       sandbox,
       ...(gitDir ? ["--add-dir", gitDir] : []),

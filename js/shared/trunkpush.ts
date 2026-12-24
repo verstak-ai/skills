@@ -7,9 +7,10 @@ const TAG_REFSPEC = /^\+?refs\/tags\/[^:]+(?::refs\/tags\/[^:]+)?$/;
 /** A ref line of git's push report: its flag (` `, `*`, `+`; `-` prints no `from -> to`), summary, `from -> to`. */
 const REF_LINE = /^ ([ *+-]) \S+(?: \S+)*? +\S+ -> (\S+)/gm;
 
-/** A shell argument run split into words: whole quotes are one word. */
-export const words = (args: string): string[] =>
-  args.match(/(?:\\.|'[^']*'|"(?:[^"\\]|\\.)*"|[^ '"\\])+/g) ?? [];
+/** A word of the shell: whole quotes, with the blanks in them, are one word. */
+export const WORD = /(?:\\.|'[^']*'|"(?:[^"\\]|\\.)*"|[^\s'"\\])+/g;
+/** A shell argument run split into words. */
+export const words = (args: string): string[] => args.match(WORD) ?? [];
 
 /** git in the directory: its trimmed output, "" on any failure. */
 export function git(cwd: string, ...a: string[]): string {

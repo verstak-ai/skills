@@ -1,7 +1,8 @@
-// Steward-only write gate for reality validation kriyas (`attrs.slice === "reality"`;
-// graph @nks/nks-dev, nodes #12886, #12889). Foreign roles can read `slice:reality` nodes and
+// Steward-only write gate for the ways of verification of a holon (graph @nks/nks-dev, nodes
+// #12886, #12889; the mark — #14574): a kriya `attrs.slice === "agents"` with `attrs.stage ===
+// "verify"`, and the former `attrs.slice === "reality"`. Foreign roles can read such nodes and
 // pose `vimarsha` questions on them, but cannot create, update, delete, rewire arrows, restore,
-// or revert `slice:reality` nodes belonging to another steward's holon (fail-closed across direct & batch).
+// or revert them when they belong to another steward's holon (fail-closed across direct & batch).
 import {
   COVER,
   REALITY_DELTA_HEADER_RE,
@@ -27,21 +28,28 @@ const S = scoped(() => ({
   stewardsOfRole: new Map<string, Set<string>>(),
 }));
 
+/** A number or a text stands for a node; anything else names none (an object is not "#[object Object]""). */
 const normId = (v: unknown): string =>
-  String(v ?? "")
-    .trim()
-    .replace(/^#/, "");
+  (typeof v === "string" || typeof v === "number" ? String(v) : "").trim().replace(/^#/, "");
 const isNodeId = (id: string): boolean =>
   /^\d+$/.test(id) || /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
 const lookRef = (id: string): string => (/^\d+$/.test(id) ? `#${id}` : id);
 const realmKey = (realm: string): string => canonRealm(realm) || realm.trim();
 const nodeKey = (realm: string, id: string): string => `${realmKey(realm)}#${id}`;
 
-const isRealityAttrs = (attrs: unknown): boolean =>
-  !!attrs &&
-  typeof attrs === "object" &&
-  !Array.isArray(attrs) &&
-  (attrs as Record<string, unknown>).slice === "reality";
+/** The attrs of a way of verification: the current pair, or the former slice. */
+const isRealityAttrs = (attrs: unknown): boolean => {
+  if (!attrs || typeof attrs !== "object" || Array.isArray(attrs)) return false;
+  const a = attrs as Record<string, unknown>;
+  return a.slice === "reality" || (a.slice === "agents" && a.stage === "verify");
+};
+/** What a refusal names when it is about no node: the filter of the ways of verification. */
+const WAY = "slice:agents;stage:verify";
+/** Whether a text names the mark of a way of verification: a history delta, as JSON or as printed. */
+const namesRealityMark = (text: string): boolean =>
+  /"slice"\s*:\s*"reality"|\bslice:\s*reality\b/.test(text) ||
+  (/(?:"slice"\s*:\s*"agents"|\bslice:\s*agents\b)/.test(text) &&
+    /(?:"stage"\s*:\s*"verify"|\bstage:\s*verify\b)/.test(text));
 
 export function observeRealityReply(msg: JsonRpcMessage, reply: JsonRpcMessage): void {
   if (msg.method !== "tools/call" || msg.params?.name !== tool("look")) return;
@@ -128,7 +136,7 @@ async function checkTargetHolon(
   const W = words(REALITY_GUARD);
   if (!targetId) return null;
   if (arrowType === "actor") {
-    return targetId !== heldKarta ? W.notSteward(heldKarta, "slice:reality", targetId) : null;
+    return targetId !== heldKarta ? W.notSteward(heldKarta, WAY, targetId) : null;
   }
   if (arrowType === "context" || arrowType === "contains") {
     return !holons.has(targetId) ? W.notSteward(heldKarta, `#${targetId}`) : null;
@@ -153,11 +161,11 @@ async function checkCreateOp(
 ): Promise<string | null> {
   if (!isRealityAttrs(p.attrs)) return null;
   const W = words(REALITY_GUARD);
-  if (!holons.size) return W.notSteward(heldKarta, "slice:reality");
+  if (!holons.size) return W.notSteward(heldKarta, WAY);
   const inline = Array.isArray(p.arrows) ? (p.arrows as Record<string, unknown>[]) : [];
   const arrows = [...inline, ...extraArrows];
   if (p.actor && normId(p.actor) !== heldKarta) {
-    return W.notSteward(heldKarta, "slice:reality", normId(p.actor));
+    return W.notSteward(heldKarta, WAY, normId(p.actor));
   }
   for (const a of arrows) {
     const t = normId(a?.target);
@@ -170,22 +178,47 @@ async function checkCreateOp(
   return null;
 }
 
+/** The attrs of an update or a batch operation, when it carries any. */
+const attrsPatch = (attrs: unknown): Record<string, unknown> | null =>
+  !!attrs && typeof attrs === "object" && !Array.isArray(attrs)
+    ? (attrs as Record<string, unknown>)
+    : null;
+/** A patch that can make or unmake a way of verification touches one of its two keys. */
+const touchesWay = (patch: Record<string, unknown> | null): boolean =>
+  !!patch && ["slice", "stage"].some((k) => Object.hasOwn(patch, k));
+/** The attrs a patch leaves on the node: its own, a null taking its key away. */
+const mergedAttrs = (
+  have: { slice?: string; stage?: string },
+  patch: Record<string, unknown>,
+): Record<string, unknown> => {
+  const out: Record<string, unknown> = { ...have };
+  for (const [k, v] of Object.entries(patch)) {
+    if (v === null) delete out[k];
+    else out[k] = v;
+  }
+  return out;
+};
+
+/**
+ * A change of a node that stands: refused unless the seat's role owns it, when the node is a way
+ * of verification — or the patch makes it one, key by key: the node's `slice: agents` under a patch's
+ * `stage: verify` is a way after the update as surely as a whole attrs would be.
+ */
 async function checkExistingOp(
   realm: string,
   heldKarta: string | null,
   id: string,
-  promoting: boolean,
+  patch: Record<string, unknown> | null,
 ): Promise<string | null> {
   const W = words(REALITY_GUARD);
+  const refuse = (): string =>
+    heldKarta ? W.notSteward(heldKarta, `#${id}`) : W.noSeat(realm || "?");
   const { info, failed } = await inspectNode(realm, id, true);
-  if (failed) return heldKarta ? W.notSteward(heldKarta, `#${id}`) : W.noSeat(realm || "?");
-  if (!info)
-    return promoting
-      ? heldKarta
-        ? W.notSteward(heldKarta, `#${id}`)
-        : W.noSeat(realm || "?")
-      : null;
-  if (!info.isReality && !promoting) return null;
+  if (failed) return refuse();
+  // Not read: a patch touching the keys of a way fails closed; the rest is not the gate's.
+  if (!info) return touchesWay(patch) ? refuse() : null;
+  const way = patch ? isRealityAttrs(mergedAttrs(info.attrs, patch)) : false;
+  if (!info.isReality && !way) return null;
   if (!heldKarta) return W.noSeat(realm || "?");
   const holons = await stewardedHolons(realm, heldKarta);
   if (await ownsRealityNode(realm, heldKarta, info, holons)) return null;
@@ -259,7 +292,7 @@ async function checkRevertEvent(
     .split(/\r?\n/)
     .filter((l) => !REALITY_DELTA_HEADER_RE.test(l))
     .join("\n");
-  const mentionsReality = /"slice"\s*:\s*"reality"|\bslice:\s*reality\b/.test(cleanLines);
+  const mentionsReality = namesRealityMark(cleanLines);
   const ids = new Set<string>();
   for (const m of cleanLines.matchAll(/#(\d+)\b/g)) {
     if (m[1] && m[1] !== ev) ids.add(m[1]);
@@ -336,9 +369,9 @@ export async function refuseRealityWrite(msg: JsonRpcMessage): Promise<boolean> 
   }
   if (name === tool("update") || name === tool("delete_node")) {
     const id = normId(args.node_id);
-    const promoting = name === tool("update") && isRealityAttrs(args.attrs);
-    if (!id) return promoting ? deny(W.noSeat(realm || "?")) : false;
-    const err = await checkExistingOp(realm, heldKarta, id, promoting);
+    const patch = name === tool("update") ? attrsPatch(args.attrs) : null;
+    if (!id) return touchesWay(patch) ? deny(W.noSeat(realm || "?")) : false;
+    const err = await checkExistingOp(realm, heldKarta, id, patch);
     if (!err) S.nodes.delete(nodeKey(realm, id));
     return err ? deny(err) : false;
   }
@@ -358,7 +391,7 @@ export async function refuseRealityWrite(msg: JsonRpcMessage): Promise<boolean> 
       histAction === "revert"
         ? await checkRevertEvent(realm, heldKarta, args.event_id)
         : histAction === "restore_node"
-          ? await checkExistingOp(realm, heldKarta, normId(args.node_id), false)
+          ? await checkExistingOp(realm, heldKarta, normId(args.node_id), null)
           : await checkArrowOp(realm, heldKarta, "arrow_restore", args, new Set());
     if (!err) S.nodes.clear();
     return err ? deny(err) : false;
@@ -417,10 +450,10 @@ export async function refuseRealityWrite(msg: JsonRpcMessage): Promise<boolean> 
         if (err) return deny(err);
       } else if (act === "update_node" || act === "delete_node") {
         const id = normId(p.node_id);
-        const promoting = act === "update_node" && isRealityAttrs(p.attrs);
+        const patch = attrsPatch(p.attrs);
         const err = id
-          ? await checkExistingOp(realm, heldKarta, id, promoting)
-          : promoting
+          ? await checkExistingOp(realm, heldKarta, id, patch)
+          : touchesWay(patch)
             ? W.noSeat(realm || "?")
             : null;
         if (err) return deny(err);

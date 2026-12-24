@@ -3,16 +3,20 @@
 // spawned-for environment variable and no raising consent. It and its exit are recorded by its
 // pair (pid, birth) — by its run while the birth is not read (orchestra-own-proof.ts). Nothing
 // here throws: a file not opened or a spawn refused is no start, and no descriptor stays open.
-import { type ChildProcess, spawn } from "node:child_process";
+import type { ChildProcess } from "node:child_process";
 import { closeSync, openSync } from "node:fs";
 
 import { envName, SPAWNED_FOR_ENV } from "../delivery/index.ts";
+import { bear, type Withheld } from "./orchestra-birth.ts";
 import { children, exits, type OwnChild, ownKey } from "./orchestra-own-proof.ts";
+import type { LaunchPass } from "./orchestra-pass.ts";
 import { readBirth } from "./orchestra-proc-tree.ts";
 import type { Run } from "./orchestra-runs.ts";
 
-/** The started process: its pid and birth (null — not read); null — it did not start. */
+/** The started process: its pid and birth (null — not read); null — it did not start; withheld —
+ * the pass did not let it be born. */
 export async function spawnOwn(
+  pass: LaunchPass,
   run: Run,
   got: {
     bin: string;
@@ -21,7 +25,7 @@ export async function spawnOwn(
     stderr: string;
     env?: Record<string, string>;
   },
-): Promise<{ pid: number; born: string | null } | null> {
+): Promise<{ pid: number; born: string | null } | Withheld | null> {
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     ...got.env,
@@ -29,15 +33,14 @@ export async function spawnOwn(
   };
   delete env[envName("ORCHESTRA")]; // the raised agent's bridge gets no raising consent
   const fds: number[] = [];
-  let child: ChildProcess;
+  let child: ChildProcess | Withheld;
   try {
     fds.push(openSync(got.events, "a", 0o600));
     fds.push(openSync(got.stderr, "a", 0o600));
-    child = spawn(got.bin, got.argv, {
+    child = bear(pass, got.bin, got.argv, {
       cwd: run.worktree,
       env,
       detached: true,
-      windowsHide: true,
       stdio: ["ignore", fds[0], fds[1]],
     });
   } catch {
@@ -45,6 +48,7 @@ export async function spawnOwn(
   } finally {
     for (const fd of fds) closeSync(fd);
   }
+  if ("withheld" in child) return child;
   const started = await new Promise<number | null>((resolve) => {
     child.once("spawn", () => resolve(child.pid ?? null));
     child.once("error", () => resolve(null));

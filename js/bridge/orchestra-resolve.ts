@@ -14,6 +14,12 @@ const missing = (v: unknown): boolean => v === null || v === undefined;
 /** A harness the description's own adapter raises (#10096): opencode under orca, dsh under bridge. */
 const fits = (l: Launcher, h: string): boolean => harnessRefusal(l.adapter, h) === null;
 
+/** The call names a launcher of this machine, a refused description's too. */
+export const namedHere = (source: Row, ls: Launchers): boolean => {
+  const launcher = text(source.launcher);
+  return !!launcher && (ls.own.has(launcher) || ls.refused.some((r) => r.what === launcher));
+};
+
 export function resolveInvite(
   source: Row,
   ls: Launchers,
@@ -97,6 +103,7 @@ export function resolveInvite(
       };
     } else {
       candidates.sort((a, b) => {
+        if (!a.auto !== !b.auto) return a.auto ? 1 : -1;
         if (a.seq !== undefined || b.seq !== undefined) return (b.seq ?? -1) - (a.seq ?? -1);
         return (Date.parse(b.recordedAt ?? "") || 0) - (Date.parse(a.recordedAt ?? "") || 0);
       });

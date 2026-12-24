@@ -164,6 +164,14 @@ export const accountOfLaunchers = (ls: Launchers): Account => ({
   handle: ls.account,
 });
 
+/** The code a taken call was refused with and its case was not told; null — nothing to tell. A
+ * taken call whose repeat was refused is told even past the boundary: the take is ours. */
+export function untold(r: Run, led: readonly string[]): string | null {
+  const why = r.end?.why ?? r.why;
+  if (r.state !== "refused" || r.case_refused || !why || !refusable(why)) return null;
+  return led.includes(r.realm) || r.relaunch ? why : null;
+}
+
 /** A launch that took the call and refused after it (the harness did not rise, #7523): its
  * code is named once — the row remembers it. */
 export async function refuseTaken(
@@ -175,11 +183,8 @@ export async function refuseTaken(
   server: string,
 ): Promise<void> {
   for (const r of Object.values(runs)) {
-    const why = r.end?.why ?? r.why;
-    if (r.state !== "refused" || r.case_refused || !why) continue;
-    // A taken call whose repeat was refused is told even past the boundary: the take is ours.
-    if (!led.includes(r.realm) && !r.relaunch) continue;
-    if (!refusable(why)) continue;
+    const why = untold(r, led);
+    if (!why) continue;
     const got = await refuseRow({ ...r }, why, account, post, authDir, server);
     if (got) r.case_refused = refusalCode(why);
   }

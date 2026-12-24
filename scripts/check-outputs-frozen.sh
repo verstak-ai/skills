@@ -28,6 +28,7 @@ outputs=(
   hooks/rituals.mjs
   skills/verstak/references/dsh-plugin/index.js
   skills/verstak/references/agy-plugin/hook.mjs
+  skills-manifest.json
 )
 release_branch() { [[ "$1" == release-please--* ]]; }
 release_commit() {

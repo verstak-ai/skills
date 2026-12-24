@@ -1,29 +1,14 @@
-// The human's rules into the session's turn (graph @nks/nks-dev, kriya #9817, outcome #9816):
-// the delivery reads the slice agents,ways of the account's own graph "mind" — not the model.
-// Only the account's fully addressed graph is read; another owner's mind is never a substitute.
-// Name and one line per rule, the body by number (#9819); every word carries the mark
-// "personal": a rule is cited only in a case it describes, never in briefs, the project's graph
-// or commits — the owner's word on #9818; the words themselves live in MIND_SLICE.
-import { LANGS, MIND_ROW, MIND_SLICE, STANDARDS_SLICE, tool } from "../delivery/index.ts";
-import { words } from "./lang.ts";
+// The human's own graph "mind" and the words that carry its rules (graph @nks/nks-dev, kriya #9817,
+// outcome #9816): only the account's fully addressed graph is read; another owner's mind is never a
+// substitute. The records themselves are read by agentstore.ts and laid by agentfeed.ts (#14597).
+import { AGENT_RECORDS, LANGS, tool } from "../delivery/index.ts";
 import { scoped } from "./scope.ts";
-import { withBodies } from "./slicebodies.ts";
 
 /** One tool call on the account's behalf: the answer's text and whether it was a refusal. */
 export type MindCall = (
   name: string,
   args: Record<string, unknown>,
 ) => Promise<{ isError?: boolean; text: string; structured?: unknown }>;
-
-const LIMIT = 100;
-/** Any node row of the server's page, a rule or not: the page is full by these, not by parsed rules. */
-const NODE_ROW = /^\s+(?!↳)\S.* \(#\d+, /;
-const SLICE_ARGS = {
-  q: "",
-  attrs_filter: "slice:agents,ways",
-  limit: LIMIT,
-  include_description: true,
-};
 
 type Listing = { text: string; structured?: unknown; at?: number };
 type Cache = {
@@ -60,6 +45,14 @@ export function resolveMindListedRealm(r: string): string {
   if (!t || t.startsWith("@")) return t;
   return C.realms.get(t) ?? t;
 }
+export interface OwnMindOptions {
+  cacheKey?: object;
+  /** The account's handle known without the settings group (a satellite's seat address). */
+  handle?: string;
+  /** The graph list without the settings group; null — unread. */
+  list?: () => Promise<Listing | null>;
+}
+
 const cacheFor = (key: object): Cache => {
   let cache = C.entries.get(key);
   if (!cache) {
@@ -80,12 +73,12 @@ export function mindHandle(text: string): string | null {
   return /\bhandle @([A-Za-z0-9_.-]+)/.exec(text)?.[1] ?? null;
 }
 
-async function ownMind(
+/** The account's own mind address; it has none — null; not established — throws. */
+export async function findOwnMind(
   call: MindCall,
-  key: object,
-  options: MindSliceOptions,
+  options: OwnMindOptions = {},
 ): Promise<string | null> {
-  const cache = cacheFor(key);
+  const cache = cacheFor(options.cacheKey ?? call);
   if (!cache.handle && options.handle) cache.handle = options.handle;
   if (!cache.handle) {
     const who = await call(tool("me"), { action: "whoami" });
@@ -128,98 +121,20 @@ async function ownMind(
 /** The account's own mind graph address, or null when it has none or the check fails (#13150). */
 export async function ownMindAddress(call: MindCall): Promise<string | null> {
   try {
-    return await ownMind(call, call, {});
+    return await findOwnMind(call);
   } catch {
     return null;
   }
 }
 
-const brief = (s: string): string => {
-  const t = s.replace(/\s+/g, " ").trim();
-  return t.length > 120 ? `${t.slice(0, 119)}\u2026` : t || "-";
-};
-
-/** A released rule (the volitive mode of the row's head) is no rule, in any wording of its mark. */
-const RELEASED = /\b[A-Z][a-z]\/[A-Z][a-z]\/Vs\b/;
-
-/** Whether a search answer carries at least one active personal rule/way row (#13152). */
-export function hasActiveMindRows(text: string): boolean {
-  return text.split("\n").some((l) => {
-    const [, name, , head] = MIND_ROW.exec(l) ?? [];
-    return Boolean(name && !RELEASED.test(head ?? ""));
-  });
-}
-
-/**
- * The description's fragment of a row's tail: the ` · …` segments before it are arrows and marks.
- * A row without them begins its tail with the dash itself — all after it is the description.
- */
-const fragment = (tail: string): string => {
-  const t = tail.trimStart();
-  if (t.startsWith("— ")) return t.slice(2);
-  const at = t.indexOf(" — ");
-  return at < 0 ? "" : t.slice(at + 3);
-};
-
-/** Recovery must retry a failed read; ordinary starts retain the soft diagnostic (#9817). */
-export interface MindSliceOptions {
-  strict?: boolean;
-  cacheKey?: object;
-  /** The account's handle known without the settings group (a satellite's seat address). */
-  handle?: string;
-  /** The graph list without the settings group; null — unread. */
-  list?: () => Promise<Listing | null>;
-  /** Told when the slice was not read and its refusal is rendered instead. */
-  onUnread?: () => void;
-  /** A narrow oracle session without raw graph tools: the foot points at the oracle (#13150). */
-  narrow?: boolean;
-  /** Told how many rules the block lists, when it lists any. */
-  onRules?: (n: number) => void;
-}
-
-/** The slice as a block of lines; strict recovery propagates failures instead of rendering them. */
-export async function mindSlice(call: MindCall, options: MindSliceOptions = {}): Promise<string> {
-  const W = words(MIND_SLICE);
-  const unread = (text: string): string => {
-    if (options.strict) throw new Error(brief(text));
-    options.onUnread?.();
-    return W.unread(brief(text));
-  };
-  try {
-    const realm = await ownMind(call, options.cacheKey ?? call, options);
-    if (!realm) return W.absent();
-    const got = await call(tool("search"), { ...SLICE_ARGS, realm });
-    if (got.isError) return unread(got.text);
-    // A rule's line: its name, number and the description's fragment — the badges stay in the graph.
-    // The arrow count and marks of the row's tail are not the fragment; a released rule is skipped.
-    const listed = got.text.split("\n").filter((l) => NODE_ROW.test(l)).length;
-    const rows = got.text.split("\n").flatMap((l) => {
-      const [, name, seq, head, tail] = MIND_ROW.exec(l) ?? [];
-      if (!name || RELEASED.test(head)) return [];
-      const line = tail ? fragment(tail) : "";
-      return [`  ${name} (#${seq})${line ? ` — ${line}` : ""}`];
-    });
-    const foot = (cut: boolean) => W.foot(cut, LIMIT, options.narrow);
-    if (!rows.length) return listed >= LIMIT ? `${W.empty()}\n${foot(true)}` : W.empty();
-    options.onRules?.(rows.length);
-    // Bodies in the narrow profile too: the delivery reads by its own full-capability calls.
-    const whole = (await withBodies(call, realm, rows)).rows;
-    return [W.head(rows.length), ...whole, foot(listed >= LIMIT)].join("\n");
-  } catch (e) {
-    if (options.strict) throw e;
-    return unread((e as Error).message);
-  }
-}
-
-/** The slice block(s) a stand answer carries — from the first slice mark to the end; none — null. */
+/** The rules block a stand answer closes with — from its first mark to the end; none — null. */
 export function sliceIn(text: string): string | null {
   let best = -1;
   for (const lang of LANGS) {
-    for (const mark of [STANDARDS_SLICE[lang].mark(), MIND_SLICE[lang].mark()]) {
-      if (text.startsWith(mark)) return text;
-      const at = text.indexOf(`\n${mark}`);
-      if (at >= 0 && (best < 0 || at < best)) best = at;
-    }
+    const mark = AGENT_RECORDS[lang].mark();
+    if (text.startsWith(mark)) return text;
+    const at = text.indexOf(`\n${mark}`);
+    if (at >= 0 && (best < 0 || at < best)) best = at;
   }
   return best >= 0 ? text.slice(best + 1) : null;
 }

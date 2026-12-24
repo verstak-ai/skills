@@ -5,8 +5,11 @@ import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
 
 import { binOf, runnable } from "./orchestra-bin.ts";
+import { bears, NOT_HERE } from "./orchestra-birth.ts";
+import { modelFlag } from "./orchestra-defaults.ts";
 import { type CheckoutOf, remoteKey, run as runCmd } from "./orchestra-orca.ts";
 import { sshRepository } from "./orchestra-remote.ts";
+import { type Told, told } from "./orchestra-told.ts";
 import { sameTreePath } from "./orchestra-tree-path.ts";
 
 export type BbHarness = "opencode" | "agy" | "pi" | "claude" | "codex";
@@ -114,54 +117,33 @@ export function bbBin(named?: string): string | null {
 
 export const BB_RUN_TIMEOUT_MS = 20_000;
 
-export function bbRun(
+/** The CLI's environment: this process's own without the thread it runs for. */
+export function bbEnv(extra: Record<string, string> = {}): NodeJS.ProcessEnv {
+  const env = Object.fromEntries(
+    Object.entries(process.env).filter(([k, v]) => v !== undefined && !STRIP_ENV.has(k)),
+  ) as NodeJS.ProcessEnv;
+  // The session's own BB address, never its thread identity: a tell must read as an
+  // external bridge wake, not as the thread talking to itself.
+  for (const [k, v] of Object.entries(extra)) if (!STRIP_ENV.has(k) && v !== undefined) env[k] = v;
+  return env;
+}
+
+/** The CLI asked or told; a thread is born in orchestra-birth.ts alone. */
+export async function bbRun(
   bin: string,
   args: string[],
-  stdinText?: string,
+  input?: string,
   timeoutMs = BB_RUN_TIMEOUT_MS,
   extraEnv: Record<string, string> = {},
   signal?: AbortSignal,
-): Promise<{ code: number | string; out: string; err: string }> {
-  return new Promise((resolve) => {
-    const env = Object.fromEntries(
-      Object.entries(process.env).filter(([k, v]) => v !== undefined && !STRIP_ENV.has(k)),
-    ) as NodeJS.ProcessEnv;
-    // The session's own BB address, never its thread identity: a tell must read as an
-    // external bridge wake, not as the thread talking to itself.
-    for (const [k, v] of Object.entries(extraEnv))
-      if (!STRIP_ENV.has(k) && v !== undefined) env[k] = v;
-    const child = spawn(bin, args, {
-      env,
-      windowsHide: true,
-      stdio: [stdinText !== undefined ? "pipe" : "ignore", "pipe", "pipe"],
-    });
-    const abort = (): void => void child.kill("SIGKILL");
-    if (signal?.aborted) abort();
-    else signal?.addEventListener("abort", abort, { once: true });
-    let out = "";
-    let err = "";
-    let timedOut = false;
-    const timer = setTimeout(() => {
-      timedOut = true;
-      child.kill("SIGKILL");
-    }, timeoutMs);
-    timer.unref();
-    child.stdout?.on("data", (c) => (out += String(c)));
-    child.stderr?.on("data", (c) => (err += String(c)));
-    child.once("error", (e: NodeJS.ErrnoException) => {
-      clearTimeout(timer);
-      resolve({ code: e.code ?? 1, out, err: err || e.message });
-    });
-    child.once("close", (code) => {
-      clearTimeout(timer);
-      signal?.removeEventListener("abort", abort);
-      resolve({ code: timedOut ? "timeout" : (code ?? 1), out, err });
-    });
-    if (stdinText !== undefined && child.stdin) {
-      child.stdin.on("error", () => {});
-      child.stdin.end(stdinText);
-    }
+): Promise<Told> {
+  if (bears(args)) return NOT_HERE;
+  const child = spawn(bin, args, {
+    env: bbEnv(extraEnv),
+    windowsHide: true,
+    stdio: [input !== undefined ? "pipe" : "ignore", "pipe", "pipe"],
   });
+  return told(child, timeoutMs, { input, signal });
 }
 
 export async function bbReady(
@@ -272,8 +254,7 @@ export const bbSpawnArgv = (
   worktree,
   "--provider",
   spec.provider,
-  "--model",
-  model,
+  ...modelFlag(model),
   "--permission-mode",
   spec.permission_mode,
   ...(spec.reasoning_level ? ["--reasoning-level", spec.reasoning_level] : []),

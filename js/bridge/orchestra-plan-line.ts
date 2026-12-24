@@ -25,6 +25,7 @@ export function planLine(
         w.planBrief(),
         undefined,
         "<shared git-dir of the tree>",
+        offer.dsh,
       ),
       `(cwd ${worktree}, env spawned_for)`,
     ].join(" ");

@@ -4,17 +4,25 @@
 // `orca` is found on the daemon's PATH.
 import { execFile } from "node:child_process";
 
-import { answerCode, safeCode } from "./orchestra-orca-answer.ts";
+import { bearBy, bears, NOT_HERE } from "./orchestra-birth.ts";
+import { modelFlag } from "./orchestra-defaults.ts";
+import { answerCode, answerObject, safeCode } from "./orchestra-orca-answer.ts";
+import type { LaunchPass } from "./orchestra-pass.ts";
 import { sshRepository } from "./orchestra-remote.ts";
 
 const FLAGS = ["agent", "worktree", "model", "prompt", "surface", "json"];
 
+/** Orca's client by either of its names. */
+export const ORCA_BINS = ["orca", "orca-ide"] as const;
+
+/** A client asked or told to tidy; an agent is born in orchestra-birth.ts alone. */
 export function run(
   args: string[],
   timeoutMs: number,
   command: "orca" | "orca-ide" | "ssh" | "git" = "orca",
   cwd?: string,
 ): Promise<{ code: number | string; out: string; err: string }> {
+  if (bears(args)) return Promise.resolve(NOT_HERE);
   return new Promise((resolve) => {
     execFile(
       command,
@@ -176,8 +184,7 @@ export function launchArgv(
     agent,
     "--worktree",
     `path:${worktree}`,
-    "--model",
-    model,
+    ...modelFlag(model),
     "--surface",
     "terminal",
     "--prompt",
@@ -192,7 +199,7 @@ export function launchArgv(
  * kept unobserved. Anything else — no handle. */
 export function launchHandle(out: string): string | undefined {
   try {
-    const r = (JSON.parse(out) as { result?: Record<string, unknown> }).result ?? {};
+    const r = (answerObject(out)?.result as Record<string, unknown> | undefined) ?? {};
     for (const o of [r.outcome, (r.launch as { outcome?: unknown } | undefined)?.outcome]) {
       const x = o as { kind?: unknown; handle?: unknown } | undefined;
       if (x?.kind === "terminal" && typeof x.handle === "string" && x.handle) return x.handle;
@@ -209,7 +216,8 @@ export function launchHandle(out: string): string | undefined {
  * included (№4050 [74]; #9966). */
 function runtimeOf(out: string): string | undefined {
   try {
-    const id = (JSON.parse(out) as { _meta?: { runtimeId?: unknown } })._meta?.runtimeId;
+    const meta = answerObject(out)?._meta as { runtimeId?: unknown } | undefined;
+    const id = meta?.runtimeId;
     return typeof id === "string" && id ? id : undefined;
   } catch {
     return undefined;
@@ -270,15 +278,19 @@ function launchWords(out: string): LaunchWords & { submitted: boolean } {
 }
 
 /** ok — the harness was started and the prompt submitted; ambiguous — do not launch again. */
-export async function orcaLaunch(argv: string[]): Promise<
+export async function orcaLaunch(
+  argv: string[],
+  pass: LaunchPass,
+): Promise<
   {
-    outcome: "ok" | "ambiguous" | "failed";
+    outcome: "ok" | "ambiguous" | "failed" | "withheld";
     why?: string;
     handle?: string;
     runtime?: string;
   } & LaunchWords
 > {
-  const r = await run(argv, 120_000);
+  const r = await bearBy(pass, ORCA_BINS, argv, 120_000);
+  if (r.withheld) return { outcome: "withheld", why: r.withheld };
   if (r.code === 0) {
     const w = launchWords(r.out);
     return {
@@ -306,6 +318,8 @@ export async function orcaLaunch(argv: string[]): Promise<
   return {
     outcome: "failed",
     why: code ? `launch_refused_${code}` : `launch_exit_${r.code}${detail ? ` (${detail})` : ""}`,
+    handle: launchHandle(r.out),
+    runtime: runtimeOf(r.out),
   };
 }
 

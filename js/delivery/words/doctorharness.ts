@@ -25,7 +25,9 @@ export interface HarnessWords {
   skillsBelowRelease: (release: string) => string;
   skillsBehind: (root: string, v: string, why: string, how: string) => string;
   skillsRetired: (names: string, dangling: string) => string;
-  skillsRetiredChanged: (names: string) => string;
+  skillsEdited: (names: string) => string;
+  skillsUnfinished: (command: string) => string;
+  skillsRecordBad: (path: string) => string;
   ocUnreadable: (file: string) => string;
   ocDisabled: (name: string, file: string) => string;
   ocBridge: (name: string, file: string, path: string) => string;
@@ -71,8 +73,13 @@ export const HARNESS: Readonly<Record<Lang, HarnessWords>> = {
     skillsBehind: (root, v, why, how) =>
       `skills: ${root} — v${v}, ${why} → update the set: ${how}; then a new session`,
     skillsRetired: (names, dangling) =>
-      `skills: retired from the set: ${names || "none"}; dangling links: ${dangling || "none"}; review manually — automatic cleanup runs only during catch-up`,
-    skillsRetiredChanged: (names) => `skills: retired, locally changed — left in place: ${names}`,
+      `skills: retired from the set: ${names || "none"}; dangling links: ${dangling || "none"}; the next catch-up or update takes them away`,
+    skillsEdited: (names) =>
+      `skills: changed on this machine — the bridge neither updates nor removes them: ${names}. To return to the release's text, remove the skill's directory and run update`,
+    skillsUnfinished: (command) =>
+      `skills: the last laying broke off — the next taking of a seat finishes it, or ${command}`,
+    skillsRecordBad: (path) =>
+      `skills: the record ${path} is unreadable — the bridge leaves the skills alone; remove the file, and the set has to be installed anew`,
     ocUnreadable: (file) => `OpenCode: ${file} is unreadable`,
     ocDisabled: (name, file) =>
       `OpenCode: the mcp entry "${name}" in ${file} leads to Verstak but is disabled — not in play`,

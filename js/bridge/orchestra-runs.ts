@@ -9,8 +9,7 @@ import {
   mkdirSync,
   openSync,
   readFileSync,
-  renameSync,
-  unlinkSync,
+  rmSync,
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
@@ -20,6 +19,7 @@ import { processEnd } from "./orchestra-process-end.ts";
 import { markEnds } from "./orchestra-run-end.ts";
 import type { Run, RunState } from "./orchestra-run-types.ts";
 import { mergeRuns, rememberRuns, runIdentity } from "./orchestra-runs-delta.ts";
+import { commitStaged, locked, stagedPath } from "./orchestra-runs-lock.ts";
 
 export type { Run, RunState } from "./orchestra-run-types.ts";
 export { runIdentity } from "./orchestra-runs-delta.ts";
@@ -81,9 +81,10 @@ function readFile(authDir: string): {
 function writeFile(
   authDir: string,
   f: { runs: Record<string, Run>; clones: Record<string, CloneRow> },
+  owned: () => boolean,
 ): void {
   mkdirSync(seamRunDir(authDir), { recursive: true, mode: 0o700 });
-  const tmp = `${file(authDir)}.${randomUUID()}.tmp`;
+  const tmp = stagedPath(file(authDir), randomUUID());
   const fd = openSync(tmp, "wx", 0o600);
   try {
     writeFileSync(fd, JSON.stringify(f) + "\n");
@@ -92,9 +93,9 @@ function writeFile(
     closeSync(fd);
   }
   try {
-    renameSync(tmp, file(authDir));
+    commitStaged(tmp, file(authDir), owned);
   } catch (e) {
-    unlinkSync(tmp);
+    rmSync(tmp, { force: true });
     throw e;
   }
   if (process.platform !== "win32") {
@@ -124,23 +125,27 @@ export function syncClosed(runs: Record<string, Run>, latest: Record<string, Run
 /** Patch only this still-current Run, synchronously against the latest registry, before ack.
  * `by` — the daemon's own confirmed close (orchestra-process-end.ts). */
 export function recordRunClosed(authDir: string, key: string, expected: Run, by?: string): boolean {
-  const f = readFile(authDir);
-  const r = f.runs[key];
-  if (!r || !LIVE.includes(r.state) || runIdentity(r) !== runIdentity(expected)) return false;
-  r.closed = "client_exited";
-  const at = new Date().toISOString();
-  if (r.exec) r.exec.exit = at;
-  if (r.tree) r.tree.exit = at;
-  r.process_end ??= processEnd(r, at, by);
-  writeFile(authDir, f);
-  return true;
+  return locked(file(authDir), (owned) => {
+    const f = readFile(authDir);
+    const r = f.runs[key];
+    if (!r || !LIVE.includes(r.state) || runIdentity(r) !== runIdentity(expected)) return false;
+    r.closed = "client_exited";
+    const at = new Date().toISOString();
+    if (r.exec) r.exec.exit = at;
+    if (r.tree) r.tree.exit = at;
+    r.process_end ??= processEnd(r, at, by);
+    writeFile(authDir, f, owned);
+    return true;
+  });
 }
 
 export function writeRuns(authDir: string, runs: Record<string, Run>): void {
   markEnds(runs);
-  const f = readFile(authDir);
-  syncClosed(runs, f.runs);
-  writeFile(authDir, { runs: mergeRuns(authDir, runs, f.runs), clones: f.clones });
+  locked(file(authDir), (owned) => {
+    const f = readFile(authDir);
+    syncClosed(runs, f.runs);
+    writeFile(authDir, { runs: mergeRuns(authDir, runs, f.runs), clones: f.clones }, owned);
+  });
   rememberRuns(authDir, runs, true);
 }
 
@@ -148,8 +153,10 @@ export const readClones = (authDir: string): Record<string, CloneRow> => readFil
 
 /** One clone row set, or dropped with null; the runs on disk stay as they lie. */
 export function writeClone(authDir: string, repository: string, row: CloneRow | null): void {
-  const f = readFile(authDir);
-  if (row) f.clones[repository] = row;
-  else delete f.clones[repository];
-  writeFile(authDir, f);
+  locked(file(authDir), (owned) => {
+    const f = readFile(authDir);
+    if (row) f.clones[repository] = row;
+    else delete f.clones[repository];
+    writeFile(authDir, f, owned);
+  });
 }

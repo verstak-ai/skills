@@ -13,17 +13,19 @@ import { HEADLESS, headlessReady } from "./orchestra-headless.ts";
 import { bridgeEnv, servedServer } from "./orchestra-headless-bridge.ts";
 import type { HeadlessSpec } from "./orchestra-headless-types.ts";
 import { launchOwn } from "./orchestra-own-launch.ts";
+import type { LaunchPass } from "./orchestra-pass.ts";
 import type { Run } from "./orchestra-runs.ts";
 
-export function launchHeadless(
+function launchHeadless(
   authDir: string,
+  pass: LaunchPass,
   runs: Record<string, Run>,
   key: string,
   spec: HeadlessSpec,
   brief: string,
 ): Promise<string> {
   const kind = HEADLESS[spec.harness];
-  return launchOwn(authDir, runs, key, spec.harness, (run, slept) => {
+  return launchOwn(authDir, pass, runs, key, spec.harness, (run, slept) => {
     const ready = headlessReady(spec);
     if ("code" in ready) return ready;
     if (!kind.model(run.model)) return { code: `${spec.harness}_model_invalid` };
@@ -68,11 +70,12 @@ export function launchHeadless(
 /** The bridge's own launch of the offer's harness: dsh's, or a headless one's. */
 export const launchBridged = (
   authDir: string,
+  pass: LaunchPass,
   runs: Record<string, Run>,
   key: string,
   spec: DshSpec | HeadlessSpec,
   brief: string,
 ): Promise<string> =>
   "harness" in spec
-    ? launchHeadless(authDir, runs, key, spec, brief)
-    : launchDsh(authDir, runs, key, spec, brief);
+    ? launchHeadless(authDir, pass, runs, key, spec, brief)
+    : launchDsh(authDir, pass, runs, key, spec, brief);

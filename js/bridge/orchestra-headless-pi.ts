@@ -9,6 +9,7 @@ import { homedir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 
 import { PI_EXTENSION_FILE, SKILL_SET } from "../delivery/index.ts";
+import { DEFAULT_MODEL, modelFlag } from "./orchestra-defaults.ts";
 import type { HeadlessKind, TurnRead } from "./orchestra-headless-types.ts";
 
 const file = (p: string): boolean => existsSync(p) && statSync(p).isFile();
@@ -43,6 +44,7 @@ export const PI: HeadlessKind = {
     return typeof v === "string" && isAbsolute(v.trim()) ? { extension: v.trim() } : null;
   },
   model: (m) => {
+    if (m === DEFAULT_MODEL) return true;
     const at = m.indexOf("/");
     return at > 0 && at < m.length - 1 && !/\s/.test(m);
   },
@@ -61,8 +63,7 @@ export const PI: HeadlessKind = {
     "-p",
     "--mode",
     "json",
-    "--model",
-    model,
+    ...modelFlag(model),
     ...(resume ? ["--session", String(session)] : ["--session-id", String(session)]),
     "--name",
     mark,

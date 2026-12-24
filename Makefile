@@ -67,6 +67,8 @@ typecheck:
 # never asks for releases. VERSTAK_BRIDGE_NO_BROWSER, and `open`/`xdg-open` stubs first
 # on PATH that record the call and fail the run: no bridge of the suite opens a sign-in
 # page on the machine; reap-test-bridges then fails on any bridge left running.
+# VERSTAK_ORCHESTRA_DEFAULT=0: this machine's bb or Orca must not switch a probe's daemon on
+# (the orchestrator is on by default since 4.19.0; js/bridge/orchestra-default.ts).
 # OPENCODE_CLIENT and BB_THREAD_ID are dropped: the harness run the suite is launched
 # from is not the probes' own, and a bridge reads them as its seat's run.
 test: build-js
@@ -74,7 +76,7 @@ test: build-js
 	  printf '#!/bin/sh\necho "$$0 $$*" >> "%s/opened"\nexit 1\n' "$$stub" > "$$stub/$$b"; chmod +x "$$stub/$$b"; \
 	done; \
 	unset OPENCODE_CLIENT BB_THREAD_ID; \
-	PATH="$$stub:$$PATH" VERSTAK_BRIDGE_NO_UPDATE=1 VERSTAK_BRIDGE_NO_BROWSER=1 node --test --test-timeout=300000 js/tests/*.test.mjs; \
+	PATH="$$stub:$$PATH" VERSTAK_BRIDGE_NO_UPDATE=1 VERSTAK_BRIDGE_NO_BROWSER=1 VERSTAK_ORCHESTRA_DEFAULT=0 node --test --test-timeout=300000 js/tests/*.test.mjs; \
 	s=$$?; node scripts/reap-test-bridges.mjs || s=1; \
 	if [ -s "$$stub/opened" ]; then echo "make test: a browser was opened:" >&2; cat "$$stub/opened" >&2; s=1; fi; \
 	rm -rf "$$stub"; exit $$s
@@ -91,7 +93,8 @@ build-release:
 	@bash scripts/build-skills.sh
 
 # The committed outputs are the release build: no dev mark, the bridge marked release,
-# and every embedded VERSION equals the release-please stamp in js/delivery/version.ts.
+# and every embedded VERSION equals the release-please stamp in js/delivery/version.ts;
+# skills-manifest.json is skills/ as the release commits it (js/skills-manifest.mjs).
 check-js:
 	@node js/build.mjs --check
 

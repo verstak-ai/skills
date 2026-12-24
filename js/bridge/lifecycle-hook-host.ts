@@ -35,6 +35,7 @@ import { oracleEnginePath } from "./oracle-engine-load.ts";
 import { otherRealm } from "./realms.ts";
 import type { BridgeSession } from "./session.ts";
 import { handleSessionHook, isClaudeHumanPrompt } from "./session-hook-host.ts";
+import { stageHook } from "./stagehook.ts";
 import { state } from "./transport.ts";
 import { recordTurnEnd } from "./turn-person.ts";
 
@@ -257,6 +258,22 @@ export function handleDaemonHook(
     ...(mergedMessages.length ? { messages: mergedMessages } : {}),
     evaluated: true,
   };
+}
+
+/** The hook's answer with the rules of the stage its call opens; a refusal of ours stands first. */
+export async function answerDaemonHook(
+  engines: Map<string, BridgeSession>,
+  attached: (id: string) => boolean,
+  authDir: string,
+  req: SeamHookRequest,
+): Promise<SeamHookResponse> {
+  const base = handleDaemonHook(engines, attached, authDir, req);
+  if (base.decision === "deny" || base.stop) return base;
+  const stage = await stageHook(engines, attached, req as SeamLifecycleHookRequest).catch(
+    (): Partial<SeamHookResponse> => ({}),
+  );
+  const messages = [...(base.messages ?? []), ...(stage.messages ?? [])];
+  return { ...base, ...stage, ...(messages.length ? { messages } : {}) };
 }
 
 function sessionStartAgentsWarnings(

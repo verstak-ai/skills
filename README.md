@@ -44,6 +44,13 @@ The door selects methods for reading, writing, designing and weaving through the
 
 ## Install
 
+One line, without `npx`: on macOS or Linux
+`curl -fsSL https://github.com/verstak-ai/skills/releases/latest/download/install.sh | sh`, on Windows
+`irm https://github.com/verstak-ai/skills/releases/latest/download/install.ps1 | iex`. It lays the bridge
+(`~/.verstak-bridge`), the `verstak` command in your PATH, the skills and the subagent roles; then
+`verstak login` signs you in and `verstak doctor` says what stands. The harness plugins (Claude Code,
+Codex, pi) and BB have their own channels below.
+
 From release 3.37.0, installed verstak stays quiet in every repository you haven't chosen: no invitation, the
 skill isn't loaded, no file written, nothing of that repository in your personal memory. A
 folder is chosen by its binding `.verstak.yaml` (written by onboarding through the bridge's `prepare`) or by asking for verstak

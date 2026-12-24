@@ -37,3 +37,13 @@ export const isCodexClient = (name: string): boolean => /codex/i.test(name);
 /** Clients whose usage snapshots the bridge accepts into attrs.usage. */
 export const usageClient = (name: string): boolean =>
   HOSTED_CLIENTS.has(name) || isAntigravityClient(name);
+
+/**
+ * The session a Codex tool call belongs to — the number its hooks carry as `session_id` (observed on
+ * codex-cli 0.179.0); another client or an older Codex names none.
+ */
+export function codexSession(params: unknown): string | null {
+  const meta = (params as { _meta?: Record<string, unknown> } | null)?._meta;
+  const turn = meta?.["x-codex-turn-metadata"] as { session_id?: unknown } | null | undefined;
+  return typeof turn?.session_id === "string" ? turn.session_id : null;
+}

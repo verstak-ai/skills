@@ -1,9 +1,12 @@
 // Current named residues stay visible even when automatic raising is OFF (#7517, #8202).
 import { ORCHESTRA } from "../delivery/index.ts";
 import { words } from "../shared/lang.ts";
+import { stepCommand } from "./orchestra-default.ts";
+import { defaultStatus } from "./orchestra-default-words.ts";
 import type { OrchestraAnswer } from "./orchestra-door.ts";
 import { dshFailure } from "./orchestra-dsh-proc.ts";
 import { readOrchestraFlag } from "./orchestra-flag.ts";
+import { REREAD_MS } from "./orchestra-judged.ts";
 import { readClones, readRuns } from "./orchestra-runs.ts";
 import { tactStateOf } from "./orchestra-tact.ts";
 
@@ -19,7 +22,10 @@ export function orchestraStatus(authDir: string, discovered: string[]): Orchestr
   if (tact.unsent) lines.push(w.noticeUnsent(tact.unsent.target, tact.unsent.why));
   for (const [repo, c] of Object.entries(readClones(authDir)))
     lines.push(w.cloneOut(repo, c.state, c.why ?? "", c.at));
-  if (tact.lead) lines.push(w.lead(tact.lead));
+  const led = [...(tact.cards ?? []), ...(tact.lead ? [tact.lead] : [])];
+  if (led.length) lines.push(w.lead(led.join("; ")));
+  if (tact.read && (tact.cards?.length || tact.hanging))
+    lines.push(w.leadRead(tact.read, Math.ceil(REREAD_MS / 60_000), stepCommand(authDir)));
   for (const r of Object.values(readRuns(authDir))) {
     if (r.state === "dormant") {
       lines.push(w.leadRow(r.realm, r.room, r.invite, w.dormant(String(r.dormant?.cursor ?? ""))));
@@ -60,6 +66,9 @@ export function orchestraStatus(authDir: string, discovered: string[]): Orchestr
   const found = [...new Set(discovered)].filter((r) => !named.includes(r));
   return {
     ok: true,
-    said: w.status(!!flag?.on, named.join(", "), found.join(", "), lines.join("; ")),
+    said: [
+      w.status(!!flag?.on, named.join(", "), found.join(", "), lines.join("; ")),
+      ...defaultStatus(authDir),
+    ].join("\n"),
   };
 }

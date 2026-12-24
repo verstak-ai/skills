@@ -273,14 +273,12 @@ export async function setupTools(
             // child raises its own satellite. Never the shared catalog — the root session's
             // own profile (narrow-catalog.ts); a child with its own slot goes to its own bridge.
             if (name !== STAND_TOOL && (root === caller || !slots.get(caller))) {
-              const refusal = await rootProfileRefusal(
-                name,
-                root,
-                rootDir,
-                authDir(),
-                slots.get(root)?.listedProfile,
-                state.listed,
-              );
+              const own = slots.get(root);
+              const refusal = await rootProfileRefusal(name, root, rootDir, authDir(), {
+                profile: () => own?.listedProfile,
+                listed: state.listed,
+                refresh: () => relists.reprofiled(own),
+              });
               if (refusal) throw new Error(refusal);
             }
             // The launcher's revoke of its lead's seat ends the child, then goes to the platform

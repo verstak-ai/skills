@@ -6,6 +6,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { readArgs, setConfig } from "../bridge/config.ts";
+import { asWriter } from "../bridge/homewriter.ts";
 import {
   COVER,
   COVER_MIGRATE,
@@ -241,7 +242,7 @@ export async function runPrepare(argv: string[]): Promise<void> {
   );
   const out: Outcome = { done: [], kept: [], left: [] };
   if (a.roles && !f["--graph"] && !a.ensure && !existsSync(join(geom.dir, COVER.bindingFile))) {
-    projectHomeRoles(rootOrDir, out);
+    await asWriter(() => projectHomeRoles(rootOrDir, out));
     return say(json, 0, {
       repo: rootOrDir,
       dir: geom.dir,
@@ -254,7 +255,7 @@ export async function runPrepare(argv: string[]): Promise<void> {
   cleanLegacyClaudeHooks(rootOrDir, ritualsOf(bindingDataToMap(finalData)).on, out);
   cleanOpencodeRituals(rootOrDir, out);
   if (a.roles || !process.env[envName("BRIDGE_NO_UPDATE")]) {
-    projectHomeRoles(rootOrDir, out);
+    await asWriter(() => projectHomeRoles(rootOrDir, out));
   }
   const mig = consumeCoverMigrationNotice(geom.dir) ?? consumeCoverMigrationNotice(rootOrDir);
   const stillWarn = repoContractWarning(rootOrDir);

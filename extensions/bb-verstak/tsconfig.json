@@ -12,19 +12,11 @@
     ],
     "noEmit": true,
     "allowImportingTsExtensions": true,
-    "skipLibCheck": true
+    "skipLibCheck": true,
+    "resolveJsonModule": true
   },
   "include": [
-    "server.ts",
-    "server.test.ts",
-    "bridge.ts",
-    "watcher.ts",
-    "watcher.test.ts",
-    "attach.ts",
-    "attach.test.ts",
-    "pump.ts",
-    "pump.test.ts",
-    "store.ts",
-    "store.test.ts"
+    "*.ts",
+    "door/*.ts"
   ]
 }

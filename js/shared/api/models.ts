@@ -176,6 +176,7 @@ function slotOf(v: unknown): CompanionModelSlot | undefined {
   };
 }
 
+/** An empty map stays a map: absent slots mean a former server, whose root model stands in (#14604). */
 function slotMapOf(
   raw: unknown,
 ): Partial<Record<CompanionSlotName, CompanionModelSlot>> | undefined {
@@ -186,7 +187,7 @@ function slotMapOf(
     const s = slotOf(map[key]);
     if (s) parsed[key] = s;
   }
-  return Object.keys(parsed).length > 0 ? parsed : undefined;
+  return parsed;
 }
 
 export function companionProfileOf(v: unknown): CompanionProfile | null {

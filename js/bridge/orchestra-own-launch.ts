@@ -12,9 +12,10 @@ import { dshExit, dshTerminate, runEvents } from "./orchestra-dsh-proc.ts";
 import { exitOf } from "./orchestra-own-proof.ts";
 import { freshLife, restoreSlept, sleptOf } from "./orchestra-own-slept.ts";
 import { spawnOwn } from "./orchestra-own-spawn.ts";
+import type { LaunchPass } from "./orchestra-pass.ts";
 import { type Run, writeRuns } from "./orchestra-runs.ts";
 import { rememberRuns } from "./orchestra-runs-delta.ts";
-import { dropUnlaunched } from "./orchestra-tree-drop.ts";
+import { unlaunched } from "./orchestra-unlaunched.ts";
 
 const SESSION_MS = Number(process.env[envName("DSH_SESSION_MS")]) || 60_000;
 
@@ -39,6 +40,7 @@ export type OwnPrepare = (run: Run, session: string | undefined) => OwnPrepared 
 
 export async function launchOwn(
   authDir: string,
+  pass: LaunchPass,
   runs: Record<string, Run>,
   key: string,
   tag: string,
@@ -62,14 +64,12 @@ export async function launchOwn(
     writeRuns(authDir, runs);
     return why;
   };
-  // Nothing started: the tree and the row go, a later tact raises the call again (#10598).
   const unstarted = async (why: string): Promise<string> => {
     if (slept) return fail(why);
-    const kept = await dropUnlaunched(authDir, runs, key);
-    return kept ? fail(`${why}, ${kept}`, "ambiguity") : `${why}, retry`;
+    return unlaunched(authDir, runs, key, why);
   };
   // Every failure before the process starts goes the same way back: the sleep stands whole, or
-  // the unstarted row and tree go (review of #12904, finding 5).
+  // the unstarted row waits for another tact.
   let got: OwnPrepared | { code: string };
   try {
     got = prepare(run, session);
@@ -85,8 +85,10 @@ export async function launchOwn(
     writeRuns(authDir, runs);
     freshLife(run);
   }
-  const spawned = await spawnOwn(run, got);
+  const spawned = await spawnOwn(pass, run, got);
   if (!spawned) return unstarted(`${tag}_spawn_failed`);
+  if ("withheld" in spawned)
+    return unlaunched(authDir, runs, key, spawned.withheld, undefined, false);
   // The process is named by pid and birth time (#12752): a later end is recognised by both.
   const { pid: started, born } = spawned;
   run.dsh = {

@@ -16,7 +16,7 @@ const commandFor = (event) => {
   const entries = doc.hooks[event];
   const entry =
     event === "PreToolUse"
-      ? entries.find((item) => item.matcher === "Skill|Read|Bash|Grep|Glob")
+      ? entries.find((item) => item.matcher === "Skill|Read|Grep|Glob")
       : entries[0];
   assert.ok(entry, `missing ${event} wrapper`);
   return entry.hooks[0].command;

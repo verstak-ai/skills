@@ -1,12 +1,13 @@
 // The gates of a call the bridge raises itself before its tree (#10777, #12904): the binary (and
 // dsh's patch, pi's extension) on this machine, the model's form, the checkout — the
-// description's checkouts or homes only, since Orca is never asked for such a call — and its
-// cover.
+// description's checkouts or homes, else a folder agents stood in (orchestra-stood.ts), since Orca
+// is never asked for such a call — and its cover.
 import { dshReady, type DshSpec, modelPatch } from "./orchestra-dsh.ts";
 import { headlessGate } from "./orchestra-headless.ts";
 import type { HeadlessSpec } from "./orchestra-headless-types.ts";
 import type { Launcher } from "./orchestra-launchers.ts";
 import { checkoutFor, coverRefusal, homeOf } from "./orchestra-raise-gates.ts";
+import { stoodCheckouts } from "./orchestra-stood.ts";
 
 type Row = Record<string, unknown>;
 
@@ -30,7 +31,8 @@ export async function dshCheckout(
     karta = Number(row.karta);
   const repository = String(row.repository ?? "").trim();
   const home = homeOf(own, realm, karta);
-  const worktree = checkoutFor(own, repository, () => ({ code: "no_checkout" }), home);
+  const stood = await stoodCheckouts(own, realm, repository, canon);
+  const worktree = checkoutFor(own, repository, stood, home);
   if (typeof worktree !== "string") return worktree;
   const uncovered = await coverRefusal(worktree, realm, karta, canon, !!home);
   return uncovered ? { code: uncovered } : { worktree, repository };

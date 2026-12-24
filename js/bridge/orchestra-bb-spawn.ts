@@ -3,7 +3,9 @@
 // itself — it may go in between, or stand at bb's own depth bound — is answered by a root launch at
 // once, no failure of the launch. bb checks the parent before it makes a thread (0.52.0, HTTP 400
 // parent_thread_invalid), so the second spawn never makes a second one.
-import { bbRun, bbSpawnArgv, type BbSpec } from "./orchestra-bb.ts";
+import { bbEnv, bbRun, bbSpawnArgv, type BbSpec } from "./orchestra-bb.ts";
+import { bearBy } from "./orchestra-birth.ts";
+import type { LaunchPass } from "./orchestra-pass.ts";
 
 const PARENT_REFUSED = /parent_thread_invalid|Parent thread is invalid|error: .*--parent-/;
 
@@ -25,11 +27,15 @@ export async function spawnThread(
   spec: BbSpec,
   launch: { project: string; worktree: string; model: string; title: string; parent?: string },
   prompt: string,
-): Promise<{ code: number | string; out: string; err: string }> {
+  pass: LaunchPass,
+): Promise<{ code: number | string; out: string; err: string; withheld?: string }> {
   const { project, worktree, model, title } = launch;
   const parent = launch.parent ? await liveParent(bin, launch.parent) : null;
-  const spawn = (under: string | null): ReturnType<typeof bbRun> =>
-    bbRun(bin, bbSpawnArgv(spec, project, worktree, model, title, under), prompt, 60_000);
+  const spawn = (under: string | null): ReturnType<typeof bearBy> =>
+    bearBy(pass, [bin], bbSpawnArgv(spec, project, worktree, model, title, under), 60_000, {
+      env: bbEnv(),
+      input: prompt,
+    });
   const res = await spawn(parent);
   const refused =
     !!parent &&

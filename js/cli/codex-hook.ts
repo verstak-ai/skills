@@ -22,6 +22,7 @@ import { sendHook } from "../shared/seam-hook-client.ts";
 import { authDirFromEnv } from "../shared/standings.ts";
 import { lostWord } from "../shared/turnend.ts";
 import { VERSION } from "../shared/version.ts";
+import { ancestors } from "./sessionname.ts";
 import { lastTurn } from "./turnread.ts";
 
 const TIMEOUT_MS = Number(process.env[envName("SESSION_HOOK_TIMEOUT_MS")]) || 300;
@@ -38,6 +39,8 @@ interface HookInput {
   tool_response?: unknown;
   transcript_path?: unknown;
   stop_hook_active?: unknown;
+  session_id?: unknown;
+  agent_id?: unknown;
 }
 
 function readInput(): HookInput {
@@ -163,6 +166,9 @@ export async function runCodexHook(argv: string[]): Promise<void> {
       event,
       cwd: dir,
       source: typeof input.source === "string" ? input.source : "startup",
+      ...(event !== "Stop" && event !== "SessionEnd" ? { ancestors: ancestors() } : {}),
+      ...(input.agent_id ? {} : { stages: true }),
+      ...(typeof input.session_id === "string" ? { session_id: input.session_id } : {}),
       ...(lang ? { lang } : {}),
       ...(userPrompt !== undefined ? { user_prompt: userPrompt } : {}),
       ...(toolName ? { tool_name: toolName } : {}),

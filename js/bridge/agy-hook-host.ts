@@ -42,9 +42,9 @@ function seatHolderOf(
   });
 }
 
-function findSession(
+export function sessionOfRefs(
   engines: Map<string, BridgeSession>,
-  req: SeamAgyHookRequest,
+  req: Pick<SeamAgyHookRequest, "standing_refs">,
 ): BridgeSession | null {
   if (!Array.isArray(req.standing_refs) || !req.standing_refs.length) return null;
   for (const raw of req.standing_refs) {
@@ -69,7 +69,7 @@ export function handleAgyHook(
 ): SeamHookResponse {
   if (req.harness !== "antigravity" || !("conversation_id" in req) || !req.conversation_id)
     return { bound: false };
-  const engine = findSession(engines, req as SeamAgyHookRequest);
+  const engine = sessionOfRefs(engines, req as SeamAgyHookRequest);
   if (!engine?.scope) return { bound: false };
   return runIn(engine.scope, () => {
     const newlyActive = markHookHalts();

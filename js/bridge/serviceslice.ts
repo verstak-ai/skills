@@ -1,21 +1,14 @@
-// Service slice reads from the OpenCode plugin (opencode/mindslice.ts, #9817, #13152): when a
-// session runs under a narrowed profile (e.g. oracle,collab), the plugin's own SERVICE_ID-prefixed
-// read-only slice calls (whoami, realm list, search) bypass outsideSetRefusal and execute over a
-// short-lived full-capability MCP session so startup and compaction recovery never fail on hidden
-// settings/graph tools.
+// Service reads of a plugin older than this bridge (#9817, #13152): under a narrowed profile (e.g.
+// oracle,collab) its own SERVICE_ID-prefixed read-only calls (whoami, realm list, search, look)
+// bypass outsideSetRefusal over a short-lived full-capability MCP session. The present plugin asks
+// the bridge for the start's word instead (stagestart.ts).
 import { tool } from "../delivery/index.ts";
-import { hasActiveMindRows, rememberMindRealmList } from "../shared/mindslice.ts";
+import { rememberMindRealmList } from "../shared/mindslice.ts";
 import { SERVICE_ID } from "../shared/serviceid.ts";
-import { hasActiveStandardsRows } from "../shared/standardslice.ts";
 import { downstreamCapabilityAllows } from "./capabilities.ts";
 import { toolSet } from "./narrow.ts";
 import { burstFullCapCall } from "./ownmind.ts";
 import { learnRealmList } from "./realms.ts";
-import {
-  noteServiceHolonGiven,
-  noteServiceMindGiven,
-  noteServiceStandardsGiven,
-} from "./standtail.ts";
 import type { JsonRpcMessage } from "./types.ts";
 
 function isServiceSliceRead(name: string, args: Record<string, unknown>): boolean {
@@ -42,24 +35,6 @@ export function localServiceSlice(msg: JsonRpcMessage): Promise<JsonRpcMessage> 
       if (!got.isError && name === tool("realm") && args.action === "list") {
         learnRealmList(got.text);
         rememberMindRealmList(got.text, got.structured);
-      } else if (!got.isError && name === tool("search")) {
-        if (args.attrs_filter === "slice:agents,ways" && hasActiveMindRows(got.text)) {
-          noteServiceMindGiven();
-        } else if (
-          (args.given_as === "grundsatz" || args.attrs_filter === "slice:reality") &&
-          typeof args.context_holon === "string" &&
-          typeof args.realm === "string" &&
-          hasActiveStandardsRows(got.text)
-        ) {
-          // The repository holon's slice (#13631) — not the graph's standards.
-          noteServiceHolonGiven(args.realm, args.context_holon);
-        } else if (
-          typeof args.context_holon === "string" &&
-          typeof args.realm === "string" &&
-          hasActiveStandardsRows(got.text)
-        ) {
-          noteServiceStandardsGiven(args.realm);
-        }
       }
       return {
         jsonrpc: "2.0",

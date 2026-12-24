@@ -1,47 +1,19 @@
-// Gentle 402 quota refusal helper for local and upstream mediators: fetches per-service helper
-// token usage once with a short fail-open timeout and formats human BYOK + subscription guidance
-// (graph @nks/nks-dev: #13163 v5, #13190, #13192; case №6540 [34]).
-import {
-  type HelperServiceCounts,
-  type MediatorHelperUsage,
-  ORACLE_PATTERNS,
-  ORACLE_WORDS,
-  serverProtocol,
-} from "../delivery/index.ts";
-import { myServiceUsage, type ServiceUsageItem } from "../shared/api/money.ts";
+// The 402 refusal of local and upstream mediators: opens the direct tools and says so shortly, the
+// human's part once an episode (graph @nks/nks-dev: #13163 v5, #13190 v8, #13192; case №6540 [34]).
+import { ORACLE_PATTERNS, ORACLE_WORDS, serverProtocol } from "../delivery/index.ts";
 import { words } from "../shared/lang.ts";
-import { BUILD } from "./build.ts";
+import { scoped } from "../shared/scope.ts";
 import { isDirectFallbackUnlocked, unlockDirectToolsOnQuota } from "./capabilities.ts";
-import { CFG } from "./config.ts";
+import { hiddenToolsIn } from "./mediator-hidden.ts";
 import {
   ModelFallbackExhaustedError,
-  oracleApiBases,
   QuotaExhaustedError,
-  resolveBearer,
   type UsageSource,
   type UsageSurface,
 } from "./oracle-router.ts";
 import { finalizeUpstreamOracleReply, recordOracleTrace } from "./oracle-schemas.ts";
 import { emit, log } from "./streams.ts";
 import { type JsonRpcMessage } from "./types.ts";
-
-const USAGE_TIMEOUT_MS = 2_500;
-
-const emptyCounts = (): HelperServiceCounts => ({
-  totalTokens: 0,
-  platformTokens: 0,
-  byokTokens: 0,
-  amount: 0,
-});
-
-function addItem(dst: HelperServiceCounts, it: ServiceUsageItem): void {
-  const plat = Math.max(0, it.tokens_in) + Math.max(0, it.tokens_out);
-  const byok = Math.max(0, it.byok_tokens_in) + Math.max(0, it.byok_tokens_out);
-  dst.platformTokens += plat;
-  dst.byokTokens += byok;
-  dst.totalTokens += plat + byok;
-  dst.amount += Math.max(0, it.amount);
-}
 
 const PLATFORM_QUOTA_RULES = new Set([
   "balance_out",
@@ -102,42 +74,6 @@ export function isZeroWriteUpstreamModelFailure(reply: JsonRpcMessage | null | u
   return matched;
 }
 
-export async function fetchMediatorHelperUsage(): Promise<MediatorHelperUsage | null> {
-  const token = await resolveBearer().catch(() => null);
-  if (!token) return null;
-  const deadline = Date.now() + USAGE_TIMEOUT_MS;
-  for (const base of oracleApiBases()) {
-    const left = deadline - Date.now();
-    if (left <= 100) break;
-    const res = await myServiceUsage(base, {
-      headers: {
-        authorization: `Bearer ${token}`,
-        "user-agent": `${CFG.clientName}/${BUILD}`,
-      },
-      signal: AbortSignal.timeout(left),
-    }).catch(() => null);
-    if (!res?.ok) continue;
-    const parsed = await res.json().catch(() => null);
-    if (!parsed) continue;
-    const oracle = emptyCounts();
-    const secretary = emptyCounts();
-    for (const item of parsed.items) {
-      const s = item.service.toLowerCase();
-      if (s === "oracle" || s.startsWith("oracle.")) addItem(oracle, item);
-      else if (
-        s === "secretary" ||
-        s.startsWith("secretary.") ||
-        s === "collab" ||
-        s.startsWith("collab.")
-      ) {
-        addItem(secretary, item);
-      }
-    }
-    return { oracle, secretary };
-  }
-  return null;
-}
-
 export function oracleUsage(
   trigger: string | undefined,
   canWrite: boolean,
@@ -166,6 +102,30 @@ export function oracleQuotaTrace(
   };
 }
 
+type Mediator = "oracle" | "secretary";
+
+/**
+ * The episode of a run-out balance in this session (#13190). A mediator that answered and was then
+ * refused begins a new one; the one still paused does not — a working oracle must not make every
+ * refusal of a paused secretary news again.
+ */
+const episode = scoped(() => ({ paused: new Set<Mediator>(), answered: new Set<Mediator>() }));
+
+/** Whether the human's part was already said for a refusal of this mediator. */
+const toldBefore = (kind: Mediator): boolean =>
+  episode.paused.size > 0 && !episode.answered.has(kind);
+
+function noteTold(kind: Mediator): void {
+  episode.answered.delete(kind);
+  episode.paused.add(kind);
+}
+
+/** A mediator answered: its pause is over; the last one ends the episode. */
+export function noteMediatorAnswered(kind: Mediator): void {
+  if (episode.paused.delete(kind)) episode.answered.add(kind);
+  if (!episode.paused.size) episode.answered.clear();
+}
+
 function unlockDirectToolsOnTerminalQuota(bgTrigger: boolean): boolean {
   if (!bgTrigger && unlockDirectToolsOnQuota()) {
     emit({ jsonrpc: "2.0", method: "notifications/tools/list_changed", params: {} });
@@ -176,15 +136,20 @@ function unlockDirectToolsOnTerminalQuota(bgTrigger: boolean): boolean {
 export async function handleUpstreamQuotaReply(
   upstreamReply: JsonRpcMessage,
   id: JsonRpcMessage["id"],
-  kind: "oracle" | "secretary",
+  kind: Mediator,
   trace?: Record<string, unknown>,
 ): Promise<JsonRpcMessage | null> {
   const text = extractErrorText(upstreamReply);
   if (!matchesPlatformQuotaReply(upstreamReply, text)) return null;
   if (ORACLE_PATTERNS.hasByokGuidance.test(text)) {
-    if (trace) recordOracleTrace(trace);
     const bgTrigger = trace?.trigger === "user_word" || trace?.trigger === "session_end";
     const unlocked = unlockDirectToolsOnTerminalQuota(bgTrigger);
+    // Nothing was opened (a satellite), yet the server's text sends to hidden tools (#14618).
+    // A repeat within the episode is the bridge's one line, not the server's full text (#13190).
+    if (toldBefore(kind) || (!unlocked && hiddenToolsIn(text).length))
+      return quotaExhaustedReply(id, kind, trace);
+    if (!bgTrigger) noteTold(kind);
+    if (trace) recordOracleTrace(trace);
     const directNote = unlocked ? words(ORACLE_WORDS).directToolsUnlockedNote() : "";
     const finalText = directNote ? `${text.trimEnd()}\n\n${directNote}` : text;
     return {
@@ -216,17 +181,18 @@ export async function handleUpstreamOracleReply(
   return finalizeUpstreamOracleReply(upstreamReply, opts);
 }
 
-export async function quotaExhaustedReply(
+export function quotaExhaustedReply(
   id: JsonRpcMessage["id"],
-  kind: "oracle" | "secretary",
+  kind: Mediator,
   trace?: Record<string, unknown>,
   byokErrors?: readonly string[],
-): Promise<JsonRpcMessage> {
+): JsonRpcMessage {
   if (trace) recordOracleTrace(trace);
   const bgTrigger = trace?.trigger === "user_word" || trace?.trigger === "session_end";
   const unlocked = unlockDirectToolsOnTerminalQuota(bgTrigger);
-  const usage = await fetchMediatorHelperUsage();
-  const text = words(ORACLE_WORDS).quotaExhausted(kind, usage, byokErrors, unlocked);
+  const repeated = toldBefore(kind);
+  if (!bgTrigger) noteTold(kind); // a background call's answer reaches nobody
+  const text = words(ORACLE_WORDS).quotaExhausted({ kind, byokErrors, unlocked, repeated });
   return {
     jsonrpc: "2.0",
     id,

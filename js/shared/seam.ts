@@ -133,6 +133,8 @@ export interface SeamLifecycleHookRequest {
   delegated?: boolean;
   non_user?: boolean;
   observed_at?: string;
+  /** This hook asks before the calls too, and this one is the root session's own (#14597). */
+  stages?: boolean;
 }
 export interface SeamAgyHookRequest {
   harness: "antigravity";

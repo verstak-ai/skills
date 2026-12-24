@@ -27,13 +27,26 @@ test("hooks.json: the rituals entry on start (not compact), on writes, after Bas
   );
   assert.deepEqual(
     ritesOf("PostToolUse").map((e) => e.matcher),
-    ["Bash"],
+    ["Bash|Write|Edit|MultiEdit|NotebookEdit"],
   );
   assert.equal(ritesOf("Stop").length, 1);
-  // The question refusal, the memory guard and the narrow skill fence ride the delivery's rituals hook.
+  // The question refusal, the memory guard and the narrow skill fence ride the delivery's rituals
+  // hook; Bash rides its own entry — once, as Task and Agent do — and the narrow-mode wrapper
+  // keeps the reads.
   assert.deepEqual(
     ritesOf("PreToolUse").map((e) => e.matcher),
-    ["AskUserQuestion", "Write|Edit|MultiEdit|NotebookEdit", "Skill|Read|Bash|Grep|Glob"],
+    [
+      "AskUserQuestion",
+      "Write|Edit|MultiEdit|NotebookEdit",
+      "Skill|Read|Grep|Glob",
+      "Bash|Task|Agent",
+    ],
+  );
+  assert.ok(
+    ritesOf("PreToolUse")
+      .filter((e) => e.matcher === "Bash|Task|Agent")
+      .every((e) => e.hooks.length === 1),
+    "Bash fires the rituals hook once",
   );
 });
 

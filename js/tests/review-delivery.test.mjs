@@ -25,32 +25,34 @@ import {
 } from "../delivery/mediator-prompts.ts";
 import { extractCaseRefs, ORACLE_PATTERNS, stripSurfaceRefs } from "../delivery/oracle-surface.ts";
 import { isOwnHumanOrCompanionStanding } from "../delivery/patterns/channel.ts";
+import { ROLES } from "../delivery/roles.ts";
 import { CONTRACT_WORDS } from "../delivery/words/contract.ts";
 import { DSH } from "../delivery/words/dsh.ts";
 import { ORACLE_WORDS } from "../delivery/words/oracle.ts";
 import { SECRETARY_WORDS } from "../delivery/words/secretary.ts";
 
-const helperUsage = (oracleAmount, secretaryAmount) => ({
-  oracle: { totalTokens: 1000, platformTokens: 600, byokTokens: 400, amount: oracleAmount },
-  secretary: { totalTokens: 2000, platformTokens: 1500, byokTokens: 500, amount: secretaryAmount },
-});
-
-test("quotaExhausted formats platform spend in USD, cents-accurate, never RUB", () => {
-  const cents = ORACLE_WORDS.en.quotaExhausted("oracle", helperUsage(0.24, 0.004));
-  assert.match(cents, /Built-in plan tokens are exhausted/);
-  assert.match(cents, /Memory Oracle — 1,000 total tokens \(platform: 600, \$0\.24;/);
-  assert.match(cents, /Case Secretary — 2,000 total tokens \(platform: 1,500, < \$0\.01;/);
-  assert.match(cents, /paid via own key/);
-  assert.doesNotMatch(cents, /RUB/i);
-
-  const big = ORACLE_WORDS.en.quotaExhausted("secretary", helperUsage(1234.5, 0.24));
-  assert.match(big, /\$1,234\.50/);
-  assert.match(big, /\$0\.24/);
-
-  // A zero platform amount prints no money fragment at all.
-  const zero = ORACLE_WORDS.en.quotaExhausted("oracle", helperUsage(0, 0));
-  assert.doesNotMatch(zero, /\$/);
-  assert.doesNotMatch(zero, /RUB/i);
+test("quotaExhausted names the helper and the billing doors, never a money figure", () => {
+  // The word of the 8.42.0 wave: one line to the human, the doors once, no usage breakdown.
+  const first = ORACLE_WORDS.en.quotaExhausted({
+    kind: "oracle",
+    unlocked: false,
+    repeated: false,
+  });
+  assert.match(first, /Built-in model tokens are exhausted: the Memory Oracle is paused/);
+  assert.match(first, /top up — \/me\/billing\?tab=pay, change plan — \/me\/billing\?tab=plans/);
+  assert.match(first, /connect an own key \(BYOK, available on any paid plan\) — \/me\/providers/);
+  assert.doesNotMatch(first, /\$|RUB|total tokens|paid via own key/);
+  const repeated = ORACLE_WORDS.en.quotaExhausted({
+    kind: "secretary",
+    byokErrors: ["refused by the provider"],
+    unlocked: true,
+    repeated: true,
+  });
+  assert.ok(!repeated.includes("\n"), repeated);
+  assert.match(
+    repeated,
+    /still paused.*The model the human chose refused: refused by the provider\./,
+  );
 });
 
 test("the AGENTS.md size warning tells the agy warn ceiling and the Codex max apart", () => {
@@ -223,9 +225,15 @@ test("the channel recipient matcher admits only the own human and their Companio
   assert.equal(admits("@alari", "not a handle!"), false);
 });
 
-test("the repository slice distinguishes neighbouring checks before acceptance", async () => {
-  const { HOLON_SLICE } = await import("../delivery/words/holonslice.ts");
-  const checks = HOLON_SLICE.en.checks("@owner/project", "42", 2);
-  assert.match(checks, /actor.*steward/);
-  assert.match(checks, /neighbour/);
+test("the verifier and reviewer roles name the ways of checking before acceptance", () => {
+  // The repository slice of the former wave (holonslice) gave way to the stage records (graph
+  // @nks/nks-dev, nodes #14574, #14597): the role bodies carry the stage-verify mark themselves.
+  const body = (name) => ROLES.find((r) => r.name === name)?.body.en ?? "";
+  assert.match(body("verifier"), /ways of checking live in the graph.*`stage="verify"`/);
+  assert.match(
+    body("reviewer"),
+    /ways of checking \(kriyas marked `slice:agents` with `stage="verify"`/,
+  );
+  for (const name of ["verifier", "reviewer"])
+    assert.doesNotMatch(body(name), /`slice:reality` kriyas \(`transitive=false`, a bounded class/);
 });

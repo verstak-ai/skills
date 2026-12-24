@@ -37,6 +37,7 @@ interface HookInput {
   origin?: { kind?: unknown };
   role?: unknown;
   isMeta?: unknown;
+  agent_id?: unknown;
   isSidechain?: unknown;
   isCompactSummary?: unknown;
   isSynthetic?: unknown;
@@ -119,6 +120,8 @@ async function main(): Promise<void> {
       ...(transcriptPath !== undefined ? { transcript_path: transcriptPath } : {}),
       ...(input.stop_hook_active === true ? { stop_hook_active: true } : {}),
       ...(sessionId ? { session_id: sessionId, ancestors: ancestors() } : {}),
+      // A subagent's own call carries agent_id: its rules are not the root session's.
+      ...(input.agent_id ? {} : { stages: true }),
       ...(capabilities ? { capabilities } : {}),
       ...(delegated ? { delegated: true } : {}),
       ...(input.isMeta === true ||

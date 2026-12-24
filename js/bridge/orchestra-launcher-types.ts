@@ -43,8 +43,20 @@ export interface Launcher {
   /** Other accounts whose calls are own too: handles without "@" and account ids, lower case. */
   callers: string[];
   clone: ClonePolicy | null;
+  /** Written by the bridge itself (#14646): a call that names no launcher prefers the person's. */
+  auto?: boolean;
+}
+/** A card of mind that speaks for this machine, valid or not (orchestra-cards.ts). */
+export interface CardHere {
+  /** null — the card does not say it readably. */
+  adapter: Adapter | null;
+  launcher: string;
 }
 export interface Launchers {
+  /** Every card for this machine or for any, broken ones too. */
+  here: CardHere[];
+  /** mind held no more cards than were read. */
+  whole: boolean;
   /** The key's account handle without "@", lower case; "" — the account has none (#11011). */
   account: string;
   /** The key's account id from the api's whoami; absent or "" — an older api. */

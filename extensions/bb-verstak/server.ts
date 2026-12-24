@@ -1,6 +1,4 @@
 import { existsSync } from "node:fs";
-import { homedir } from "node:os";
-import { join } from "node:path";
 import {
   PluginCliError,
   cliCommand,
@@ -18,6 +16,7 @@ import {
   threadOf,
   type Refusal,
 } from "./attach.ts";
+import { homeCore } from "./door/index.ts";
 import { bridgeJoin } from "./parts.ts";
 import { DeliveryPump, MAX_WAKE_CHARS, threadFree } from "./pump.ts";
 import { STORE_MIGRATIONS, wakeStore } from "./store.ts";
@@ -29,6 +28,7 @@ import {
   parseStandingKey,
   type BridgePlace,
 } from "./bridge.ts";
+import { registerSetup } from "./setup.ts";
 import { childEnv, WatcherManager, type WatchBinding } from "./watcher.ts";
 
 interface BindingRow {
@@ -44,7 +44,6 @@ interface BindingRow {
   last_error: string | null;
 }
 
-const DEFAULT_BRIDGE_PATH = join(homedir(), ".verstak-bridge", "verstak-bridge.mjs");
 const RECONCILE_INTERVAL_MS = 15_000;
 /** This plugin's id, as BB stamps it on the queue rows it sent. */
 const PLUGIN_ID = "verstak";
@@ -54,6 +53,8 @@ const refused = (r: Refusal): PluginCliError =>
   new PluginCliError(`${r.message}. ${r.hint}`, { code: r.code });
 
 export default async function plugin(bb: BbPluginApi): Promise<void> {
+  // The core's home copy: where the door (setup.ts) installs it, looked up when BB loads the plugin.
+  const DEFAULT_BRIDGE_PATH = homeCore();
   const settings = bb.settings.define({
     enabled: {
       type: "boolean",
@@ -68,6 +69,11 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
     autoAttachWorkspaceThreads: {
       type: "boolean",
       label: "Auto-attach seats of known BB threads nobody listens to",
+      default: true,
+    },
+    orchestra: {
+      type: "boolean",
+      label: "Leave the orchestrator on when the plugin installs Verstak (later: verstak orchestra on|off)",
       default: true,
     },
   });
@@ -151,7 +157,7 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
 
   const updatePluginStatus = () => {
     // Status is exposed cleanly via `bb verstak list` and plugin logs;
-    // bb.status only signals `needsConfiguration` when bridgePath is missing.
+    // bb.status only signals `needsConfiguration` for a bridgePath of the person's own.
   };
 
   const takesWake = async ({ threadId }: WatchBinding): Promise<boolean> => {
@@ -257,18 +263,23 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
     },
   );
 
+  /** Whether the bridge stood at the last sync: when that changes the watchers are synced again. */
+  let stood = false;
   const syncWatchers = async (): Promise<void> => {
     const cfg = await settings.get();
     const bridgePath = cfg.bridgePath.trim() || DEFAULT_BRIDGE_PATH;
+    stood = existsSync(bridgePath);
     if (!cfg.enabled) {
       manager.sync([]);
       stopAllOwed();
       return;
     }
-    if (!existsSync(bridgePath)) {
+    if (!stood) {
       manager.sync([]);
       stopAllOwed();
-      bb.status.needsConfiguration(`verstak-bridge.mjs not found at ${bridgePath}`);
+      // BB takes this mark off only by a reload, so it is not for a core the door installs itself.
+      if (bridgePath !== DEFAULT_BRIDGE_PATH)
+        bb.status.needsConfiguration(`verstak-bridge.mjs not found at ${bridgePath}`);
       return;
     }
     // Bound again, a seat's kept frames are its own watcher's to send.
@@ -308,7 +319,7 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
     if (!existsSync(bridgePath)) {
       throw new PluginCliError(`verstak-bridge.mjs not found at ${bridgePath}`, {
         code: "bridge_not_found",
-        hint: "Set bridgePath via `bb plugin config verstak set bridgePath <path>`.",
+        hint: "Run `bb verstak status` to see why, `bb verstak setup` to install it.",
       });
     }
 
@@ -544,6 +555,9 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
         await sleep(RECONCILE_INTERVAL_MS, signal);
         if (signal.aborted) break;
         await reconcileOnce(signal);
+        // The door may have laid the core meanwhile: the watchers follow its standing or its going.
+        const { bridgePath } = await settings.get();
+        if (existsSync(bridgePath.trim() || DEFAULT_BRIDGE_PATH) !== stood) await syncWatchers();
       }
       stopAllOwed();
       await manager.stopAll();
@@ -555,11 +569,32 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
     await manager.stopAll();
   });
 
+  // The door on BB (graph @nks/nks-dev, node #14570): the core installed when there is none, the
+  // sign-in handed over, the plan and the outcome said in words — `bb verstak setup|status|login`.
+  const unloaded = new AbortController();
+  bb.onDispose(() => unloaded.abort());
+  const setup = registerSetup(bb, {
+    choices: async () => {
+      const { enabled, bridgePath, orchestra } = await settings.get();
+      // Verstak speaks English only; the core's --lang takes the one language of the delivery.
+      return { enabled, bridgePath: bridgePath.trim() || DEFAULT_BRIDGE_PATH, lang: "en", orchestra };
+    },
+    onReady: async () => {
+      await reconcileOnce(unloaded.signal);
+      await syncWatchers();
+    },
+    seats: () => ({
+      bound: listBindings().length,
+      listening: manager.getStates().filter((s) => s.status === "listening").length,
+    }),
+  });
+
   bb.cli.register(
     defineCli({
       name: "verstak",
       summary: "Wake BB threads on Verstak bridge frames without locking turns",
       commands: {
+        ...setup,
         attach: cliCommand({
           summary: "Attach a Verstak standing to a BB thread",
           positionals: [

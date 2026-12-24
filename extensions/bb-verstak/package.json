@@ -12,7 +12,7 @@
   },
   "bb": {
     "name": "Verstak",
-    "description": "Wakes BB threads automatically when Verstak bridge frames arrive, without blocking agent turns or dropping standings.",
+    "description": "Installs Verstak on this machine and wakes BB threads when its frames arrive, without blocking agent turns or dropping standings.",
     "branding": {
       "icon": "Zap"
     },
@@ -23,7 +23,7 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test watcher.test.ts attach.test.ts pump.test.ts parts.test.ts store.test.ts server.test.ts"
+    "test": "node --experimental-strip-types --test *.test.ts"
   },
   "dependencies": {
     "zod": "^4.6.5"

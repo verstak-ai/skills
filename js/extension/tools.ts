@@ -8,13 +8,12 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { envName, LOGGERS, method, PI, PLUGIN, PRODUCT, tool } from "../delivery/index.ts";
 import { Bridge, resultToContent, snippet, toParameters } from "../shared/bridge-client.ts";
 import { HARNESS_VERSION_ENV, PI_CLIENT, SKILLS_ROOT_ENV } from "../shared/clients.ts";
-import { FIELDS_CAPABILITIES } from "../shared/fields.ts";
-import { COMPACT_COUNTS } from "../shared/frame-format.ts";
 import { words } from "../shared/lang.ts";
 import { enterCase, type LaunchCall, parseLaunch, withWord } from "../shared/launch.ts";
 import { createSeatRealms, type SeatRealms, withHarnessModel } from "../shared/seatmodel.ts";
-import { findBridge, type Notify, packagedBridgePath, refreshHomeBridge } from "./home-copy.ts";
+import { findBridge, type Notify, packagedBridgePath, tellHomeBridge } from "./home-copy.ts";
 import { type PulseWord, seatedBy, setupPulse } from "./pulse.ts";
+import { PI_CAPABILITIES, setupStages } from "./stages.ts";
 import { setupUsage } from "./usage.ts";
 
 export type ChannelEventSink = (params: any) => void;
@@ -102,8 +101,6 @@ export function setupBridge(
   const offByUs = new Set<string>(),
     known = new Set<string>();
   let notify: Notify = () => {};
-  // The session's voice: without UI there is nobody to tell, and that is a reason to refuse the bridge swap (refreshHomeBridge).
-  let canSpeak = false;
 
   /** The seat the bridge holds — from its "held" word; the launch line names it. */
   let heldName: string | null = null;
@@ -131,8 +128,7 @@ export function setupBridge(
   };
 
   async function raise(args: string[] = []): Promise<void> {
-    // Before the search: a delivery bridge newer than the home one is updated, aloud — before raising.
-    refreshHomeBridge(notify, canSpeak);
+    tellHomeBridge(notify);
     const found = findBridge();
     if (!found.path) {
       notify(P.noBridge(found.tried.join(", ")), "error");
@@ -206,9 +202,7 @@ export function setupBridge(
         "initialize",
         {
           protocolVersion: PROTOCOL,
-          capabilities: {
-            experimental: { ...FIELDS_CAPABILITIES.experimental, ...COMPACT_COUNTS },
-          },
+          capabilities: PI_CAPABILITIES,
           clientInfo: { name: PI_CLIENT, version: "1" },
         },
         { timeoutMs: HANDSHAKE_MS },
@@ -438,7 +432,6 @@ export function setupBridge(
   pi.on("session_start", async (_event, ctx) => {
     generation++;
     notify = ctx.hasUI ? (t, l) => ctx.ui.notify(t, l ?? "info") : () => {};
-    canSpeak = Boolean(ctx.hasUI);
     bridge?.stop();
     bridge = null;
     pulse.reset(); // the old session's turn and read clocks are not the new one's (pulse.ts)
@@ -475,6 +468,8 @@ export function setupBridge(
     ]);
   });
 
+  // The rules of a stage before its first call (stages.ts, #14597).
+  setupStages(pi, () => bridge);
   // Session usage — to the bridge while it holds a seat (usage.ts, #6271).
   setupUsage(pi, () => (heldName ? bridge : null));
   // The turn's word for the seat's pulse — kept by the bridge before a seat too (pulse.ts, #7529).

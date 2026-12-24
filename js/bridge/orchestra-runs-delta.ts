@@ -19,6 +19,17 @@ export function withoutRealms(authDir: string, runs: Runs, frozen: Set<string>):
   return rememberRuns(authDir, view);
 }
 
+/** Rows lent to a view for reading alone leave it and its baseline together: a write while they
+ * were lent took them into the baseline, and their absence would then read as a deletion. */
+export function takeBackRows(runs: Runs, lent: readonly (readonly [string, Run])[]): void {
+  const base = snapshots.get(runs)?.rows;
+  for (const [key, r] of lent)
+    if (runs[key] === r) {
+      delete runs[key];
+      if (base) delete base[key];
+    }
+}
+
 /** A replacement launch at the same key must never inherit another client's close. */
 export const runIdentity = (r: Run): string =>
   JSON.stringify([

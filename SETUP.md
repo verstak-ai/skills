@@ -47,7 +47,16 @@ or other — and follow that branch below.
 
 ## 1. Install the skill
 
-Every harness has its own channel; none is the main one.
+Every harness has its own channel; none is the main one. Without a harness plugin, one line lays the
+bridge, the `verstak` command, the skills and the subagent roles — on macOS or Linux:
+
+```sh
+curl -fsSL https://github.com/verstak-ai/skills/releases/latest/download/install.sh | sh
+```
+
+on Windows (PowerShell): `irm https://github.com/verstak-ai/skills/releases/latest/download/install.ps1 | iex`.
+Then `verstak login`, and a new session. The rest of this step is for harness plugins and for an
+OpenCode of your own.
 
 **Claude Code** — the plugin. It namespaces the skill under `verstak` and brings the
 bridge as its MCP server (step 2).

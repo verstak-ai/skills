@@ -71,7 +71,7 @@ export function skillsRefreshAllowed(): boolean {
 
 const sha8 = (h: ReturnType<typeof createHash>): string => h.digest("hex").slice(0, 8);
 
-/** Flat source and fingerprint from the install lock (graph @nks/nks-dev, node #6226). */
+/** Flat source and fingerprint from the record or the install lock (graph @nks/nks-dev, node #6226). */
 function lockSet(root: string): { name: string; stamp: string | null } {
   const skills = skillLock(root, env("XDG_STATE_HOME"));
   if (!skills) return { name: SET, stamp: null };

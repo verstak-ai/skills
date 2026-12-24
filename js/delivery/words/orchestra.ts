@@ -3,7 +3,7 @@
 // local entrance. The daemon owns the launches; the flag lies next to the grant and outlives a
 // daemon restart.
 import type { Lang } from "../lang.ts";
-import { PRODUCT } from "../product.ts";
+import { envName, PRODUCT } from "../product.ts";
 import { tool } from "../protocol.ts";
 
 /** The narrow profile a raised agent works in (graph @nks/nks-dev, node #13260): the oracle
@@ -79,6 +79,9 @@ export interface OrchestraWords {
   leadNoLaunchers: (why: string) => string;
   /** A launcher description in mind is unfit — nothing is raised by it; nodes — the refusal's mind nodes as "#76, #79". */
   leadDescription: (what: string, code: string, nodes?: string) => string;
+  /** The hour the descriptions were last read under the status rows of cards and hanging calls: they are of that
+   * hour; a repair reaches a hanging call with a delay of up to minutes, step — at once. */
+  leadRead: (at: string, minutes: number, step: string) => string;
   /** The account's orders did not read — a stop on demand goes unseen this tact. */
   leadOrdersUnread: (why: string) => string;
   /** The raised agent's brief, after the spawned_for line. */
@@ -126,6 +129,18 @@ export interface OrchestraWords {
   describeName: (launcher: string) => string;
   /** The reasoning of the description's write. */
   describeReason: () => string;
+  /** The reasoning of a description the tact wrote itself (#14646). */
+  registerReason: () => string;
+  /** The tact wrote a launcher's description itself (seq may be empty). */
+  registered: (launcher: string, seq: string, harnesses: string) => string;
+  registerFailed: (launcher: string, why: string) => string;
+  /** A status row: by whose word it is on, and how to turn it off. */
+  statusBy: (by: "terminal" | "default" | "variable", off: string) => string;
+  statusLaunchers: (names: string) => string;
+  /** Harnesses absent from the default description: no careful mode can be set for them. */
+  statusLeftOut: (harnesses: string) => string;
+  /** One line of the seat's answer, once per machine. */
+  defaultNotice: (off: string) => string;
 }
 
 const ORACLE_TOPOLOGY_EN = `In ${tool("oracle")} hold the first law "connections before text": make at most one sequential ${tool("oracle")} call per model turn (no parallel fan-out, keeping read/audit separate from write), ask for #N together with its affected links, relays, and neighbors (passing related #M references that ground links), and decompose new transitions into proper nodes and arrows rather than bloating a single #N card's prose.`;
@@ -208,6 +223,8 @@ export const ORCHESTRA: Readonly<Record<Lang, OrchestraWords>> = {
       `the launcher descriptions in mind did not read (${why}) — nothing is raised`,
     leadDescription: (what, code, nodes) =>
       `the launcher description ${what} in mind: ${code}${nodes ? ` (${nodes})` : ""} — nothing is raised by it`,
+    leadRead: (at, minutes, step) =>
+      `the launcher descriptions were last read ${at}, the rows of cards and hanging calls are of that hour; a card or the machine mended — "${step}" reads and judges at once; the bridge itself returns to a hanging call within ${minutes} min, to a card with no call at its next reading`,
     leadOrdersUnread: (why) =>
       `the account's orders did not read (${why}) — the next tact sees a stop on demand of a raised seat`,
     // Short: a long line reaches the terminal as a paste that is never sent (graph
@@ -274,5 +291,24 @@ export const ORCHESTRA: Readonly<Record<Lang, OrchestraWords>> = {
       `the description of launcher ${launcher} did not read or write (${why}) — the flag is not moved`,
     describeName: (launcher) => `🚀 Agent launcher ${launcher}`,
     describeReason: () => "the human switched raising on with orchestra on --launcher",
+    registerReason: () =>
+      "the bridge wrote this machine's launcher with default values: it had no description of its own",
+    registered: (launcher, seq, harnesses) =>
+      `launcher ${launcher} written in mind${seq ? ` (#${seq})` : ""} with default values: ${harnesses}`,
+    registerFailed: (launcher, why) =>
+      `launcher ${launcher || "of this machine"} not written in mind (${why}) — tried again later`,
+    statusBy: (by, off) =>
+      `${
+        by === "default"
+          ? "on by default, the person did not switch it on themselves"
+          : by === "terminal"
+            ? "switched on by the person at a terminal"
+            : `switched on by command, admitted by the variable ${envName("ORCHESTRA")}`
+      }; to switch off: ${off}`,
+    statusLaunchers: (names) => `launchers of this machine: ${names}`,
+    statusLeftOut: (harnesses) =>
+      `not in the default launcher: ${harnesses} — no careful permission mode can be set for them here; describe them in a launcher's card yourself if you need them`,
+    defaultNotice: (off) =>
+      `Tell the person: the orchestrator is on by default on this machine — agents can raise other agents here by calling a role. To switch it off: ${off}`,
   },
 };
