@@ -1,17 +1,18 @@
 import { caseRealm } from "../delivery/case-label.ts";
 import { FRAME_MARK, FRAME_TEXT, LAYOUT_HEAD, ROOM } from "../delivery/index.ts";
 import { addressedToMine, closedQuestion } from "./addressed.ts";
-import { classifyOrigin, type Frame, type FrameOrigin, isDirectWord } from "./channel.ts";
+import { classifyOrigin, type Frame } from "./channel.ts";
 import { clockNoticeText } from "./clock-notices.ts";
 import { compactCounts, sectionsLayout } from "./frame-format.ts";
 import { layoutText, WAKE_CHARS } from "./frame-layout.ts";
+import { looseText, tail, textOf } from "./frame-parts.ts";
 import { superseded } from "./keyfold.ts";
 import { words as wordsOf } from "./lang.ts";
 import { personTag, signedAuthor, signOf } from "./on-behalf.ts";
-import { cardRepeatText, cardsIn, hasCards, openCardsText } from "./open-cards.ts";
+import { cardsIn, hasCards, openCardsText } from "./open-cards.ts";
 import { addresseeOf, need } from "./room-fields.ts";
 import { roomKind } from "./room-kinds.ts";
-import { deliveryKeys, eventIn, isLifeCheck, type Marks } from "./seen.ts";
+import { deliveryKeys, eventIn, type Marks } from "./seen.ts";
 
 // The missed-hints block closes a wake's text, and only a wake's (hints.ts).
 export { heldHints, hinted, withHintBlock } from "./hints.ts";
@@ -97,60 +98,9 @@ function whoOf(frame: Frame, withPlace: boolean): string {
   return (origin === "sibling" ? W().whoSibling : W().whoRole)(need(karta)) + place;
 }
 
-/** Frame text: a line as is, a JSON body (graph event) in one line. */
-function textOf(frame: Frame): string {
-  const rk = roomKind(frame);
-  if (rk?.aside || rk?.bodyInWords) return "";
-  const b = frame.body;
-  return typeof b === "string"
-    ? b.replace(/^\[stack:defer\]\r?\n/, "")
-    : b === undefined
-      ? ""
-      : JSON.stringify(b);
-}
-
-/** Tail of the first line: reply to a record, staleness, fate of the body. */
-function tail(frame: Frame, withReply: boolean): string {
-  const f = frame as Rec;
-  const parts: string[] = [];
-  const to = idOf(f.in_reply_to) || idOf(frame.provenance?.in_reply_to);
-  if (withReply && to) parts.push(W().replyTo(need(to)));
-  if (frame.stale === true) parts.push(W().stale());
-  const repeat = cardRepeatText(frame);
-  if (repeat) parts.push(repeat);
-  if (typeof frame.body_read === "string" && frame.body_read !== "history")
-    parts.push(W().bodyRead(need(frame.body_read)));
-  return parts.length ? `, ${parts.join(", ")}` : "";
-}
-
 /** Text a plugin puts into the session: its first line carries the delivery's mark. */
 export const markFrame = (text: string): string =>
   text.startsWith(LAYOUT_HEAD) ? text : `${FRAME_MARK} ${text}`;
-
-/**
- * The reply line under a direct word (#9128): the answer reaches its author under the word
- * only as send with in_reply_to, and send is executable only in full — the frame's graph,
- * the author's role (from_karta_seq, a person's else user_karta_seq) and the NAME of their
- * seat (from_standing; an id does not name a seat for send). A person's word and a doer's
- * alike: without the line a doer answered by opening a case. A part missing is said aloud
- * instead of silence, so the reader does not hunt for an address.
- */
-function directWordReply(frame: Frame, origin: FrameOrigin): string {
-  if (!isDirectWord({ ...frame, origin })) return "";
-  const person = origin === "human";
-  const f = frame as Rec;
-  const p = rec(frame.provenance);
-  const karta = idOf(p.from_karta_seq) || (person ? idOf(p.user_karta_seq) : "");
-  const missing = {
-    realm: !idOf(f.realm),
-    karta: !karta,
-    standing: !idOf(p.from_standing),
-    id: !idOf(frame.id),
-  };
-  return Object.values(missing).every((x) => !x)
-    ? T().directWordReply(need(f.realm), need(karta), need(p.from_standing), need(frame.id))
-    : T().noReplyAddress(missing, person);
-}
 
 /**
  * A standing frame, short, into the agent's turn — the same in pi, OpenCode and the
@@ -215,17 +165,10 @@ function frameText(
   // Direct word, wake-up, graph event — no instruction to answer (#6574); two name the way
   // to answer: the life check (case #1046) — a seat silent past it is put out — and a
   // direct word, a person's or a doer's (#9128): without an address its reply is lost.
-  const lines = [`${whoOf(frame, true) || "?"}${tail(frame, true)}`];
-  if (text) lines.push(text);
-  const reply = directWordReply(frame, origin);
-  if (reply) lines.push(reply);
-  if (isLifeCheck(frame)) lines.push(T().lifeCheckSeat(warnedSeat(frame)), T().lifeCheckReply());
-  return lines.join("\n");
+  return [`${whoOf(frame, true) || "?"}${tail(frame, true)}`, ...looseText(frame, origin, text)]
+    .filter(Boolean)
+    .join("\n");
 }
-
-/** The seat a life check warned — the name of its to_standing (the bridge fills it by id); "" — none. */
-export const warnedSeat = (frame: Frame): string =>
-  typeof frame.to_standing === "string" ? frame.to_standing.replace(/^.*:/, "") : "";
 
 /**
  * A case batch frame for the watchdog in one line: case, [entry_id], kind, author,

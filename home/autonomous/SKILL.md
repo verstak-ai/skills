@@ -74,12 +74,11 @@ Going on watch, the platform's periodic wake-up, the user asking. **First, answe
 
 Beyond that one step, no weaving, no reporting, no assessment — the case summary shows the last recorded moves, not what they mean (**architect**, step 1). **An empty duty round is a success** only when every step is empty and your area's reality is checked.
 
-**The tact's discipline lives here, not in the frame.** An attention frame carries only what you can't know without it — counts, addresses and a change since the last tact; what to do with it is this method's:
+**The tact's discipline lives here, not in the frame.** An attention tact's frame is the platform's wake-up — in a batch, one section `Platform — wake-up` for all of them — and carries only what you can't know without it: what you are busy with, counts of reasons by step with their addresses, the case to begin with. What to do with it is step 6 and this:
 
-- **A tact is an occasion, not an assignment**: it keeps the model's cache warm and gives time for quality; it demands no work, and an empty duty round is a success.
-- **Raise your head** when a frame names a line of yours in another graph or place that has stood still for several tacts: the frame of one graph doesn't open another graph's case — go to that seat, read the line where it lies, and bring it to a move.
-- **A line moves by its occasion**: the case moved — close it `ok` or `bad` by what you observed, or hand it over; a line that waits for another's step in a live case — leave it open and say in it what it waits for; a case silent with no move of yours in it — close the line with an outcome.
-- **Modes follow what came to pass**: reconciling your nodes' modes with what happened, and checking your area's carriers, are yours — the platform computes neither, and they come before care.
+- **An occasion, not an assignment**: a quiet tact keeps the model's cache warm and gives time for quality. Raise your head from the work in hand, begin with the case the frame names, and give each line of yours it names one of three fates: the case moved → close the line `ok` or `bad` by what you observed, or hand it over by a take card (`door-cases`, `Waiting on an answer`); it waits for another's step in a live case → leave it open, `note` saying what it waits for; the case is silent with no move of yours in it → close the line with its outcome and `leave`, or propose closing.
+- **A line of yours in another graph** is moved from the seat you hold there: one graph's frame doesn't open another graph's case.
+- **An empty or unknown count means more work, not less**: reconciling modes with what happened and checking your area's carriers are never counted for you.
 
 ## 2 · Work round — on a signal
 

@@ -1,12 +1,14 @@
 // A wake laid out from its frames, not from finished texts (graph @nks/nks-dev, nodes #14553,
-// #14555): every frame gathered for one turn goes through here once, so a case is named once with
-// one window of records, and the open cards come from the freshest snapshot alone. Top to bottom:
-// a person's words and questions awaiting an answer, the rest addressed to the seat, then the
-// unaddressed in one line. What is addressed is decided by addressed.ts (#6574), not here.
+// #14555, #14708, #14710): every frame gathered for one turn goes through here once, so a case
+// is named once with one window of records, and the open cards come from the freshest snapshot
+// alone. Top to bottom: a person's words and questions awaiting an answer, the system wake-ups
+// under one head, the rest addressed to the seat, then the unaddressed in one line. What is
+// addressed is decided by addressed.ts (#6574), not here.
 import { caseRealm } from "../delivery/case-label.ts";
 import { FRAME_LAYOUT, LAYOUT_HEAD, ROOM } from "../delivery/index.ts";
 import { addressedToMine } from "./addressed.ts";
 import { classifyOrigin, type Frame } from "./channel.ts";
+import { wakeFragment } from "./frame-parts.ts";
 import { caseOf, closingOf, recordText } from "./frame-text.ts";
 import { graphInboxKey, isGraphInbox } from "./graph-inbox.ts";
 import { superseded } from "./keyfold.ts";
@@ -14,7 +16,7 @@ import { words } from "./lang.ts";
 import { type OpenCard, type OpenCards, openCards, openCardsText } from "./open-cards.ts";
 import { need, obj, str } from "./room-fields.ts";
 import { roomKind } from "./room-kinds.ts";
-import { isLifeCheck, splitBatch } from "./seen.ts";
+import { splitBatch } from "./seen.ts";
 
 const W = () => words(FRAME_LAYOUT);
 
@@ -85,28 +87,54 @@ const SPOKEN = new Set(["said", "body", "ask", "answer", "ack", "retract", "obje
 function urgent(f: Frame, cards: OpenCards | null): boolean {
   const kind = roomKind(f)?.kind;
   if (kind === "ask") return !settled(f, cards);
-  if ((f.origin ?? classifyOrigin(f)) === "human") return !kind || SPOKEN.has(kind);
-  return isLifeCheck(f);
+  return (f.origin ?? classifyOrigin(f)) === "human" && (!kind || SPOKEN.has(kind));
 }
 
-/** The seat's graph as the frames name it: `@owner/slug`, else what there is. */
-function seatOf(frames: readonly Frame[]): { realm: string; place: string; karta: string } {
-  const first = (read: (f: Frame) => string): string => frames.map(read).find(Boolean) ?? "";
-  return {
-    realm: first((f) => str(f.realm)) || first((f) => str(obj(f.room).realm)),
-    place: first((f) => str(f.to_standing)),
-    karta: first((f) => str(f.karta_seq)),
-  };
+/** A system wake-up: the platform's word outside a case (#14710). */
+const platformWake = (f: Frame): boolean =>
+  !caseOf(f) && (f.origin ?? classifyOrigin(f)) === "platform";
+
+/** A seat as the envelopes name it: graph, place and role. */
+interface Seat {
+  realm: string;
+  place: string;
+  karta: string;
+}
+
+const NO_SEAT: Seat = { realm: "", place: "", karta: "" };
+
+/**
+ * The seats of the frames in order of first appearance: one channel may hold places of
+ * several graphs, and the head names them all, never the first one's alone (#14708). A seat
+ * is told by its id, else by place and role.
+ */
+function seatsOf(frames: readonly Frame[]): Seat[] {
+  const first = (fs: readonly Frame[], read: (f: Frame) => string): string =>
+    fs.map(read).find(Boolean) ?? "";
+  const by = new Map<string, Frame[]>();
+  for (const f of frames) {
+    if (!str(f.to_standing) && !str(f.karta_seq)) continue;
+    const key = str(f.to_standing_id) || `${str(f.to_standing)}|${str(f.karta_seq)}`;
+    by.set(key, [...(by.get(key) ?? []), f]);
+  }
+  return [...by.values()].map((fs) => ({
+    realm: first(fs, (f) => str(f.realm)) || first(fs, (f) => str(obj(f.room).realm)),
+    place: first(fs, (f) => str(f.to_standing)),
+    karta: first(fs, (f) => str(f.karta_seq)),
+  }));
 }
 
 const sameRealm = (a: string, b: string): boolean =>
   a === b || a.endsWith(`/${b}`) || b.endsWith(`/${a}`);
 
-/** `[product · graph · seat (#role)]`; "" — the frames name neither graph nor seat. */
-function headOf(seat: ReturnType<typeof seatOf>): string {
-  const place = [seat.place, seat.karta && `(#${seat.karta})`].filter(Boolean).join(" ");
-  const parts = [seat.realm, place].filter(Boolean);
-  return parts.length ? `${LAYOUT_HEAD}${parts.join(" · ")}]` : "";
+/** `[product · graph · seat (#role)]`, a further seat after a semicolon; "" — no seat named. */
+function headOf(seats: readonly Seat[]): string {
+  const parts = seats.map((s) =>
+    [s.realm, [s.place, s.karta && `(#${s.karta})`].filter(Boolean).join(" ")]
+      .filter(Boolean)
+      .join(" · "),
+  );
+  return parts.length ? `${LAYOUT_HEAD}${parts.join("; ")}]` : "";
 }
 
 function cutText(text: string, cap: number, since: number | null): string {
@@ -163,16 +191,20 @@ export function layoutText(all: readonly Frame[], o: LayoutOptions = {}): string
   // Of equal times the last wins, so the given ones keep their order and stand last.
   const given = new Set(o.cards ?? []);
   const carrier = freshestCards([...all.filter((f) => !given.has(f)), ...given]);
+  const seats = seatsOf(all);
   if (!frames.length) {
     if (!carrier) return "";
-    const open = cardLines(carrier, [], seatOf(all).realm);
-    return open && [headOf(seatOf(all)), open].filter(Boolean).join("\n\n");
+    const open = cardLines(carrier, [], seats[0]?.realm ?? "");
+    return open && [headOf(seats), open].filter(Boolean).join("\n\n");
   }
   const cards = carrier ? openCards(carrier.my_open_cards) : null;
-  const seat = seatOf(all);
+  const seat = seats[0] ?? NO_SEAT;
   const graph = frames.filter(isGraphInbox);
-  const mine = frames.filter((f) => !isGraphInbox(f) && addressedToMine(f));
-  const rest = frames.filter((f) => !isGraphInbox(f) && !mine.includes(f));
+  const platform = frames.filter((f) => !isGraphInbox(f) && platformWake(f));
+  const mine = frames.filter(
+    (f) => !isGraphInbox(f) && !platform.includes(f) && addressedToMine(f),
+  );
+  const rest = frames.filter((f) => !isGraphInbox(f) && !platform.includes(f) && !mine.includes(f));
   const top = mine.filter((f) => urgent(f, cards));
   const groups = byCase(frames);
 
@@ -208,6 +240,23 @@ export function layoutText(all: readonly Frame[], o: LayoutOptions = {}): string
       });
       return [title, ...part.filter((f) => !caseOf(f)).map(record), ...cases].join("\n");
     };
+    // System wake-ups are one section under one head (#14710): each fragment as it came, no
+    // «who» line of its own; a run of another graph is tagged once, when there are several.
+    const platformSection = (): string => {
+      if (!platform.length) return "";
+      const several = new Set(platform.map((f) => str(f.realm)).filter(Boolean)).size > 1;
+      let current = seat.realm;
+      const lines: string[] = [];
+      for (const f of platform) {
+        const realm = str(f.realm);
+        if (several && realm && !sameRealm(realm, current)) {
+          lines.push(`(realm=${JSON.stringify(realm)})`);
+          current = realm;
+        }
+        lines.push(cutText(wakeFragment(f), cap, null));
+      }
+      return [W().platform(), ...lines].join("\n");
+    };
     const quiet = byCase(rest).map((g) => {
       const entries = g.flatMap((f) => entryOf(f) ?? []);
       const since = entries.length ? Math.min(...entries) - 1 : null;
@@ -215,8 +264,9 @@ export function layoutText(all: readonly Frame[], o: LayoutOptions = {}): string
       return W().backgroundCase(label(g[0]), n, since) + g.map(closingOf).join("");
     });
     return [
-      headOf(seat),
+      headOf(seats),
       section(W().urgent(), top),
+      platformSection(),
       section(
         W().yours(),
         mine.filter((f) => !top.includes(f)),
