@@ -47,7 +47,7 @@ const ABOUT = about({
     "The skills in ~/.agents/skills: install puts the latest release, status tells what stands, remove takes ours away.",
   stop: "Stops an agent at its seat; status prints the names of the seats.",
   orchestra:
-    "Raising agents on a call from a case: on turns it on, off turns it off, status shows it.",
+    "Raising agents on a call from a case: on turns it on, off turns it off, status shows it; auto on — agents work without confirmations, auto off — carefully again.",
   prepare: "Attaches a folder to a graph: writes down the graph, the holon and the agent's role.",
   use: `${COMMAND} use <en|url> — which server the bridge talks to: en — mcp.verstak.ai.`,
   install:

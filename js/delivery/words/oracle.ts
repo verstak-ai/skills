@@ -33,19 +33,15 @@ export interface OracleToolWords {
   oracleCompact: (a: OracleStartAddr) => string;
   noRealm: () => string;
   emptyWhy: () => string;
-  noApi: (why: string) => string;
+  /** The server does not list the Oracle's tool: nothing was sent. */
+  noServer: () => string;
   modelOriginLabel: (provider: string | null, trippedLimit: boolean) => string;
   modelEmptyChoices: () => string;
   noRoutableModel: () => string;
   modelFallbackExhausted: (tierEnvVar: string, failures: string) => string;
-  guardEpistemic: (asked: string, ceiling: string, provenance: string) => string;
-  guardOwnerAct: (what: string) => string;
-  guardTimeless: (found: string) => string;
-  guardReadOnly: (name: string, branch: string) => string;
   guardHiddenSkill: () => string;
   graphOnlyNoCollab: () => string;
   refuseMediatorCycle: (chain: string) => string;
-  completenessNote: (showRefs?: boolean) => string;
   directToolsUnlockedNote: () => string;
   /** Tools a refusal hid in this session (the core's bridge/mediator-hidden.ts): hidden — their names, open — what stays. */
   hiddenToolsNote: (hidden: string, open: string) => string;
@@ -117,7 +113,8 @@ export const ORACLE_WORDS: Readonly<Record<Lang, OracleToolWords>> = {
     noRealm: () =>
       `Refused (${tool("oracle")}): graph is not named by realm, .${PRODUCT}.yaml, or held seat.`,
     emptyWhy: () => "Provide the purpose of this request: why must not be empty.",
-    noApi: (why) => `Refused (${tool("oracle")}): model service unavailable (${why}).`,
+    noServer: () =>
+      `Refused (${tool("oracle")}): the server does not offer the Oracle, and it does not run on this machine. Nothing was sent or written; a retry will not help — tell your human.`,
     modelOriginLabel: (provider, trippedLimit) =>
       provider
         ? trippedLimit
@@ -130,23 +127,11 @@ export const ORACLE_WORDS: Readonly<Record<Lang, OracleToolWords>> = {
     noRoutableModel: () => "no routable model answered",
     modelFallbackExhausted: (tierEnvVar, failures) =>
       `Refused (${tool("oracle")}): all candidate models failed — ${failures}. Next action: check or switch the helper model slot in Companion settings (/me/companion#byok) or ${tierEnvVar} (${envName("ORACLE_MODEL_")}*), or top up your BYOK provider key (/me/providers) / platform balance (/me/billing).`,
-    guardEpistemic: (asked, ceiling, provenance) =>
-      `ORACLE GUARD: epistemic_mode "${asked}" exceeds ceiling "${ceiling}" for provenance="${provenance}". Retry with epistemic_mode="${ceiling}".`,
-    guardOwnerAct: (what) =>
-      `ORACLE GUARD: owner volitive act (${what}) requires verifiable human authority in provenance (session/channel word, case #N record, or standing rule/goal #N). Use "chanda" (or "virodha" for active risk) instead.`,
-    guardTimeless: (found) =>
-      `ORACLE GUARD: name, body, and attrs must be timeless and free of git mechanics or tracker loanwords (found: ${found}). Move provenance into reasoning.`,
-    guardReadOnly: (name, branch) =>
-      `ORACLE GUARD: write tool ${name} is forbidden in read-only branch "${branch}".`,
     guardHiddenSkill: () =>
       `Refused (narrow mode): raw ontological and case-ledger methods are hidden from the main session — load the \`${PRODUCT}\` door and read only the slim main-agent methods (\`methods/oracle.md\`, \`methods/collab.md\`, \`methods/work.md\`), and use ${tool("oracle")} / ${tool("collab")} instead.`,
     graphOnlyNoCollab: () => ` [Graph only: do not read cases or call ${tool("collab")}]`,
     refuseMediatorCycle: (chain) =>
       `MEDIATOR CIRCUIT BREAKER: cross-mediator recursion stopped (${chain}) — re-entering a visited mediator or exceeding one cross-mediator hop is forbidden.`,
-    completenessNote: (showRefs = true) =>
-      showRefs
-        ? `[Completeness note: some inspected nodes have additional connections beyond the first page — pass a specific #N directly if an exhaustive dependency check is needed.]`
-        : `[Completeness note: some inspected records have additional connections beyond the first page — ask about a specific topic if deeper traversal is needed.]`,
     directToolsUnlockedNote: () =>
       `This session is switched to direct graph and case tools (${tool("orient")}, ${tool("look")}, ${tool("case")}, etc.): load the \`${PRODUCT}\` skill and go on yourself, they spend no built-in balance. If they are not in your tool list, the harness has not reread it: tell the human to restart the session.`,
     hiddenToolsNote: (hidden, open) =>

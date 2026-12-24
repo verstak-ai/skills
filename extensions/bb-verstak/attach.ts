@@ -22,8 +22,13 @@ const LAUNCH_NAME = /\.run-[0-9a-f]{12}$/u;
  */
 export const NOTIFIED_HARNESSES: ReadonlySet<string> = new Set(["opencode-verstak", "pi-verstak"]);
 
-/** The harness takes its seat's frames itself (the bridge notifies it): a watcher would wake it twice. */
-const hearsItself = (place: BridgePlace): boolean => NOTIFIED_HARNESSES.has(place.harness);
+/** The bridge's daemon itself holds the seat of an unloaded session and wakes its thread (#14829). */
+const PARKED = "parked";
+
+/** The harness takes its seat's frames itself (the bridge notifies it), or the bridge's daemon
+ * holds the seat while that harness is unloaded: a watcher would wake it twice. */
+const hearsItself = (place: BridgePlace): boolean =>
+  NOTIFIED_HARNESSES.has(place.harness) || place.harness === PARKED;
 
 /**
  * Whether this plugin may hold a seat's door. An orchestrator launch's seat is not its: the
@@ -51,7 +56,7 @@ export function refuseAttach(
   if (place && hearsItself(place))
     return {
       code: "hears_itself",
-      message: `${standingKey}: its harness (${place.harness}) takes the frames itself, a watcher here would wake the thread twice`,
+      message: `${standingKey}: ${place.harness === PARKED ? "the bridge holds it while its thread is unloaded" : `its harness (${place.harness}) takes the frames itself`}, a watcher here would wake the thread twice`,
       hint: "Nothing to attach: just end your turn.",
     };
   if (targetThread && place?.bbThread && place.bbThread !== targetThread)

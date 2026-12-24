@@ -6,6 +6,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 
 import { opencodePluginPath, opencodeStands } from "../bridge/homelay.ts";
+import { autoPlace } from "../bridge/orchestra-auto.ts";
 import { setupPathOf } from "../bridge/update.ts";
 import { homeBridgePath } from "../shared/home.ts";
 import { readHomeLedger } from "../shared/homeledger.ts";
@@ -26,7 +27,7 @@ function pathPlaces(o: Surroundings & { modify: boolean }): string[] {
 }
 
 export function installPlan(
-  o: Surroundings & { modify: boolean; orchestra: boolean },
+  o: Surroundings & { modify: boolean; orchestra: boolean; auto: boolean },
 ): [part: string, path: string][] {
   const parts: [string, string[]][] = [
     ["bridge", [homeBridgePath()]],
@@ -48,6 +49,7 @@ export function installPlan(
       ],
     ],
     ["orchestra", o.orchestra ? [] : [orchestraFlagPlace()]],
+    ["auto", o.auto ? [autoPlace(authDirFromEnv())] : []],
   ];
   return parts.flatMap(([part, paths]) => paths.map((p): [string, string] => [part, p]));
 }

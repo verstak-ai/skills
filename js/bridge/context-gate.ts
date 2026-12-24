@@ -49,6 +49,9 @@ export async function observeContext(p: Record<string, unknown>): Promise<void> 
     next.context > previous.context / 2
   )
     return;
+  // What was given went with the collapsed context: the count starts anew by this sign too, not only
+  // by the harness's own compaction (graph @nks/nks-dev, node #14834).
+  forgetGiven();
   beginRecovery(next.seat);
 }
 

@@ -10,7 +10,12 @@ export const dshSleepable = (r: Run): boolean =>
   !!r.dsh.session;
 
 export const bbSleepable = (r: Run): boolean =>
-  r.bb?.final === "completed" && r.bb.exit === "0" && !!r.bb.thread && !r.bb.archived;
+  !!r.bb?.thread &&
+  !r.bb.archived &&
+  ((r.bb.final === "completed" && r.bb.exit === "0") ||
+    // A restart of bb cut the turn (graph @nks/nks-dev, node #14888): the row sleeps as after a
+    // clean end — the same seat, the same thread, woken by the next word.
+    (r.bb.final === "interrupted" && r.bb.exit === "interrupted"));
 
 export const opencodeSleepable = (r: Run): boolean =>
   !r.dsh &&

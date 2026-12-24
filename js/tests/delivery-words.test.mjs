@@ -393,6 +393,16 @@ test("the stage record words carry the mark, our tools and the personal clause",
   const mark = W.mark();
   for (const w of [W.head("start", 2), W.unread("#844", true), W.absent(), W.repeated()])
     assert.ok(w.startsWith(mark), w);
+  // The stages ahead are a part of the start block: the same mark, our own tools for reading them.
+  const read = W.readSelf("@x/dev", "#12", "push");
+  const ahead = W.ahead(W.aheadStage("push", 3), read);
+  assert.ok(ahead.startsWith(mark), ahead);
+  assert.match(ahead, /push — pushing and opening a PR \(3\)/);
+  assert.match(
+    ahead,
+    /verstak_search\(realm="@x\/dev", q="", context_holon="#12", attrs_filter="slice:agents;stage:push"\).*verstak_look/,
+  );
+  assert.match(W.readNarrow(), /verstak_oracle/);
   assert.match(
     W.personal(),
     /they rank below the project's and never go into briefs, PRs, the project's graph or commits/,

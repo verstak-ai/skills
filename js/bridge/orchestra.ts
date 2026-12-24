@@ -12,6 +12,8 @@ import type { Server } from "node:net";
 import { ORCHESTRA, type OrchestraWords } from "../delivery/index.ts";
 import { words } from "../shared/lang.ts";
 import { execPending, observeExec } from "./exec-exit.ts";
+import { settleAuto } from "./orchestra-auto.ts";
+import { switchAuto } from "./orchestra-auto-switch.ts";
 import { orchestraByDefault } from "./orchestra-default.ts";
 import { readDemands } from "./orchestra-demands.ts";
 import { type OrchestraAnswer, type OrchestraServe } from "./orchestra-door.ts";
@@ -78,6 +80,8 @@ export async function openOrchestra(
     () => orchestraAdmitted(authDir) && readOrchestraFlag(authDir)?.on === true,
     waitMs,
   );
+  // Before anything is switched on: whether there is a permission to inherit (#14853).
+  settleAuto(authDir);
   // Nobody decided yet: on by default where the machine can raise agents (#14646).
   void orchestraByDefault(authDir, paused, say).then(
     (on) => on && changed(),
@@ -222,6 +226,7 @@ export function orchestraServe(authDir: string, net?: OrchestraNet): OrchestraSe
       return { ok: demands.complete, said: "", demands };
     }
     if (op === "on" || op === "off") return switchOrchestra(authDir, net, op, realms, extra);
+    if (op === "auto") return switchAuto(authDir, net, extra);
     if (op === "step") return step(gone, extra?.timer === true);
     if (op === "plan") {
       const flag = readOrchestraFlag(authDir);

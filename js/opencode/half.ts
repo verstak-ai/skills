@@ -8,6 +8,7 @@ import type { Hold } from "./archive.ts";
 import type { EndEvent } from "./putdown.ts";
 import type { Home, LostEntry } from "./records.ts";
 import type { Seating } from "./rootseat-by.ts";
+import type { RulesDoor } from "./rulesbridge.ts";
 import type { Slot } from "./slot.ts";
 
 /** The order's stop of a session: the word it was refused with, or null (cuts.ts). */
@@ -49,6 +50,8 @@ export interface ToolsHalf {
   /** The stop; held seats that went into a marker — upward (twins.ts). */
   stop(): void | Promise<void | LostEntry[]>;
   bridgeOf(session: string): Bridge | null; // the holding slot's bridge — for session usage (usage.ts)
+  /** The bridge that gives the session its rules, with a seat or without one (rulesbridge.ts). */
+  rulesBridge: RulesDoor;
   /** The seat name of a live lead subagent; not a lead — null (notice.ts). */
   leadOf(session: string): string | null;
   /** A lead subagent ended or ending: nothing goes into its session (#7505, channel.ts). */
@@ -89,6 +92,7 @@ export const idleHalf = (): ToolsHalf => ({
   finishSeat() {},
   stop() {},
   bridgeOf: () => null,
+  rulesBridge: async () => null,
   leadOf: () => null,
   ended: () => false,
   launcherOf: () => null,

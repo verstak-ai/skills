@@ -11,10 +11,12 @@ import { ORCHESTRA } from "../delivery/index.ts";
 import { words } from "../shared/lang.ts";
 import { parkGone, parkToContinuation } from "./dshparkend.ts";
 import { continueOpenCode } from "./exec-continue.ts";
+import { autoPermitted } from "./orchestra-auto.ts";
 import { seatLives } from "./orchestra-bb-idle.ts";
 import { archiveEndedBb, wakeBb } from "./orchestra-bb-proc.ts";
 import { type CaseEntry, readCaseHistory, readCaseStatus } from "./orchestra-case-read.ts";
 import { judgeShare } from "./orchestra-case-share.ts";
+import { childTold, childWake, noteChildren } from "./orchestra-child-cases.ts";
 import {
   judgeCallShare,
   otherCases,
@@ -93,6 +95,7 @@ export async function goDormant(
       cursor: Math.max(r.invite, r.dormant?.cursor ?? 0),
       seats,
       share_pending: true,
+      ...(r.dormant?.children ? { children: r.dormant.children } : {}),
       ...(exitFrom ? { exit_from: exitFrom } : {}),
     };
     return true;
@@ -170,6 +173,7 @@ export async function goDormant(
   if (caseLed(r)) judgeShare(r, true, "retired only by the platform's composition signal");
   else
     try {
+      await noteChildren(base, token, r);
       if (!judgeCallShare(r, read.entries, seats, karta ?? r.dormant?.karta)) return false;
     } catch (e) {
       return sleepOnError(e);
@@ -191,6 +195,7 @@ export async function goDormant(
     ...(karta ? { karta } : {}),
     asks,
     ...(seen.length ? { seen } : {}),
+    ...(r.dormant?.children ? { children: r.dormant.children } : {}),
   };
   return true;
 }
@@ -227,6 +232,18 @@ export async function stepDormant(...args: Parameters<typeof stepSleeps>): Promi
   return out;
 }
 
+/** The row moved under a read: another writer ended or re-armed it, or the caller left. */
+function superseded(authDir: string, key: string, r: Run, gone?: { gone: boolean }): boolean {
+  const now = readRuns(authDir)[key];
+  return (
+    !!gone?.gone ||
+    now?.state !== "dormant" ||
+    !!now.foreign_stop ||
+    !!r.foreign_stop ||
+    runIdentity(now) !== runIdentity(r)
+  );
+}
+
 async function stepSleeps(
   authDir: string,
   base: string,
@@ -238,7 +255,7 @@ async function stepSleeps(
   now = Date.now(),
   launch: typeof launchBridged = launchBridged,
   boundary?: string[],
-  oc: (r: Run, wake: number, pass: ReturnPass) => Promise<string> = continueOpenCode,
+  oc: (r: Run, wake: number | null, pass: ReturnPass) => Promise<string> = continueOpenCode,
 ): Promise<string[]> {
   const out: string[] = [];
   for (const [key, r] of Object.entries(runs)) {
@@ -328,40 +345,36 @@ async function stepSleeps(
     const verdict = judge(entries, sleep.cursor ?? 0, r, !caseLed(r));
     // A word to the parked seat wakes as a waking entry does (#13573); an end on the page wins.
     const wakeN = "wake" in verdict ? verdict.wake.n : null;
-    const wake = "end" in verdict ? null : wakeOf(r, wakeN);
+    const quiet = wakeN === null && !("end" in verdict);
+    const child = quiet
+      ? await childWake(base, token, r, (why) =>
+          out.push(w().leadRow(r.realm, r.room, r.invite, why)),
+        )
+      : null;
+    const wake = "end" in verdict ? null : wakeOf(r, wakeN, child);
     if (wake && seatLives(r)) {
       if (wakeN !== null) r.dormant = { ...r.dormant, cursor: wakeN };
+      if (wake.child) childTold(r, wake.child);
     } else if (wake) {
       // OpenCode (#12835, #12845): while its server lives, its plugin carries the word — the
-      // sleep stands; a server gone raises the same session anew (exec-continue.ts). A tree run
-      // without exec keeps the word until the window.
+      // sleep stands; a server gone raises the same session anew (exec-continue.ts); a tree run
+      // without exec keeps the word. A child case's word (#14776) goes the same way, and is told.
       if (!r.dsh && !r.bb) {
-        if (!r.exec || wakeN === null) continue;
-        const latest = readRuns(authDir)[key];
-        if (
-          gone?.gone ||
-          !latest ||
-          latest.state !== "dormant" ||
-          runIdentity(latest) !== runIdentity(r)
-        )
-          continue;
-        const why = await oc(r, wakeN, passOn(sleep));
+        if (!r.exec || (wakeN === null && !wake.child)) continue;
+        if (superseded(authDir, key, r, gone)) continue;
+        // The entry of the call's own case, or none when a child case's word woke it: the call's
+        // cursor then stands (#14776).
+        const why = await oc(r, wakeN, passOn(sleep, r));
+        // Told: the live server's plugin carries the word, the raised continuation goes to it.
+        if (wake.child && (why === "continued" || why === "server_alive")) childTold(r, wake.child);
         if (why.startsWith("server_")) continue;
-        out.push(w().leadRow(r.realm, r.room, r.invite, `dormant_woken_${wakeN}, ${why}`));
+        out.push(w().leadRow(r.realm, r.room, r.invite, `dormant_woken_${wakeName(wake)}, ${why}`));
         continue;
       }
       // The reads above awaited: the row may have moved under them — another writer ended it,
       // re-armed it, or the caller left. Nothing launches and the cursor stands where it lay
       // (#10995 review 2).
-      const latest = readRuns(authDir)[key];
-      if (
-        gone?.gone ||
-        !latest ||
-        latest.state !== "dormant" ||
-        !!latest.foreign_stop ||
-        !!r.foreign_stop ||
-        runIdentity(latest) !== runIdentity(r)
-      ) {
+      if (superseded(authDir, key, r, gone)) {
         out.push(w().leadRow(r.realm, r.room, r.invite, "dormant_wake_superseded"));
         continue;
       }
@@ -386,15 +399,7 @@ async function stepSleeps(
         out.push(w().leadRow(r.realm, r.room, r.invite, r.why));
         continue;
       }
-      const current = readRuns(authDir)[key];
-      if (
-        gone?.gone ||
-        !current ||
-        current.state !== "dormant" ||
-        current.foreign_stop ||
-        r.foreign_stop ||
-        runIdentity(current) !== runIdentity(r)
-      ) {
+      if (superseded(authDir, key, r, gone)) {
         out.push(w().leadRow(r.realm, r.room, r.invite, "dormant_wake_superseded"));
         continue;
       }
@@ -407,15 +412,7 @@ async function stepSleeps(
       // The registry whole, as the raise has it: an earlier run's seat of the role that ended by
       // its own end is no person's revoke — an answer to the run's own ask wakes it (№6685 [34]).
       const roleWhy = await roleRefusal(base, token, { ...r }, Object.values(runs));
-      const afterRole = readRuns(authDir)[key];
-      if (
-        gone?.gone ||
-        !afterRole ||
-        afterRole.state !== "dormant" ||
-        afterRole.foreign_stop ||
-        r.foreign_stop ||
-        runIdentity(afterRole) !== runIdentity(r)
-      ) {
+      if (superseded(authDir, key, r, gone)) {
         out.push(w().leadRow(r.realm, r.room, r.invite, "dormant_wake_superseded"));
         continue;
       }
@@ -441,21 +438,24 @@ async function stepSleeps(
         out.push(w().leadRow(r.realm, r.room, r.invite, r.why));
         continue;
       }
-      const narrow = runBriefMode(r, authDir);
       const room = caseRealm(`№${r.room}`, r.realm);
-      const cont = wakeBrief(wake, room, narrow);
+      const cont = wakeBrief(wake, room, runBriefMode(r, authDir));
       const task = offer.bb && r.harness === "opencode" ? cont : homeLine(resolved.own, r) + cont;
-      parkToContinuation(r, wake.seat);
-      const why = offer.bb
-        ? await wakeBb(authDir, passOn(sleep), runs, key, offer.bb, task)
-        : spec
-          ? await launch(authDir, passOn(sleep), runs, key, spec, task)
-          : "harness_not_offered";
+      const pass = passOn(sleep, r, resolved.own, autoPermitted(authDir));
+      // The park is let go only after bb took the word (graph @nks/nks-dev, node #14888): a bb
+      // away keeps the sleep's socket and words — the same word goes again next tact — and the
+      // returning session takes a live park over itself (reclaimPark).
+      const told = offer.bb ? await wakeBb(authDir, pass, runs, key, offer.bb, task) : null;
+      if (told === null) parkToContinuation(r, wake.seat);
+      const why =
+        told ?? (spec ? await launch(authDir, pass, runs, key, spec, task) : "harness_not_offered");
+      if (told === "launched") parkToContinuation(r, wake.seat);
       // The cursor lands on the waking entry only when the continuation truly launched: a
       // refused one keeps the sleep, and the same word is tried again next tact (#10995).
       if (why === "launched") {
         const { seat_words: _taken, ...rest } = r.dormant ?? sleep;
         r.dormant = wakeN !== null ? { ...rest, cursor: wakeN } : rest;
+        if (wake.child) childTold(r, wake.child);
         // A word woke it: the platform's idleness read before the word no longer stands.
         delete r.idle_due;
       }

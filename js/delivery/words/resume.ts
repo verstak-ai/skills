@@ -22,6 +22,8 @@ export interface ResumeWords {
   byRecord: () => string;
   otherSeat: (key: string, led: string) => string;
   liveBridge: (key: string) => string;
+  /** A neighbour: another live process of the conversation holds its seat, this one joined it (#14878). */
+  joined: (name: string) => string;
   /** A former bridge of this session holds the socket, but takeover failed. */
   ownNotTaken: (key: string, why: string) => string;
   noHello: (key: string) => string;
@@ -77,6 +79,8 @@ export const RESUME: Readonly<Record<Lang, ResumeWords>> = {
     byRecord: () => "return by record",
     otherSeat: (key, led) => `${key}: the bridge leads another seat ${led}`,
     liveBridge: (key) => `${key}: held by a live bridge`,
+    joined: (name) =>
+      `Another live process of this conversation holds the seat ${name}: your writes are signed by it, the frames and the busy line are the holder's. When that one ends, the seat passes here by itself; take no other seat.`,
     ownNotTaken: (key, why) =>
       `${key}: a former bridge of this session holds it, taking it failed — ${why}`,
     noHello: (key) =>

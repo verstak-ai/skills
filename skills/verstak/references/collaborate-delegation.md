@@ -55,6 +55,8 @@ An agent raised by the launcher's own command (`bb thread spawn` and the like), 
 3. Stop the seat: `verstak_channel(action="stop", realm, standing=<the id from agents>)`.
 4. Archive the thread by the launcher's own means (`bb thread archive <id>`).
 
+The bridge doesn't end one raised by hand: it only names to the lead, in the pulse, the one whose turn is over and whose seat is empty. A person may have opened such a thread too — end only your own.
+
 A run the bridge raised by an invitation is not ended this way: the bridge ends it. A session's subagent is ended by its harness when the run ends; take off its satellite seat only if it stayed standing.
 
 ## The caller's discipline

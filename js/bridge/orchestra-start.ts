@@ -48,6 +48,8 @@ export async function startRun(
           ...(typeof row.bb_parent === "string" ? { bb_parent: row.bb_parent } : {}),
         }
       : {}),
+    // Laid with the row: its tree is admitted only by a row that lies on disk exactly so (readyTree).
+    permission: pass.permission,
     state: "preparing",
     at: new Date().toISOString(),
   };

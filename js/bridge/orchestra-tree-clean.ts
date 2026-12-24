@@ -2,6 +2,7 @@
 import { closeSync, existsSync, fstatSync, lstatSync, openSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 
+import { seatHeldLive } from "./orchestra-bb-idle.ts";
 import { readRuns, type Run, runIdentity, writeRuns } from "./orchestra-runs.ts";
 import { evictReproducibleBuildCaches } from "./orchestra-tree-caches.ts";
 import {
@@ -36,6 +37,11 @@ export async function cleanupTree(
   if (t.state !== "ready") return t.why ?? "tree_cleanup_unverified";
   if (!over(r) || !clientGone(r) || r.closed !== "client_exited" || !t.exit)
     return "tree_client_unverified";
+  // A live session of this daemon still holds the run's seat or thread (graph @nks/nks-dev,
+  // node #14888): the runtime a bb restart left alive works in this tree — its removal waits
+  // for that session's end. Deferred, not retained: the row stays ready and an ordinary later
+  // pass removes it.
+  if (seatHeldLive(r)) return "tree_seat_live";
   keepProof(r);
   const identity = runIdentity(r);
   const current = () => {

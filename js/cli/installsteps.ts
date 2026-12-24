@@ -8,13 +8,16 @@ import { basename, dirname, join } from "node:path";
 import { errorMessage } from "../bridge/errors.ts";
 import { layPlugin, opencodePluginPath, opencodeStands, pluginState } from "../bridge/homelay.ts";
 import { asWriter, layFile } from "../bridge/homewriter.ts";
+import { autoPlace as orchestraAutoPlace, readAuto, writeAuto } from "../bridge/orchestra-auto.ts";
+import { autoCommand } from "../bridge/orchestra-auto-words.ts";
 import { orchestraAsk } from "../bridge/orchestra-door.ts";
 import { readOrchestraFlag, writeOrchestraFlag } from "../bridge/orchestra-flag.ts";
 import { fetchPublished } from "../bridge/published.ts";
 import { ForeignSkills, laySkills } from "../bridge/skilllay.ts";
 import { fetchSetup, setupPathOf } from "../bridge/update.ts";
-import { PLUGIN_FILE, PRODUCT } from "../delivery/index.ts";
+import { ORCHESTRA_AUTO, PLUGIN_FILE, PRODUCT } from "../delivery/index.ts";
 import { readHomeLedger } from "../shared/homeledger.ts";
+import { words } from "../shared/lang.ts";
 import { sharedSkillRoot } from "../shared/skillroots.ts";
 import { authDirFromEnv } from "../shared/standings.ts";
 import { VERSION } from "../shared/version.ts";
@@ -104,6 +107,25 @@ export async function laySet(): Promise<Done | Done[]> {
     if (e instanceof ForeignSkills)
       return { code: "skills.foreign", path, why: e.names.join(", ") };
     return { code: "skills.failed", path, why: errorMessage(e) };
+  }
+}
+
+/** The person's `--auto`: the same record `orchestra auto on` leaves. The consent is the terminal's
+ * they typed at; stdin is not asked for — `curl … | sh` puts the script there. Without a terminal
+ * nothing is written, and the person is given the command. */
+export async function permitAuto(say: (text: string) => void): Promise<Done> {
+  const authDir = authDirFromEnv();
+  const path = orchestraAutoPlace(authDir);
+  if (!process.stdout.isTTY || !process.stderr.isTTY)
+    return { code: "auto.refused", path, why: autoCommand("on", authDir) };
+  say(words(ORCHESTRA_AUTO).price());
+  try {
+    await orchestraAsk(authDir, "auto", [], 5_000, { auto: true, consent: true }).catch(() => null);
+    if (!readAuto(authDir)?.on)
+      await asWriter(() => writeAuto(authDir, { on: true, by: "terminal" }));
+    return { code: "auto.on", path };
+  } catch (e) {
+    return { code: "auto.failed", path, why: errorMessage(e) };
   }
 }
 

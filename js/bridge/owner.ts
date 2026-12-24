@@ -30,7 +30,7 @@ export async function ownerRefusal(realm: unknown, karta: unknown): Promise<stri
   const key = `${String(realm ?? "")}|${k}`;
   let owner = known.get(key);
   if (owner === undefined) {
-    const r = await ownersOf(realm, k);
+    const r = await rolesHave(realm, k, "svatantra");
     if (typeof r === "string") return words(OWNER).unread(k, short(r, 160));
     owner = r;
     known.set(key, owner);
@@ -39,15 +39,19 @@ export async function ownerRefusal(realm: unknown, karta: unknown): Promise<stri
 }
 
 /**
- * Is role #k the owner's? Only by the server's kind filter. A failed search or a
- * full page means the kind is unread (the string is why): "retry", no fallback to prose.
+ * Is role #k of one of these kinds (the owner's — svatantra)? Only by the server's kind filter. A
+ * failed search or a full page means the kind is unread (the string is why): "retry", no fallback to prose.
  */
-async function ownersOf(realm: unknown, k: string): Promise<boolean | string> {
+export async function rolesHave(
+  realm: unknown,
+  k: string,
+  kinds: string,
+): Promise<boolean | string> {
   const s = await callTool(tool("search"), {
     realm,
     q: "",
     node_type: "karta",
-    manifested_as: "svatantra",
+    manifested_as: kinds,
     limit: OWNERS_PAGE,
     include_description: false,
   });

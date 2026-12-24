@@ -7,6 +7,8 @@
 // needed: it is the look before switching on. The caller reads Orca's version and schema.
 import { ORCHESTRA, type OrchestraWords } from "../delivery/index.ts";
 import { words } from "../shared/lang.ts";
+import { autoPermitted } from "./orchestra-auto.ts";
+import { inheritsAuto } from "./orchestra-auto-inherit.ts";
 import { bbBin } from "./orchestra-bb.ts";
 import { cloneTarget } from "./orchestra-clone.ts";
 import { runtimeOver, specOf } from "./orchestra-cloning.ts";
@@ -104,6 +106,9 @@ async function planResolved(
   } catch (e) {
     return { ok: false, said: w().leadNoLaunchers((e as Error).message) };
   }
+  // Nothing is written here: what the first acting reading would inherit is only counted on.
+  const inherits = await inheritsAuto(authDir, mcpUrl, token, ls).catch(() => false);
+  const permitted = (): boolean => autoPermitted(authDir) || inherits === true;
   // A copy: the launches judged here take their limit slots in it, never on disk.
   const runs = structuredClone(readRuns(authDir));
   const clones = readClones(authDir);
@@ -155,7 +160,7 @@ async function planResolved(
       refuse(resolved.code);
       continue;
     }
-    const may = passNew(resolved.row, ls, scope);
+    const may = passNew(resolved.row, ls, scope, permitted);
     if ("code" in may) {
       refuse(may.code);
       continue;
@@ -231,7 +236,7 @@ async function planResolved(
       state: "launched",
       at: new Date().toISOString(),
     };
-    say(w().planLaunch(planLine(w(), own, harness, worktree, model)));
+    say(w().planLaunch(planLine(w(), own, harness, worktree, model, may.pass.mode)));
   }
   return { ok: true, said: w().plan(rows.join("\n")) };
 }

@@ -14,6 +14,7 @@ import { HOLD_RECORD_MAX_AGE_MS, readHoldRecord, writeHoldRecord } from "./holdr
 import { H } from "./holdstate.ts";
 import { P, pauseRecord } from "./pauserecord.ts";
 import { placeFields } from "./placefields.ts";
+import { startUnknown } from "./stagecount.ts";
 import { sleep } from "./store.ts";
 import { log } from "./streams.ts";
 import { state } from "./transport.ts";
@@ -114,8 +115,10 @@ export async function pauseSettled(): Promise<void> {
  * the previous pause's window and be erased by the next reader while the seat still listens.
  * The record carries the cases joined now: a case left after the return is not seeded again by
  * a later return, one still joined is (a replaced dead child bridge returns by key, no pause).
+ * A process new to the session does not know what rules stand before the agent: they go again (#14818).
  */
 export function afterResume(key: string | undefined): void {
+  startUnknown();
   if (!CFG.satellite || !key) return;
   const rec = readHoldRecord(key);
   seedJoined(rec?.cases);

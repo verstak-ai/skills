@@ -15,6 +15,7 @@ import { INSTALL } from "../delivery/words/install.ts";
 import { LOGIN } from "../delivery/words/login.ts";
 import { ORACLE_WORDS } from "../delivery/words/oracle.ts";
 import { ORCHESTRA } from "../delivery/words/orchestra.ts";
+import { ORCHESTRA_AUTO } from "../delivery/words/orchestraauto.ts";
 import { PERSON } from "../delivery/words/person.ts";
 import { SKILL_CATCHUP } from "../delivery/words/skillcatchup.ts";
 import { SKILLS } from "../delivery/words/skills.ts";
@@ -64,6 +65,9 @@ test("install: every step code and refusal code has a word, and the word never i
     "orchestra.off",
     "orchestra.same",
     "orchestra.failed",
+    "auto.on",
+    "auto.refused",
+    "auto.failed",
   ];
   const refusals = [
     "usage",
@@ -209,6 +213,23 @@ test("the orchestrator's default: status says by whose word it is on and how to 
   assert.match(O.leadRead("10:00", 5, "verstak orchestra step"), /within 5 min/);
 });
 
+test("the raised agents' mode: only the person takes confirmations away, the way back is named", () => {
+  const A = ORCHESTRA_AUTO.en;
+  const variable = envName("ORCHESTRA_AUTO");
+  assert.match(A.careful("ON"), /work carefully.*Only the person.*typing at a terminal: ON$/);
+  for (const by of ["terminal", "variable", "inherited", "command"]) {
+    const said = A.auto(by, "OFF");
+    assert.match(said, /without confirmations \(.+\)\. To return to the careful mode: OFF$/);
+    assert.doesNotMatch(said, /undefined/);
+  }
+  assert.ok(A.auto("variable", "OFF").includes(variable));
+  assert.match(A.notAdmitted("ON"), /nothing is written.*hand the person this command/);
+  assert.ok(A.notAdmitted("ON").includes(`${variable}=1`));
+  assert.match(A.price(), /without confirmations/);
+  assert.match(ORCHESTRA.en.usage(), /orchestra auto <on\|off>/);
+  assert.match(CLI.en.usage("4.20.0", ""), /auto on\|auto off/);
+});
+
 test("the catch-up words: the bridge lays its own flat set; foreign names are the person's decision", () => {
   const S = SKILL_CATCHUP.en;
   assert.ok(!("gate" in S) && !("audit" in S), "the writer gate and the audit are gone with npx");
@@ -271,7 +292,7 @@ test("the quota word: one line when repeated, the billing doors once; hidden too
 test("the CLI help and the update words name the new subcommands and our home update, never npx", () => {
   const usage = CLI.en.usage("4.19.0", "");
   for (const line of [
-    /verstak-bridge\.mjs install \[--plan\] \[--json\] \[--door <host>@<version>\] \[--no-modify-path\] \[--no-orchestra\]/,
+    /verstak-bridge\.mjs install \[--plan\] \[--json\] \[--door <host>@<version>\] \[--no-modify-path\] \[--no-orchestra \| --auto\]/,
     /verstak-bridge\.mjs uninstall \[--purge\]/,
     /verstak-bridge\.mjs skills <install\|status\|remove>/,
     /verstak-bridge\.mjs login \[--json\] \[--no-browser\]/,

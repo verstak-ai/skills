@@ -402,7 +402,8 @@ export function holdSocket(o: HoldOptions): Holder {
       handing = { onFrame, onGone };
     },
     send(text, sent) {
-      if (stopped || handing || !ws || ws.readyState !== 1) return false;
+      // A handed-off socket still speaks: who took it (dshpark.ts) answers the life check by it.
+      if (stopped || !ws || ws.readyState !== 1) return false;
       try {
         ws.send(text);
       } catch {

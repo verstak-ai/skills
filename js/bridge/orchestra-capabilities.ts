@@ -6,8 +6,9 @@ import { BB_PROVIDER, bbBin, bbRun, isBbHarness } from "./orchestra-bb.ts";
 import { binOf } from "./orchestra-bin.ts";
 import { LAUNCHER_DEFAULTS } from "./orchestra-defaults.ts";
 import { dshReady } from "./orchestra-dsh.ts";
+import { harnessRefusal } from "./orchestra-harnesses.ts";
 import { headlessReady, isHeadless } from "./orchestra-headless.ts";
-import type { Adapter } from "./orchestra-launcher-types.ts";
+import { type Adapter, HARNESS_ADAPTER } from "./orchestra-launcher-types.ts";
 import { orcaReady } from "./orchestra-orca.ts";
 
 export interface Capability {
@@ -50,6 +51,18 @@ const MACHINE: Look = {
 };
 
 const offered = (adapter: Adapter): string[] => Object.keys(LAUNCHER_DEFAULTS.offers[adapter]);
+
+/** The harnesses found here that the adapter raises only without confirmations: the table of the
+ * defaults offers none of them (orchestra-defaults.ts). */
+export async function unaskedFound(adapter: Adapter, look: Look = MACHINE): Promise<string[]> {
+  const rest = Object.keys(HARNESS_ADAPTER).filter(
+    (h) => harnessRefusal(adapter, h) === null && !offered(adapter).includes(h),
+  );
+  if (adapter === "bridge") return rest.filter(look.bridged);
+  const bb = adapter === "bb" ? look.bb() : null;
+  const there = (bb && (await look.providers(bb))) || [];
+  return rest.filter((h) => isBbHarness(h) && there.includes(BB_PROVIDER[h]));
+}
 
 export async function capabilities(
   settled: (adapter: Adapter) => boolean = () => false,

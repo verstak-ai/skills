@@ -3,7 +3,7 @@
 // itself — it may go in between, or stand at bb's own depth bound — is answered by a root launch at
 // once, no failure of the launch. bb checks the parent before it makes a thread (0.52.0, HTTP 400
 // parent_thread_invalid), so the second spawn never makes a second one.
-import { bbEnv, bbRun, bbSpawnArgv, type BbSpec } from "./orchestra-bb.ts";
+import { bbEnv, bbRun, bbSpawnArgv } from "./orchestra-bb.ts";
 import { bearBy } from "./orchestra-birth.ts";
 import type { LaunchPass } from "./orchestra-pass.ts";
 
@@ -24,7 +24,7 @@ async function liveParent(bin: string, id: string): Promise<string | null> {
 
 export async function spawnThread(
   bin: string,
-  spec: BbSpec,
+  spec: Parameters<typeof bbSpawnArgv>[0],
   launch: { project: string; worktree: string; model: string; title: string; parent?: string },
   prompt: string,
   pass: LaunchPass,

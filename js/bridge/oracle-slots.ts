@@ -1,8 +1,8 @@
-// Role-based model slot resolution and error extraction for local mediators
-// (graph @nks/nks-dev, nodes #13161, #13164, #13254, #13449).
+// Role-based model slot resolution and error extraction for the developer's engine and the memory
+// hook's filter (graph @nks/nks-dev, nodes #13161, #13164, #13254, #13449).
 import { type CompanionModelSlot, type CompanionProfile } from "../shared/api/models.ts";
 import type { ModelSlotRole } from "./oracle-engine-api.d.mts";
-import { isPersonalByokModel, type ModelTier, type UsageSource } from "./oracle-router.ts";
+import { isPersonalByokModel } from "./oracle-router.ts";
 
 /** The slot's personal model another role may borrow: its main one first, then its backup (#14604). */
 function personalByokOf(slot?: CompanionModelSlot): string | null {
@@ -61,34 +61,15 @@ export function roleQueueFor(profile: CompanionProfile | null, role: ModelSlotRo
   return out;
 }
 
-/** Resolve primary + backup models from /models/v1/me/companion by semantic tact role (#13161, #13164). */
-export function slotPairFor(
-  profile: CompanionProfile | null,
-  tier: ModelTier,
-  usageSource?: UsageSource,
-): { primary: string | null; backup: string | null } {
+/** The classifier's primary + backup models from /models/v1/me/companion (#13161, #13164). */
+export function classifierPairFor(profile: CompanionProfile | null): {
+  primary: string | null;
+  backup: string | null;
+} {
   const slots = profile?.slots;
-  if (usageSource === "oracle.classify" || tier === "decision") {
-    const cls = slots?.classifier;
-    const parentByok = personalByokOf(slots?.oracle_read) ?? personalByokOf(slots?.oracle);
-    return {
-      primary: cls?.model || null,
-      backup: cls?.backup_model || parentByok || null,
-    };
-  }
-  if (usageSource === "oracle.read") {
-    const rd = slots?.oracle_read;
-    const wr = slots?.oracle;
-    if (rd?.model || rd?.backup_model) {
-      return {
-        primary: rd.model || null,
-        backup: rd.backup_model || personalByokOf(wr) || null,
-      };
-    }
-  }
-  const ora = slots?.oracle;
-  const legacyRoot = slots === undefined ? (profile?.model ?? null) : null;
-  return { primary: ora?.model || legacyRoot || null, backup: ora?.backup_model || null };
+  const cls = slots?.classifier;
+  const parentByok = personalByokOf(slots?.oracle_read) ?? personalByokOf(slots?.oracle);
+  return { primary: cls?.model || null, backup: cls?.backup_model || parentByok || null };
 }
 
 export function extractErrorDetail(rawText: string): string {

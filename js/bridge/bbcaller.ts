@@ -3,16 +3,16 @@
 // server accepted, that this thread made it. The tact reads it (orchestra-bb-parents.ts); nothing
 // of it goes into the call itself.
 import { tool } from "../delivery/index.ts";
-import { bbThread } from "./bbrun.ts";
+import { ownThread } from "./bbrun.ts";
 import { CFG } from "./config.ts";
 import { noteAsk, noteHeld, noteLeft } from "./orchestra-bb-parents.ts";
 import type { JsonRpcMessage } from "./types.ts";
 
 export const seatHeld = (address: string | null): void => {
-  if (address) noteHeld(CFG.authDir, address, bbThread());
+  if (address) noteHeld(CFG.authDir, address, ownThread());
 };
 export const seatLeft = (address: string | null | undefined): void => {
-  if (address) noteLeft(CFG.authDir, address, bbThread());
+  if (address) noteLeft(CFG.authDir, address, ownThread());
 };
 
 const CASE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -36,5 +36,5 @@ export function noteInvite(
   const room = String(a.room ?? "").trim();
   const kartas = kartasOf(a.karta);
   if (CASE_ID.test(room) && kartas.length && addresses.length)
-    noteAsk(CFG.authDir, addresses, bbThread(), room, kartas);
+    noteAsk(CFG.authDir, addresses, ownThread(), room, kartas);
 }

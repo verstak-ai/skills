@@ -14,6 +14,7 @@ import type { OpenOrder } from "./demand-rows.ts";
 import { registrationDue, registrationUnread } from "./orchestra-autoreg.ts";
 import { bindParents } from "./orchestra-bb-parents.ts";
 import { archiveEndedBb } from "./orchestra-bb-proc.ts";
+import { stepChildren } from "./orchestra-children.ts";
 import { readDemands, type TactInvites } from "./orchestra-demands.ts";
 import { descriptions, wanted } from "./orchestra-descriptions.ts";
 import { dormantFromEnds, stepDormant } from "./orchestra-dsh-dormant.ts";
@@ -186,6 +187,8 @@ export function leadAct(
       writeRuns(authDir, runs);
       if (await archiveEndedBb(runs)) writeRuns(authDir, runs);
       await cleanupEndedTrees(authDir, runs);
+      if (!gone?.gone) await stepChildren(authDir, base, token, runs, seats?.() ?? [], led);
+      writeRuns(authDir, runs);
       return said;
     } finally {
       writeRuns(authDir, runs);

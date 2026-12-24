@@ -15,6 +15,7 @@ import {
   satellitePlaces,
 } from "./caseexit.ts";
 import { CFG } from "./config.ts";
+import { heirOf, passTo } from "./conversationjoin.ts";
 import { heldSince, recordAt, seatKeyOf } from "./deadseat.ts";
 import { closeDeadSeats } from "./deadstop.ts";
 import { parkable, parkHeld } from "./dshparkend.ts";
@@ -30,6 +31,7 @@ import { handoverPauseKey, suspended } from "./pauserecord.ts";
 import { releaseSatelliteClaims } from "./satellite.ts";
 import { endSatellite } from "./satend.ts";
 import { sessionLivesElsewhere } from "./sessionlive.ts";
+import { resumeByOrigin } from "./standdelivery.ts";
 import { publishStatusTo } from "./status.ts";
 import { statusAddress } from "./statusaddr.ts";
 import { sleep } from "./store.ts";
@@ -106,9 +108,13 @@ export function closeRun(
     // same session again on the thread's next message — the seat waits as on an announced absence.
     // The seat of an orchestrator's own run is parked, neither closed by the window nor left
     // unheard: the run may sleep, and a word to its seat must reach the machine (dshparkend.ts,
-    // #13573, #14753). Parked here, at the decision: a holder gone between the check and the park
+    // #13573, #14753); so is a person's bb thread of a harness that hears itself (#14829). Parked here, at the decision: a holder gone between the check and the park
     // leaves the seat to the ordinary path, never to nobody (PR #1096 review).
+    // A live neighbour of the conversation that joined the seat takes it over: no sleep (#14878).
+    const key = H.currentKey;
+    const heir = now || CFG.satellite || paused || handover ? null : heirOf(key);
     const park =
+      !heir &&
       !now &&
       !CFG.satellite &&
       !paused &&
@@ -116,13 +122,13 @@ export function closeRun(
       !awayAnnounced() &&
       parkable() &&
       parkHeld();
-    if (park) log(`${why}: the seat parked for its run's sleep (#13573)`);
+    if (park) log(`${why}: the seat parked: its run or bb thread sleeps (#13573, #14829)`);
     const restart = !now && !!bbThread() && !park;
     if (restart && !CFG.satellite && !handover)
       log(
         `${why} under bb thread ${bbThread()} without the harness's end — a transport restart, the seat is kept`,
       );
-    const away = awayAnnounced() || restart;
+    const away = awayAnnounced() || restart || !!heir;
     const mortal = !CFG.satellite && !paused && !handover && !away && !seatless() && !park;
     // A satellite's end is its death, as the harness's word is: a seat answered late goes at once (lateSeat).
     R.late = mortal && !now ? "window" : (CFG.satellite || mortal) && !paused ? "now" : "hold";
@@ -136,7 +142,7 @@ export function closeRun(
     const ended = dying && now;
     // Under bb the seat kept here waits on the api too: the vest with a reason not deleted (#12759).
     const waits =
-      restart && !CFG.satellite && !handover && !paused && !seatless() && state.standing
+      restart && !heir && !CFG.satellite && !handover && !paused && !seatless() && state.standing
         ? H.currentUrl
         : null;
     // A satellite keeps no hold record; others keep it with the term counted from now (graph
@@ -150,6 +156,7 @@ export function closeRun(
     // open no turn more (the end gate, #11359); a death window's end is not known yet. Which
     // seats are gone the server's ended[] says (endreport.ts, muxlifecheck.ts).
     releaseStanding(why, CFG.satellite && !paused, false, ended, paused, R.late === "now");
+    if (heir && key) passTo(heir, key, resumeByOrigin);
     if (paused) R.held = { places, addr };
     if (waits) await reportEnd(waits, "process_died", { vestOnly: true });
     // The satellite leaves its cases while still on the board; the last usage snapshot goes before revoke

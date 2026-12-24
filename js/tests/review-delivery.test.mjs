@@ -14,13 +14,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import {
-  ORACLE_AGENT_CAPSULES,
-  ORACLE_ATTENTIONS,
-  ORACLE_PROMPTS,
-  ORACLE_SKILL_SLICES,
-} from "../delivery/mediator-prompts.ts";
-import { extractCaseRefs, ORACLE_PATTERNS, stripSurfaceRefs } from "../delivery/oracle-surface.ts";
+import { ORACLE_PROMPTS } from "../delivery/mediator-prompts.ts";
+import { ORACLE_PATTERNS, stripSurfaceRefs } from "../delivery/oracle-surface.ts";
 import { ROLES } from "../delivery/roles.ts";
 import { CONTRACT_WORDS } from "../delivery/words/contract.ts";
 import { DSH } from "../delivery/words/dsh.ts";
@@ -110,23 +105,6 @@ test("the narrow realm words name the binding, held seat and full address, never
 
 test("runtime prompts and descriptions carry no maintainer node refs, no maintainer graph or realm, no numero signs", () => {
   const runtime = [
-    ["decisionModel", ORACLE_PROMPTS.en.decisionModel()],
-    ...ORACLE_ATTENTIONS.map((a) => [`baseCanon(${a})`, ORACLE_PROMPTS.en.baseCanon(a, "record")]),
-    ...ORACLE_SKILL_SLICES.map((s) => [`skillSlice(${s})`, ORACLE_PROMPTS.en.skillSlice(s)]),
-    ["writeGuardFooter", ORACLE_PROMPTS.en.writeGuardFooter("anumita", false)],
-    ["writeGuardFooter(owner)", ORACLE_PROMPTS.en.writeGuardFooter("pramanita", true)],
-    ["tierDirective(craft,read)", ORACLE_PROMPTS.en.tierDirective("craft", false)],
-    ["tierDirective(craft,write)", ORACLE_PROMPTS.en.tierDirective("craft", true)],
-    ["tierDirective(critique)", ORACLE_PROMPTS.en.tierDirective("critique", true)],
-    ["tierDirective(architect)", ORACLE_PROMPTS.en.tierDirective("architect", true)],
-    ["tierDirective(architectWeave)", ORACLE_PROMPTS.en.tierDirective("architectWeave", true)],
-    ["finalSynthesis", ORACLE_PROMPTS.en.finalSynthesis()],
-    ...ORACLE_AGENT_CAPSULES.filter((c) => c !== "none").map((c) => [
-      `agentCapsule(${c})`,
-      ORACLE_PROMPTS.en.agentCapsule(c),
-    ]),
-    ["noRefsDirective", ORACLE_PROMPTS.en.noRefsDirective()],
-    ["prefetchTruncated", ORACLE_PROMPTS.en.prefetchTruncated(100, 500)],
     ["memoryHookFilter(user_word)", ORACLE_PROMPTS.en.memoryHookFilter("user_word")],
     ["memoryHookFilter(session_end)", ORACLE_PROMPTS.en.memoryHookFilter("session_end")],
     ["oracle description", ORACLE_WORDS.en.description()],
@@ -134,7 +112,7 @@ test("runtime prompts and descriptions carry no maintainer node refs, no maintai
     ["secretary noServer", SECRETARY_WORDS.en.noServer()],
     ["oracle provenance", ORACLE_WORDS.en.provenance()],
     ["oracle showRefs", ORACLE_WORDS.en.showRefs()],
-    ["oracle guardOwnerAct", ORACLE_WORDS.en.guardOwnerAct("merge the branch")],
+    ["oracle noServer", ORACLE_WORDS.en.noServer()],
     ["secretary room", SECRETARY_WORDS.en.room()],
     ["secretary showRefs", SECRETARY_WORDS.en.showRefs()],
   ];
@@ -148,14 +126,11 @@ test("runtime prompts and descriptions carry no maintainer node refs, no maintai
 
 test("English runtime words say case #N; input matching still accepts both # and numero references", () => {
   assert.match(ORACLE_WORDS.en.provenance(), /case #N/);
-  assert.match(ORACLE_WORDS.en.guardOwnerAct("merge the branch"), /case #N record/);
   assert.match(SECRETARY_WORDS.en.room(), /case #N/);
-  assert.match(ORACLE_PROMPTS.en.baseCanon("recall", "ask"), /case #N/);
 
   // Input side: the numero sign stays a accepted case-reference form (the server prints it).
   assert.ok(ORACLE_PATTERNS.ambientCaseRef.test("see case #12"));
   assert.ok(ORACLE_PATTERNS.ambientCaseRef.test("see case №12"));
-  assert.deepEqual(extractCaseRefs("case №6459 and №6460"), [6459, 6460]);
   assert.equal(stripSurfaceRefs("open case #12 first"), "open case first");
   assert.equal(stripSurfaceRefs("open case №12 first"), "open case first");
 });

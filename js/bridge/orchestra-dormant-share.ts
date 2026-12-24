@@ -1,6 +1,7 @@
 // Rejudge a sleeping bb/OpenCode run only after a non-waking page (#14725).
 import { type CaseEntry, readCaseHistory } from "./orchestra-case-read.ts";
 import { judgeShare, shareJudgment } from "./orchestra-case-share.ts";
+import { noteChildren } from "./orchestra-child-cases.ts";
 import { caseLed } from "./orchestra-dsh-cases.ts";
 import { callSeats } from "./orchestra-dsh-reinvite.ts";
 import { readRuns, type Run, runIdentity } from "./orchestra-runs.ts";
@@ -22,6 +23,10 @@ export function judgeCallShare(
     judgeShare(r, true, "the seat holds another case");
     return true;
   }
+  if (!share.open && r.children_open) {
+    judgeShare(r, true, `child cases open (${r.children_open})`);
+    return true;
+  }
   if (!share.open && !seats.length) judgeShare(r, "unknown", "the run's seat is not known");
   else judgeShare(r, share.open, share.why);
   return share.open;
@@ -41,6 +46,7 @@ export async function pendingDormantShare(base: string, token: string, r: Run): 
   else {
     const history = await readCaseHistory(base, token, r.room);
     const karta = history.entries.find((e) => e.n === r.invite)?.to_karta_node_id;
+    await noteChildren(base, token, r);
     if (!judgeCallShare(r, history.entries, sleep.seats ?? [], karta ?? sleep.karta)) {
       endWithoutShare(r);
       return false;
@@ -67,7 +73,10 @@ export async function rejudgeDormantShare(
   gone?: { gone: boolean },
 ): Promise<"open" | "ended" | "superseded"> {
   const history = await readCaseHistory(base, token, r.room);
-  const share = shareJudgment(history.entries, callSeats(r), r.dormant?.karta);
+  let share = shareJudgment(history.entries, callSeats(r), r.dormant?.karta);
+  if (!share.open) await noteChildren(base, token, r);
+  if (!share.open && r.children_open)
+    share = { open: true, why: `child cases open (${r.children_open})` };
   const latest = readRuns(authDir)[key];
   if (
     gone?.gone ||

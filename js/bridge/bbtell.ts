@@ -18,7 +18,7 @@ const LOOK_AGAIN_MS = 1_000;
 
 /** Who asked for a tell: a wake consumer on one door. */
 export interface TellOwner {
-  readonly door: Door;
+  readonly door: Pick<Door, "key">;
 }
 
 export interface Tell {

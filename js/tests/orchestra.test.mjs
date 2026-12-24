@@ -126,6 +126,34 @@ test("orchestra: on with consent — the flag lies next to the grant, the bounda
   }
 });
 
+// The permission to work without confirmations is the person's alone (graph @nks/nks-dev, nodes
+// #14851, #14853): run on pipes, as an agent's shell runs it, `auto on` is refused and no word lands.
+test("orchestra auto: an agent's shell is refused and writes nothing; off needs no terminal", async (t) => {
+  const dir = authDir(t);
+  const stop = raiseDaemon(dir);
+  const word = () => {
+    const f = join(dir, "run", "orchestra-auto.json");
+    return existsSync(f) ? JSON.parse(readFileSync(f, "utf8")) : null;
+  };
+  try {
+    await untilDoor(dir);
+    const before = word();
+    const r = await cli(["auto", "on", "--auth-dir", dir]);
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.err, /only the person can take the confirmations away.*orchestra auto on/s);
+    assert.ok(r.err.includes(`${envName("ORCHESTRA_AUTO")}=1`), r.err);
+    assert.deepEqual(word(), before);
+    assert.notEqual(word()?.on, true);
+    assert.match((await cli(["auto", "maybe", "--auth-dir", dir])).err, /usage/);
+    const off = await cli(["auto", "off", "--auth-dir", dir]);
+    assert.equal(off.code, 0, off.err);
+    assert.match(off.out, /work carefully/);
+    assert.equal(word().on, false);
+  } finally {
+    await stop();
+  }
+});
+
 // A short rN does not ride the api's REST doors; the refusal names the full address by the
 // owner's real handle, never the @owner placeholder (graph @nks/nks-dev, node #8521).
 test("orchestra: a short rN boundary is refused naming the full address, never @owner", async (t) => {
@@ -206,7 +234,11 @@ test("orchestra: a line that is no known op is answered in our words, and the do
 test("orchestra: the usage names the subcommand, the dry run and the launcher in our CLI help", async () => {
   const r = await cli([]);
   const said = `${r.out}${r.err}`;
-  assert.match(said, /usage: orchestra <on\|off\|status\|step \[--dry-run\]\|demands>/, said);
+  assert.match(
+    said,
+    /usage: orchestra <on\|off\|status\|step \[--dry-run\] \[--only UUID\/invite\]\|demands>/,
+    said,
+  );
   assert.match(
     said,
     /orchestra on --launcher <name> \[--adapter bb\|orca\|bridge\] \[--harness <name>\] \[--model <id>\]…/,

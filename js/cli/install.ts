@@ -7,19 +7,28 @@ import { errorMessage } from "../bridge/errors.ts";
 import { newerHome } from "../bridge/homealign.ts";
 import { layHomeBridge, wasLaid } from "../bridge/homelay.ts";
 import { asWriter, beginInstall, record } from "../bridge/homewriter.ts";
+import { modeLine } from "../bridge/orchestra-auto-words.ts";
 import { reexec } from "../bridge/update.ts";
 import { envName, LANGS } from "../delivery/index.ts";
 import { homeBridgePath } from "../shared/home.ts";
 import { setLang } from "../shared/lang.ts";
+import { authDirFromEnv } from "../shared/standings.ts";
 import { VERSION } from "../shared/version.ts";
 import { admit, assertHome, REFUSAL, Refused, writerRefusal } from "./admission.ts";
 import { layCommand, layPath, type Surroundings } from "./commandstep.ts";
 import { installPlan } from "./installplan.ts";
 import { type Done, EXIT, flagsOf, incomplete, iw, type Reporter, reporter } from "./installsay.ts";
-import { layOpencode, layRoles, laySet, laySetup, refuseOrchestra } from "./installsteps.ts";
+import {
+  layOpencode,
+  layRoles,
+  laySet,
+  laySetup,
+  permitAuto,
+  refuseOrchestra,
+} from "./installsteps.ts";
 import { shimFiles } from "./shim.ts";
 
-const FLAGS = ["--json", "--plan", "--no-modify-path", "--no-orchestra"];
+const FLAGS = ["--json", "--plan", "--no-modify-path", "--no-orchestra", "--auto"];
 const VALUES = {
   "--door": /^[a-z][a-z0-9_.-]*@[\w.+-]+$/i,
   "--lang": new RegExp(`^(${LANGS.join("|")})$`),
@@ -28,6 +37,8 @@ const VALUES = {
 export interface InstallOptions extends Surroundings {
   modify: boolean;
   orchestra: boolean;
+  /** The person asks for raised agents without confirmations (#14853). */
+  auto: boolean;
   /** Name the places and write nothing. */
   plan: boolean;
   door?: string;
@@ -44,6 +55,8 @@ export async function runInstall(argv: string[]): Promise<void> {
   const say = reporter(on.has("--json") || argv.includes("--json"));
   try {
     if (bad !== null) throw new Refused("usage", "", bad);
+    if (on.has("--auto") && on.has("--no-orchestra"))
+      throw new Refused("usage", "", "--auto --no-orchestra");
     const body = await admit();
     // A newer home is not lowered: it goes on with the installation itself, by its own code.
     const newer = !process.env[envName("BRIDGE_REEXEC")] && newerHome();
@@ -53,6 +66,7 @@ export async function runInstall(argv: string[]): Promise<void> {
       platform: process.platform,
       modify: !on.has("--no-modify-path"),
       orchestra: !on.has("--no-orchestra"),
+      auto: on.has("--auto"),
       plan: on.has("--plan"),
       door: values["--door"],
     });
@@ -94,6 +108,7 @@ export async function install(body: Buffer, say: Reporter, o: InstallOptions): P
     layRoles,
     laySet,
     ...(o.orchestra ? [] : [refuseOrchestra]),
+    ...(o.auto ? [() => permitAuto(say.words)] : []),
   ];
   for (const step of steps)
     for (const d of [await step()].flat()) {
@@ -122,5 +137,7 @@ export async function install(body: Buffer, say: Reporter, o: InstallOptions): P
     ...(partial ? { needs: "person" as const } : {}),
   });
   say.words(partial ? iw().partial() : iw().installed(VERSION));
+  // A door shows these words to its person: the mode of raised agents and the one command (#14850).
+  if (o.orchestra) say.words(modeLine(authDirFromEnv()));
   return partial ? EXIT.partial : EXIT.ok;
 }

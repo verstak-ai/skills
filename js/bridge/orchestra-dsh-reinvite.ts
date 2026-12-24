@@ -5,6 +5,7 @@
 // was revoked with the seat. Another live seat already on it answers 409 spawned_for_claimed:
 // the share went to someone else, and the call ends instead of sleeping again.
 import { type CaseEntry, readCaseHistory } from "./orchestra-case-read.ts";
+import { waitingOf } from "./orchestra-dsh-wake.ts";
 import { type Run, runKey } from "./orchestra-runs.ts";
 import { seatRevoked } from "./orchestra-seat-revoked.ts";
 
@@ -28,6 +29,16 @@ export function ownInvite(
   seats: readonly string[],
 ): { invite: number } | { claimed: number } | { withdrawn: number } | null {
   const own = new Set(seats);
+  // The platform's waiting call for this seat (#14777), taken by another: the share went with it.
+  const waiting = entries.filter((e) => waitingOf(e, own)).map((e) => e.n);
+  const taken = entries.find(
+    (e) =>
+      e.kind === "joined" &&
+      waiting.includes(e.in_reply_to ?? 0) &&
+      !!e.author_standing_id &&
+      !own.has(e.author_standing_id),
+  );
+  if (taken?.in_reply_to) return { claimed: taken.in_reply_to };
   const found = entries.filter((e) => ownerlessOf(e, own)).at(-1);
   if (!found) return null;
   const joined = entries.filter((e) => e.kind === "joined" && e.in_reply_to === found.n);
@@ -79,7 +90,13 @@ export async function pairFor(
   if (own) r.pair = own.invite;
   // The seat ended (a left revoked after its last joined) and no ownerless invite of it is open:
   // the pair it had went with it — never wake into it (#13572).
-  else if (seatGone(entries, seats)) return PAIR_SPENT;
+  // A waiting call still open is such a pair (#14777).
+  else if (seatGone(entries, seats)) {
+    const call = entries.filter((e) => waitingOf(e, new Set(seats))).at(-1);
+    if (!call || entries.some((e) => e.kind === "withdraw" && e.in_reply_to === call.n))
+      return PAIR_SPENT;
+    r.pair = call.n;
+  }
   return null;
 }
 
@@ -148,7 +165,11 @@ export const callSeats = (r: Run): string[] => [
  * agent raised for it would be a second holder of the same lines.
  */
 export function dormantShare(source: Row, runs: Record<string, Run>): boolean {
-  if (source.author || source.cause !== "ownerless" || typeof source.gone_standing !== "string")
+  if (
+    source.author ||
+    (source.cause !== "ownerless" && source.cause !== "waiting") ||
+    typeof source.gone_standing !== "string"
+  )
     return false;
   const gone = source.gone_standing;
   return Object.values(runs).some(

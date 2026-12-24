@@ -2,12 +2,10 @@
 // each root with its own bridge and standing.
 //
 //   • tools    — a bridge child process per root session (and per child session that
-//                stood by its own call, node #5154), each server tool under its own name (tools.ts);
+//                stood by its own call, #5154), each server tool under its own name (tools.ts);
 //   • channel  — frames of the standing the session's bridge holds enter it as a prompt (channel.ts);
 //   • commands — every installed delivery skill with `slash: true` becomes a «/» command (commands.ts).
-//
-// Plugin surface of OpenCode 2: a module whose default export is an OBJECT {id, setup(ctx)};
-// it needs no imports — the @opencode/plugin types are erased by the build.
+// Plugin surface of OpenCode 2: the default export is an OBJECT {id, setup(ctx)}, its types erased.
 import type { Plugin } from "@opencode/plugin";
 
 import { OPENCODE, PLUGIN, PRODUCT } from "../delivery/index.ts";
@@ -64,9 +62,8 @@ async function setup(ctx: Context): Promise<() => Promise<void>> {
   await setupQuestionGuard(ctx);
   const W = words(OPENCODE);
   // A server plugin has no toast: a word to the human is the service's stderr (channel.ts prompts the agent).
-  const say: Say = (text, level) => {
-    process.stderr.write(`[${PRODUCT}${level === "info" ? "" : "/" + level}] ${text}\n`);
-  };
+  const say: Say = (text, level) =>
+    void process.stderr.write(`[${PRODUCT}${level === "info" ? "" : "/" + level}] ${text}\n`);
 
   // Root sessions, their parents and when each was seen (sessionroots.ts).
   const { roots, seen, parents, rootOf, freshestRoot } = createRoots(ctx);
@@ -86,9 +83,8 @@ async function setup(ctx: Context): Promise<() => Promise<void>> {
     overflow: (s, n) => say(W.pulseOverflow(s, n), "warning"),
     parents,
   });
-  // The session rituals by the repository's cover: start word, memory guard, push and merge (rites.ts).
-  // rootOf — the hidden-skill fence is the root session's alone (#13267).
-  const rites = createRites(ctx, authDir, rootOf, (s) => half.bridgeOf(s));
+  // The rituals by the repository's cover (rites.ts); rootOf — the skill fence is the root's alone (#13267).
+  const rites = createRites(ctx, authDir, rootOf, (s) => half.rulesBridge(s));
   // A frame's turn that left its word in the console is woken once (turnend.ts, #9342) — unless
   // the cover's rituals field leaves `turn` out.
   const turns = createTurnEnds(ctx, {
@@ -209,12 +205,17 @@ async function setup(ctx: Context): Promise<() => Promise<void>> {
   );
   const started = startWords(rootSeats, (s) => onboard.prompt(s), closed);
   const rulesOf = createRulesReader({
-    bridgeOf: (s) => half.bridgeOf(s),
+    door: (s) => half.rulesBridge(s),
     heldRole: (s) => half.held(s)?.place?.karta ?? null,
     directoryOf: (s) => archive.directoryOf(s),
     authDir,
   });
-  const startRules = createStartRules((s) => !!half.held(s)?.place, closed, rulesOf);
+  const startRules = createStartRules({
+    seated: (s) => !!half.held(s)?.place,
+    child: (s) => parents.has(s),
+    ended: closed,
+    read: rulesOf,
+  });
   const hookContext = createHookContext(closed);
   cancelContext = () => {
     hookContext.sweep();
@@ -266,7 +267,7 @@ async function setup(ctx: Context): Promise<() => Promise<void>> {
         annotate(req, (s) => half.leadOf(s));
         await hideFromRoot(sid, req.tools, rootOf, capsOf);
         if (hook === "compaction") {
-          await armCompaction(half.bridgeOf(sid));
+          await armCompaction(half.bridgeOf(sid), () => half.rulesBridge(sid));
           hookContext.compact(sid);
           startRules.forget(sid);
           compaction.instruct(req);

@@ -76,6 +76,9 @@ export function rereadLater(authDir: string): void {
   if (page) page.at = Date.now();
 }
 
+/** The person changed what the calls were judged by: the next tact judges them all anew. */
+export const forgetJudged = (authDir: string): void => void pages.delete(authDir);
+
 /** The judged calls' rows in a tact that read nothing: said as they were, for status. */
 export const judgedRows = (authDir: string, calls: Row[], runs: Runs): string[] =>
   calls.flatMap((row) => {

@@ -59,6 +59,15 @@ export function judge(entries: CaseEntry[], from: number, r: Run, closedEnds = t
   return { cursor: pending === undefined ? cursor : Math.min(cursor, pending - 1) };
 }
 
+/** The platform's call for a role whose holder keeps a line without listening (#14777): it names
+ * that holder's seat, and the sleeping run is woken by it — no second agent rises. */
+export const waitingOf = (e: CaseEntry, seats: ReadonlySet<string>): boolean =>
+  e.kind === "invite" &&
+  !e.author_standing_id &&
+  e.cause === "waiting" &&
+  !!e.gone_standing &&
+  seats.has(e.gone_standing);
+
 /** The platform's addressing wakes: a said or an ask to a standing id the call's seat had, an
  * ask to the invited role's karta uuid, an answer to the seat's own ask. A new invite of the
  * role raises a fresh call by the ordinary path — it never wakes the sleeping one. */
@@ -82,6 +91,8 @@ export function wakesBy(
       seats.has(e.to_standing_id)
     )
       return true;
+    // The platform's clock on the line this seat holds without listening (#14777).
+    if (waitingOf(e, seats)) return true;
     if (e.kind === "ask" && !!karta && e.to_karta_node_id === karta) return true;
     if (e.kind === "answer" && e.in_reply_to !== null) {
       const author = pageAsks.get(e.in_reply_to) ?? asks[String(e.in_reply_to)];

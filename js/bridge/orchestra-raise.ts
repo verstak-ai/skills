@@ -3,6 +3,8 @@ import { ORCHESTRA, type OrchestraWords } from "../delivery/index.ts";
 import { words } from "../shared/lang.ts";
 import { execRuntime } from "./exec-launch.ts";
 import { execHost } from "./exec-preflight.ts";
+import { autoPermitted } from "./orchestra-auto.ts";
+import { modeLine } from "./orchestra-auto-words.ts";
 import { bbProjects, bbReady } from "./orchestra-bb.ts";
 import { bbGate, type BbSeen } from "./orchestra-bb-gate.ts";
 import { cloneFound, cloneTaken, cloneTurn, specOf } from "./orchestra-cloning.ts";
@@ -10,6 +12,7 @@ import { dshCheckout } from "./orchestra-dsh-gate.ts";
 import { dormantShare } from "./orchestra-dsh-reinvite.ts";
 import { judgedRows } from "./orchestra-judged.ts";
 import type { Launcher, Launchers } from "./orchestra-launchers.ts";
+import { AUTO_WITHDRAWN, NEEDS_AUTO } from "./orchestra-modes.ts";
 import { type CheckoutOf, orcaCheckouts, orcaReady } from "./orchestra-orca.ts";
 import { type DefaultScope, OUTSIDE_DEFAULT, outsideDefault, passNew } from "./orchestra-pass.ts";
 import { checkoutFor, coverRefusal, homeOf } from "./orchestra-raise-gates.ts";
@@ -136,9 +139,11 @@ export async function raiseRows(
       await notOurs(resolved.code);
       continue;
     }
-    const may = passNew(resolved.row, ls, scope);
+    const may = passNew(resolved.row, ls, scope, () => autoPermitted(authDir));
     if ("code" in may) {
-      await notOurs(may.code);
+      // A chosen description this machine cannot raise carefully: the person has to hear of it.
+      if (may.code === NEEDS_AUTO) await no(may.code, modeLine(authDir));
+      else await notOurs(may.code);
       continue;
     }
     if (resolved.choice) said.push(w().leadRow(realm, room, invite, resolved.choice));
@@ -160,7 +165,7 @@ export async function raiseRows(
       );
       // No row left to speak for a call already taken (its tree was not laid): the case is told,
       // and the refusal returns the call to the queue (#13826).
-      if (runs[key] || !refuse || got === OUTSIDE_DEFAULT) return got;
+      if (runs[key] || !refuse || got === OUTSIDE_DEFAULT || got === AUTO_WITHDRAWN) return got;
       const why = await refuse(source, got);
       judged?.(source, got, false);
       return why;

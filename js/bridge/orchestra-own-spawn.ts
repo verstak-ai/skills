@@ -31,7 +31,9 @@ export async function spawnOwn(
     ...got.env,
     [SPAWNED_FOR_ENV]: JSON.stringify({ invite: run.pair ?? run.invite, room: run.room }),
   };
-  delete env[envName("ORCHESTRA")]; // the raised agent's bridge gets no raising consent
+  // The raised agent's bridge gets neither the raising consent nor the permission.
+  delete env[envName("ORCHESTRA")];
+  delete env[envName("ORCHESTRA_AUTO")];
   const fds: number[] = [];
   let child: ChildProcess | Withheld;
   try {

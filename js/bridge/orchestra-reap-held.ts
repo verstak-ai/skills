@@ -18,6 +18,8 @@ export interface SeatHolder {
   /** The seats' addresses known so far and the bb thread the session runs for (null — not under
    * bb): whose call it is (orchestra-bb-parents.ts). */
   addresses?: string[];
+  /** The seats' graphs, in the order of `ids`. */
+  realms?: string[];
   thread?: string | null;
   /** A turn or work beside it runs in the session (harnessworks.ts), or it is a subagent's
    * own seat, live until its errand's outcome: its runtime is not unloaded (#14753). */

@@ -4,12 +4,16 @@ import { words } from "../shared/lang.ts";
 import {
   BB_ARCHIVED_OR_GONE_RE,
   BB_GONE_RE,
+  BB_LOST_RE,
+  BB_UNREACHABLE_RE,
   bbBin,
   bbEnv,
+  type BbPermissionMode,
   bbRun,
   type BbSpec,
 } from "./orchestra-bb.ts";
 import { paceWake, worksBeside } from "./orchestra-bb-idle.ts";
+import { bbInterrupted } from "./orchestra-bb-interrupt.ts";
 import { spawnThread } from "./orchestra-bb-spawn.ts";
 import { bbTitle } from "./orchestra-bb-title.ts";
 import { bearBy } from "./orchestra-birth.ts";
@@ -66,6 +70,7 @@ export async function launchBb(
   if (!bin) return unlaunched(authDir, runs, key, "bb_missing", by);
   // Persist run.bb before spawning so a fast agent stand inside run.worktree sees its pair at once.
   run.bb = { ...by, dispatched_at: new Date().toISOString() };
+  run.permission = pass.permission;
   writeRuns(authDir, runs);
   const home = !!homeOf(own, run.realm, run.karta);
   const pair = { invite: run.invite, room: run.room, ...(home ? { karta: run.karta } : {}) };
@@ -80,7 +85,7 @@ export async function launchBb(
   const { worktree, model, bb_parent: parent } = run;
   const res = await spawnThread(
     bin,
-    spec,
+    { ...spec, permission_mode: pass.mode as BbPermissionMode },
     { project, worktree, model, title, parent },
     prompt,
     pass,
@@ -192,15 +197,22 @@ export async function wakeBb(
     writeRuns(authDir, runs);
     return "launched";
   }
+  // bb was never reached (graph @nks/nks-dev, node #14888): the word did not leave, the thread
+  // was not refused — no attempt, no wake counted. A timeout stays an attempt: it proves nothing
+  // about the word.
+  const text = `${res.err}\n${res.out}`;
+  const answered = typeof res.code !== "number" || BB_GONE_RE.test(text);
+  const unreachable = !answered && BB_UNREACHABLE_RE.test(text);
+  const code = !answered && BB_LOST_RE.test(text) ? "lost" : res.code;
   const wakes = run.wakes;
   const foreignStop = run.foreign_stop;
   Object.assign(run, before);
   for (const k of Object.keys(run) as (keyof Run)[]) if (!(k in before)) delete run[k];
-  if (wakes !== undefined) run.wakes = wakes;
+  if (wakes !== undefined && !unreachable) run.wakes = wakes;
   if (foreignStop !== undefined) run.foreign_stop = foreignStop;
-  run.why = `dormant_wake_bb_tell_${res.code}`;
+  run.why = unreachable ? "dormant_wake_bb_unreachable" : `dormant_wake_bb_tell_${code}`;
   writeRuns(authDir, runs);
-  return `bb_tell_${res.code}`;
+  return unreachable ? "bb_unreachable" : `bb_tell_${code}`;
 }
 
 async function stopRuntime(bin: string, id: string): Promise<boolean> {
@@ -258,6 +270,20 @@ export async function observeBb(
     return false;
   }
   if (t.status === "error") {
+    // An error alone does not end the run (graph @nks/nks-dev, node #14888): a restart of bb's
+    // own host daemon cuts the turn like this, and the agent's session may live on. The journal
+    // decides; not read — nothing is decided this pass.
+    const told = Date.parse(b.dispatched_at);
+    const cut = await bbInterrupted(bin, b.thread, told);
+    if (cut === null) return false;
+    // The thread still wears the former life's error: the told word has its time to open a turn.
+    if (cut === "former" && now - told < STARTUP_GRACE_MS) return false;
+    if (cut === true) {
+      // No stop, no archive: the runtime stays for the sleep to return to, on the same thread.
+      b.final = "interrupted";
+      b.exit = "interrupted";
+      return true;
+    }
     if (!(await stopRuntime(bin, b.thread))) return false;
     return finish("error", "1");
   }

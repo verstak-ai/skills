@@ -8,6 +8,7 @@ import { refusalsOf } from "../shared/api/orchestra.ts";
 import { words } from "../shared/lang.ts";
 import { type Account, accountOf, sameAccount, UUID } from "./orchestra-account.ts";
 import type { Launchers } from "./orchestra-launchers.ts";
+import { AUTO_WITHDRAWN } from "./orchestra-modes.ts";
 import { namedRefusals, rememberRefusal } from "./orchestra-refusal-store.ts";
 import type { Post } from "./orchestra-refuse-post.ts";
 import { PASSING_READS } from "./orchestra-role.ts";
@@ -22,6 +23,7 @@ const NOT_REFUSALS = new Set([
   "dormant_share",
   "limit_reached",
   "cloning",
+  AUTO_WITHDRAWN,
   "call_not_open",
   "call_unknown",
   ...PASSING_READS,

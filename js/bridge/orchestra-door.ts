@@ -15,8 +15,8 @@ import type { Demands } from "./orchestra-demands.ts";
 
 const w = (): OrchestraWords => words(ORCHESTRA);
 
-export type OrchestraOp = "on" | "off" | "status" | "step" | "plan" | "demands";
-const OPS: readonly string[] = ["on", "off", "status", "step", "plan", "demands"];
+export type OrchestraOp = "on" | "off" | "auto" | "status" | "step" | "plan" | "demands";
+const OPS: readonly string[] = ["on", "off", "auto", "status", "step", "plan", "demands"];
 export const isOrchestraOp = (op: string): op is OrchestraOp => OPS.includes(op);
 export interface OrchestraAnswer {
   ok: boolean;
@@ -36,6 +36,8 @@ export type OrchestraServe = (
 export interface OrchestraExtra {
   launcher?: unknown;
   consent?: boolean;
+  /** `auto on` — true, `auto off` — false (orchestra-auto-switch.ts). */
+  auto?: unknown;
   only?: unknown;
   /** The daemon's own tact, asked by nobody; the door never hands it on (#14681). */
   timer?: boolean;
@@ -68,6 +70,7 @@ export async function listenOrchestraDoor(authDir: string, serve: OrchestraServe
         realms?: unknown;
         launcher?: unknown;
         consent?: unknown;
+        auto?: unknown;
         only?: unknown;
         notify?: unknown;
       } = {};
@@ -93,6 +96,7 @@ export async function listenOrchestraDoor(authDir: string, serve: OrchestraServe
       void serve(op, realms, gone, {
         launcher: msg.launcher,
         consent: msg.consent === true,
+        auto: msg.auto,
         only: msg.only,
         notify: msg.notify,
       })

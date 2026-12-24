@@ -35,6 +35,13 @@ export function setupStages(pi: ExtensionAPI, bridgeOf: () => Bridge | null): vo
       .catch(() => null)) as { text?: unknown; halt?: unknown } | null;
     return typeof got?.text === "string" && got.text ? { text: got.text, halt: !!got.halt } : null;
   };
+  // What was given went with the compacted context: the bridge begins its count anew (#14817).
+  pi.on("session_compact", async () => {
+    const asked = { phase: "forget" };
+    await bridgeOf()
+      ?.request(method("stage"), asked, { timeoutMs: ASK_MS })
+      .catch(() => {});
+  });
   pi.on("tool_call", async (event, ctx) => {
     const got = await ask("before", String(event?.toolName ?? ""), event?.input, ctx);
     if (got?.halt) return { block: true, reason: got.text };

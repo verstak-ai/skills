@@ -8,7 +8,7 @@ import { BRIDGE_NAME, SERVER_LOCALE } from "../delivery/index.ts";
 import { lang } from "../shared/lang.ts";
 import { scoped } from "../shared/scope.ts";
 import { VERSION } from "../shared/version.ts";
-import { bbThread } from "./bbrun.ts";
+import { ownThread } from "./bbrun.ts";
 import { BUILD } from "./build.ts";
 import { harnessName, harnessVersion } from "./client.ts";
 import { CFG } from "./config.ts";
@@ -132,7 +132,7 @@ export function placeFields(
   attrs: Record<string, unknown>;
 } {
   const harness = harnessName();
-  const thread = bbThread();
+  const thread = ownThread();
   const extra = extras.get(placeKey(place)) ?? {};
   const { model, usage, satelliteOf, satelliteOfId } = P;
   const locale = SERVER_LOCALE[lang()];

@@ -35,6 +35,7 @@ import { toldAside, wireNotes } from "./replynotes.ts";
 import { OwnedSlots, type Reservation } from "./reserve.ts";
 import { canonOf, refused, type SeatAnswer } from "./rootseat-by.ts";
 import { createSeatLife, explicitHeld } from "./rootseat-tools.ts";
+import { createRulesBridge } from "./rulesbridge.ts";
 import { childWriteRefusal, createRunEnds, declaresAction, readsOnly } from "./runends.ts";
 import { asSatellite, STAND_TOOL, standsBy } from "./satellite.ts";
 import { inSlot } from "./service.ts";
@@ -78,8 +79,7 @@ export async function setupTools(
   // The human in the browser — one sign-in for all the plugin's bridges (login.ts).
   const login = createLogin(say);
   const { shake, readyFor } = slotReady<Slot>(login);
-  // One bridge's slot with its hearing wired (spawnslot.ts). The halves' moves arrive by doors:
-  // the ones defined below this line are late-bound — called only once the setup has them.
+  // One bridge's slot with its hearing wired (spawnslot.ts); doors defined below are late-bound.
   const spawn = createSpawnSlot({
     path,
     hostEnv,
@@ -342,6 +342,7 @@ export async function setupTools(
   });
   /** The slot's handshake raced against the sign-in: the call does not wait for the human, the address is the answer. */
   const awaitReady = (slot: Slot): Promise<void> => login.race(() => readyFor(slot));
+  const rules = createRulesBridge({ slots, slotFor, awaitReady, rootOf, directoryOf, closed });
   /** One tool call through the slot's bridge. */
   async function callThrough(
     slot: Slot,
@@ -355,9 +356,8 @@ export async function setupTools(
     seats.guard(sessionID, service, name, input ?? {}); // created archived: reads only (#11657)
     // No ceiling: the v2 execute context carries no abort signal.
     const args: Record<string, unknown> = { ...(input ?? {}) };
-    // The launch's refusals — a receipt refused earlier, the launch line not yet read — are the
-    // agent's call's result (isError), never a throw out of the tool that ends its turn (#13942);
-    // the launch line's own service move still fails by the throw its prompt hook reads.
+    // The launch's refusals are the agent's call's result (isError), never a throw that ends its
+    // turn (#13942); the launch line's own service move fails by the throw its prompt hook reads.
     let held: string | undefined;
     try {
       held = launchBasis(sessionID, name, args, !!slot.holding, listedCollabOnly(state.listed));
@@ -383,17 +383,16 @@ export async function setupTools(
     if (name === STAND_TOOL) await models.name(args, sessionID, slot);
     // The bridge runs in OpenCode's cwd: stand and oracle take the session's directory (#5108, #13137).
     await applySessionDirToCall(name, args, sessionID, slot, directoryOf);
+    await rules.carry(slot, sessionID);
     seats.guard(sessionID, service);
     const epoch = seats.epoch(sessionID);
-    // The dispatched call is live-turn evidence even when its execution.started never reached
-    // this instance (#1237): the leave said in it waits for the turn's end. A service move
-    // (the launch line) is not the agent's work (#6510) — no mark.
+    // The dispatched call is live-turn evidence even without its execution.started here (#1237):
+    // the leave said in it waits for the turn's end. A service move is no agent's work (#6510).
     if (!service && slot.child && slot.satelliteOf && slot.session === sessionID)
       leads.dispatched(sessionID, name, args);
     const result = await slot.bridge.request("tools/call", { name, arguments: args }, { service });
     relists.afterCall(slot); // a change kept pending while no root bridge stood
-    // The launch's receipt refused is this call's refusal, said as its result — never a throw
-    // out of the tool, which ends the turn as the provider's internal error (#13942).
+    // The launch's receipt refused is this call's result, never a throw out of the tool (#13942).
     try {
       verifyClaim(sessionID, args, result);
     } catch (e) {
@@ -453,6 +452,7 @@ export async function setupTools(
     launch: launcher.launch,
     ...seats.half,
     bridgeOf: (s) => holder.bridgeOf(s, slots), // a moved root's — its holder's (#11463)
+    rulesBridge: rules.door,
     forget(s, event) {
       seats.cancel(s);
       forget(s, "end", event); // a deleted or archived session is the agent's end (#7493, #11476)

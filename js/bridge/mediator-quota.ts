@@ -1,18 +1,12 @@
-// The 402 refusal of local and upstream mediators: opens the direct tools and says so shortly, the
-// human's part once an episode (graph @nks/nks-dev: #13163 v5, #13190 v8, #13192; case №6540 [34]).
+// The 402 refusal of the upstream mediators and the developer's engine: opens the direct tools and
+// says so shortly, the human's part once an episode (graph @nks/nks-dev: #13163 v5, #13190 v8, #13192; case №6540 [34]).
 import { ORACLE_PATTERNS, ORACLE_WORDS, serverProtocol } from "../delivery/index.ts";
 import { words } from "../shared/lang.ts";
 import { scoped } from "../shared/scope.ts";
 import { isDirectFallbackUnlocked, unlockDirectToolsOnQuota } from "./capabilities.ts";
 import { hiddenToolsIn } from "./mediator-hidden.ts";
-import {
-  ModelFallbackExhaustedError,
-  QuotaExhaustedError,
-  type UsageSource,
-  type UsageSurface,
-} from "./oracle-router.ts";
 import { finalizeUpstreamOracleReply, recordOracleTrace } from "./oracle-schemas.ts";
-import { emit, log } from "./streams.ts";
+import { emit } from "./streams.ts";
 import { type JsonRpcMessage } from "./types.ts";
 
 const PLATFORM_QUOTA_RULES = new Set([
@@ -64,25 +58,6 @@ export function isUpstreamQuotaReply(reply: JsonRpcMessage | null | undefined): 
   const text = extractErrorText(reply);
   if (!matchesPlatformQuotaReply(reply, text)) return false;
   return !ORACLE_PATTERNS.hasByokGuidance.test(text);
-}
-
-export function isZeroWriteUpstreamModelFailure(reply: JsonRpcMessage | null | undefined): boolean {
-  const text = extractErrorText(reply);
-  const matched = matchesZeroWriteModelFailure(reply, text);
-  if (matched)
-    log("upstream mediator model failed with zero writes — falling back to local router");
-  return matched;
-}
-
-export function oracleUsage(
-  trigger: string | undefined,
-  canWrite: boolean,
-): { usageSource: UsageSource; usageSurface: UsageSurface } {
-  const isBg = trigger === "user_word" || trigger === "session_end";
-  return {
-    usageSource: isBg ? "oracle.memory_sync" : canWrite ? "oracle.write" : "oracle.read",
-    usageSurface: isBg ? "background" : "mcp",
-  };
 }
 
 export function oracleQuotaTrace(
@@ -166,11 +141,10 @@ export async function handleUpstreamQuotaReply(
 }
 
 export async function handleUpstreamOracleReply(
-  upstreamReply: JsonRpcMessage | null,
+  upstreamReply: JsonRpcMessage,
   id: JsonRpcMessage["id"],
   opts: Parameters<typeof finalizeUpstreamOracleReply>[1],
-): Promise<JsonRpcMessage | null> {
-  if (!upstreamReply || isZeroWriteUpstreamModelFailure(upstreamReply)) return null;
+): Promise<JsonRpcMessage> {
   const quotaReply = await handleUpstreamQuotaReply(
     upstreamReply,
     id,
@@ -201,17 +175,4 @@ export function quotaExhaustedReply(
       content: [{ type: "text", text }],
     },
   };
-}
-
-export async function mapOracleModelError(
-  id: JsonRpcMessage["id"],
-  e: unknown,
-): Promise<JsonRpcMessage> {
-  if (e instanceof QuotaExhaustedError)
-    return quotaExhaustedReply(id, "oracle", undefined, e.byokErrors);
-  const text =
-    e instanceof ModelFallbackExhaustedError
-      ? e.message
-      : words(ORACLE_WORDS).noApi((e as Error).message);
-  return { jsonrpc: "2.0", id, result: { isError: true, content: [{ type: "text", text }] } };
 }

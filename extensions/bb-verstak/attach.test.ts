@@ -43,6 +43,8 @@ test("a seat of a harness the bridge notifies itself is refused by its key too, 
   }
   for (const harness of ["opencode", "claude-code", "antigravity-client", "codex-mcp-client", ""])
     assert.equal(refused(place("deaf", { harness })), undefined, harness);
+  // Unloaded by BB: the bridge's daemon holds the seat and wakes the thread (#14829).
+  assert.equal(refused(place("asleep", { harness: "parked", bbThread: "thr_me" })), "hears_itself");
   // both reasons hold: the orchestrator's is said, it names who wakes the thread
   assert.equal(refused(place("run", { harness: "opencode-verstak", orchestra: true })), "orchestra_run");
 });

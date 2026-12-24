@@ -1,4 +1,5 @@
 // A one-shot UUID/invite selector never rewrites a complete demands snapshot (#8202).
+import { inheritAuto } from "./orchestra-auto-inherit.ts";
 import { bindParents } from "./orchestra-bb-parents.ts";
 import { readDemands } from "./orchestra-demands.ts";
 import type { OrchestraAnswer } from "./orchestra-door.ts";
@@ -57,6 +58,7 @@ export async function selectedStep(
   const roleWhy = await roleRefusal(base, token, row, Object.values(runs));
   if (roleWhy) return { ok: false, said: roleWhy };
   const ls = await readLaunchers(mcp, token);
+  await inheritAuto(authDir, mcp, token, ls);
   bindParents(authDir, [row], runs, seats, []);
   // Only this row reaches raising; no folding, stop, expiry, cleanup, or cursor writes.
   const said = await raiseRows(

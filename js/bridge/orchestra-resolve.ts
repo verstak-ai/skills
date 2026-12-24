@@ -1,5 +1,6 @@
 // One in-memory offer resolution for actual and dry tacts (#5042, #10096).
 import { authorOf, listed, sameAccount } from "./orchestra-account.ts";
+import { LAUNCHER_DEFAULTS } from "./orchestra-defaults.ts";
 import { harnessRefusal } from "./orchestra-harnesses.ts";
 import { inheritCall, platformCall } from "./orchestra-inherit.ts";
 import { type Launcher, type Launchers } from "./orchestra-launchers.ts";
@@ -113,7 +114,13 @@ export function resolveInvite(
         choice = `launcher ${own.launcher} selected: newest description${own.seq === undefined ? "" : ` #${own.seq}`}`;
     }
   }
-  const harnesses = Object.keys(own.harnesses).filter((h) => fits(own, h));
+  const all = Object.keys(own.harnesses).filter((h) => fits(own, h));
+  // The bridge's card widened by the permission still answers a call that names no harness by the
+  // one it was written with (orchestra-widen.ts).
+  const written = own.auto
+    ? all.filter((h) => LAUNCHER_DEFAULTS.offers[own.adapter][h] !== undefined)
+    : [];
+  const harnesses = written.length === 1 ? written : all;
   if (missing(source.harness) && harnesses.length !== 1)
     return { code: harnesses.length ? "harness_ambiguous" : "harness_missing" };
   const harness = missing(source.harness) ? harnesses[0] : (text(source.harness) ?? "");

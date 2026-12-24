@@ -1,12 +1,12 @@
-// Decision router and multi-tier inference client over /models/v1 for the local graph oracle
-// (graph @nks/nks-dev, nodes #1772, #4096, #12953, #12955, #12956).
+// Inference client over /models/v1 for the memory hook's filter (memory-sync.ts, #12994), and the
+// bases, token and quota error it shares with the developer's engine (oracle-engine-model.ts).
+// No mediator call runs a model here (graph @nks/nks-dev, nodes #1772, #4096, #14859).
 import { envName, ORACLE_WORDS } from "../delivery/index.ts";
 import { apiBase } from "../shared/api/door.ts";
 import {
   type ChatCompletion,
   chatCompletionOf,
   type ChatMessage,
-  type ChatToolDef,
   type CompanionProfile,
   completeChat,
   listModels,
@@ -18,11 +18,10 @@ import { patShaOf } from "../shared/seam.ts";
 import { ensureAuth } from "./auth.ts";
 import { BUILD } from "./build.ts";
 import { CFG } from "./config.ts";
-import { extractErrorDetail, slotPairFor } from "./oracle-slots.ts";
+import { classifierPairFor, extractErrorDetail } from "./oracle-slots.ts";
 import { apisOf } from "./realmapi.ts";
 import { bearer } from "./transport.ts";
 
-export type ModelTier = "decision" | "flash" | "craft" | "critique" | "architect";
 export type UsageSource = "oracle.classify" | "oracle.read" | "oracle.write" | "oracle.memory_sync";
 export type UsageSurface = "mcp" | "background";
 
@@ -61,21 +60,7 @@ const DEFAULT_FAST_FLASH = [
   "glm-5.3-flash",
 ];
 
-const TIER_PREFERENCES: Record<ModelTier, string[]> = {
-  decision: [...DEFAULT_FAST_FLASH],
-  flash: [...DEFAULT_FAST_FLASH],
-  craft: [...DEFAULT_FAST_FLASH, "gpt-6.1-terra", "claude-sonnet-5-5"],
-  critique: [...DEFAULT_FAST_FLASH, "claude-sonnet-5-5", "gpt-6.1-sol", "gemini-4-carbon-medium"],
-  architect: [...DEFAULT_FAST_FLASH, "claude-opus-5-5", "claude-sonnet-5-5", "gpt-6.1-sol"],
-};
-
-const TIER_ENV: Record<ModelTier, string> = {
-  decision: "ORACLE_MODEL_DECISION",
-  flash: "ORACLE_MODEL_FLASH",
-  craft: "ORACLE_MODEL_CRAFT",
-  critique: "ORACLE_MODEL_CRITIQUE",
-  architect: "ORACLE_MODEL_ARCHITECT",
-};
+const PINNED_ENV = "ORACLE_MODEL_DECISION";
 
 interface DeadChatModelEntry {
   at: number;
@@ -176,31 +161,21 @@ async function companionFor(
   return { profile };
 }
 
-export { slotPairFor };
-
 // Never scrape unselected `@provider/*` personal BYOK models from `/models/v1/models` (#13164 v14):
-// personal models enter the queue only when explicitly pinned (`*_ORACLE_MODEL_<TIER>`) or
+// personal models enter the queue only when explicitly pinned (`*_ORACLE_MODEL_DECISION`) or
 // chosen in the caller's `/models/v1/me/companion` slot.
-function orderedTierFallbacks(tier: ModelTier, available: Set<string> | null): string[] {
-  const prefs = TIER_PREFERENCES[tier];
-  const platformPrefs = prefs.filter((id) => !isPersonalByokModel(id));
-  if (!available || !available.size)
-    return (platformPrefs.length ? platformPrefs : prefs).slice(0, 3);
-  const matchedPlatform = platformPrefs.filter((id) => available.has(id));
-  return matchedPlatform.length ? matchedPlatform : platformPrefs.slice(0, 2);
+function platformFallbacks(available: Set<string> | null): string[] {
+  if (!available?.size) return DEFAULT_FAST_FLASH.slice(0, 3);
+  const matched = DEFAULT_FAST_FLASH.filter((id) => available.has(id));
+  return matched.length ? matched : DEFAULT_FAST_FLASH.slice(0, 2);
 }
 
-export function candidatesForTier(
-  tier: ModelTier,
+export function decisionCandidates(
   available: Set<string> | null,
-  opts?: {
-    companionFetched?: boolean;
-    slot?: { primary: string | null; backup: string | null };
-  },
+  slot?: { primary: string | null; backup: string | null },
 ): string[] {
-  const pinned = envOf(envName(TIER_ENV[tier]))?.trim();
-  const ordered = orderedTierFallbacks(tier, available);
-  const slot = opts?.slot;
+  const pinned = envOf(envName(PINNED_ENV))?.trim();
+  const ordered = platformFallbacks(available);
   const head: string[] = [];
   if (pinned) head.push(pinned);
   if (slot?.primary) head.push(slot.primary);
@@ -213,24 +188,22 @@ export function candidatesForTier(
   return [...new Set([...head, ...ordered])];
 }
 
-export interface TierCompletionResult {
+export interface DecisionResult {
   completion: ChatCompletion;
   model: string;
   base: string;
 }
 
-export async function completeWithTier(
-  tier: ModelTier,
+export async function completeDecision(
   messages: ChatMessage[],
   opts: {
-    tools?: ChatToolDef[];
     sessionKey: string;
     maxTokens?: number;
     temperature?: number;
     usageSource?: UsageSource;
     usageSurface?: UsageSurface;
   },
-): Promise<TierCompletionResult> {
+): Promise<DecisionResult> {
   const token = await resolveBearer();
   if (!token) throw new Error("no active authorization token");
   const tokenKey = tokenCacheKey(token);
@@ -244,8 +217,7 @@ export async function completeWithTier(
       catalogFor(base, token),
       companionFor(base, token),
     ]);
-    const slot = slotPairFor(companion.profile, tier, opts.usageSource);
-    const allCandidates = candidatesForTier(tier, available, { slot });
+    const allCandidates = decisionCandidates(available, classifierPairFor(companion.profile));
     const skippedErrors: string[] = [];
     const skippedByokErrors: string[] = [];
     const liveCandidates: string[] = [];
@@ -268,9 +240,6 @@ export async function completeWithTier(
     // Never clamp max_tokens below 1024 (#13254 v5): default-thinking models (e.g. deepseek-v4.1-flash-1214,
     // qwen3.7-flash) emit reasoning_content before content and otherwise starve small budgets (160/320).
     const effectiveMaxTokens = opts.maxTokens ? Math.max(opts.maxTokens, 1024) : undefined;
-    const disableThinking =
-      (tier === "decision" || tier === "flash" || opts.usageSource === "oracle.classify") &&
-      !opts.tools?.length;
     for (const model of models) {
       const personal = isPersonalByokModel(model);
       const deadKey = `${base}::${tokenKey}::${model}`;
@@ -290,7 +259,6 @@ export async function completeWithTier(
       const baseReq = {
         model,
         messages,
-        ...(opts.tools?.length ? { tools: opts.tools, tool_choice: "auto" as const } : {}),
         temperature: opts.temperature ?? 0.1,
         ...(effectiveMaxTokens ? { max_tokens: effectiveMaxTokens } : {}),
       };
@@ -303,7 +271,7 @@ export async function completeWithTier(
             signal: AbortSignal.timeout(Math.min(CFG.timeoutMs, 90_000)),
           },
         );
-      let res = await sendReq(disableThinking).catch((e: unknown) => {
+      let res = await sendReq(true).catch((e: unknown) => {
         const detail = (e as Error).message || "network error";
         const entry = `${model} (${modelOriginLabel(model, LIMIT_REFUSAL_RE.test(detail))}, ${base}: ${detail})`;
         errors.push(entry);
@@ -312,7 +280,7 @@ export async function completeWithTier(
       });
       // Strict OpenAI-schema providers may reject optional thinking-control fields with HTTP 400 (#13254 v5);
       // retry once without them before treating the model as failed.
-      if (disableThinking && res && !res.ok && res.status === 400) {
+      if (res && !res.ok && res.status === 400) {
         res = await sendReq(false).catch((e: unknown) => {
           const detail = (e as Error).message || "network error";
           const entry = `${model} (${modelOriginLabel(model, LIMIT_REFUSAL_RE.test(detail))}, ${base}: ${detail})`;
@@ -393,5 +361,5 @@ export async function completeWithTier(
     throw new QuotaExhaustedError(errors.join("; ") || "usage_quota_exhausted", byokErrors);
   }
   const summary = errors.join("; ") || words(ORACLE_WORDS).noRoutableModel();
-  throw new ModelFallbackExhaustedError(envName(TIER_ENV[tier]), summary);
+  throw new ModelFallbackExhaustedError(envName(PINNED_ENV), summary);
 }

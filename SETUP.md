@@ -723,13 +723,27 @@ into your personal memory one card, `<adapter>-<machine name>`: the harness's ow
 three agents at once, and the careful permission mode each harness knows — under bb the
 mode with confirmations where the harness has it (Claude Code and Codex, `auto`), else
 accept-edits (OpenCode, Antigravity); launched directly — Claude Code with edits accepted and the rest asked, Codex and dsh writing
-inside the workspace only. A harness that carries no careful mode is not offered by default
-(Orca's OpenCode, pi, Antigravity outside bb): describe those yourself. Such consent holds
+inside the workspace only. Such an agent may stop and wait for you. Such consent holds
 only in the graphs where your own root agent is open now, and only on calls of your own
 account; the seat's answer tells your agent of it once.
 
 - To turn it off: `verstak orchestra off` — the refusal is remembered and survives an update
   and a new installation. Back on: `verstak orchestra on`.
+- To let raised agents work **without confirmations**: `verstak orchestra auto on`, typed by you at
+  a terminal — one step for the whole machine, every launcher and harness; back —
+  `verstak orchestra auto off`. At an installation run from a terminal, the flag `--auto`; with no terminal,
+  `VERSTAK_ORCHESTRA_AUTO=1` in the environment of the daemon's autostart. The price: a call of a
+  role from your account runs on your machine without questions. An agent's shell is refused and
+  nothing is written: an agent hands you the command and never gets round the refusal. In force from
+  the next launch. A launcher's card only narrows the mode: a `permission_mode` wider than permitted
+  has no effect, and `status` names it. A careful value in the card the bridge wrote itself
+  (`"auto":true`) is not taken as your choice: to narrow under `auto on`, use a card of your own. A
+  machine where you had switched the orchestrator on yourself and agents already ran without
+  confirmations gets the permission once, as inherited.
+- What `auto on` alone raises: Orca's OpenCode, pi and Antigravity outside bb have no careful mode
+  to set from here, and without it a call to them is refused as `needs_orchestra_auto_on`. After
+  it the bridge adds pi and Antigravity to its own card itself; Orca also needs a card of yours.
+  `verstak orchestra status` names what is left out on this machine.
 - To refuse at the installation itself: the flag `--no-orchestra` of the line of step 1; with bb,
   that line first and the plugin after it (step 2, "Inside BB"). The bb plugin has already installed
   (it does so by itself, within a minute of `bb plugin install`) — `verstak orchestra off`; its

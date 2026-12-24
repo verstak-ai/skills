@@ -14,6 +14,8 @@ export interface ListenWords {
    * daemon itself holds the waking. */
   orchestra: () => string;
   bbWake: () => string;
+  /** A BB thread the human opened slept unloaded while a word came to its seat `seat` (#14829). */
+  bbAsleep: (seat: string) => string;
   bbPlugin: (key: string) => string;
   claude: (monitor: string, exit: string) => string;
   codexLine: (codex: string, exit: string) => string;
@@ -43,6 +45,8 @@ export const LISTEN: Readonly<Record<Lang, ListenWords>> = {
       "The bridge orchestrator daemon listens and wakes the session by id — do not start a separate watchdog-exit in an autonomous run.",
     bbWake: () =>
       "The bridge queues frames in this BB thread via bb thread tell. End your turn normally. Never start a watchdog in BB. It blocks the human's next message.",
+    bbAsleep: (seat) =>
+      `[verstak · ${seat}] While BB kept this thread unloaded, a word came to your seat. It enters the turn by itself, right after this line: read it and answer where it came from.`,
     bbPlugin: (key) =>
       `Inside BB, never start a watchdog. It blocks the human's next message. Use bb verstak attach ${key} with the BB plugin verstak, then end your turn. Without the plugin, tell the human that frames wait for the next turn.`,
     claude: (monitor, exit) => `Listen: ${monitor}; without Monitor — ${exit}.`,

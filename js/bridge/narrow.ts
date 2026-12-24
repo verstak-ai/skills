@@ -1,7 +1,7 @@
 // What the harness sees of the tool list: the list weighs on every agent request,
 // so the bridge narrows only the harness's copy — the shared reply cache keeps the
 // full list, and the bridge itself still calls any move on the server. Three narrowings:
-// downstream `--capabilities` (e.g. `oracle` hiding raw graph tools behind the local oracle),
+// downstream `--capabilities` (e.g. `oracle` hiding raw graph tools behind the server's oracle),
 // `--tools a,b,c`, and the channel tool's schema without the bridge's internal seat moves.
 import { ACTION_LIST_RE, ID_PREFIX, NARROW, ORACLE_WORDS, tool } from "../delivery/index.ts";
 import { SURFACE_CLIENT } from "../shared/clients.ts";

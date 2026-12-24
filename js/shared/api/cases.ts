@@ -110,3 +110,39 @@ export function caseViewOf(v: unknown): CaseView | null {
 export function caseOf(base: string, id: string, init: Init): Promise<Answer<CaseView | null>> {
   return read(room(base, id), "GET", init, caseViewOf);
 }
+
+/** An open case under a parent, as the bridge reads it. */
+export interface ChildCase {
+  id: string;
+  opened_by_standing_id: string | null;
+  /** Moves with every entry; not the case's own numbering. */
+  last_entry_id: number;
+}
+
+/** The list under a parent; a server that does not know the filter names no `parent` and would
+ * give the whole graph's cases — null. A row out of form refuses the list. */
+export function childCasesOf(v: unknown): ChildCase[] | null {
+  const page = rowOf(v);
+  if (!page?.parent || !Array.isArray(page.items)) return null;
+  return page.items.map((x) => {
+    const c = rowOf(x);
+    if (typeof c?.id !== "string" || typeof c.last_entry_id !== "number")
+      throw new Error("child_case_invalid");
+    const by = c.opened_by_standing_id;
+    return {
+      id: c.id,
+      opened_by_standing_id: typeof by === "string" ? by : null,
+      last_entry_id: c.last_entry_id,
+    };
+  });
+}
+
+/** GET /cases/v1/rooms?parent={id}&status=open — the open cases under this one; no seat needed. */
+export function openChildren(
+  base: string,
+  parent: string,
+  init: Init,
+): Promise<Answer<ChildCase[] | null>> {
+  const q = new URLSearchParams({ parent, status: "open", limit: "200" });
+  return read(`${areaRoot(base, "cases")}/rooms?${q}`, "GET", init, childCasesOf);
+}

@@ -13,8 +13,10 @@ import { BRIDGE_STAGES } from "../shared/stagecan.ts";
 import { stagesOfCall } from "../shared/stagejudge.ts";
 import { isNarrowOracle } from "./capabilities.ts";
 import { joinedCases } from "./caseexit.ts";
+import { goesToHuman } from "./humanrole.ts";
+import { countOf, forgetStages, handCount, S, takeCount } from "./stagecount.ts";
 import { startLines } from "./stagestart.ts";
-import { recheck, S, wordOf } from "./stageword.ts";
+import { inBoundFolder, recheck, wordOf } from "./stageword.ts";
 import type { JsonRpcMessage } from "./types.ts";
 
 /** An answer with the word stays under OpenCode's 30 KB. */
@@ -39,7 +41,9 @@ function stageOf(msg: JsonRpcMessage): Stage | null {
 /** The answer in place of the first call of a stage; null — the call goes. */
 export async function haltForStage(msg: JsonRpcMessage): Promise<JsonRpcMessage | null> {
   const stage = stageOf(msg);
-  if (!stage) return null;
+  if (!stage || !inBoundFolder()) return null;
+  // Told by the addressee: a card or a word to an agent opens no stage (#14835).
+  if (stage === "human" && !(await goesToHuman(msg.params?.arguments ?? {}))) return null;
   if (S.halted.has(stage)) return (recheck(stage), null);
   const { word } = await wordOf({ stage });
   if (!word) return null;
@@ -57,6 +61,8 @@ export interface StageCall {
   tool: string;
   input?: Record<string, unknown>;
   cwd?: string | null;
+  /** A child session of the harness without a bridge of its own: its count is its own (#14819). */
+  child?: string | null;
   /** The harness asks before the call runs, or tells after it has. */
   phase: "before" | "after";
   waitMs?: number;
@@ -76,12 +82,15 @@ export async function stageOfHarness(c: StageCall): Promise<StageAnswer | null> 
     (s) => !BRIDGE_STAGES.includes(s),
   );
   const W = words(AGENT_RECORDS);
+  const { child } = c;
+  const { halted } = countOf(child);
   for (const stage of opened) {
     // An edit is told after; only a rule too long for any word stops it: it is read at its node.
     if (stage === "edit" && c.phase === "before") {
       const { word } = await wordOf({
         stage,
         cwd: c.cwd,
+        child,
         waitMs: c.waitMs,
         limit: c.limit,
         longOnly: true,
@@ -90,7 +99,8 @@ export async function stageOfHarness(c: StageCall): Promise<StageAnswer | null> 
       return { text: `${word.text}\n\n${W.halted()}`, halt: true };
     }
     const halt = c.phase === "before";
-    if (halt && S.halted.has(stage)) {
+    // No answer of the bridge reaches a child for the rest to ride: its stage stops while it has some.
+    if (halt && !child && halted.has(stage)) {
       recheck(stage, c.cwd);
       continue;
     }
@@ -98,12 +108,13 @@ export async function stageOfHarness(c: StageCall): Promise<StageAnswer | null> 
     const { word } = await wordOf({
       stage,
       cwd: c.cwd,
+      child,
       waitMs: c.waitMs,
       limit: c.limit,
       stops: halt,
     });
     if (!word) continue;
-    S.halted.add(stage);
+    halted.add(stage);
     const tail = halt ? W.halted() : stage === "edit" ? W.after() : W.late();
     return { text: `${word.text}\n\n${tail}`, halt };
   }
@@ -119,16 +130,22 @@ export function localStage(msg: JsonRpcMessage): Promise<JsonRpcMessage> | null 
     whole?: unknown;
   };
   const cwd = typeof p.cwd === "string" ? p.cwd : null;
+  const child = typeof p.child === "string" && p.child ? p.child : null;
   const answer = (got: object | null): JsonRpcMessage => ({
     jsonrpc: "2.0",
     id: msg.id,
     result: got ?? {},
   });
+  // The count of a session: begun anew, or carried with a child to its own bridge (stagecount.ts).
+  if (p.phase === "forget") return (forgetStages(child), Promise.resolve(answer(null)));
+  if (p.phase === "hand") return Promise.resolve(answer(child ? handCount(child) : null));
+  if (p.phase === "take") return (takeCount(msg.params ?? {}), Promise.resolve(answer(null)));
   // The start's word into a system block: its size is the asker's to name. Always with a text, if
   // empty: a bridge that does not know the question answers without one (mindslice.ts).
   if (p.phase === "start")
     return startLines({
       cwd,
+      child,
       whole: p.whole === true,
       ...(typeof p.limit === "number" ? { limit: p.limit } : {}),
     })
@@ -138,6 +155,7 @@ export function localStage(msg: JsonRpcMessage): Promise<JsonRpcMessage> | null 
     tool: String(p.tool ?? ""),
     input: p.input && typeof p.input === "object" ? p.input : {},
     cwd,
+    child,
     phase: p.phase === "after" ? "after" : "before",
   };
   return stageOfHarness(call)

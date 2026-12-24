@@ -47,6 +47,7 @@ import {
 import { keyOf, noteSeatBase } from "./holdrecord.ts";
 import { stoppedDuring, stoppedSince, stopsNow } from "./holdstate.ts";
 import { knock, resetKnocks } from "./knock.ts";
+import { takeReturnFailed } from "./launchreturn.ts";
 import { heardOnReturn, returnToStanding } from "./leave.ts";
 import { listenBlock, selfHeard } from "./listen.ts";
 import { clearingRegister } from "./modelclear.ts";
@@ -71,7 +72,7 @@ import { registerByCall } from "./registergate.ts";
 import { resumeFromDisk, takeLapsed } from "./resume.ts";
 import { resumeWords } from "./resumewords.ts";
 import { SATELLITE_TTL_S, satelliteGate, satelliteListenWord, ttlRefused } from "./satellite.ts";
-import { baseOf, type Resumed, seatFor, theirsByRecord } from "./separate.ts";
+import { baseOf, nameKept, type Resumed, seatFor, theirsByRecord } from "./separate.ts";
 import { launchBasis, rememberBasis } from "./spawned-for.ts";
 import { standAgainWord } from "./standagain.ts";
 import { standAnswer } from "./standanswer.ts";
@@ -125,17 +126,15 @@ async function standOnce(msg: JsonRpcMessage): Promise<JsonRpcMessage> {
   }
   const model = typeof a.model === "string" && a.model.trim() ? a.model : undefined;
   rememberStandModel(model);
-  // Default directory is the harness bridge's: for a daemon session, the thin bridge's cwd.
   const cwd = typeof a.cwd === "string" && a.cwd.trim() ? a.cwd.trim() : sessionCwd();
   // A bad cwd would address another seat — a refusal aloud, as for an explicit name (#5068).
   if (cwd !== sessionCwd() && !isDirectory(cwd)) {
     lines.push(sw().badCwd(cwd, !isAbsolute(cwd)));
     return done(true);
   }
-  const nameNotes: string[] = [];
-  // The name is the seat's address: an explicit name is taken as is or refused aloud; a
-  // silently shortened one addresses ANOTHER seat (#5068). A derived name is cut to the
-  // server's limit with a note right after the header.
+  const nameNotes: string[] = takeReturnFailed(); // the thread's own return that did not come off
+  // An explicit name is taken as is or refused aloud: a silently shortened one addresses ANOTHER
+  // seat (#5068). A derived name is cut to the server's limit with a note after the header.
   const asked = normName(a.name);
   if (asked) {
     const fault = nameFault(asked);
@@ -158,7 +157,8 @@ async function standOnce(msg: JsonRpcMessage): Promise<JsonRpcMessage> {
   const parts = asked || sat ? null : deriveParts(model, cwd);
   const fitted = parts ? fitName(parts) : null;
   const derived = asked || sat ? "" : (fitted?.name ?? "");
-  let name = asked || sat?.name || provisional.derivedSeat(derived, auto, basis);
+  const kept = asked || sat || auto || basis || a.take === true ? null : nameKept(realm, karta);
+  let name = asked || sat?.name || kept || provisional.derivedSeat(derived, auto, basis);
   const base = sat ? "" : name; // base of a seat beside: the derived or explicit name (#6706)
   karta = seatKarta(realm, karta, name); // "agent" — the own seat's role, before any check (hearing.ts)
   // The bridge already stands on a separate seat of this name — go there (#5407); take=true calls the name itself.
@@ -259,7 +259,7 @@ async function standOnce(msg: JsonRpcMessage): Promise<JsonRpcMessage> {
   let ownSession = false;
   let byRecord: Resumed | null = null; // own seat returned by the hold record (seatFor)
   // Base of a seat beside: an explicit seat-beside name — its base, not base.N.N; a derived one is its own base (#6706).
-  const root = !base ? "" : asked ? baseOf(realm, karta, base) : base;
+  const root = !base ? "" : asked || kept ? baseOf(realm, karta, base) : base;
   // A seat of another graph stands by register, which takes no hearing: the seat is chosen the same way.
   if (base && (a.take !== true || beside) && name === base) {
     const seat = await seatFor(realm, karta, base, hearing, beside, cwd, root);

@@ -7,7 +7,6 @@
 // of its own hears only that one — the delivery keeps silent there until the transition.
 import { ORACLE_WORDS, PREPARE } from "../delivery/index.ts";
 import { backfillLocalOrigin } from "../shared/binding.ts";
-import type { Bridge } from "../shared/bridge-client.ts";
 import { repoAgentsBudgetWarning, repoContractWarning } from "../shared/covercontract.ts";
 import { wordsIn } from "../shared/lang.ts";
 import {
@@ -28,6 +27,7 @@ import { latchSessionCapabilities, resolveSessionCapabilities } from "../shared/
 import { TURN_RITE } from "../shared/turnend.ts";
 import { sessionDirectory } from "./host.ts";
 import type { Context } from "./plugin.ts";
+import type { RulesDoor } from "./rulesbridge.ts";
 import { setupStages } from "./stages.ts";
 
 type Part = { type?: string; text?: string };
@@ -59,7 +59,7 @@ export function createRites(
   ctx: Context,
   resolveAuthDir?: () => string,
   rootOf: RootOf = (s) => Promise.resolve(s),
-  bridgeOf: (session: string) => Bridge | null = () => null,
+  door: RulesDoor = async () => null,
 ) {
   const loc = (ctx as { location?: { directory?: unknown } }).location;
   const own = typeof loc?.directory === "string" && loc.directory ? loc.directory : null;
@@ -149,9 +149,9 @@ export function createRites(
     async wire(): Promise<boolean> {
       const tool = (ctx as Partial<Pick<Context, "tool">>).tool;
       if (typeof tool?.hook !== "function") return false;
-      // The rules of a stage before its first call, by the session's bridge (stages.ts, #14597).
+      // The rules of a stage before its first call (stages.ts, #14597).
       await setupStages(ctx, {
-        bridgeOf,
+        door,
         directoryOf: async (s) => (await sessionDirectory(ctx, s)) ?? own,
       });
       await tool.hook("execute.before", async (t) => {

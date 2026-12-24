@@ -13,7 +13,7 @@
 import { createHash } from "node:crypto";
 import { connect, type Socket } from "node:net";
 
-import { ENV_PREFIX, envName, PRODUCT } from "../delivery/product.ts";
+import { ENV_PREFIX, envName, PRODUCT, SHARED_SERVER_ENV } from "../delivery/product.ts";
 import { ID_PREFIX } from "../delivery/protocol.ts";
 import { HARNESS_ENV } from "./harness-env.ts";
 import { SEAM_PROTOCOL } from "./seam-protocol.ts";
@@ -321,7 +321,7 @@ export function daemonEnv(env: NodeJS.ProcessEnv = process.env): Record<string, 
   delete out[HARNESS_TRANSCRIPT_ENV];
   delete out[BRIDGE_CAPABILITIES_ENV];
   delete out[DEV_ORACLE_ENV];
-  delete out[SPAWNED_FOR_ENV];
+  for (const k of [SPAWNED_FOR_ENV, SHARED_SERVER_ENV]) delete out[k]; // the session's (#14886)
   for (const k of BASE_ENV) if (env[k] !== undefined) out[k] = env[k]!;
   return out;
 }
