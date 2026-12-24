@@ -74,7 +74,7 @@ const SKILLS = {
       "The user's memory in the graph — personal mind addressed as realm mind, without a handle or stored pointer, recalled and written by reflex, not ritual. A NEW TASK: show the user's own way of doing that kind first; a way dictated in steps is recorded as steps. WRITE when a durable fact about the user surfaces and serves no single project: their own machines, expiries, people, opinions, their own way of working (on a development topic too), methods of their own; never harness-local memory. A project's servers, pipeline, dated duties and rules belong to that project's graph. RECALL when the user's own field is in play: 'do you remember', 'what do you know about me', 'what do I have', 'what's on my plate', 'where is it deployed', or a task needs such a fact — then weigh what it changes now: apply, adapt, don't apply, or ask one deciding question. 'remember this' → write; 'set up my memory' → bootstrap. Needs the verstak_* tools.",
     rewrites: [
       [
-        "so they come at the start without a search — the bridge gives them with the rules at the session's start, after a compaction and at a subagent's launch; a root session talking with the user, given a block saying personal memory isn't ready, provides it itself (the door, `Start`)",
+        "so they come at the start without a search — the bridge gives them with the rules at the session's start, after a compaction and at a subagent's launch; a root session talking with the user, given a block saying personal memory isn't ready, provides it itself (the door, `Start`) — the same block brings",
         'so they are read at the start: one `verstak_search(realm="mind", q="", attrs_filter="slice:agents,ways", limit=100)`, which also brings',
       ],
       [

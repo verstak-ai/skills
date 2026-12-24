@@ -30,9 +30,9 @@ Only checked lines go in (no command or path you haven't seen work); where the r
 
 ## Persistence
 State lives in the **repository** or the **graph** (`<graph from the binding: .verstak.yaml or the bridge's registry>`) — the harness's local memory is not used.
-- **Repository**: code, tests, configs, commands and this repository's way of working (this file).
+- **Repository**: code, tests, configs, commands and the facts about them; this file carries those facts and references to the graph.
 - **Graph**: architectural decisions, their grounds ("why so"), open questions, the map of transformations. Don't retell the graph in code or docs — reference its nodes, unless the repository is public and its readers can't see the graph.
-- **Whose fact is it?** — a rule, command or arrangement of the project itself goes here, on the project owner's authority; decisions and knowledge that outlive a refactor go to the project's graph; a one-off move of the work goes as lines in a case (`verstak_case`). Nothing of the user's own goes here — where it lives is the `verstak` door's call.
+- **Whose fact is it?** — a command, a config or an arrangement of the code goes here, on the project owner's authority; a rule for agents (how they work in this repository) goes to the project's graph by **rules** — this file keeps a reference to it, and the bridge gives the rule at its stage; decisions and knowledge that outlive a refactor go to the project's graph; a one-off move of the work goes as lines in a case (`verstak_case`). Nothing of the user's own goes here — where it lives is the `verstak` door's call.
 
 ## Session lifecycle
 - **Start and reach**: the binding to graph, holon and role lives in `.verstak.yaml` (or the bridge's registry `~/.verstak-bridge/folders.json`); entering the work, reading the neighbourhood of a change (**entry**, **integrity**), leading cases and `ask` cards — by the `verstak` door.

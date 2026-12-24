@@ -13,7 +13,7 @@ This method runs the complete engineering, product, and watch loop of a narrow m
 ## 1. Session start and two-step post-compaction recovery
 
 1. **Binding and seat.** Read `.verstak.yaml` (`graph`, `holon`, `agent_role`). Before your first graph write, case move, or watch round, call `verstak_stand(realm=..., karta=..., model=...)` once per session:
-   - the bridge registers your seat (under case-secretary protection when `verstak_collab` is open) and returns the **human's personal rules and ways** (`mind`, `agents` and `ways` slices), below the repository's explicit rules and linters;
+   - the bridge registers your seat (under case-secretary protection when `verstak_collab` is open) and returns **the rules of this stage** — the project's first, then the **human's personal rules and ways** (`mind`); both rank below the repository's explicit rules and linters, and the rules of a later stage come before its first call;
    - inside BB, never launch a watchdog, even if an older bridge prints the command. It blocks the next turn. Let the orchestrator, harness or bridge wake this thread, or use `bb verstak attach` when the reply calls for the plugin. Outside BB, if `verstak_stand` prints a background watchdog command for your harness (Claude Code, Antigravity `agy`), launch it in the background; never run `sleep` polling loops in your main turn — they deafen the session.
 2. **Orient before acting.** Start from the graph, not code guesses:
    - ask `verstak_oracle` for the subject area map, prior decisions, rejected paths, affected neighbors, and active reality-verification rules;

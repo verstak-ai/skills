@@ -105,6 +105,21 @@ test("the door, the README and the home route to both methods, and both name met
     }
 });
 
+test("an unloaded session is routed by the door's description and the phrasebook", () => {
+  const description = read("skills/verstak/SKILL.md").split("\n")[2];
+  assert.match(description, /a rule for agents/);
+  assert.match(description, /what verifies this/);
+  assert.ok(
+    Buffer.byteLength(description) <= 1024,
+    "the description stays inside the loaders' limit",
+  );
+  const phrasebook = read("skills/verstak/references/door-phrasebook.md");
+  assert.match(phrasebook, /^\| \*\*rules\*\* ↔ \*\*writing\*\* \/ \*\*minding\*\* \|/m);
+  assert.match(phrasebook, /^\| \*\*verifier\*\* ↔ \*\*reality-audit\*\* \|/m);
+  assert.match(phrasebook, /^## rules — "a rule for agents"$/m);
+  assert.match(phrasebook, /^## verifier — "check what was made"$/m);
+});
+
 test("the two methods carry no number of anyone's graph and no letter but English", () => {
   for (const [text, where] of [
     [rules, "rules.md"],

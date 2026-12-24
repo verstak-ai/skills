@@ -53,7 +53,7 @@ Every harness has its own channel; none is the main one. The first installation 
 curl -fsSL https://github.com/verstak-ai/skills/releases/latest/download/install.sh | sh
 ```
 
-On Windows (PowerShell): `irm https://github.com/verstak-ai/skills/releases/latest/download/install.ps1 | iex`. The same line with `--plan` shows what would go where and writes nothing (`| sh -s -- --plan`; in PowerShell `& ([scriptblock]::Create((irm https://github.com/verstak-ai/skills/releases/latest/download/install.ps1))) --plan`). `--no-modify-path` leaves your shell's files alone; `--no-orchestra` refuses the orchestrator from the start (step 6). What the line lays — "What the line lays" below. Then a **new terminal window** and `verstak login` (a link in the browser and, where the server gives one, a code for a phone; it waits until you are in).
+On Windows (PowerShell): `irm https://github.com/verstak-ai/skills/releases/latest/download/install.ps1 | iex`. The same line with `--plan` shows what would go where and writes nothing (`| sh -s -- --plan`; in PowerShell `& ([scriptblock]::Create((irm https://github.com/verstak-ai/skills/releases/latest/download/install.ps1))) --plan`). `--no-modify-path` leaves your shell's files alone; `--no-orchestra` refuses the orchestrator from the start (section 3, `BB and agents raised by themselves`). What the line lays — "What the line lays" below. Then a **new terminal window** and `verstak login` (a link in the browser and, where the server gives one, a code for a phone; it waits until you are in).
 
 A harness plugin brings the bridge as its own MCP server and needs no line; the line is for the rest:
 
@@ -76,7 +76,7 @@ codex plugin marketplace add https://github.com/verstak-ai/skills
 codex plugin add verstak@verstak-ai
 ```
 
-**Antigravity (`agy`), DeepSeek Harness (`dsh`), Cursor, Gemini CLI, Windsurf, any other agent** — the one line above (Codex without the plugin too). The skill lands in
+**Antigravity (`agy`), DeepSeek Harness (`dsh`), Cursor, Windsurf, any other agent** — the one line above (Codex without the plugin too). The skill lands in
 `~/.agents/skills/verstak/`, with links where those programs read skills
 (`~/.gemini/config/skills`, `~/.cursor/skills`, `~/.codeium/windsurf/skills`). With the Claude Code or
 Codex plugin on the same machine, a flat `verstak` shows beside the plugin's `verstak:verstak`
@@ -126,8 +126,9 @@ or finishes, `bb verstak setup --plan` shows what would go where; step 2, "Insid
 - `~/.config/opencode/plugins/verstak.js` and `~/.config/opencode/agents` — only where OpenCode
   is installed;
 - `~/.claude/agents` — the subagent roles;
-- `~/.agents/skills` — the skills, with links to them in `~/.gemini/config/skills`,
-  `~/.cursor/skills` and `~/.codeium/windsurf/skills` where those programs are installed.
+- `~/.agents/skills` — the skills, with links to them in Antigravity's `~/.gemini/config/skills`,
+  Cursor's `~/.cursor/skills` and Windsurf's `~/.codeium/windsurf/skills`, where those programs are
+  installed.
 
 Files of yours in those places are left alone and named. A repeat of the line writes nothing of
 what already stands (`verstak install` is the same, by the bridge already home). The command
@@ -141,8 +142,8 @@ only a harness plugin installed there is no `verstak` command: write
 
 The line takes the bridge of the latest published release and runs that file's own `install`,
 which checks its bytes against the release before the first write; it never takes anything from
-`main`. Once you are signed in, the orchestrator is on by default — "BB and agents raised by
-themselves", step 6.
+`main`. Once you are signed in, the orchestrator is on by default — section 3, `BB and agents raised by
+themselves`.
 
 ## 2. Connect the graph server
 
@@ -185,7 +186,7 @@ the server: the root `https://mcp.verstak.ai/`, OAuth fields left empty (the cli
 the authorization server itself); in claude.ai and Claude Desktop press Connect on the
 Connectors tab after Install. It is a fallback because the bridge is what carries the
 work: without it there is no seat and no authorship by seat, no channel or watchdog, no
-self-update and no personal slice at the start. For work, use a harness that runs local
+self-update and no rules of the project or the person. For work, use a harness that runs local
 stdio MCP servers — Claude Code, Claude Desktop, Codex, OpenCode, pi, Cursor.
 
 ### Codex
@@ -513,9 +514,10 @@ account; the seat's answer tells your agent of it once.
 
 - To turn it off: `verstak orchestra off` — the refusal is remembered and survives an update
   and a new installation. Back on: `verstak orchestra on`.
-- To refuse at the installation itself: the flag `--no-orchestra` of the line of step 1; where
-  the bb plugin installs — its setting `orchestra` off (`bb plugin config verstak set
-  orchestra false`).
+- To refuse at the installation itself: the flag `--no-orchestra` of the line of step 1. Where
+  the bb plugin installed (it does so by itself, within a minute of `bb plugin install`), refuse
+  after it with `verstak orchestra off`; its setting `orchestra` off (`bb plugin config verstak
+  set orchestra false`) makes only a later `bb verstak setup` refuse it.
 - A launcher of your own, other models, a limit of your own, Orca — the `verstak` skill's
   `establish-mcp` method, `The bridge orchestrator`, and its reference on the recipe.
 

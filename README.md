@@ -137,7 +137,7 @@ curl -fsSL https://github.com/verstak-ai/skills/releases/latest/download/install
 
 Windows (PowerShell): `irm https://github.com/verstak-ai/skills/releases/latest/download/install.ps1 | iex`.
 This lays `verstak` flat for you — the content once in `~/.agents/skills/`, links to it where
-Gemini CLI, Cursor and Windsurf read skills — together with the bridge, the `verstak` command
+Antigravity, Cursor and Windsurf read skills — together with the bridge, the `verstak` command
 in your PATH, the subagent roles and OpenCode's plugin; Node 22 or newer is needed. The same
 line with `--plan` shows what would go where and writes nothing; `verstak login` signs you in;
 `verstak doctor` says what stands. What it lays, the orchestrator that switches itself on by

@@ -16,7 +16,7 @@ Take them from the assignment: what must hold, and where the consumer will see i
 4. The holons above — the chain from `verstak_look(realm=<graph>, node_id=<holon>, breadcrumb=true)`; in each, both searches with `transitive=false`: neighbouring branches do not concern your folder.
 5. `REALITY.md` at the root of the folder, where there is one — the second source: read the rows of the class the claim is about, after the ways of the graph. They differ — the way of the graph is right; name the difference in the result.
 
-A full page — read the next with `offset`. A refused read is not "no ways": say about the refusal.
+A full page — read the next with `offset`. A refused read is not "no ways": say that the read was refused.
 
 ## 3. The choice
 
@@ -30,4 +30,4 @@ The limit of the way divides the claim: what the way sees may become `verified`;
 
 ## 4. The result
 
-A line per claim: `VERDICT: verified|provisional|contradicted|blocked`, the way's `#N` or "no way in the graph", the command, the exit code, what was observed. A way that parted from its carrier — the command is not the one, the artifact is gone — say on a line of its own: it is the steward's debt, and it decides no verdict.
+A line per claim: `VERDICT: verified|provisional|contradicted|blocked`, the way's `#N` or "no way in the graph", the command, the exit code, what was observed. A way that no longer fits its carrier — the command is not the one, the artifact is gone — gets a line of its own: it is the steward's debt, and it decides no verdict.

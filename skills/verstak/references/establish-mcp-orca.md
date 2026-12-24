@@ -2,7 +2,7 @@
 
 ## Switching on automatic raising without an agent
 
-For the user, at their own terminal. Automatic raising is on by default already — through `bb`, and without it by launching Claude Code, Codex and dsh directly (`SETUP.md`, `BB and agents raised by themselves`); this order is for a launcher of their own and for Orca, which switches itself on by no default. The bridge is `~/.verstak-bridge/verstak-bridge.mjs`; its daemon is already alive while any harness session with the bridge is open. It needs Orca with the repository's project set up, and the invitation's subject holon carrying the `repository` attribute (or the role's copy named in the description's `homes`, `references/minding-launcher.md`).
+For the user, at their own terminal. Automatic raising is on by default already — through `bb`, and without it by launching Claude Code, Codex and dsh directly (`SETUP.md`, `BB and agents raised by themselves`); this order is for a launcher of their own and for Orca, which is not switched on by default. The bridge is `~/.verstak-bridge/verstak-bridge.mjs`; its daemon is already alive while any harness session with the bridge is open. It needs Orca with the repository's project set up, and the invitation's subject holon carrying the `repository` attribute (or the role's copy named in the description's `homes`, `references/minding-launcher.md`).
 
 1. See what lies: `node ~/.verstak-bridge/verstak-bridge.mjs orchestra status`.
 2. A dry tact — what would be raised now, launching nothing and not asking Orca:

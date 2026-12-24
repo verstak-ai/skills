@@ -18,7 +18,7 @@ A correction about the course of a one-off job ("no tests this time") does not b
 | Source | Where | Who edits |
 |---|---|---|
 | the person — how agents are to work with them, in any project | the personal graph `mind`, by **minding** | the agent, from their word |
-| this repository | the folder's holon (`holon` of `.verstak.yaml`), or the part of it the rule is about | the holon's steward |
+| this repository | the folder's holon (`holon` of `.verstak.yaml`), or the part of it the rule is about; a folder without our binding has no bridge to give a rule — there `AGENTS.md` | the holon's steward |
 | every repository of the working graph | the graph's holon of shared norms: `verstak_search(realm=<graph>, q="", node_type="holon", attrs_filter="kind:standards")` | its steward |
 
 Not the steward — record a question to them (`posed_to`, **writing**); don't put up the rule's node. The scope unclear from the words — ask the person in one line: "only here, or everywhere you work?" A build command, a path, how the code is put together — facts about the code: they live in the repository's files, not here.
@@ -64,7 +64,7 @@ The text comes whole and every time, so every phrase in it is paid for with anot
 3. Why — one phrase, where without it it would be carried out wrongly.
 4. The border: where the rule does not hold.
 
-Histories, dates, names and the case the rule grew out of are not in the text: they are in `reasoning` and the `arose_from` arrow. More than a dozen lines — several rules in one node, or a retelling of a document: split, or come together.
+Histories, dates, names and the case the rule grew out of are not in the text: they are in `reasoning` and the `arose_from` arrow. More than a dozen lines — either several rules sit in one node, or a document is retold: split them into rules of their own, or cut the text down to the one rule.
 
 ✓ "Before merging, make sure the checks of the head include the build job and that it passed. `gh pr checks` answers zero also when CI never ran at all."
 ✗ "Yesterday a PR was merged without CI; the owner asked to be more careful with checks."
