@@ -15,6 +15,7 @@ import { tool } from "../delivery/index.ts";
 import { mcpSession } from "../shared/mcpsession.ts";
 import { nodeBody } from "./node-body.ts";
 import { accountId, readAccount, UUID } from "./orchestra-account.ts";
+import { cardHere } from "./orchestra-cards.ts";
 import { parseClone } from "./orchestra-clone.ts";
 import { parseHarnesses } from "./orchestra-harnesses.ts";
 import type { Adapter, Launcher, Launchers } from "./orchestra-launcher-types.ts";
@@ -94,13 +95,21 @@ export function parseLauncher(raw: string): Launcher | { code: string; launcher?
     homes: d.homes === undefined ? undefined : homes,
     callers: (callers as string[]).map((h) => h.trim().replace(/^@/, "").toLowerCase()),
     clone,
+    ...(d.auto === true ? { auto: true } : {}),
   };
 }
 
 /** The descriptions as they lie in mind; a failed read throws — the tact raises nothing. */
 export async function readLaunchers(serverUrl: string, token: string): Promise<Launchers> {
   const s = mcpSession(serverUrl, token, "orchestra", throughWindow); // the down window (#11375)
-  const out: Launchers = { account: "", own: new Map(), elsewhere: new Map(), refused: [] };
+  const out: Launchers = {
+    account: "",
+    own: new Map(),
+    elsewhere: new Map(),
+    refused: [],
+    here: [],
+    whole: true,
+  };
   const here = hostname().toLowerCase();
   try {
     await throughGate(serverUrl, () => s.open(), "open"); // every upstream initialize (#11375)
@@ -114,11 +123,14 @@ export async function readLaunchers(serverUrl: string, token: string): Promise<L
       limit: LIMIT,
     });
     const seqs = [...new Set([...found.matchAll(/\(#(\d+), /g)].map((m) => m[1]))];
+    out.whole = seqs.length < LIMIT;
     const mine: Launcher[] = [];
     // The mind node of each description of this machine: a duplicate names them all.
     const nodeOf = new Map<Launcher, string>();
     for (const seq of seqs) {
       const body = await nodeBody(s.call, tool("look"), "mind", seq);
+      const seen = cardHere(body, here);
+      if (seen) out.here.push(seen);
       const l = parseLauncher(body);
       if ("code" in l) {
         out.refused.push({ what: l.launcher ?? `#${seq}`, code: l.code });

@@ -5,11 +5,14 @@ import { BUILD } from "../bridge/build.ts";
 import { parseArgs } from "../bridge/config.ts";
 import { daemonMain } from "../bridge/daemon.ts";
 import { runExecPrepare } from "../bridge/exec-prepare.ts";
+import { alignBeside, newerHome } from "../bridge/homealign.ts";
 import { bridgeMain } from "../bridge/main.ts";
 import { runMemorySyncCli } from "../bridge/memory-sync.ts";
 import { versionLines } from "../bridge/probe.ts";
-import { reexec, syncHome, updatesDisabled } from "../bridge/update.ts";
+import { daemonWanted } from "../bridge/thin-gate.ts";
+import { reexec, updatesDisabled } from "../bridge/update.ts";
 import { CLI, type CliWords, envName } from "../delivery/index.ts";
+import { called } from "../shared/caller.ts";
 import { devOracleCapabilities, setDevOracleMode } from "../shared/dev-oracle.ts";
 import { words } from "../shared/lang.ts";
 import { parseWatchdogArgs } from "../watchdog/client.ts";
@@ -21,11 +24,16 @@ import { runWatchdog } from "../watchdog/watchdog.ts";
 import { runWatchdogExit } from "../watchdog/watchdog-exit.ts";
 import { runCodexHook } from "./codex-hook.ts";
 import { runDoctor } from "./doctor.ts";
+import { runInstall } from "./install.ts";
+import { runLogin } from "./login.ts";
 import { runOrchestra } from "./orchestra.ts";
+import { answerPerson } from "./person.ts";
 import { runPrepare } from "./prepare.ts";
 import { RITUALS_USAGE, runCheckRituals } from "./rituals.ts";
+import { runSkills } from "./skills.ts";
 import { runStatus } from "./status.ts";
 import { runStop } from "./stop.ts";
+import { runUninstall } from "./uninstall.ts";
 import { runUpdate } from "./update.ts";
 import { runUse } from "./use.ts";
 
@@ -33,8 +41,44 @@ const cw = (): CliWords => words(CLI);
 
 const usage = (): string => cw().usage(BUILD, RITUALS_USAGE());
 
+const LONG_LIVED = new Set<string | undefined>([
+  undefined,
+  "bridge",
+  "watchdog",
+  "watchdog-exit",
+  "watchdog-codex",
+  "watchdog-openclaw",
+]);
+const SHORT = new Set<string | undefined>([
+  "doctor",
+  "status",
+  "skills",
+  "login",
+  "stop",
+  "orchestra",
+  "prepare",
+  "exec-prepare",
+  "codex-hook",
+  "memory-sync",
+  "dev-oracle",
+  "install",
+  "uninstall",
+  "update",
+  "use",
+  "check-rituals",
+  "daemon",
+  "wake-text",
+  "version",
+  "-h",
+]);
+
 const argv = process.argv.slice(2);
 const [first, ...rest] = argv;
+
+// A person who called by the command's name is answered in words (person.ts); the empty call and
+// an unknown word of anybody else are the stdio bridge, on which every harness entry stands.
+if (called.byPerson && (await answerPerson(argv, (w) => LONG_LIVED.has(w) || SHORT.has(w))))
+  process.exit();
 
 // Admission precedes home alignment, re-execution and all command side effects.
 const optionArgs = argv.slice(0, argv.includes("--") ? argv.indexOf("--") : argv.length);
@@ -43,39 +87,11 @@ if (optionArgs.includes("--help") || optionArgs.includes("-h")) {
   process.exit(0);
 }
 
-// Only long-lived runs (bridge, watchdogs) align the home copy first (bridge/update.ts):
-// doctor and update speak of the file that was launched, and the daemon aligns itself,
-// rising as a successor rather than a wrapper.
-const LONG_LIVED = new Set([
-  undefined,
-  "bridge",
-  "watchdog",
-  "watchdog-exit",
-  "watchdog-codex",
-  "watchdog-openclaw",
-]);
+// Only long-lived runs (bridge, watchdogs) hand over to a newer home copy (bridge/homealign.ts):
+// doctor and update speak of the file that was launched, and the daemon rises as a successor
+// rather than a wrapper.
 const longLived =
-  LONG_LIVED.has(first) ||
-  (first !== undefined &&
-    !first.startsWith("--") &&
-    ![
-      "doctor",
-      "status",
-      "stop",
-      "orchestra",
-      "prepare",
-      "exec-prepare",
-      "codex-hook",
-      "memory-sync",
-      "dev-oracle",
-      "update",
-      "use",
-      "check-rituals",
-      "daemon",
-      "wake-text",
-      "version",
-      "-h",
-    ].includes(first));
+  LONG_LIVED.has(first) || (first !== undefined && !first.startsWith("--") && !SHORT.has(first));
 const watchdog = ["watchdog", "watchdog-exit", "watchdog-codex"].includes(first ?? "");
 if (watchdog) {
   try {
@@ -95,10 +111,14 @@ if (watchdog) {
   parseArgs(first === "bridge" ? rest : argv);
 }
 if (longLived && !updatesDisabled() && !process.env[envName("BRIDGE_REEXEC")]) {
-  const sync = syncHome();
-  for (const p of sync.copied) process.stderr.write(cw().homeUpdated(p));
-  if (sync.reexec) reexec(sync.reexec, argv);
-  else dispatch();
+  const newer = newerHome();
+  if (newer) reexec(newer, argv);
+  else {
+    dispatch();
+    // The daemon puts its own build home; a bridge without one does it itself.
+    if (!watchdog && first !== "watchdog-openclaw" && !daemonWanted())
+      alignBeside((p) => process.stderr.write(cw().homeUpdated(p)));
+  }
 } else dispatch();
 
 function dispatch(): void {
@@ -108,6 +128,12 @@ function dispatch(): void {
       break;
     case "status":
       void runStatus(rest);
+      break;
+    case "skills":
+      void runSkills(rest);
+      break;
+    case "login":
+      void runLogin(rest);
       break;
     case "stop":
       void runStop(rest);
@@ -155,6 +181,12 @@ function dispatch(): void {
       break;
     case "update":
       void runUpdate(rest);
+      break;
+    case "install":
+      void runInstall(rest);
+      break;
+    case "uninstall":
+      void runUninstall(rest);
       break;
     case "use":
       runUse(rest);

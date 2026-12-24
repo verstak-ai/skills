@@ -16,13 +16,16 @@ import { dshReady } from "./orchestra-dsh.ts";
 import { headlessReady } from "./orchestra-headless.ts";
 import { type Launchers, readLaunchers } from "./orchestra-launchers.ts";
 import { type OnlyInvite, selectInvite } from "./orchestra-only.ts";
+import { type DefaultScope, outsideDefault, passNew } from "./orchestra-pass.ts";
 import { planLine } from "./orchestra-plan-line.ts";
 import { checkoutFor, coverRefusal, homeOf } from "./orchestra-raise-gates.ts";
 import { accountOfLaunchers, refusedAlready } from "./orchestra-refuse.ts";
 import { resolveInvite } from "./orchestra-resolve.ts";
 import { roleRefusal } from "./orchestra-role.ts";
 import { readClones, readRuns, runKey } from "./orchestra-runs.ts";
+import { stoodCheckouts, stoodOf } from "./orchestra-stood.ts";
 import { realmCanon, stepTact, tactBoundary } from "./orchestra-tact.ts";
+import { unclearLaunch } from "./orchestra-unclear.ts";
 
 const w = (): OrchestraWords => words(ORCHESTRA);
 const ORCA = "orca";
@@ -36,12 +39,13 @@ export async function planTact(
   boundary: string[],
   only?: OnlyInvite,
   own?: () => Promise<string | null>,
+  scope: DefaultScope = null,
 ): Promise<OrchestraAnswer> {
   if (!base || !token) return { ok: false, said: w().stepNoApi() };
   if (!requested.length) return { ok: true, said: w().stepEmpty() };
   // A selected call is judged on exactly what its execution reads (orchestra-only.ts): the named
   // graph's snapshot under the same boundary check — no other graph is read or can refuse it.
-  if (only) return planResolved(authDir, base, token, mcpUrl, requested, boundary, only);
+  if (only) return planResolved(authDir, base, token, mcpUrl, requested, boundary, scope, only);
   return stepTact(
     authDir,
     base,
@@ -57,7 +61,16 @@ export async function planTact(
         return { said: [w().stepUnresolvedRealm(unnamed.realm, unnamed.code)], hold: true };
       const read = new Set(reads.map((r) => r.realm));
       const realms = named.realms.filter((r) => read.has(r) || !canonical.includes(r));
-      const result = await planResolved(authDir, base, token, mcpUrl, realms, canonical, only);
+      const result = await planResolved(
+        authDir,
+        base,
+        token,
+        mcpUrl,
+        realms,
+        canonical,
+        scope,
+        only,
+      );
       return { said: [result.said], hold: !result.ok };
     },
     true,
@@ -72,6 +85,7 @@ async function planResolved(
   mcpUrl: string,
   realms: string[],
   boundary: string[],
+  scope: DefaultScope,
   only?: OnlyInvite,
 ): Promise<OrchestraAnswer> {
   if (!realms.length) return { ok: true, said: w().plan("") };
@@ -96,6 +110,7 @@ async function planResolved(
   const rows = ls.refused.map((r) => w().leadDescription(r.what, r.code, r.nodes?.join(", ")));
   const account = accountOfLaunchers(ls);
   for (const source of selected ? [selected] : demands.start) {
+    if (outsideDefault(source, scope)) continue;
     let row = source;
     const realm = String(row.realm);
     const room = String(row.room);
@@ -116,12 +131,17 @@ async function planResolved(
       say(w().planAlready(had.state));
       continue;
     }
+    if (unclearLaunch(source, runs)) {
+      refuse("launch_unclear");
+      continue;
+    }
     const roleWhy = await roleRefusal(base, token, row, Object.values(runs));
     if (roleWhy) {
       refuse(roleWhy);
       continue;
     }
     // Orca and bb are not asked for checkouts in a dry run: their descriptions are judged able to name the checkout.
+    const stood = await stoodOf(ls, realm, String(row.repository ?? "").trim(), canon);
     const resolved = resolveInvite(
       row,
       ls,
@@ -129,10 +149,15 @@ async function planResolved(
       (l, repo) =>
         l.adapter === "orca" ||
         l.adapter === "bb" ||
-        typeof checkoutFor(l, repo, () => ({ code: "no_checkout" })) === "string",
+        typeof checkoutFor(l, repo, stood(l)) === "string",
     );
     if ("code" in resolved) {
       refuse(resolved.code);
+      continue;
+    }
+    const may = passNew(resolved.row, ls, scope);
+    if ("code" in may) {
+      refuse(may.code);
       continue;
     }
     if (resolved.choice) say(resolved.choice);
@@ -140,8 +165,8 @@ async function planResolved(
     const own = resolved.own;
     const repository = String(row.repository ?? "").trim();
     const home = homeOf(own, realm, Number(row.karta));
-    // A dsh or headless call is never Orca's (#10777, #12904): only the description's checkouts
-    // or homes.
+    // A dsh or headless call is never Orca's (#10777, #12904): the description's checkouts or
+    // homes, else a folder agents stood in.
     const offer = own.harnesses[String(row.harness).trim()];
     const dsh = !!(offer.dsh ?? offer.headless);
     const ready = offer.dsh
@@ -160,7 +185,9 @@ async function planResolved(
     const got = checkoutFor(
       own,
       repository,
-      () => ({ code: dsh ? "no_checkout" : offer.bb ? "bb" : ORCA }),
+      dsh
+        ? await stoodCheckouts(own, realm, repository, canon)
+        : () => ({ code: offer.bb ? "bb" : ORCA }),
       home,
     );
     if (typeof got === "string") {

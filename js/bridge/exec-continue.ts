@@ -9,7 +9,9 @@
 // fails ends the run without the session's return.
 import { namedFetch } from "../shared/http.ts";
 import { execRuntime, parseOrca } from "./exec-preflight.ts";
-import { run } from "./orchestra-orca.ts";
+import { bearBy } from "./orchestra-birth.ts";
+import { ORCA_BINS } from "./orchestra-orca.ts";
+import type { ReturnPass } from "./orchestra-pass.ts";
 import type { Run } from "./orchestra-run-types.ts";
 
 export type ServerState = "alive" | "gone" | "unknown";
@@ -23,7 +25,7 @@ export interface OcContinue {
    * connection is gone; anything else proves nothing. */
   probe(server: string): Promise<ServerState>;
   /** The new terminal on the same session in the run's tree, or the refusal's word. */
-  raise(r: Run, session: string): Promise<OcTerminal | string>;
+  raise(r: Run, session: string, pass: ReturnPass): Promise<OcTerminal | string>;
 }
 
 export async function serverState(server: string): Promise<ServerState> {
@@ -40,11 +42,17 @@ export async function serverState(server: string): Promise<ServerState> {
 
 const SAFE = /^[A-Za-z0-9_./-]+$/;
 
-async function raiseTerminal(r: Run, session: string): Promise<OcTerminal | string> {
+async function raiseTerminal(
+  r: Run,
+  session: string,
+  pass: ReturnPass,
+): Promise<OcTerminal | string> {
   if (!/^ses_[A-Za-z0-9]+$/.test(session) || !SAFE.test(r.worktree)) return "exec_path_unsupported";
   const runtime = await execRuntime();
   if (!runtime) return "exec_runtime_unverified";
-  const made = await run(
+  const made = await bearBy(
+    pass,
+    ORCA_BINS,
     [
       "terminal",
       "create",
@@ -83,13 +91,14 @@ export const OC_CONTINUE: OcContinue = { probe: serverState, raise: raiseTermina
 export async function continueOpenCode(
   r: Run,
   wake: number,
+  pass: ReturnPass,
   oc: OcContinue = OC_CONTINUE,
 ): Promise<string> {
   const session = r.exec?.session ?? r.process_end?.session;
   if (!r.exec?.server || !session) return "server_unknown";
   const state = await oc.probe(r.exec.server);
   if (state !== "gone") return `server_${state}`;
-  const t = await oc.raise(r, session);
+  const t = await oc.raise(r, session, pass);
   if (typeof t === "string") {
     r.state = "ended";
     r.why = `dormant_wake_${t}`;

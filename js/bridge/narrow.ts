@@ -41,7 +41,8 @@ const ownRealmList = (msg: JsonRpcMessage): boolean =>
   msg.params?.name === tool("realm") &&
   String(msg.params?.arguments?.action ?? "") === "list";
 
-function visibleCapabilitySummary(): string {
+/** The tools this session's capabilities show, as refusals name them. */
+export function visibleCapabilitySummary(): string {
   const shown = [STAND_TOOL_NAME];
   if (hasOracle()) shown.push(ORACLE_TOOL_NAME);
   if (hasSecretary()) shown.push(SECRETARY_TOOL_NAME);

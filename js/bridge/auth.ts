@@ -69,6 +69,9 @@ export async function ensureAuth(
     if (tokenUsable(s.tokens)) return s.tokens;
   }
   const promise = (async () => {
+    // Registered below before it can end: one refused with nothing awaited (no refresh token, the
+    // metadata cached) would drop its entry first and then stand as the grant's flight for good.
+    await null;
     try {
       const s = loadStore();
       // force says the token we came with is no answer — upstream refused it

@@ -4,9 +4,10 @@ import { type CompanionModelSlot, type CompanionProfile } from "../shared/api/mo
 import type { ModelSlotRole } from "./oracle-engine-api.d.mts";
 import { isPersonalByokModel, type ModelTier, type UsageSource } from "./oracle-router.ts";
 
+/** The slot's personal model another role may borrow: its main one first, then its backup (#14604). */
 function personalByokOf(slot?: CompanionModelSlot): string | null {
-  if (slot?.backup_model && isPersonalByokModel(slot.backup_model)) return slot.backup_model;
   if (slot?.model && isPersonalByokModel(slot.model)) return slot.model;
+  if (slot?.backup_model && isPersonalByokModel(slot.backup_model)) return slot.backup_model;
   return null;
 }
 

@@ -6,13 +6,25 @@ import { readAccount } from "./orchestra-account.ts";
 import { throughGate } from "./returngate.ts";
 import { throughWindow } from "./windowfetch.ts";
 
-/** The account's handle without "@", read once per call; none or unread — null. */
-export async function ownHandle(serverUrl: string, token: string): Promise<string | null> {
+const known = new Map<string, string>();
+
+/** The account's handle without "@", read once per call; none or unread — null. `remembered` — the
+ * one this key already answered with will do: the timer's tact asks no session for it (#14681). */
+export async function ownHandle(
+  serverUrl: string,
+  token: string,
+  remembered = false,
+): Promise<string | null> {
   if (!serverUrl) return null;
+  const key = `${serverUrl}\n${token}`;
+  const before = known.get(key);
+  if (remembered && before) return before;
   const s = mcpSession(serverUrl, token, "orchestra", throughWindow);
   try {
     await throughGate(serverUrl, () => s.open(), "open");
-    return (await readAccount(s)).handle || null;
+    const { handle } = await readAccount(s);
+    if (handle) known.set(key, handle);
+    return handle || null;
   } catch {
     return null;
   } finally {

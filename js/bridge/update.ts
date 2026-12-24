@@ -1,7 +1,6 @@
 // Delivery update is a property of the bridge itself (graph @nks/nks-dev, nodes #4509, #4504):
-//   • home against self at every start: a newer own copy that is a release build (#6650)
-//     goes home (with the OpenCode plugin next to it); a newer home copy is run instead
-//     (cli/main.ts), so whichever file the harness starts, the newest runs;
+//   • home against self at every start (homealign.ts): the newest of the two runs, and the
+//     bytes of a published release go home;
 //   • every six hours ask GitHub releases what is fresh; if something is, download the
 //     bridge, the OpenCode plugin and SETUP.md home and say so by notification and a tool
 //     answer line — skills are updated by the harness channel and the human must be told;
@@ -9,38 +8,28 @@
 // Freshness comes only from the delivery repository's releases, never from the graph server:
 // another server instance or fork gets no updates from here.
 import { spawn } from "node:child_process";
-import { existsSync, lstatSync, readFileSync } from "node:fs";
-import { homedir } from "node:os";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 
-import {
-  BRIDGE_FILE,
-  BRIDGE_SKILL,
-  envName,
-  LOGGERS,
-  PLUGIN_COPY_FILE,
-  PLUGIN_FILE,
-  RELEASES,
-  SKILL_SET,
-  UPDATE,
-} from "../delivery/index.ts";
+import { BRIDGE_FILE, envName, LOGGERS, PLUGIN_FILE, RELEASES, UPDATE } from "../delivery/index.ts";
+import { callerEnv } from "../shared/caller.ts";
 import { homeBridgePath } from "../shared/home.ts";
 import { namedFetch } from "../shared/http.ts";
 import { words } from "../shared/lang.ts";
 import { scoped } from "../shared/scope.ts";
 import { compareVersions } from "../shared/semver.ts";
-import { devBuildIn, releaseBuild, VERSION, versionIn } from "../shared/version.ts";
+import { VERSION, versionIn } from "../shared/version.ts";
 import { isProductionServer } from "./config.ts";
-import { RateLimitError, resolveTag, writeAtomic } from "./releases.ts";
+import { isSymlink, versionOf } from "./homealign.ts";
+import { layHomeBridge, layPlugin, opencodePluginPath, pluginState, wasLaid } from "./homelay.ts";
+import { asWriter, layFile } from "./homewriter.ts";
+import { fetchPublished } from "./published.ts";
+import { RateLimitError, RAW_URL, resolveTag, writeAtomic } from "./releases.ts";
 import { SKILLS_ROOT_ENV, skillsRoot } from "./skillset.ts";
 import { emit, log } from "./streams.ts";
 
 const uw = () => words(UPDATE);
 
-export const RAW_URL =
-  process.env[envName("BRIDGE_RAW_URL")]?.trim() ||
-  `https://raw.githubusercontent.com/${SKILL_SET}`;
 const envMs = (name: string, dflt: number): number => {
   const v = Number(process.env[name]);
   return process.env[name]?.trim() && Number.isFinite(v) && v >= 0 ? v : dflt;
@@ -63,79 +52,8 @@ export const RETRY_JITTER_MS = envMs(envName("BRIDGE_RETRY_JITTER_MS"), 60_000);
 /** Probes and CI: neither touch home nor go to the network. */
 export const updatesDisabled = (): boolean => !!process.env[envName("BRIDGE_NO_UPDATE")];
 
-export const selfPath = (): string => fileURLToPath(import.meta.url);
-export const opencodePluginPath = (): string =>
-  join(homedir(), ".config", "opencode", "plugins", PLUGIN_COPY_FILE);
 export const setupPathOf = (authDir: string): string => join(authDir, "SETUP.md");
 export const latestPathOf = (authDir: string): string => join(authDir, "latest.json");
-
-const isSymlink = (path: string): boolean => {
-  try {
-    return lstatSync(path).isSymbolicLink();
-  } catch {
-    return false;
-  }
-};
-
-const readBytes = (path: string): Buffer => {
-  try {
-    return readFileSync(path);
-  } catch {
-    return Buffer.alloc(0);
-  }
-};
-const readText = (path: string): string => readBytes(path).toString("utf8");
-const versionOf = (path: string): string | null => versionIn(readText(path));
-
-export interface HomeSync {
-  /** The home copy is newer — run this file. */
-  reexec?: string;
-  /** What this start put home. */
-  copied: string[];
-}
-
-/**
- * Home against self. Own version strictly newer (or no home) and own build a release —
- * own copy goes home; strictly older — home wins and is returned for a restart; an equal
- * version is decided by channel: a release replaces an explicit dev build, anything else
- * stays (between releases bytes differ by hash, and a hash has no order).
- */
-export function syncHome(self = selfPath()): HomeSync {
-  const out: HomeSync = { copied: [] };
-  const home = homeBridgePath();
-  let mine: Buffer;
-  try {
-    mine = readFileSync(self);
-  } catch {
-    return out;
-  }
-  if (!versionIn(mine.toString("utf8"))) return out; // not a delivery build — no sync
-  if (self === home) return out;
-  if (isSymlink(home)) return out; // a home pointed by hand at a working copy is not ours
-  const homeVersion = versionOf(home);
-  const cmp = homeVersion ? compareVersions(VERSION, homeVersion) : 1;
-  // Only a release build refreshes home (graph @nks/nks-dev, node #6650): a working-copy
-  // build is "newer" but unaccepted, and at home it would take every session of the machine
-  // daemon. At an equal version a release replaces an EXPLICIT dev build; an unmarked home
-  // is a pre-mark release (7.2.7 and earlier), left alone.
-  const healsDev = cmp === 0 && devBuildIn(readText(home)) && !mine.equals(readBytes(home));
-  if ((cmp > 0 || healsDev) && releaseBuild()) {
-    writeAtomic(home, mine);
-    out.copied.push(home);
-    const plugin = opencodePluginPath();
-    const packaged = join(dirname(self), PLUGIN_FILE);
-    if (existsSync(plugin) && existsSync(packaged)) {
-      const fresh = readFileSync(packaged);
-      if (!readFileSync(plugin).equals(fresh)) {
-        writeAtomic(plugin, fresh);
-        out.copied.push(plugin);
-      }
-    }
-  } else if (cmp < 0 && homeVersion) {
-    out.reexec = home;
-  }
-  return out;
-}
 
 /**
  * Restart with a fresher copy: same runtime, args and stdio, signals forwarded, exit code
@@ -151,6 +69,7 @@ export function reexec(path: string, argv: string[]): void {
     env: {
       ...process.env,
       [envName("BRIDGE_REEXEC")]: "1",
+      ...callerEnv(),
       ...(root ? { [SKILLS_ROOT_ENV]: root } : {}),
     },
   });
@@ -187,61 +106,47 @@ export function readLatest(authDir: string): Latest | null {
   }
 }
 
-async function fetchText(url: string): Promise<string> {
-  const res = await namedFetch(url, {
-    headers: { accept: "application/vnd.github+json, text/plain, */*" },
-    signal: AbortSignal.timeout(15_000),
-  });
+/** The installer text of a release; the manifest lists only skills/, so its bytes are not checked. */
+export function fetchSetup(tag: string): Promise<string>;
+/** `missing` — a release without it is null, not an error. */
+export function fetchSetup(tag: string, missing: true): Promise<string | null>;
+export async function fetchSetup(tag: string, missing = false): Promise<string | null> {
+  const url = `${RAW_URL}/${tag}/SETUP.md`;
+  const res = await namedFetch(url, { signal: AbortSignal.timeout(15_000) });
+  if (missing && res.status === 404) return null;
   if (!res.ok) throw new Error(words(RELEASES).httpFrom(res.status, url));
   return res.text();
 }
 
-/** Download a release home: the bridge (only over an older home), the OpenCode plugin (if installed), SETUP.md. */
+/**
+ * Download a release home: the bridge (only over an older home), the OpenCode plugin (if
+ * installed), SETUP.md. Everything is fetched and the executables are checked against the
+ * release's manifest before the first byte is written: a break leaves the previous whole.
+ */
 export async function downloadRelease(
   tag: string,
   version: string,
   authDir: string,
   notes: string[] = [],
+  bridgeToo = true,
 ): Promise<string[]> {
-  const written: string[] = [];
-  const base = `${RAW_URL}/${tag}`;
-  const bridge = await fetchText(`${base}/skills/${BRIDGE_SKILL}/scripts/${BRIDGE_FILE}`);
-  const got = versionIn(bridge);
-  if (got !== version) throw new Error(uw().versionMismatch(got ?? "?", version));
-  const home = homeBridgePath();
-  const current = versionOf(home);
-  if (!isSymlink(home) && (!current || compareVersions(version, current) > 0)) {
-    writeAtomic(home, bridge);
-    written.push(home);
-  }
-  const plugin = await layPlugin(base, version);
-  written.push(...plugin.laid);
-  if (plugin.note) notes.push(plugin.note);
-  const setup = await fetchText(`${base}/SETUP.md`);
-  writeAtomic(setupPathOf(authDir), setup);
-  written.push(setupPathOf(authDir));
-  return written;
-}
-
-/**
- * The installed OpenCode plugin against the release's, apart from the bridge (#11531): the home
- * bridge may become the release by another way while the plugin stays an older build. One older
- * than the release is laid; the same or a newer one stays — never a downgrade; one of no readable
- * version is laid, and that is said (`note`). Not installed — nothing.
- */
-async function layPlugin(
-  base: string,
-  version: string,
-): Promise<{ laid: string[]; note?: string }> {
-  const plugin = opencodePluginPath();
-  if (!existsSync(plugin)) return { laid: [] };
-  const installed = readFileSync(plugin, "utf8");
-  const have = versionIn(installed);
-  if (have && compareVersions(have, version) >= 0) return { laid: [] };
-  const fresh = await fetchText(`${base}/skills/${BRIDGE_SKILL}/scripts/${PLUGIN_FILE}`);
-  if (installed === fresh) return { laid: [] };
-  writeAtomic(plugin, fresh);
-  return { laid: [plugin], ...(have ? {} : { note: uw().pluginUnread(plugin, version) }) };
+  const bridge = bridgeToo ? await fetchPublished(version, BRIDGE_FILE) : null;
+  const got = bridge && versionIn(bridge.toString("utf8"));
+  if (bridge && got !== version) throw new Error(uw().versionMismatch(got ?? "?", version));
+  const plugin = ["older", "unread"].includes(pluginState(version))
+    ? await fetchPublished(version, PLUGIN_FILE)
+    : null;
+  const setup = await fetchSetup(tag);
+  return asWriter(() => {
+    const written: string[] = [];
+    if (bridge && wasLaid(layHomeBridge(version, bridge))) written.push(homeBridgePath());
+    const was = plugin && layPlugin(version, plugin);
+    if (was === "older" || was === "unread") written.push(opencodePluginPath());
+    if (was === "unread") notes.push(uw().pluginUnread(opencodePluginPath(), version));
+    if (["laid", "same"].includes(layFile(setupPathOf(authDir), setup)))
+      written.push(setupPathOf(authDir));
+    return written;
+  });
 }
 
 /**
@@ -278,10 +183,8 @@ export async function checkLatest(
     } else if (force && tag) {
       // On demand the installer is always taken: install steps may change without a new bridge
       // build; and the plugin, which may lag the bridge (#11531).
-      const plugin = await layPlugin(`${RAW_URL}/${tag}`, latest.version ?? VERSION);
-      if (plugin.note) notes.push(plugin.note);
-      writeAtomic(setupPathOf(authDir), await fetchText(`${RAW_URL}/${tag}/SETUP.md`));
-      latest.downloaded = [...plugin.laid, setupPathOf(authDir)];
+      const v = latest.version ?? VERSION;
+      latest.downloaded = await downloadRelease(tag, v, authDir, notes, false);
     }
     if (notes.length) latest.notes = notes;
   } catch (e) {

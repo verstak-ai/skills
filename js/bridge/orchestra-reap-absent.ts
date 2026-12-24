@@ -15,6 +15,9 @@ import { run } from "./orchestra-orca.ts";
 import { answerCode } from "./orchestra-orca-answer.ts";
 import { type Held, noHeld } from "./orchestra-reap-held.ts";
 import type { Run, RunState } from "./orchestra-runs.ts";
+import { orcaLocal } from "./orchestra-terminal-mark.ts";
+
+export { markHolds, orcaLocal } from "./orchestra-terminal-mark.ts";
 
 /** The live states a launch that once had a terminal may be stuck in; a launched row within its
  * window is expireLaunches', a preparing one has no terminal yet. */
@@ -49,15 +52,6 @@ export const orcaTerminalShown: Ask = async (handle) => {
     : "unknown";
 };
 
-/** Variables by which the Orca CLI targets a paired server instead of the local one (#9966). */
-const PAIRED = ["ORCA_ENVIRONMENT", "ORCA_PAIRING_CODE"];
-/** Whether an Orca call made with this environment reaches only the local Orca. */
-export const orcaLocal = (env: NodeJS.ProcessEnv = process.env): boolean =>
-  !PAIRED.some((k) => env[k]);
-/** Whether the row's mark frees its slot now — the one reading of the mark (#11685): only for a
- * launch recorded local, and only while the daemon's Orca calls are local; otherwise it counts. */
-export const markHolds = (r: Run, env: NodeJS.ProcessEnv = process.env): boolean =>
-  !!r.terminal_absent && r.orca_local === true && orcaLocal(env);
 /** Orca asks one tact makes here; the rest wait for the next tact. */
 export const ASKS_PER_TACT = 4;
 /** Rows one tact looks at here; the rest wait for the next tact. */

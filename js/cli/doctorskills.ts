@@ -1,13 +1,16 @@
 // The skill set lagging behind the bridge (graph @nks/nks-dev, node #4509, keys #6226):
 // the set's version is the version of the bridge file inside it, and it differs from
-// build.version exactly when the bridge updated and the set did not. The bridge does
-// not update skills; the harness channel does, and its move is named.
+// build.version exactly when the bridge updated and the set did not. The flat set is the
+// bridge's own to update (#14570); a plugin's set is the harness channel's, and its move is named.
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 
 import { CFG } from "../bridge/config.ts";
 import { pinnedSkillManifest } from "../bridge/skillcatchup-manifest.ts";
+import { readLegacyLock } from "../bridge/skilllegacy.ts";
+import { strandedNow } from "../bridge/skillpark.ts";
+import { planSkills } from "../bridge/skillplan.ts";
 import { skillsRoot } from "../bridge/skillset.ts";
 import { readLatest, skillMoves } from "../bridge/update.ts";
 import {
@@ -15,13 +18,18 @@ import {
   BRIDGE_SKILL,
   HARNESS,
   type HarnessWords,
-  SKILL_SET,
+  SKILLS,
 } from "../delivery/index.ts";
 import { words } from "../shared/lang.ts";
-import { danglingRetired, safeRetiredName } from "../shared/retiredskills.ts";
 import { compareVersions } from "../shared/semver.ts";
-import { skillLock } from "../shared/skilllock.ts";
-import { matchesInstalledTree, ownedSkillEntry } from "../shared/skilltree.ts";
+import {
+  readSkillLedger,
+  type SkillLedger,
+  skillLedgerPath,
+  skillsUnfinished,
+} from "../shared/skillledger.ts";
+import { danglingLinks, safeSkillName, sharedSkillRoot } from "../shared/skillroots.ts";
+import { ownedSkillEntry } from "../shared/skilltree.ts";
 import { VERSION, versionIn } from "../shared/version.ts";
 import { codexCopies } from "./codexcache.ts";
 import { agyHome } from "./doctoragy.ts";
@@ -91,28 +99,34 @@ export async function skillsReport(out: Out, codexHomes: string[]): Promise<void
       out(`${todo()} ${hw().skillsBehind(root, v, why, how(kind))}`);
     }
   }
-  const root = join(homedir(), ".agents", "skills");
-  const lock = skillLock(root);
-  if (!lock || !Object.values(lock).some((entry) => entry?.source === SKILL_SET)) return;
+  await flatReport(out);
+}
+
+/** The flat set: a broken laying, what the person changed, what the release no longer carries. */
+async function flatReport(out: Out): Promise<void> {
+  const root = sharedSkillRoot();
+  let ledger: SkillLedger | null;
   try {
-    const manifest = await pinnedSkillManifest(false);
-    const retired = Object.keys(lock)
-      .filter(
-        (name) =>
-          safeRetiredName(name) &&
-          ownedSkillEntry(name, lock[name]) &&
-          !manifest.names.includes(name),
-      )
-      .sort();
-    const dangling = danglingRetired(root).filter((path) =>
-      retired.includes(path.slice(path.lastIndexOf("/") + 1)),
-    );
-    const changed = retired.filter(
-      (name) => existsSync(join(root, name)) && !matchesInstalledTree(join(root, name), lock[name]),
-    );
-    if (retired.length || dangling.length)
-      out(hw().skillsRetired(retired.join(", "), dangling.join(", ")));
-    if (changed.length) out(hw().skillsRetiredChanged(changed.join(", ")));
+    ledger = readSkillLedger();
+  } catch {
+    return out(`${todo()} ${hw().skillsRecordBad(skillLedgerPath())}`);
+  }
+  const legacy = readLegacyLock(root);
+  if (skillsUnfinished(ledger)) out(`${todo()} ${hw().skillsUnfinished(skillMoves().flat)}`);
+  const { edited } = planSkills(root, ledger, legacy, null);
+  if (edited.length) out(hw().skillsEdited(edited.join(", ")));
+  for (const s of strandedNow(root))
+    out(`${todo()} ${words(SKILLS).stranded(s.path, s.from || "?")}`);
+  const ours = new Set([
+    ...Object.keys(ledger?.skills ?? {}),
+    ...Object.keys(legacy?.skills ?? {}).filter((n) => ownedSkillEntry(n, legacy?.skills[n])),
+  ]);
+  if (!ours.size) return;
+  try {
+    const { names } = await pinnedSkillManifest(VERSION);
+    const retired = [...ours].filter((n) => safeSkillName(n) && !names.includes(n)).sort();
+    const dangling = danglingLinks(root).filter((path) => retired.includes(basename(path)));
+    if (retired.length) out(hw().skillsRetired(retired.join(", "), dangling.join(", ")));
   } catch {
     // Unknown inventory cannot prove a name retired.
   }

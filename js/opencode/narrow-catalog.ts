@@ -185,22 +185,29 @@ export function outsideProfile(name: string, profile: string | undefined): strin
  * The refusal that judges a call by the root session's own profile: prefers the root bridge's
  * live listed profile (synced on flow_mode hot-reload) over a stale disk latch, and never locks
  * out raw tools when the published catalog carries no mediators at all.
- * `dir` — the root's directory, as the oracle guard finds it (oracle-guard.ts).
+ * Before refusing by that profile it is refreshed once from the bridge (relist.ts `reprofiled`,
+ * #14618). `dir` — the root's directory, as the oracle guard finds it (oracle-guard.ts).
  */
 export async function rootProfileRefusal(
   name: string,
   root: string,
   dir: () => Promise<string | null>,
   auth: string,
-  rootSlotProfile?: string,
-  listed?: readonly unknown[],
+  live: {
+    profile: () => string | undefined;
+    listed: readonly unknown[];
+    refresh: () => Promise<void>;
+  },
 ): Promise<string | null> {
-  if (listed) {
-    const names = new Set(listed.map(nameOf));
-    if (!names.has(tool("oracle")) && !names.has(tool("collab"))) return null;
-  }
-  if (rootSlotProfile !== undefined) {
-    return outsideProfile(name, rootSlotProfile === "raw" ? undefined : rootSlotProfile);
+  const names = new Set(live.listed.map(nameOf));
+  if (!names.has(tool("oracle")) && !names.has(tool("collab"))) return null;
+  const byProfile = (profile: string): string | null =>
+    outsideProfile(name, profile === "raw" ? undefined : profile);
+  const listed = live.profile();
+  if (listed !== undefined) {
+    if (!byProfile(listed)) return null;
+    await live.refresh(); // or the ordinary relist lands meanwhile: judged anew either way
+    return byProfile(live.profile() ?? listed);
   }
   const d = await dir();
   const profile = resolveSessionCapabilities(

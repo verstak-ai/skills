@@ -114,6 +114,8 @@ export const utcTime = (ms: number): string =>
 
 export class AuthPending extends Error {
   authorizeUrl: string;
+  /** The same login's page and code for another device; null — none is offered. */
+  device: { link: string; user_code: string; expires_at: number } | null;
   constructor(
     url: string,
     note?: string,
@@ -130,6 +132,7 @@ export class AuthPending extends Error {
         ` — or give the bridge a personal access token instead (${envName("BRIDGE_TOKEN")}, or the file <auth-dir>/token)`,
     );
     this.authorizeUrl = url;
+    this.device = device && typeof device !== "string" ? device : null;
   }
 }
 

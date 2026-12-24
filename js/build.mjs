@@ -16,6 +16,8 @@ import { fileURLToPath } from "node:url";
 
 import * as esbuild from "esbuild";
 
+import { filesOnDisk, manifestFault, manifestText } from "./skills-manifest.mjs";
+
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const CHECK = process.argv.includes("--check");
 
@@ -31,8 +33,22 @@ const RITUALS_HOOK = "hooks/rituals.mjs";
 // nodes #12926, #11703): the dsh hearing plugin and the Antigravity (agy) hook.
 const DSH_PLUGIN = "skills/verstak/references/dsh-plugin/index.js";
 const AGY_HOOK = "skills/verstak/references/agy-plugin/hook.mjs";
+/** The skill-set manifest of the release, read from js/delivery/product.ts (SKILL_MANIFEST_FILE, #14570). */
+const MANIFEST = /^export const SKILL_MANIFEST_FILE = "([^"]+)";$/m.exec(
+  readFileSync(join(ROOT, "js/delivery/product.ts"), "utf8"),
+)?.[1];
+if (!MANIFEST) throw new Error("js/delivery/product.ts: no SKILL_MANIFEST_FILE line");
 /** Build outputs — paths from the repo root (committed) and from dist/dev (dev). */
-const OUTPUTS = [BRIDGE, EXTENSION, PLUGIN, ONBOARD_HOOK, RITUALS_HOOK, DSH_PLUGIN, AGY_HOOK];
+const OUTPUTS = [
+  BRIDGE,
+  EXTENSION,
+  PLUGIN,
+  ONBOARD_HOOK,
+  RITUALS_HOOK,
+  DSH_PLUGIN,
+  AGY_HOOK,
+  MANIFEST,
+];
 /**
  * An output no release has carried yet: until the release of this version (by the committed
  * bridge's VERSION) it is absent from its committed path — the release job writes it first,
@@ -43,6 +59,7 @@ const PENDING = new Map([
   [RITUALS_HOOK, [3, 27, 0]],
   [DSH_PLUGIN, [4, 15, 0]],
   [AGY_HOOK, [4, 15, 0]],
+  [MANIFEST, [4, 19, 0]],
 ]);
 
 const common = {
@@ -146,13 +163,15 @@ if (CHECK) {
           ? "carries the dev mark"
           : rel === BRIDGE && !have.includes(RELEASE_MARK)
             ? "has no release mark"
-            : !VERSIONED.has(rel)
-              ? null
-              : versions.length !== 1
-                ? "must carry exactly one embedded VERSION declaration"
-                : versions[0][1] !== version
-                  ? `version ${versions[0][1]} differs from stamped version ${version} in ${MARK_SOURCE}`
-                  : null;
+            : rel === MANIFEST
+              ? manifestFault(ROOT, rel, version, process.env.GITHUB_HEAD_REF)
+              : !VERSIONED.has(rel)
+                ? null
+                : versions.length !== 1
+                  ? "must carry exactly one embedded VERSION declaration"
+                  : versions[0][1] !== version
+                    ? `version ${versions[0][1]} differs from stamped version ${version} in ${MARK_SOURCE}`
+                    : null;
     if (why) {
       bad++;
       console.error(`✗ ${rel}: ${why} — it is written by make build-release (the release job)`);
@@ -164,15 +183,19 @@ if (CHECK) {
   );
 } else {
   const outputs = await produce();
-  if ([...outputs.keys()].join() !== OUTPUTS.join())
-    throw new Error(`build outputs diverged from OUTPUTS: ${[...outputs.keys()].join(", ")}`);
   if (!outputs.get(BRIDGE).includes(DEV_MARK))
     throw new Error(`${BRIDGE}: no channel mark ${DEV_MARK} (${MARK_SOURCE})`);
+  if (RELEASE)
+    for (const [rel, built] of outputs) outputs.set(rel, built.replaceAll(DEV_MARK, RELEASE_MARK));
+  // Last: the hashes are taken from the bytes that go to the disk.
+  outputs.set(MANIFEST, manifestText(version, filesOnDisk(ROOT, outputs)));
+  if ([...outputs.keys()].join() !== OUTPUTS.join())
+    throw new Error(`build outputs diverged from OUTPUTS: ${[...outputs.keys()].join(", ")}`);
   const base = RELEASE ? ROOT : DEV_DIR;
   for (const [rel, built] of outputs) {
     const path = join(base, rel);
     mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, RELEASE ? built.replaceAll(DEV_MARK, RELEASE_MARK) : built);
+    writeFileSync(path, built);
   }
   process.stdout.write(
     `Built (${RELEASE ? "release, committed paths" : `dev, ${base}`}): ${[...outputs.keys()].join(" ")}\n`,

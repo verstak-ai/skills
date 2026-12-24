@@ -10,13 +10,18 @@ import { isAbsolute, join } from "node:path";
 import { BRIDGE_SKILL, DSH_PROFILE } from "../delivery/index.ts";
 import { seamRunDir } from "../shared/seam-entrance.ts";
 import { binOf } from "./orchestra-bin.ts";
+import { DEFAULT_MODEL } from "./orchestra-defaults.ts";
 
 export interface DshSpec {
   bin: string | null;
   patch: string | null;
+  /** dsh's permission preset (--permission-mode); absent — the person's own dsh settings. */
+  permission_mode?: string;
 }
 
-const KEYS = ["models", "bin", "patch"];
+/** The presets dsh 0.2.2-rc.1 ships. */
+const MODES = ["read-only", "workspace-write", "danger-full-access"];
+const KEYS = ["models", "bin", "patch", "permission_mode"];
 
 /** The offer's own keys; null — a broken offer (the description refuses whole). */
 export function parseDsh(offer: Record<string, unknown>): DshSpec | null {
@@ -26,7 +31,11 @@ export function parseDsh(offer: Record<string, unknown>): DshSpec | null {
   const bin = path(offer.bin),
     patch = path(offer.patch);
   if (bin === undefined || patch === undefined) return null;
-  return { bin, patch };
+  const mode = offer.permission_mode;
+  if (mode === undefined) return { bin, patch };
+  return typeof mode === "string" && MODES.includes(mode)
+    ? { bin, patch, permission_mode: mode }
+    : null;
 }
 
 /** The binary and the patch as they lie on this machine, or the refusal's code. */
@@ -44,8 +53,10 @@ export function dshReady(
   return { bin, patch };
 }
 
-/** `provider/model` → the overlay of agent-default-model; anything else — null. */
+/** `provider/model` → the overlay of agent-default-model; dsh's own model — an overlay that
+ * changes nothing, for its path still proves the pid ours; anything else — null. */
 export function modelPatch(model: string): string | null {
+  if (model === DEFAULT_MODEL) return "[]\n";
   const at = model.indexOf("/");
   if (at <= 0 || at === model.length - 1 || /[\r\n]/.test(model)) return null;
   return (
@@ -91,6 +102,7 @@ export const dshArgv = (
   brief: string,
   session?: string,
   gitDir?: string | null,
+  spec?: Pick<DshSpec, "permission_mode">,
 ): string[] => [
   "headless",
   "--patch",
@@ -98,6 +110,7 @@ export const dshArgv = (
   "--patch",
   model,
   ...(session ? ["--session-id", session] : []),
+  ...(spec?.permission_mode ? ["--permission-mode", spec.permission_mode] : []),
   // workspace-write admits only the cwd; a linked tree commits into the shared git-dir (#10777).
   ...(gitDir ? ["--add-dir", gitDir] : []),
   "--json",

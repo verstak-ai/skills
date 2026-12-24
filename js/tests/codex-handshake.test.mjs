@@ -45,6 +45,9 @@ function startBridge(url, home, extra, path = BRIDGE) {
       VERSTAK_BRIDGE_NO_BROWSER: "1",
       VERSTAK_BRIDGE_NO_UPDATE: "1",
       VERSTAK_BRIDGE_DAEMON: "0",
+      // A probe's daemon never decides about the orchestrator on this machine (the default of
+      // 4.19.0, js/bridge/orchestra-default.ts): with the variable stripped above it is set here.
+      VERSTAK_ORCHESTRA_DEFAULT: "0",
       VERSTAK_BRIDGE_NET_BACKOFF_MS: "20,20,20",
       ...extra,
     },

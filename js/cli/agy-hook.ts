@@ -158,6 +158,7 @@ async function main(): Promise<void> {
       event,
       conversation_id: conv,
       cwd,
+      stages: true,
       ...(lang ? { lang } : {}),
       ...(typeof input.toolCall?.name === "string" ? { tool_name: input.toolCall.name } : {}),
       ...(input.toolCall?.args && typeof input.toolCall.args === "object"

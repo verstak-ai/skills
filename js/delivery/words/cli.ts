@@ -40,8 +40,12 @@ export const CLI: Readonly<Record<Lang, CliWords>> = {
   node verstak-bridge.mjs stop <seat|session id> [--realm <graph>] [--auth-dir <dir>] [--lang en]   (a stop order to the seat; an older api — a revoke)
   node verstak-bridge.mjs orchestra <on|off|status|step|demands> [--realm <graph>]… [--auth-dir <dir>] [--lang en]   (on — machine consent, with --launcher <name> --model <id> also the launcher's description in mind; step — one tact, step --dry-run — what it would raise, acting on nothing; demands — queue JSON without execution)
   node verstak-bridge.mjs prepare [--dir <repo>] [--graph rN] [--holon N] [--agent-role N] [--contract N] [--stamp YYYY-MM-DD] [--case N] [--json]   (the repository made ready without a model: cover, stubs, start and memory-guard hooks; exit 0 — all stands, 3 — left to the model, 1 — refused)
-  node verstak-bridge.mjs update [--auth-dir <dir>]
+  node verstak-bridge.mjs install [--plan] [--json] [--door <host>@<version>] [--no-modify-path] [--no-orchestra] [--lang en]   (this file goes home: the bridge, the verstak command in PATH, the OpenCode plugin, the roles, the skills; a published release only)
+  node verstak-bridge.mjs uninstall [--purge] [--json] [--lang en]   (take away what was installed; --purge — the sign-in and the state too; what the person changed stays)
+  node verstak-bridge.mjs update [--auth-dir <dir>]   (the bridge, the OpenCode plugin and the flat skill set)
+  node verstak-bridge.mjs skills <install|status|remove> [--json] [--lang en]   (the flat set in ~/.agents/skills: the latest release, checked file by file)
   node verstak-bridge.mjs use <en|url> [--auth-dir <dir>]   (en — mcp.verstak.ai)
+  node verstak-bridge.mjs login [--json] [--no-browser] [--auth-dir <dir>] [--lang en]   (a person's sign-in: a link in the browser, a code for another device; waits for its end; --json — events, one a line)
   ${rituals}
   node verstak-bridge.mjs daemon --auth-dir <dir>   (the machine daemon; the thin bridge raises it — the default bridge)
   node verstak-bridge.mjs version   (or --version)
@@ -70,7 +74,7 @@ export const CLI: Readonly<Record<Lang, CliWords>> = {
       `nothing was placed in the home: ${home} is not older than the release`,
     next: () => "Next:",
     stepSkills: (setup, fetched) =>
-      `  1. Skills are updated by the harness channel — the order is in the fresh installer ${setup}${fetched ? "" : " (not downloaded — take it from the release)"}: read it and carry out the update steps for this harness.`,
+      `  1. Plugin skills (Claude Code, Codex, pi) are updated by the harness channel — the order is in the fresh installer ${setup}${fetched ? "" : " (not downloaded — take it from the release)"}: read it and carry out the update steps for this harness.`,
     stepRestart: () =>
       "  2. Restart the harness sessions: a bridge started by the previous build lives until the end of its session.",
     stepDoctor: () =>

@@ -37,6 +37,8 @@ export interface OrchestraExtra {
   launcher?: unknown;
   consent?: boolean;
   only?: unknown;
+  /** The daemon's own tact, asked by nobody; the door never hands it on (#14681). */
+  timer?: boolean;
   /** `on --notify <karta>`: the role told once per change of the tact's failed graphs. */
   notify?: unknown;
 }

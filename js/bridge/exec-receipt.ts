@@ -1,6 +1,6 @@
 // A same-host durable attempt; no credential material crosses this boundary (#9967).
 import { randomUUID } from "node:crypto";
-import { mkdirSync, realpathSync } from "node:fs";
+import { mkdirSync, realpathSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import { seamRunDir } from "../shared/seam-entrance.ts";
@@ -122,6 +122,11 @@ export function newAttempt(
     },
     true,
   );
+}
+/** An attempt laid for a terminal that was not made. */
+export function dropAttempt(r: Run): void {
+  if (r.exec) rmSync(dirname(r.exec.receipt), { recursive: true, force: true });
+  delete r.exec;
 }
 export function receiptFor(r: Run, authDir: string): ExecReceipt {
   if (!r.exec || dirname(r.exec.receipt).split("/").at(-1) !== `exec-${r.exec.attempt}`)

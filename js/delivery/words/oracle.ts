@@ -14,21 +14,6 @@ export interface OracleStartAddr {
   hasOracle?: boolean;
 }
 
-export interface HelperServiceCounts {
-  totalTokens: number;
-  platformTokens: number;
-  byokTokens: number;
-  amount: number;
-}
-
-export interface MediatorHelperUsage {
-  oracle: HelperServiceCounts;
-  secretary: HelperServiceCounts;
-}
-
-const fmtGroup = (n: number, sep: string): string =>
-  String(Math.max(0, Math.round(n))).replace(/\B(?=(\d{3})+(?!\d))/g, sep);
-
 export interface OracleToolWords {
   pendulumHint: (
     value: OraclePendulum,
@@ -62,12 +47,16 @@ export interface OracleToolWords {
   refuseMediatorCycle: (chain: string) => string;
   completenessNote: (showRefs?: boolean) => string;
   directToolsUnlockedNote: () => string;
-  quotaExhausted: (
-    kind: "oracle" | "secretary",
-    usage: MediatorHelperUsage | null,
-    byokErrors?: readonly string[],
-    directToolsUnlocked?: boolean,
-  ) => string;
+  /** Tools a refusal hid in this session (the core's bridge/mediator-hidden.ts): hidden — their names, open — what stays. */
+  hiddenToolsNote: (hidden: string, open: string) => string;
+  /** The built-in tokens ran out (graph @nks/nks-dev, node #14655 of the sibling): one word to the human per episode. */
+  quotaExhausted: (o: {
+    kind: "oracle" | "secretary";
+    byokErrors?: readonly string[];
+    unlocked: boolean;
+    /** Already said in this episode: the agent gets one line, the human nothing more. */
+    repeated: boolean;
+  }) => string;
 }
 
 export type OraclePendulum =
@@ -159,44 +148,29 @@ export const ORACLE_WORDS: Readonly<Record<Lang, OracleToolWords>> = {
         ? `[Completeness note: some inspected nodes have additional connections beyond the first page — pass a specific #N directly if an exhaustive dependency check is needed.]`
         : `[Completeness note: some inspected records have additional connections beyond the first page — ask about a specific topic if deeper traversal is needed.]`,
     directToolsUnlockedNote: () =>
-      "Direct graph and case tools are now available in this session. Reload the verstak skill to continue using your harness model.",
-    quotaExhausted: (kind, usage, byokErrors, directToolsUnlocked) => {
-      const helper =
-        kind === "oracle"
-          ? `Memory Oracle (${tool("oracle")})`
-          : `Case Secretary (${tool("collab")})`;
-      // The money area returns USD amounts (graph @nks/nks-dev, node #13163): cents-accurate
-      // dollars, never another currency.
-      const fmtPlatEn = (amt: number): string => {
-        if (amt < 0.01) return amt > 0 ? ", < $0.01" : "";
-        const [whole, cents] = amt.toFixed(2).split(".");
-        return `, $${fmtGroup(Number(whole), ",")}.${cents}`;
-      };
-      const fmtSvc = (s: HelperServiceCounts) =>
-        s.byokTokens > 0
-          ? `${fmtGroup(s.totalTokens, ",")} total tokens (platform: ${fmtGroup(s.platformTokens, ",")}${fmtPlatEn(s.amount)}; own key: ${fmtGroup(s.byokTokens, ",")} — paid via own key)`
-          : `${fmtGroup(s.totalTokens, ",")} tokens`;
-      const workNote =
-        "Memory Oracle maintains and links project memory, prior decisions, and context on fast lightweight models instead of re-reading dozens of schemas in an expensive primary model, while Case Secretary filters background case noise and wakes the main session only for real decisions — saving both money in the heavy primary model and the human's cognitive load in the main session.";
-      const valid =
-        usage && typeof usage === "object" && usage.oracle && usage.secretary ? usage : null;
-      const usageLine =
-        valid && (valid.oracle.totalTokens > 0 || valid.secretary.totalTokens > 0)
-          ? `Over recent days your helpers processed: Memory Oracle — ${fmtSvc(valid.oracle)}, Case Secretary — ${fmtSvc(valid.secretary)}. ${workNote}`
-          : valid
-            ? `Current usage window by service: Memory Oracle — 0 tokens, Case Secretary — 0 tokens (built-in credits went to other model calls; on a personal key helpers run without charging built-in balance — paid via own key). ${workNote}`
-            : `Per-service token breakdown is temporarily unavailable, yet here is what your helpers do (on a personal key they run without charging built-in balance — paid via own key): ${workNote}`;
-      const byokFailure =
-        Array.isArray(byokErrors) && byokErrors.length > 0
-          ? `Your connected personal provider key also returned an error (${byokErrors.slice(0, 2).join("; ")}) — check the key and provider balance at /me/providers.`
-          : "";
+      `This session is switched to direct graph and case tools (${tool("orient")}, ${tool("look")}, ${tool("case")}, etc.): load the \`${PRODUCT}\` skill and go on yourself, they spend no built-in balance. If they are not in your tool list, the harness has not reread it: tell the human to restart the session.`,
+    hiddenToolsNote: (hidden, open) =>
+      `[bridge] ${hidden}: hidden in this session — do not call them. Open here: ${open}. If nothing was written, narrow the request and retry with the same tool; if a write may have landed, first read through it what landed. Refused again — tell the human or whoever gave you the work.`,
+    quotaExhausted: ({ kind, byokErrors = [], unlocked, repeated }) => {
+      const helper = kind === "oracle" ? "the Memory Oracle" : "the Case Secretary";
+      const chosen = byokErrors.length
+        ? `The model the human chose refused: ${byokErrors.slice(0, 2).join("; ")}. Check the key at /me/providers and the model choice at /me/companion#byok.`
+        : "";
+      if (repeated)
+        return [
+          `${helper} is still paused: built-in model tokens are exhausted. The human has been told — do not tell them again and do not repeat the call.`,
+          chosen,
+          unlocked ? `Work with the direct tools (${tool("orient")}, ${tool("case")}, etc.).` : "",
+        ]
+          .filter(Boolean)
+          .join(" ");
       return [
-        `Built-in plan tokens are exhausted, so ${helper} is paused. Do not retry this same call; graph records and incoming case messages are not lost. Share this explanation with the user:`,
-        ...(byokFailure ? [byokFailure] : []),
-        usageLine,
-        ...(directToolsUnlocked ? [ORACLE_WORDS.en.directToolsUnlockedNote()] : []),
-        "Most cost-effective way forward (equally available on free and paid plans): subscription + a token pack (/me/billing?tab=plans and /me/billing?tab=pay), and even better — subscription + connecting your own provider subscription or API key (BYOK: /me/providers and /me/companion#byok): with your own subscription or key, work costs less, model choice is wider, and Memory Oracle and Case Secretary continue running without charging built-in balance (paid via own key).",
-      ].join("\n\n");
+        chosen,
+        `Built-in model tokens are exhausted: ${helper} is paused, graph records and case messages are intact. Do not repeat the call; tell the human once and briefly: top up — /me/billing?tab=pay, change plan — /me/billing?tab=plans, connect an own key (BYOK, available on any paid plan) — /me/providers, choose helper models — /me/companion#byok.`,
+        unlocked ? ORACLE_WORDS.en.directToolsUnlockedNote() : "",
+      ]
+        .filter(Boolean)
+        .join("\n\n");
     },
   },
 };

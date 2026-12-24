@@ -1,18 +1,26 @@
 // Lifecycle of a thread raised through the local `bb` CLI (graph @nks/nks-dev, #13430, #13431).
 import { type NarrowBriefMode, ORCHESTRA, SPAWN_LINE } from "../delivery/index.ts";
 import { words } from "../shared/lang.ts";
-import { BB_ARCHIVED_OR_GONE_RE, BB_GONE_RE, bbBin, bbRun, type BbSpec } from "./orchestra-bb.ts";
+import {
+  BB_ARCHIVED_OR_GONE_RE,
+  BB_GONE_RE,
+  bbBin,
+  bbEnv,
+  bbRun,
+  type BbSpec,
+} from "./orchestra-bb.ts";
 import { spawnThread } from "./orchestra-bb-spawn.ts";
 import { bbTitle } from "./orchestra-bb-title.ts";
+import { bearBy } from "./orchestra-birth.ts";
 import type { Launcher } from "./orchestra-launcher-types.ts";
 import { freshLife } from "./orchestra-own-slept.ts";
+import type { LaunchPass, ReturnPass } from "./orchestra-pass.ts";
 import { homeLine, homeOf } from "./orchestra-raise-gates.ts";
 import { readRuns, type Run, runIdentity, writeRuns } from "./orchestra-runs.ts";
 import { rememberRuns } from "./orchestra-runs-delta.ts";
+import { unlaunched } from "./orchestra-unlaunched.ts";
 
 const STARTUP_GRACE_MS = 15_000;
-/** Failed launches of one taken call that end it. */
-export const LAUNCH_TRIES = 3;
 
 interface ShownThread {
   id?: string;
@@ -40,32 +48,9 @@ function parseThread(raw: string): ShownThread | null {
   }
 }
 
-/** The launch did not happen: the taken call's row and tree stay, and the next tact launches the
- * row again (orchestra-bb-relaunch.ts) — the queue no longer hands a taken call out (#13826). */
-export function unlaunchedBb(
-  authDir: string,
-  runs: Record<string, Run>,
-  key: string,
-  why: string,
-  by?: { project: string; provider: string; bin?: string; unsure?: boolean },
-): string {
-  const run = runs[key];
-  const past = run.relaunch;
-  delete run.bb;
-  run.state = "preparing";
-  run.why = why;
-  const fails = (past?.fails ?? 0) + 1;
-  run.relaunch = {
-    ...(by ?? past ?? { project: "", provider: "" }),
-    fails,
-    taken: past?.taken ?? run.at,
-  };
-  writeRuns(authDir, runs);
-  return fails < LAUNCH_TRIES ? `${why}, retry` : why;
-}
-
 export async function launchBb(
   authDir: string,
+  pass: LaunchPass,
   runs: Record<string, Run>,
   key: string,
   own: Launcher,
@@ -76,7 +61,7 @@ export async function launchBb(
   const run = runs[key];
   const bin = bbBin(spec.bin);
   const by = { project, provider: spec.provider, ...(spec.bin ? { bin: spec.bin } : {}) };
-  if (!bin) return unlaunchedBb(authDir, runs, key, "bb_missing", by);
+  if (!bin) return unlaunched(authDir, runs, key, "bb_missing", by);
   // Persist run.bb before spawning so a fast agent stand inside run.worktree sees its pair at once.
   run.bb = { ...by, dispatched_at: new Date().toISOString() };
   writeRuns(authDir, runs);
@@ -91,7 +76,14 @@ export async function launchBb(
   // A row laid by an earlier build carries no title.
   const title = run.bb_title ?? bbTitle({ karta: run.karta });
   const { worktree, model, bb_parent: parent } = run;
-  const res = await spawnThread(bin, spec, { project, worktree, model, title, parent }, prompt);
+  const res = await spawnThread(
+    bin,
+    spec,
+    { project, worktree, model, title, parent },
+    prompt,
+    pass,
+  );
+  if (res.withheld) return unlaunched(authDir, runs, key, res.withheld, by, false);
   const thread = res.code === 0 ? parseThread(res.out) : null;
   // Re-read the registry synchronously after `bb thread spawn`: a fast worker inside the thread
   // may have registered its seat while `run.state` was still `preparing` (#13431).
@@ -132,6 +124,7 @@ export async function launchBb(
   }
   if (res.code === "timeout" || res.code === 0 || target.standing_id) {
     target.state = "ambiguity";
+    target.launch_unclear = true;
     target.why =
       res.code === "timeout"
         ? "bb_spawn_timeout"
@@ -145,7 +138,7 @@ export async function launchBb(
   // No thread for certain: the CLI did not start, bb was not reached, or bb refused the request.
   const sure =
     typeof res.code === "string" || /ECONNREFUSED|HTTP 4\d\d/.test(`${res.out}\n${res.err}`);
-  return unlaunchedBb(authDir, runs, key, `bb_spawn_failed_${res.code}`, {
+  return unlaunched(authDir, runs, key, `bb_spawn_failed_${res.code}`, {
     ...by,
     ...(sure ? {} : { unsure: true }),
   });
@@ -153,6 +146,7 @@ export async function launchBb(
 
 export async function wakeBb(
   authDir: string,
+  pass: ReturnPass,
   runs: Record<string, Run>,
   key: string,
   spec: BbSpec,
@@ -181,12 +175,13 @@ export async function wakeBb(
   delete run.bb.stopped;
   run.state = "launched";
   writeRuns(authDir, runs);
-  const res = await bbRun(
-    bin,
+  const res = await bearBy(
+    pass,
+    [bin],
     // queue, not auto: auto steers a turn a person started meanwhile (bb thread tell --help, 0.52.0)
     ["thread", "tell", thread, "--mode", "queue", "--message-file", "-", "--json"],
-    task,
     30_000,
+    { env: bbEnv(), input: task },
   );
   if (res.code === 0) {
     run.bb.dispatched_at = new Date().toISOString();

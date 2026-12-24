@@ -9,6 +9,7 @@
 import { closeSync, fstatSync, openSync, readSync } from "node:fs";
 import { join } from "node:path";
 
+import { modelFlag } from "./orchestra-defaults.ts";
 import type { HeadlessKind, TurnRead } from "./orchestra-headless-types.ts";
 import { DORMANT_WINDOW_MS } from "./orchestra-window.ts";
 
@@ -66,8 +67,7 @@ export const AGY: HeadlessKind = {
     ...(resume ? ["--conversation", String(session)] : []),
     "--output-format",
     "stream-json",
-    "--model",
-    model,
+    ...modelFlag(model),
     // A turn no longer than the sleep's own window, unless the description names its limit.
     "--print-timeout",
     spec.print_timeout ?? `${Math.round(DORMANT_WINDOW_MS / 1000)}s`,

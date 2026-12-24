@@ -5,6 +5,7 @@
 // system/init with the session id; the turn ends with `result`, is_error false for a clean one
 // (an API error is is_error true and exit 1). The continuation is `--resume <id>`.
 import { PLUGIN_NAME } from "../delivery/index.ts";
+import { modelFlag } from "./orchestra-defaults.ts";
 import { ownBridge } from "./orchestra-headless-bridge.ts";
 import type { HeadlessKind, TurnRead } from "./orchestra-headless-types.ts";
 
@@ -41,8 +42,7 @@ export const CLAUDE: HeadlessKind = {
     ...(resume ? ["--resume", String(session)] : ["--session-id", String(session)]),
     "--name",
     mark,
-    "--model",
-    model,
+    ...modelFlag(model),
     "--permission-mode",
     spec.permission_mode ?? DEFAULT_MODE,
     "--mcp-config",

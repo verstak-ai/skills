@@ -34,16 +34,19 @@ import { installCrashWords, startEngine } from "./engine.ts";
 import { errorMessage } from "./errors.ts";
 import { pruneFallbacks } from "./fallback.ts";
 import { handoffsSettled } from "./handoff.ts";
-import { eraOf, HOLD_RECORD_MAX_AGE_MS, holdRecordsWhere } from "./holdrecord.ts";
+import { eraOf, holdRecordsWhere } from "./holdrecord.ts";
 import { beginHandover, beginSessionHandover, H } from "./holdstate.ts";
+import { alignBeside, newerHome } from "./homealign.ts";
 import { freshBearer, refreshFilePat } from "./hot-config.ts";
 import { foldInto } from "./journal-fold.ts";
-import { handleDaemonHook } from "./lifecycle-hook-host.ts";
+import { answerDaemonHook } from "./lifecycle-hook-host.ts";
 import { openOrchestra, orchestraLeading, orchestraServe } from "./orchestra.ts";
+import { leaveOrchestra } from "./orchestra-leave.ts";
 import { seatNotify } from "./orchestra-notify-seat.ts";
+import { discoveredRealms, rootRealms } from "./orchestra-realms.ts";
 import { flushRefusals } from "./orchestra-refusal-store.ts";
 import { pauseForHandover } from "./pauserecord.ts";
-import { extraPlaces, seatHolders } from "./places.ts";
+import { seatHolders } from "./places.ts";
 import { endDeadRun, endUnreturnedPause } from "./runend.ts";
 import { type BridgeSession, openSession } from "./session.ts";
 import { watchSessions } from "./sessionlive.ts";
@@ -52,8 +55,8 @@ import { rotateJournal } from "./store.ts";
 import { log, setProcessLog } from "./streams.ts";
 import { localSuspend, pauseSettled } from "./suspend.ts";
 import { noteSessionLag } from "./thinlag.ts";
-import { letGo, state } from "./transport.ts";
-import { startFreshnessWatch, syncHome, tellNotice, updatesDisabled } from "./update.ts";
+import { letGo } from "./transport.ts";
+import { startFreshnessWatch, tellNotice, updatesDisabled } from "./update.ts";
 
 /** A duration in ms from the environment variable `name`, else `dflt` (thin.ts reads it too). */
 export const ms = (name: string, dflt: number): number => {
@@ -113,15 +116,14 @@ export async function daemonMain(argv: string[]): Promise<void> {
   setProcessLog(journal);
   installCrashWords();
 
-  // Home against self: a newer own build goes home; a newer home copy rises as successor.
   if (!updatesDisabled()) {
-    const sync = syncHome();
-    for (const p of sync.copied) log(`home updated by this build: ${p}`);
-    if (sync.reexec) {
-      log(`the home copy is newer — the daemon rises from it: ${sync.reexec}`);
-      spawnDaemon(sync.reexec, authDir, successor);
+    const newer = newerHome(); // rises as successor; a newer own build goes home (homealign.ts)
+    if (newer) {
+      log(`the home copy is newer — the daemon rises from it: ${newer}`);
+      spawnDaemon(newer, authDir, successor);
       process.exit(0);
     }
+    alignBeside((p) => log(`home updated by this build: ${p}`));
   }
 
   const sessions = new Map<string, SeamSession>();
@@ -167,6 +169,7 @@ export async function daemonMain(argv: string[]): Promise<void> {
     log(`handing over to ${to}: ${why} — ${sessions.size} session(s)`);
     // Thin bridges wait for the successor instead of raising a daemon themselves.
     for (const so of sockets) writeFrame(so, { t: "handover", why });
+    answering.add(leaveOrchestra()); // a tact in flight ends before the successor rises (#14533)
     await drainEngines(); // drain active calls across all sessions before starting HANDOFF_MS (#13220)
     beginHandover(why);
     // A satellite with a live thin bridge is paused, not ended (pauserecord.ts); one whose
@@ -253,7 +256,7 @@ export async function daemonMain(argv: string[]): Promise<void> {
     }),
     hook: (req) => (
       refreshFilePat(),
-      handleDaemonHook(engines, (id) => attached.has(id), authDir, req)
+      answerDaemonHook(engines, (id) => attached.has(id), authDir, req)
     ),
     draining: () => draining,
     // A pause asked during handover becomes a harness pause (suspend.ts), not a refusal.
@@ -374,10 +377,8 @@ export async function daemonMain(argv: string[]): Promise<void> {
     }
   }
   log(`listening ${seamSocketPath(authDir)}${successor ? " (successor)" : ""}`);
-  // The orchestration door (bridge/orchestra-door.ts): on, off, status, step; no daemon — refusal.
-  // It listens with the seam. The tact reads the api BESIDE THE CHANNEL with the daemon's bearer:
-  // a live session's channel, else the freshest hold record; neither — "" and refusal, never mcp url
-  // (live probe 2026-10-20: api beside the channel answers, mcp origin does not).
+  // The orchestration door (orchestra-door.ts) listens with the seam. The tact reads the api beside
+  // the channel (live session's, else the freshest hold record's; neither — refusal), never mcp url.
   try {
     const serve = orchestraServe(authDir, {
       mcp: (): string => cfg.serverUrl,
@@ -398,33 +399,12 @@ export async function daemonMain(argv: string[]): Promise<void> {
       token: freshBearer,
       seats: () => seatHolders(engines, bridgePids, attached),
       notify: seatNotify(() => engines.values()),
-      // The discovered half of the boundary (#8202): realms of live sessions' places plus hold records
-      // live by age or departure, spelled as written (rN resolves downstream); a dead record leaves by liveness.
-      realms: (): string[] => {
-        const found = new Set<string>();
-        const ofSession = (): string[] => {
-          const own = new Set<string>();
-          if (state.standing?.realm) own.add(state.standing.realm);
-          for (const x of extraPlaces()) if (x.standing?.realm) own.add(x.standing.realm);
-          return [...own];
-        };
-        for (const e of engines.values()) {
-          for (const r of e.scope ? runIn(e.scope, ofSession) : ofSession()) if (r) found.add(r);
-        }
-        // Liveness is the record's heartbeat r.at, as readHoldRecord reads it (not stoodAt); none — not live.
-        for (const r of holdRecordsWhere(() => true))
-          if (
-            r.realm &&
-            r.at !== undefined &&
-            r.left !== true &&
-            Date.now() - r.at < HOLD_RECORD_MAX_AGE_MS
-          )
-            found.add(r.realm);
-        return [...found];
-      },
+      // The discovered half of the boundary, and where in it the default raises (orchestra-realms.ts).
+      realms: () => discoveredRealms(authDir, engines, bridgePids),
+      roots: () => rootRealms(authDir, engines, bridgePids),
     });
     const doorWait = successor ? SUCCESSOR_WAIT_MS : 0; // the former daemon may still hold the name
-    door = await openOrchestra(authDir, serve, () => draining, log, doorWait);
+    door = await openOrchestra(authDir, serve, () => draining, log, doorWait, armIdle);
   } catch (e) {
     log(`the orchestration door does not open: ${errorMessage(e)}`);
   }

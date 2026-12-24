@@ -26,6 +26,10 @@ export const RELEASES_PAGE_URL: string | null =
   (process.env[envName("BRIDGE_RELEASES_URL")]?.trim()
     ? null
     : `https://github.com/${SKILL_SET}/releases/latest`);
+/** Files of a release by its tag, outside the REST API and its limit. */
+export const RAW_URL =
+  process.env[envName("BRIDGE_RAW_URL")]?.trim() ||
+  `https://raw.githubusercontent.com/${SKILL_SET}`;
 /** How long the machine-wide cached tag serves any bridge's background check. */
 export const TAG_TTL_MS = 60 * 60 * 1000;
 /** The machine-wide tag answer lives in the bridge home, not the grant directory. */
@@ -64,7 +68,7 @@ function rateLimitWord(limit: number | null, resetAt: number | null): string {
  * Secondary: 403 or 429 with retry-after while the primary remains. 429 with neither —
  * a limit without a named reset. Anything else — null.
  */
-function rateLimitOf(res: Response): RateLimitError | null {
+export function rateLimitOf(res: Response): RateLimitError | null {
   if (res.status !== 403 && res.status !== 429) return null;
   const remaining = res.headers.get("x-ratelimit-remaining");
   const retrySec = Number(res.headers.get("retry-after"));
@@ -106,6 +110,13 @@ async function tagFromPage(url: string): Promise<string> {
     throw new Error(rw().noTag(res.status, url, location));
   return decodeURIComponent(m[1] as string);
 }
+
+/**
+ * The latest tag for laying the skills: the page, which the API's limit does not touch. Only an
+ * API pointed elsewhere without a page of its own is asked itself.
+ */
+export const publishedTag = async (): Promise<string | null> =>
+  RELEASES_PAGE_URL ? tagFromPage(RELEASES_PAGE_URL) : tagFromApi();
 
 interface ReleaseTag {
   /** The API address this answers for: a bridge pointed elsewhere ignores it. */

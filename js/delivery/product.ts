@@ -58,8 +58,19 @@ export const PLUGIN_COPY_FILE = `${PRODUCT}.js`;
  * under methods/, references/ or templates/ moves the stamp too.
  */
 export const SKILL_STAMP_MASK = "*/**";
-/** The delivery's skill set: the `npx skills` source, the releases repository. */
+/** The delivery's skill set: the releases repository, from whose tag the bridge lays the flat set. */
 export const SKILL_SET = "verstak-ai/skills";
+/** The list of the set's files with their git hashes at the release's root; the release build writes it (#14570). */
+export const SKILL_MANIFEST_FILE = "skills-manifest.json";
+/** The record of the skills the bridge laid — a file in the bridge's home (#14570). */
+export const SKILL_LEDGER_FILE = "skills.json";
+/** The record of the rest of what was laid — the bridge, the command, the plugin, the roles, the PATH edits (#14570). */
+export const INSTALL_LEDGER_FILE = "install.json";
+
+/** The command in PATH — for the human; agents, hooks and MCP entries do not get it (#14570). */
+export const COMMAND = PRODUCT;
+/** The Windows application directory under `%LOCALAPPDATA%\Programs`: `Verstak`. */
+export const APP_DIR = `${PRODUCT[0].toUpperCase()}${PRODUCT.slice(1)}`;
 
 /** Claude Code and Codex plugin: `<name>@<marketplace>`; the MCP entry key is the product name too. */
 export const PLUGIN_NAME = PRODUCT;

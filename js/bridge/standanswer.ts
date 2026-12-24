@@ -5,6 +5,7 @@ import { claimReceipt } from "./claimseat.ts";
 import { harnessName } from "./client.ts";
 import { heldKey, standingIdIn } from "./hold.ts";
 import { holderGeneration } from "./holdstate.ts";
+import { defaultNotice } from "./orchestra-default-words.ts";
 import { seatProof } from "./seatproof.ts";
 import { skillCatchupNotice } from "./skillcatchup.ts";
 import { type JsonRpcMessage } from "./types.ts";
@@ -23,10 +24,12 @@ export async function standAnswer(
   // Antigravity hooks bind strictly by seat life standing_id + live holder_gen (#11537).
   const sid = !isError && isAntigravityClient(harnessName()) ? standingIdIn(realm) : null;
   const gen = sid ? holderGeneration() : null;
+  const byDefault = isError ? null : defaultNotice(heldKey(realm));
   const out = [
     ...(notice ? [notice] : []),
     ...lines,
     ...(sid && gen ? [`standing_id: ${sid} holder_gen: ${gen}`] : []),
+    ...(byDefault ? [byDefault] : []),
   ];
   return {
     jsonrpc: "2.0",

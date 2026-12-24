@@ -80,6 +80,31 @@ async function agentsHolon(s: ReturnType<typeof mcpSession>): Promise<string> {
   return found.length === 1 ? found[0] : "";
 }
 
+/** One launcher card laid into mind; seq "" — the server did not name it. */
+export async function layCard(
+  s: ReturnType<typeof mcpSession>,
+  launcher: string,
+  body: string,
+  reasoning: string,
+): Promise<{ seq: string; holon: string }> {
+  const holon = await agentsHolon(s);
+  const made = await s.call(tool("add_phenomenon"), {
+    realm: "mind",
+    name: w().describeName(launcher),
+    given_as: "grundsatz",
+    description: body,
+    epistemic_mode: "pratyakshita",
+    ontic_mode: "vartamana",
+    volitive_mode: "adhimoksha",
+    attrs: { slice: "orchestra" },
+    ...(holon
+      ? { arrows: [{ arrow_type: "context", target: holon, volitive_mode: "adhimoksha" }] }
+      : {}),
+    reasoning,
+  });
+  return { seq: /\(#(\d+)/.exec(made)?.[1] ?? "", holon };
+}
+
 /** The outcome said to the human; a refusal throws its words — the flag is then not moved. */
 export async function ensureLauncher(
   serverUrl: string,
@@ -110,29 +135,15 @@ export async function ensureLauncher(
     const chosenHarness = spec.harness ?? (chosenAdapter === "bridge" ? "dsh" : "opencode");
     const badHarness = harnessRefusal(chosenAdapter, chosenHarness);
     if (badHarness) throw new Error(w().describeFailed(spec.launcher, badHarness));
-    const holon = await agentsHolon(s);
-    const description = JSON.stringify({
+    const body = JSON.stringify({
       launcher: spec.launcher,
       ...(spec.host ? { host: spec.host } : {}),
       adapter: chosenAdapter,
       limit: spec.limit ?? 1,
       harnesses: { [chosenHarness]: { models: spec.models } },
     });
-    const made = await s.call(tool("add_phenomenon"), {
-      realm: "mind",
-      name: w().describeName(spec.launcher),
-      given_as: "grundsatz",
-      description,
-      epistemic_mode: "pratyakshita",
-      ontic_mode: "vartamana",
-      volitive_mode: "adhimoksha",
-      attrs: { slice: "orchestra" },
-      ...(holon
-        ? { arrows: [{ arrow_type: "context", target: holon, volitive_mode: "adhimoksha" }] }
-        : {}),
-      reasoning: w().describeReason(),
-    });
-    return w().describeWritten(spec.launcher, /\(#(\d+)/.exec(made)?.[1] ?? "", holon);
+    const { seq, holon } = await layCard(s, spec.launcher, body, w().describeReason());
+    return w().describeWritten(spec.launcher, seq, holon);
   } catch (e) {
     const m = (e as Error).message;
     throw new Error(m.includes(spec.launcher) ? m : w().describeFailed(spec.launcher, m), {

@@ -53,7 +53,7 @@ export async function openOrchestraWatch(
   setInterval(() => {
     if (busy || paused() || !active()) return;
     busy = true;
-    void serve("step", [])
+    void serve("step", [], undefined, { timer: true })
       .then(
         (a) => say(`orchestra tact: ${summarize(a.said)}`),
         (e: Error) => say(`orchestra tact failed: ${e.message}`),

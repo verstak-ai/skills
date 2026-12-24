@@ -12,18 +12,20 @@ import {
   writeModelPatch,
 } from "./orchestra-dsh.ts";
 import { launchOwn } from "./orchestra-own-launch.ts";
+import type { LaunchPass } from "./orchestra-pass.ts";
 import type { Run } from "./orchestra-runs.ts";
 
 export { dshTerminate, observeDsh } from "./orchestra-dsh-proc.ts";
 
 export function launchDsh(
   authDir: string,
+  pass: LaunchPass,
   runs: Record<string, Run>,
   key: string,
   spec: DshSpec,
   brief: string,
 ): Promise<string> {
-  return launchOwn(authDir, runs, key, "dsh", (run, session) => {
+  return launchOwn(authDir, pass, runs, key, "dsh", (run, session) => {
     const ready = dshReady(spec);
     if ("code" in ready) return ready;
     const model = modelPatch(run.model);
@@ -32,7 +34,14 @@ export function launchDsh(
     writeModelPatch(files.model, files.dir, model);
     return {
       bin: ready.bin,
-      argv: dshArgv(ready.patch, files.model, brief, session, sharedGitDir(run.tree.commonDir)),
+      argv: dshArgv(
+        ready.patch,
+        files.model,
+        brief,
+        session,
+        sharedGitDir(run.tree.commonDir),
+        spec,
+      ),
       events: files.events,
       stderr: files.stderr,
       model: files.model,

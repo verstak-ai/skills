@@ -54,8 +54,8 @@ export interface Run {
    * `unsure` — the failure does not prove that bb made no thread. */
   relaunch?: {
     fails: number;
-    project: string;
-    provider: string;
+    project?: string;
+    provider?: string;
     bin?: string;
     taken: string;
     unsure?: boolean;
@@ -172,6 +172,8 @@ export interface Run {
   state: RunState;
   at: string;
   why?: string;
+  /** Launch may have started, even if a later observer replaces why. */
+  launch_unclear?: boolean;
   /** The refusal code named in the call's case after the take (#12929): never named again. */
   case_refused?: string;
   /** The lasting end (#11556): its class, when it was first seen terminal, and `why` as it was
