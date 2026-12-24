@@ -45,18 +45,17 @@ Identify which agent you are running as — Claude Code (terminal or desktop-hos
 Claude Desktop chat, Codex, OpenCode, pi, Antigravity (`agy`), DeepSeek Harness (`dsh`), Cursor,
 or other — and follow that branch below.
 
-## 1. Install the skill
+## 1. Install
 
-Every harness has its own channel; none is the main one. Without a harness plugin, one line lays the
-bridge, the `verstak` command, the skills and the subagent roles — on macOS or Linux:
+Every harness has its own channel; none is the main one. The first installation of the bridge itself is one line: it lays the bridge in `~/.verstak-bridge`, the `verstak` command in your PATH, the skills, the subagent roles and, where OpenCode is installed, its plugin. Node 22 or newer is needed; without it the line says what to install. On macOS and Linux:
 
 ```sh
 curl -fsSL https://github.com/verstak-ai/skills/releases/latest/download/install.sh | sh
 ```
 
-on Windows (PowerShell): `irm https://github.com/verstak-ai/skills/releases/latest/download/install.ps1 | iex`.
-Then `verstak login`, and a new session. The rest of this step is for harness plugins and for an
-OpenCode of your own.
+On Windows (PowerShell): `irm https://github.com/verstak-ai/skills/releases/latest/download/install.ps1 | iex`. The same line with `--plan` shows what would go where and writes nothing (`| sh -s -- --plan`; in PowerShell `& ([scriptblock]::Create((irm https://github.com/verstak-ai/skills/releases/latest/download/install.ps1))) --plan`). `--no-modify-path` leaves your shell's files alone; `--no-orchestra` refuses the orchestrator from the start (step 6). What the line lays — "What the line lays" below. Then a **new terminal window** and `verstak login` (a link in the browser and, where the server gives one, a code for a phone; it waits until you are in).
+
+A harness plugin brings the bridge as its own MCP server and needs no line; the line is for the rest:
 
 **Claude Code** — the plugin. It namespaces the skill under `verstak` and brings the
 bridge as its MCP server (step 2).
@@ -77,31 +76,18 @@ codex plugin marketplace add https://github.com/verstak-ai/skills
 codex plugin add verstak@verstak-ai
 ```
 
-**Antigravity (`agy`), DeepSeek Harness (`dsh`), Cursor, any other agent** (flat install; Codex without the plugin too):
+**Antigravity (`agy`), DeepSeek Harness (`dsh`), Cursor, Gemini CLI, Windsurf, any other agent** — the one line above (Codex without the plugin too). The skill lands in
+`~/.agents/skills/verstak/`, with links where those programs read skills
+(`~/.gemini/config/skills`, `~/.cursor/skills`, `~/.codeium/windsurf/skills`). With the Claude Code or
+Codex plugin on the same machine, a flat `verstak` shows beside the plugin's `verstak:verstak`
+(in `~/.agents/skills/`, which Codex reads): then the plugin is your channel, and the flat copy
+is removed by `verstak skills remove`.
 
-```sh
-npx skills add verstak-ai/skills --all --global
-```
-
-`--all` already means every skill to every harness (`--skill '*' --agent '*' -y`), so an
-`--agent` appended to it only narrows it; `--global` is required — without it the skill
-lands in the current repository. The content lands once in `~/.agents/skills/`, harness
-directories get symlinks to it. With the Claude Code or Codex plugin on the same machine,
-`--all` also puts a flat `verstak` beside the plugin's `verstak:verstak` (in
-`~/.claude/skills/`, and in `~/.agents/skills/`, which Codex reads): name only your harness
-instead — `--skill verstak --agent NAME --global -y`, as OpenCode below.
-
-**OpenCode** — the skill flat, for OpenCode alone; the tools and the channel come with the
-delivery's plugin (step 2, OpenCode):
-
-```sh
-npx skills add verstak-ai/skills --skill verstak --agent opencode --global -y
-```
-
-The skill lands in `~/.agents/skills/verstak/`, which OpenCode reads, and nothing is linked
-into `~/.claude/skills/`, so a Claude Code plugin on the machine sees no second `verstak`.
-Codex reads `~/.agents/skills/` too: beside the Codex plugin this copy still shows, and no
-flat install avoids that.
+**OpenCode** — the one line above: where `~/.config/opencode` exists, it lays the delivery's
+plugin `~/.config/opencode/plugins/verstak.js` too; the tools and the channel come with it
+(step 2, OpenCode). Nothing is linked into `~/.claude/skills/`, so a Claude Code plugin on the
+machine sees no second `verstak`. Codex reads `~/.agents/skills/` too: beside the Codex plugin
+this copy still shows.
 
 **pi** — one command installs the skill and the `verstak` extension:
 
@@ -109,15 +95,54 @@ flat install avoids that.
 pi install git:github.com/verstak-ai/skills
 ```
 
-The extension raises the bridge itself and registers the `verstak_*` tools; step 2 is not
+The extension raises the bridge itself and registers the `verstak_*` tools; the line is not
 needed for pi. Update: `pi update git:github.com/verstak-ai/skills`.
 
 **Claude Desktop chat** — the user uploads `verstak.skill` from the root of the latest
 release (`https://github.com/verstak-ai/skills/releases/latest` names the tag, the file is
 `https://raw.githubusercontent.com/verstak-ai/skills/TAG/verstak.skill`; by hand: open the
-latest release, its tag, `verstak.skill`, "Download raw file"; the tag commands are in step 2,
-the Claude Desktop branch) in the app's skill settings. The bridge is placed
-separately — step 2, "Bring up the bridge by hand".
+latest release, its tag, `verstak.skill`, "Download raw file") in the app's skill settings.
+The bridge is laid by the one line above — it needs a terminal, so dictate it — and its entry
+is written by hand: step 2, the Claude Desktop branch.
+
+**bb** — the plugin installs the bridge itself on the machine bb runs on, where there is none:
+
+```sh
+bb plugin install https://github.com/verstak-ai/skills.git --plugin verstak --yes
+bb verstak login
+```
+
+Node 22 or newer is needed. `bb verstak status` shows what stands, `bb verstak setup` installs
+or finishes, `bb verstak setup --plan` shows what would go where; step 2, "Inside BB".
+
+### What the line lays
+
+- `~/.verstak-bridge` — the bridge, the record of what was installed (`install.json`,
+  `skills.json`), the instructions for the agent (`SETUP.md`), the sign-in and the state;
+- `~/.local/bin/verstak` — the `verstak` command (Windows: `%LOCALAPPDATA%\Programs\Verstak\bin`);
+- your shell's own file, a marked block that adds that directory to PATH: `~/.zshenv`; or
+  `~/.bashrc` and the bash login file (`~/.bash_profile`, `~/.bash_login`, `~/.profile`); or a
+  file in `~/.config/fish/conf.d` (Windows: the user's PATH, `HKCU\Environment`);
+- `~/.config/opencode/plugins/verstak.js` and `~/.config/opencode/agents` — only where OpenCode
+  is installed;
+- `~/.claude/agents` — the subagent roles;
+- `~/.agents/skills` — the skills, with links to them in `~/.gemini/config/skills`,
+  `~/.cursor/skills` and `~/.codeium/windsurf/skills` where those programs are installed.
+
+Files of yours in those places are left alone and named. A repeat of the line writes nothing of
+what already stands (`verstak install` is the same, by the bridge already home). The command
+`verstak` is for you, in a new terminal window: `verstak` alone says in short what works and
+what to do next; `verstak login`, `verstak status`, `verstak doctor`, `verstak update`,
+`verstak skills <install|status|remove>`, `verstak orchestra <on|off|status|step>`,
+`verstak install [--plan]`, `verstak uninstall [--purge]`; `verstak <command> --help` for one
+command. Agents, hooks and MCP configs call the bridge by its full path, never `verstak`. With
+only a harness plugin installed there is no `verstak` command: write
+`node ~/.verstak-bridge/verstak-bridge.mjs` in its place.
+
+The line takes the bridge of the latest published release and runs that file's own `install`,
+which checks its bytes against the release before the first write; it never takes anything from
+`main`. Once you are signed in, the orchestrator is on by default — "BB and agents raised by
+themselves", step 6.
 
 ## 2. Connect the graph server
 
@@ -188,13 +213,13 @@ shell where `node` is found — `doctor` names the same fix. The plugin's entry 
 absolute path.
 
 **Switching from the manual path:** remove the old entry and the flat skill —
-`codex mcp remove verstak` and `npx skills remove verstak --global`. A `[mcp_servers.verstak]`
+`codex mcp remove verstak`; the flat skill set — `verstak skills remove` (or `verstak uninstall`, which takes the bridge too). A `[mcp_servers.verstak]`
 entry left in `config.toml` silently overrides the plugin's server (`codex mcp list` shows
 only the manual one), so plugin updates bring no new bridge; a flat `verstak` skill sits
 beside the plugin's `verstak:verstak`.
 
-**Without the plugin**, after the flat install, register the bridge (copy it first —
-"Bring up the bridge by hand" below); `codex mcp list` and sign-in behave the same:
+**Without the plugin**: the bridge is laid by the one line of step 1 ("The bridge without a
+plugin" below); register it; `codex mcp list` and sign-in behave the same:
 
 ```sh
 codex mcp add verstak -- node "$HOME/.verstak-bridge/verstak-bridge.mjs"
@@ -254,23 +279,16 @@ Not an `mcp` entry in the config, but **the delivery's plugin**: an `mcp` entry 
 rename every tool to `ENTRY.TOOL`, and its bridge is shared across sessions, so one
 session's write could leave under another's seat. `node ~/.verstak-bridge/verstak-bridge.mjs
 doctor`, run from the project directory, names a stray entry; the user removes it from the
-file doctor names. Two files, both from the installed `verstak` skill:
-
-```sh
-mkdir -p ~/.verstak-bridge ~/.config/opencode/plugins
-src=$(dirname "$(find -L ~/.agents/skills ~/.claude -path '*verstak/scripts/opencode-plugin.js' 2>/dev/null | head -1)")
-[ -n "$src" ] && [ -f "$src/verstak-bridge.mjs" ] || { echo "no OpenCode plugin in the installed skill — update it (step 1, OpenCode) and repeat"; false; }
-cp "$src/verstak-bridge.mjs" ~/.verstak-bridge/verstak-bridge.mjs
-cp "$src/opencode-plugin.js" ~/.config/opencode/plugins/verstak.js
-```
+file doctor names. Two files, both laid by the one line of step 1 where `~/.config/opencode`
+exists — the plugin `~/.config/opencode/plugins/verstak.js` and the bridge
+`~/.verstak-bridge/verstak-bridge.mjs`; never by hand (`cp`): only `install`, `update` and
+`uninstall` lay and remove them, by their own record and checked against the release.
 
 OpenCode 2 loads file plugins from `~/.config/opencode/plugins/`. The plugin has no
 imports, takes the bridge from `~/.verstak-bridge/verstak-bridge.mjs` (or
-`VERSTAK_BRIDGE_PATH`) and runs it on OpenCode's own Bun — no Node needed. The two copies
-are placed by hand once: the bridge's update (section 3) refreshes both files, but the
-plugin only where it already lies. Whether a copy lags, `node "$src/verstak-bridge.mjs"
-doctor` says (from the installed skill: only the file beside the reference can compare);
-then repeat both copies.
+`VERSTAK_BRIDGE_PATH`) and runs it on OpenCode's own Bun — no Node needed. `verstak update`
+(section 3) refreshes both; whether a file lags, `node ~/.verstak-bridge/verstak-bridge.mjs
+doctor` says.
 
 **Sign-in.** Until there is a grant, the session has the `verstak_bridge` tool, which names
 the sign-in address, and every `verstak_*` tool refuses with the same address. The address
@@ -286,8 +304,8 @@ opencode run --format json "Call the verstak_me tool and print the person's name
 ```
 
 This is a model's turn: without a configured model it answers with a provider error, not
-the graph. Then check by `node "$src/verstak-bridge.mjs" doctor` — the plugin and the bridge
-of one build with the installed skill.
+the graph. Then check by `node ~/.verstak-bridge/verstak-bridge.mjs doctor` — the plugin and
+the bridge of one build.
 
 **Or as a package**, for a headless machine whose versions the package manager picks. Each
 release carries the plugin and its bridge as one archive,
@@ -309,39 +327,15 @@ in the archive: install it as in step 1, OpenCode. The plugin takes the bridge b
 archive's `verstak-bridge.mjs`; leave `VERSTAK_BRIDGE_PATH` unset, as it names another bridge
 first. Archives before 4.1.0 look only at `VERSTAK_BRIDGE_PATH` and the home copy.
 
-### Bring up the bridge by hand
+### The bridge without a plugin
 
 For Claude Code or Codex without the plugin, Claude Desktop, Cursor and any other harness
-with stdio MCP servers. Do not reach for `mcp-remote`: copy the bundled bridge out of the
-versioned install path into the stable home:
-
-```sh
-mkdir -p ~/.verstak-bridge
-src=$(find -L ~/.agents/skills ~/.claude -path '*verstak/scripts/verstak-bridge.mjs' 2>/dev/null | head -1)
-cp "$src" ~/.verstak-bridge/verstak-bridge.mjs && echo "copied from $src"
-```
-
-`-L` carries weight: a global `npx skills` install keeps the content in `~/.agents/skills/`
-behind symlinks, and `find` without `-L` does not enter them.
-
-**Claude Desktop** puts no skill on disk, so `find` above finds nothing: take the bridge
-from the latest release, never from `main` — the `releases/latest` redirect names its tag,
-as the bridge itself reads it; afterwards the bridge updates itself (section 3):
-
-```sh
-TAG=$(curl -fsSI https://github.com/verstak-ai/skills/releases/latest | tr -d '\r' | sed -n 's|^[Ll]ocation: .*/releases/tag/||p')
-mkdir -p ~/.verstak-bridge
-curl -fsSL "https://raw.githubusercontent.com/verstak-ai/skills/$TAG/skills/verstak/scripts/verstak-bridge.mjs" -o ~/.verstak-bridge/verstak-bridge.mjs
-```
-
-On Windows, PowerShell (`curl.exe`, not the `Invoke-WebRequest` alias):
-
-```powershell
-$tag = (curl.exe -fsSI https://github.com/verstak-ai/skills/releases/latest | Select-String '/releases/tag/([^/\s]+)').Matches[0].Groups[1].Value
-New-Item -ItemType Directory -Force "$HOME\.verstak-bridge" | Out-Null
-curl.exe -fsSL "https://raw.githubusercontent.com/verstak-ai/skills/$tag/skills/verstak/scripts/verstak-bridge.mjs" -o "$HOME\.verstak-bridge\verstak-bridge.mjs"
-(Get-Command node).Source    # the absolute node path, for the entry's command
-```
+with stdio MCP servers. Do not reach for `mcp-remote`, and do not copy the bridge out of a
+versioned install by hand: the bridge is laid by the one line of step 1 — on any machine with
+a terminal, whatever the agent — and only `install`, `update` and `uninstall` lay and remove
+it, by their own record and checked against the release. A bridge already home is laid again,
+repaired or finished by `node ~/.verstak-bridge/verstak-bridge.mjs install`. Claude Desktop has
+no terminal: run the line in a terminal of the same machine and write the entry below by hand.
 
 **Claude Code without the plugin** (`--scope user`: the graph follows the user, not one
 project):
@@ -408,24 +402,29 @@ Remove the token and the bridge returns to OAuth. Never put it in a committed fi
 
 The BB plugin `verstak` wakes a [BB](https://getbb.app) thread when a word, an invitation or
 an answer to a card arrives. Frames that come during a turn wait and arrive as one message
-once the thread is free, so a pile of them doesn't stand ahead of your own next message. First install
-verstak for the harness your threads run on (steps 1 and 2). You need BB 0.52 or newer, `git`
-and the home bridge `~/.verstak-bridge`:
+once the thread is free, so a pile of them doesn't stand ahead of your own next message. The
+plugin also installs the bridge itself on the machine bb runs on, where there is none — Node
+22 or newer and `git` are needed; for the threads' own harness do step 1 of its branch too.
+You need BB 0.52 or newer:
 
 ```sh
-node ~/.verstak-bridge/verstak-bridge.mjs update
 bb plugin install https://github.com/verstak-ai/skills.git --plugin verstak --yes
-bb plugin list    # verstak … running
+bb plugin list                   # verstak … running
+bb verstak status                # the bridge, Node, the seats — it reads only
+bb verstak login                 # the sign-in link and, where the server gives one, a code for a phone
 ```
 
 `--plugin verstak` is required: the repository is a collection (`.bb/plugins.json`), and
-without a name BB refuses and lists the entries. Nothing to clone or build. After
-`verstak_stand` the agent attaches its own seat (`bb verstak attach`); `bb verstak list` shows
-what is attached. OpenCode (with the plugin) and pi threads take frames themselves; the BB plugin refuses to attach them. Never run
-a watchdog command inside a BB turn: it can block your next message.
+without a name BB refuses and lists the entries. Nothing to clone or build. A minute after
+the installation `bb verstak status` names the bridge's version and Node; `bb verstak setup`
+installs or finishes by hand, `bb verstak setup --plan` shows what would go where and writes
+nothing. After `verstak_stand` the agent attaches its own seat (`bb verstak attach`);
+`bb verstak list` shows what is attached. OpenCode (with the plugin) and pi threads take
+frames themselves; the BB plugin refuses to attach them. Never run a watchdog command inside
+a BB turn: it can block your next message.
 
-Update the plugin with `bb plugin update verstak --yes`; the bridge updates separately, by the
-first command above.
+Update the plugin with `bb plugin update verstak --yes`; the bridge updates itself
+(section 3).
 
 **Coming from `verstak-wakeup`** (the name before 4.17.1): BB takes the new name for another
 plugin, and removing the old one deletes its settings and any frames it still holds. So:
@@ -444,44 +443,81 @@ plugin, and removing the old one deletes its settings and any frames it still ho
 The bridge updates itself: at each start it compares its version with the home copy
 `~/.verstak-bridge/verstak-bridge.mjs` — a newer self goes into the home, a newer home runs
 instead; every six hours it asks this repository's releases and, if there is a newer one,
-downloads the bridge, the OpenCode plugin (if installed) and this file into the home, and lays the home set of subagent role files without a model pin (`~/.claude/agents/`, `~/.config/opencode/agents/`; alone: `node ~/.verstak-bridge/verstak-bridge.mjs prepare --roles`), and
-tells the agent with a `DELIVERY BEHIND` line in a tool response. On demand:
+downloads the bridge, the OpenCode plugin (if installed) and this file into the home, lays the
+home set of subagent role files without a model pin (`~/.claude/agents/`,
+`~/.config/opencode/agents/`; alone: `node ~/.verstak-bridge/verstak-bridge.mjs prepare --roles`),
+updates the flat skill set in `~/.agents/skills/` where it stands, and tells the agent with a
+`DELIVERY BEHIND` line in a tool response. On demand:
 
 ```sh
-node ~/.verstak-bridge/verstak-bridge.mjs update
+verstak update      # or: node ~/.verstak-bridge/verstak-bridge.mjs update
 ```
 
-Where a plugin brings the bridge (Claude Code, Codex, pi), there may be no home copy: the path of
-the running bridge is printed in the `[verstak-bridge]` block of a `verstak_stand`
-response; call `update` and `doctor` by it.
+Where a plugin brings the bridge (Claude Code, Codex, pi), there may be no `verstak` command
+and no home copy: the path of the running bridge is printed in the `[verstak-bridge]` block of
+a `verstak_stand` response; call `update` and `doctor` by it.
 
-The harness channel updates the skill. One exception: in OpenCode, a global flat set
-(`~/.agents/skills`, installed from this repository, not on Windows) a minor or major release
-behind the bridge is brought up by the bridge itself when a seat is taken or returns, through
-`npx skills` at the release's exact commit, and checked file by file after (`SKILLS UPDATED`);
-everywhere else the seat's answer only names the lag and the command (`SKILLS BEHIND`). After `update` repeat
-step 1 of your branch (`/plugin marketplace update verstak-ai` and `/reload-plugins` in
-Claude Code; your flat `npx skills add` command again;
-`pi update git:github.com/verstak-ai/skills`; `codex plugin marketplace upgrade verstak-ai`,
-then `codex plugin remove verstak@verstak-ai` and `codex plugin add verstak@verstak-ai`),
-then restart the session: a bridge of the
-previous build lives until its session ends. The person can just say "update" to the agent:
-the `verstak` door runs this section from the fresh copy `update` places beside the grant.
+The harness channel updates the skill of its plugin. The flat skill set (`~/.agents/skills`,
+laid by the line of step 1) is brought up by the bridge itself, whatever the harness and
+however small the lag, when a seat is taken or returns: the files of the release's tag by its
+`skills-manifest.json`, every skill whole at every step, retired names taken away; a skill you
+changed on the machine is left as it is and named (`SKILLS UPDATED` in the seat's answer; the
+answer says when no text changed and no rereading is needed). A set the harness owns, or names
+held by directories this delivery did not lay, gets only the line (`SKILLS BEHIND`) and the
+command — whether to rename or remove them is yours. By hand: `verstak skills install` lays the
+latest release, `verstak skills status` tells what stands, `verstak skills remove` takes ours
+away. A laying that broke off — the machine went off, the session ended mid-way — is finished
+by the next seat or by `verstak update`; there is no lock to lift by hand.
 
-**`SKILLS DELIVERY BLOCKED`** — an OpenCode catch-up was interrupted and left its writer gate,
-the directory `~/.agents/.skill-catchup.lock`. Clear it by hand, in this order, with `VERSION` from
-`node BRIDGE --version`: no `npx skills` process of this HOME is still running; the set reinstalled
-at the bridge's own release; the whole set compared with that release byte for byte — `diff` must
-print nothing; only then the gate removed and the seat taken again.
+After `update` repeat step 1 of your branch (`/plugin marketplace update verstak-ai` and
+`/reload-plugins` in Claude Code; `pi update git:github.com/verstak-ai/skills`; `codex plugin
+marketplace upgrade verstak-ai`, then `codex plugin remove verstak@verstak-ai` and `codex plugin
+add verstak@verstak-ai`), then restart the session: a bridge of the previous build lives until
+its session ends. The person can just say "update" to the agent: the `verstak` door runs this
+section from the fresh copy `update` places beside the grant.
+
+### Update and removal
+
+**Removing** — first Verstak's plugin in the agent itself, or it brings the bridge back:
+Claude Code `/plugin uninstall verstak@verstak-ai`, then `/plugin marketplace remove
+verstak-ai`; Codex `codex plugin remove verstak@verstak-ai`, then `codex plugin marketplace
+remove https://github.com/verstak-ai/skills`; pi `pi uninstall git:github.com/verstak-ai/skills`;
+BB `bb plugin remove verstak`; a harness without a plugin — its entry for the bridge
+(`claude mcp remove verstak`, `codex mcp remove verstak`, or the file it was written to). Then
+the installation itself:
 
 ```sh
-pgrep -fl "skills add"      # must print nothing
-npx -y skills@1.12.2 add https://github.com/verstak-ai/skills/tree/vVERSION --skill verstak --agent opencode --global
-d=$(mktemp -d) && git clone -q --depth 1 --branch vVERSION https://github.com/verstak-ai/skills "$d" && diff -r "$d/skills/verstak" ~/.agents/skills/verstak
-rmdir ~/.agents/.skill-catchup.lock   # only after a silent diff
+verstak uninstall            # or: node ~/.verstak-bridge/verstak-bridge.mjs uninstall
+verstak uninstall --purge    # the sign-in and the state in ~/.verstak-bridge too
 ```
 
-Never remove the gate before the reinstall and a silent `diff`: one checked file proves nothing of the rest.
+Everything the installation laid is taken — the bridge, the `verstak` command, the OpenCode
+plugin, the roles, the skills, the marked block in your shell's file. Files you changed are
+left and named, with `--purge` as well: remove them yourself if you don't need them. The
+machine's daemon is stopped when no bridge is left.
+
+### BB and agents raised by themselves
+
+Once you are signed in, the orchestrator is **on by default** where there is something to
+raise with: the local bb app (the threads' harnesses `opencode`, `agy`, `claude`, `codex`), and
+without it Claude Code, Codex and dsh launched directly. Your agents can then raise other
+agents on this machine when a role of theirs is called from a case. The bridge itself writes
+into your personal memory one card, `<adapter>-<machine name>`: the harness's own model, at most
+three agents at once, and the careful permission mode each harness knows — under bb the
+mode with confirmations where the harness has it (Claude Code and Codex, `auto`), else
+accept-edits (OpenCode, Antigravity); launched directly — Claude Code with edits accepted and the rest asked, Codex and dsh writing
+inside the workspace only. A harness that carries no careful mode is not offered by default
+(Orca's OpenCode, pi, Antigravity outside bb): describe those yourself. Such consent holds
+only in the graphs where your own root agent is open now, and only on calls of your own
+account; the seat's answer tells your agent of it once.
+
+- To turn it off: `verstak orchestra off` — the refusal is remembered and survives an update
+  and a new installation. Back on: `verstak orchestra on`.
+- To refuse at the installation itself: the flag `--no-orchestra` of the line of step 1; where
+  the bb plugin installs — its setting `orchestra` off (`bb plugin config verstak set
+  orchestra false`).
+- A launcher of your own, other models, a limit of your own, Orca — the `verstak` skill's
+  `establish-mcp` method, `The bridge orchestrator`, and its reference on the recipe.
 
 ## 4. Restart
 

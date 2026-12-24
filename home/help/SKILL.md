@@ -21,10 +21,72 @@ One question decides the move: **do they want to get something done, or did some
 Never from memory of how products like this usually work. The sources, in this order:
 
 1. **The surface itself.** `verstak_me(action="readiness")` prints each sign with its state, its next step and the nudges of what else can be done; a tool's own description and its `action="?"` say which moves it makes (inviting a person, sharing a graph, creating one) — that move is often the "where"; a refusal names its reason.
-2. **This delivery's texts** — onboarding's word about capabilities and billing (**onboarding**, step 6), connecting the tools (**establish-mcp**), personal memory (**minding**), sharing work with another agent (**collaborate**).
+2. **This delivery's texts** — onboarding's word about capabilities and billing (**onboarding**, step 6), connecting the tools (**establish-mcp**; the commands for a person, byte for byte: `Connecting the agent` below), personal memory (**minding**), sharing work with another agent (**collaborate**).
 3. **Their own data** — what exists in their graphs, read by **entry**.
 
 Not found in any of them → say so plainly ("I don't know how Verstak does that"), never invent a button, a menu or a step. A guess sends the person to a place that doesn't exist, and that costs more than an honest "I don't know".
+
+## Connecting the agent
+
+Read whole before connecting a person's agent. The commands are byte for byte from this delivery's `SETUP.md` (`https://github.com/verstak-ai/skills/blob/main/SETUP.md`, step 1 and `Update and removal`). Give no other command, flag, address or path, and invent none; the step they need isn't here → say you have no exact step, and point to `SETUP.md`.
+
+**First one question:** which agent they work in, and where — Claude Code in a terminal, **bb** (`getbb.app`), Claude Desktop, Codex, OpenCode, Antigravity, pi, Cursor. In **bb**, start with the **bb** step below; for threads of Claude Code, Codex and pi give that provider's step too. Don't ask where the code lives (GitHub, GitLab).
+
+**One step** — the block of commands for their agent; after it, one phrase of what will follow: the first call of a Verstak tool opens the browser on the sign-in; the same account as in the window. No configs, paths or Node versions until they ask.
+
+```sh
+claude plugin marketplace add verstak-ai/skills
+claude plugin install verstak@verstak-ai
+```
+
+```sh
+codex plugin marketplace add https://github.com/verstak-ai/skills
+codex plugin add verstak@verstak-ai
+```
+
+```sh
+pi install git:github.com/verstak-ai/skills
+```
+
+**OpenCode, Antigravity, Cursor and others** — one line lays everything at once; no separate step for the skills; Node 22+ is needed, without it the line says what to install. macOS and Linux:
+
+```sh
+curl -fsSL https://github.com/verstak-ai/skills/releases/latest/download/install.sh | sh
+```
+
+Windows, PowerShell:
+
+```powershell
+irm https://github.com/verstak-ai/skills/releases/latest/download/install.ps1 | iex
+```
+
+Then a new terminal window — the `verstak` command appears there — and a new session of the agent. OpenCode is connected already; the others: tell the agent "connect the Verstak graph".
+
+**bb** — the plugin installs Verstak itself on the machine bb runs on; Node 22+ is needed:
+
+```sh
+bb plugin install https://github.com/verstak-ai/skills.git --plugin verstak --yes
+bb verstak login
+```
+
+The second line gives the sign-in link and, where the server gives one, the code for a phone; says Verstak isn't there yet → `bb verstak status` shows how the installation ended. Then a new thread.
+
+**Asked by themselves — answer with this, not before:**
+
+- what lands on the machine — the same installation shown instead of written:
+
+  ```sh
+  curl -fsSL https://github.com/verstak-ai/skills/releases/latest/download/install.sh | sh -s -- --plan
+  ```
+
+  in bb — `bb verstak setup --plan`;
+- to sign in beforehand — `verstak login` in a new terminal window; `verstak login --no-browser` only prints the link and the code;
+- whether agents launch by themselves — yes: it is on by default where there is something to launch them with — on a role's call from a case, only in the graphs where the person's own agent is open now, only on their own calls and in the careful mode, not with full access. Off — `verstak orchestra off`, back on — `verstak orchestra on`; the refusal is remembered. To refuse at the installation itself — the flag `--no-orchestra`; where the bb plugin installs — refuse after it. Orca and pi switch themselves on by no default;
+- how to remove it — first Verstak's plugin in the agent itself, or it brings the bridge back; then `verstak uninstall`, with the sign-in — `verstak uninstall --purge`. The files the person changed stay and are named. The plugins' removal commands — `SETUP.md`, `Update and removal`.
+
+Only a plugin of Claude Code, Codex or pi was installed — there is no `verstak` command in the terminal: in these lines write `node ~/.verstak-bridge/verstak-bridge.mjs` instead of `verstak`.
+
+**Claude Desktop** — there is no one step yet: the one path to the graph is the delivery's bridge, and for Desktop it is longer. Say so plainly and offer Claude Code in the terminal; they want Desktop itself → lead by `SETUP.md`, the Claude Desktop branch, step by step. Don't offer the connector by the server's address: it goes around the bridge.
 
 ## How to
 

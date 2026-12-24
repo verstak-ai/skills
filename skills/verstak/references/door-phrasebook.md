@@ -23,7 +23,7 @@ Dividing signs: the door, Step 3 (the two channel pairs carry theirs below). Her
 | **establish-mcp** ↔ **collaborate** | establish-mcp, connecting and maintaining the bridge: "I don't see the tools", "oauth", "update the bridge". collaborate, the seat and the channel's hearing: "you can't hear me", "the frame didn't arrive". "Writes have no author" — collaborate first; still authorless after standing again → establish-mcp |
 | **feedback** ↔ a complaint about the work | feedback: "the skill is wrong", "the description says one thing, it does another" |
 
-**A standing preference — one sign, whom it binds:** "always show the plan" said as this repo's rule by whoever holds its rules, binding anyone who works on this repo → the repo's holon in the project graph (no graph → `AGENTS.md`); how this user wants to be worked with, wherever they are → minding. Neither sign → keep it personal and ask; never write it to the repo on a guess — a personal preference in `AGENTS.md` binds others on a shared surface, while a project rule kept in mind is only missed by other agents. Files outside the worktree configure nothing.
+**A standing preference — one sign, whom it binds:** "always show the plan" said as this repo's rule by whoever holds its rules, binding anyone who works on this repo → `AGENTS.md` or the project graph; how this user wants to be worked with, wherever they are → minding. Neither sign → keep it personal and ask; never write it to the repo on a guess — a personal preference in `AGENTS.md` binds others on a shared surface, while a project rule kept in mind is only missed by other agents. Files outside the worktree configure nothing.
 
 Still unresolved → ask the user in one line, naming both readings and what you'd do for each.
 
@@ -114,7 +114,7 @@ Still unresolved → ask the user in one line, naming both readings and what you
 
 ## foreman — "chief of staff", "spread this across the agents"
 
-**Gets:** the Chief of Staff (including local short forms of the title), who hands out work, notices who's stuck, and brings up only what needs the user's word. "assign this area to a deputy chief of staff" → `methods/foreman.md`, `Deputies`. "take the post" · "who's stuck?" · "task the agents by the graph, not by text" · "accept the work" · "plan the transformation in waves"
+**Gets:** the Chief of Staff ("foreman", "commander", "team lead"), who hands out work, notices who's stuck, and brings up only what needs the user's word. "assign this area to a deputy chief of staff" → `methods/foreman.md`, `Deputies`. "take the post" · "who's stuck?" · "task the agents by the graph, not by text" · "accept the work" · "plan the transformation in waves"
 **Elsewhere:** one assignment on the user's word → assistant; a handoff between agents → collaborate · "just do this small thing" → code-work · "an agenda" → assembly. Launched without the user's word → ask whether you coordinate.
 
 ## assistant — "how are things"
@@ -135,7 +135,7 @@ Still unresolved → ask the user in one line, naming both readings and what you
 ## minding — "remember this about me"
 
 **Gets:** a personal graph, and answers about themselves from it. "remember I'm on an M1 with 16 gigs" · "what do you know about me?"
-**Elsewhere:** "prod runs on that machine" → a project fact · "every change in this repo gets a plan", from whoever holds its rules → the repo's holon in the project graph, `AGENTS.md` without one ("always show me a plan first" and "keep replies short" stay here) · tokens and secrets → never.
+**Elsewhere:** "prod runs on that machine" → a project fact · "every change in this repo gets a plan", from whoever holds its rules → `AGENTS.md` or the project graph ("always show me a plan first" and "keep replies short" stay here) · tokens and secrets → never.
 
 ## An `AGENTS.md`, on request — "set up AGENTS.md" (`references/door-repo-setup.md`)
 

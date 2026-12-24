@@ -18,7 +18,13 @@
 //
 // Every rewrite must match exactly once: a source edit that moves a pointer
 // fails the build here instead of shipping a dangling one.
-import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync } from "node:fs";
+import {
+  readFileSync,
+  writeFileSync,
+  mkdirSync,
+  existsSync,
+  readdirSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -26,14 +32,18 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const methodsDir = join(root, "skills", "verstak", "methods");
 const referencesDir = join(root, "skills", "verstak", "references");
 const homeDir = join(root, "home");
-const surfaceTools = new Set(JSON.parse(readFileSync(join(root, "fixtures", "surface.json"), "utf8")).tools);
+const surfaceTools = new Set(
+  JSON.parse(readFileSync(join(root, "fixtures", "surface.json"), "utf8"))
+    .tools,
+);
 // The delivery's own status tool and narrow-mode mediators, as scripts/check-surface.mjs adds them.
-for (const t of ["verstak_bridge", "verstak_oracle", "verstak_collab"]) surfaceTools.add(t);
+for (const t of ["verstak_bridge", "verstak_oracle", "verstak_collab"])
+  surfaceTools.add(t);
 
 // The companion's own skills (assistant, minding, onboarding) keep the reading
 // inline instead of a hop to **entry**: the companion acts on them directly.
 const READ_THE_GRAPH =
-  "open the node with `verstak_look`, walk the arrow the question needs, and run `verstak_orient(focus=<node>, lens=…)` there for a pattern; answer from what they show — \"I don't see it\", never \"there is none\"";
+  'open the node with `verstak_look`, walk the arrow the question needs, and run `verstak_orient(focus=<node>, lens=…)` there for a pattern; answer from what they show — "I don\'t see it", never "there is none"';
 
 const SKILLS = {
   assistant: {
@@ -41,43 +51,80 @@ const SKILLS = {
     description:
       "The user's secretary across their cases: a summary of their cases when asked; the user's decisions and answers into cases verbatim, what matters in cases to the user verbatim with provenance; one task for an agent placed as a case and what's in work read from cases; abandoned work checked and its role called. Triggers: 'what's on my plate', 'what's waiting on me', 'how are things', 'what's left', 'any questions for me?', 'what's up with case #N', 'who's doing what', 'what's on fire', 'what's new', 'where are we', 'did you say …?', 'tell them …', 'pass this on', 'what's hanging in my cases', 'tidy up abandoned cases', 'give an agent a task', 'assign to an agent', 'tell an agent to do …', 'what's in work', 'what did I assign', 'assistant'. Does not spread work across agents, raise agents or do the craft. Needs the verstak_* tools.",
     rewrites: [
-      ["Case laws: the door, `Cross-cutting norms`.", "Case laws: join by invitation or share, `read` without joining to look inside, post only when the addressee will have something to read; a delivery doesn't oblige a reply."],
-      ["Vocabulary: the door's `Answer` step — \"case\"", "Vocabulary: \"case\""],
+      [
+        "Case laws: the door, `Cross-cutting norms`.",
+        "Case laws: join by invitation or share, `read` without joining to look inside, post only when the addressee will have something to read; a delivery doesn't oblige a reply.",
+      ],
+      ['Vocabulary: the door\'s `Answer` step — "case"', 'Vocabulary: "case"'],
       [" (the door, `Communication`)", ""],
       [" (`references/door-cases.md`, `One-off task`)", ""],
       [" (`references/door-cases.md`, `Ledger`)", ""],
-      ["none → your post's role in the working graph: the role with `attrs` `post=assistant` (`verstak_search(realm=<graph>, q=\"\", node_type=\"karta\", attrs_filter=\"post:assistant\")`), else one named `🗂 Assistant` that carries no other `post`; none → create it unasked — your own seat, not a step in the user's work — by `methods/writing.md`: that name, `adhikarin`, `attrs` `{\"post\":\"assistant\"}`, no `user` binding and no `group` to a person's role — tell the user in a line, then `verstak_stand(realm=<graph>, karta=<that role>)`, never a bare `register` (it opens no seat)", "none → say so: the runtime gives the companion its seat; never a bare `register` (it opens no seat)"],
-      ["that's the graph: `methods/entry.md`.", `that's the graph: ${READ_THE_GRAPH}.`],
+      [
+        'none → your post\'s role in the working graph: the role with `attrs` `post=assistant` (`verstak_search(realm=<graph>, q="", node_type="karta", attrs_filter="post:assistant")`), else one named `🗂 Assistant` that carries no other `post`; none → create it unasked — your own seat, not a step in the user\'s work — by `methods/writing.md`: that name, `adhikarin`, `attrs` `{"post":"assistant"}`, no `user` binding and no `group` to a person\'s role — tell the user in a line, then `verstak_stand(realm=<graph>, karta=<that role>)`, never a bare `register` (it opens no seat)',
+        "none → say so: the runtime gives the companion its seat; never a bare `register` (it opens no seat)",
+      ],
+      [
+        "that's the graph: `methods/entry.md`.",
+        `that's the graph: ${READ_THE_GRAPH}.`,
+      ],
     ],
   },
   minding: {
     description:
       "The user's memory in the graph — personal mind addressed as realm mind, without a handle or stored pointer, recalled and written by reflex, not ritual. A NEW TASK: show the user's own way of doing that kind first; a way dictated in steps is recorded as steps. WRITE when a durable fact about the user surfaces and serves no single project: their own machines, expiries, people, opinions, their own way of working (on a development topic too), methods of their own; never harness-local memory. A project's servers, pipeline, dated duties and rules belong to that project's graph. RECALL when the user's own field is in play: 'do you remember', 'what do you know about me', 'what do I have', 'what's on my plate', 'where is it deployed', or a task needs such a fact — then weigh what it changes now: apply, adapt, don't apply, or ask one deciding question. 'remember this' → write; 'set up my memory' → bootstrap. Needs the verstak_* tools.",
     rewrites: [
-      ["so they come at the start without a search — the bridge appends them to the seat's answer, after a compaction and at a subagent's launch; a root session without a seat, or given a block saying personal memory isn't ready, reads them itself (the door, `Start`) — the same read brings", "so they are read at the start: one `verstak_search(realm=\"mind\", q=\"\", attrs_filter=\"slice:agents,ways\", limit=100)`, which also brings"],
-      ["the door's start slice, onboarding and this method use the single entry below — a root session that finds it `missing` provides it before reading, then `references/minding-personal-realm.md` — its §1–2 opened and read whole before the first write —", "onboarding and this method use the single entry below, then Appendix A1–A2"],
+      [
+        "so they come at the start without a search — the bridge gives them with the rules at the session's start, after a compaction and at a subagent's launch; a root session talking with the user, given a block saying personal memory isn't ready, provides it itself (the door, `Start`)",
+        'so they are read at the start: one `verstak_search(realm="mind", q="", attrs_filter="slice:agents,ways", limit=100)`, which also brings',
+      ],
+      [
+        "the door's rules of the start, onboarding and this method use the single entry below — a root session that finds it `missing` provides it before reading, then `references/minding-personal-realm.md` — its §1–2 opened and read whole before the first write —",
+        "onboarding and this method use the single entry below, then Appendix A1–A2",
+      ],
       ["permits creation (reference §1)", "permits creation (A1)"],
-      ["or name the graph and hand over to `methods/entry.md`.", `or name the graph and read it there: ${READ_THE_GRAPH}.`],
-      ["Shapes: `references/minding-personal-realm.md` — machines (§7), people (§2b), dated facts (§7), lessons (§8).", "Shapes, in the Appendix: machines (A7), people (A2b), dated facts (A7), lessons (A8)."],
+      [
+        "or name the graph and hand over to `methods/entry.md`.",
+        `or name the graph and read it there: ${READ_THE_GRAPH}.`,
+      ],
+      [
+        "Shapes: `references/minding-personal-realm.md` — machines (§7), people (§2b), dated facts (§7), lessons (§8).",
+        "Shapes, in the Appendix: machines (A7), people (A2b), dated facts (A7), lessons (A8).",
+      ],
       ["not a dossier (reference §2b)", "not a dossier (A2b)"],
-      ["Fill the skeleton from the reference,", "Fill the skeleton from the Appendix (A1–A8, A10),"],
-      [" (the door's `Survey` table, \"no project graph\")", ""],
+      [
+        "Fill the skeleton from the reference,",
+        "Fill the skeleton from the Appendix (A1–A8, A10),",
+      ],
+      [' (the door\'s `Survey` table, "no project graph")', ""],
     ],
     // The personal-graph skeleton the home loop needs to bootstrap and write
     // personal mind, inlined from its reference: the loop reads no other file.
     appendix: {
       file: "minding-personal-realm.md",
-      heading: "## Appendix — the personal mind skeleton\n\nThe set of nodes §3 builds and §2 keeps true, so that one `verstak_orient(realm=\"mind\")` prints a routing answer with no lens: root holons, `attrs.key=true` landmarks, `ACTIVE BIANHUA`. Establish personal memory through the entry above before reading here.",
+      heading:
+        '## Appendix — the personal mind skeleton\n\nThe set of nodes §3 builds and §2 keeps true, so that one `verstak_orient(realm="mind")` prints a routing answer with no lens: root holons, `attrs.key=true` landmarks, `ACTIVE BIANHUA`. Establish personal memory through the entry above before reading here.',
       sections: ["1", "2", "2b", "3", "4", "5", "6", "7", "7b", "8", "10"],
       rewrites: [
         ["a disposable-class graph (§5)", "a disposable-class graph (A5)"],
         ["it is what keeps §1 cheap", "it is what keeps recall (§1) cheap"],
         ["Dated `sachverhalt` nodes (§7)", "Dated `sachverhalt` nodes (A7)"],
-        ["may yield nothing (`methods/minding.md`, §1b)", "may yield nothing (§1b)"],
-        ["before its form is released (`methods/minding.md`, §2)", "before its form is released (§2)"],
-        ["a stored cross-graph agenda (`methods/minding.md`, §4)", "a stored cross-graph agenda (§4)"],
+        [
+          "may yield nothing (`methods/minding.md`, §1b)",
+          "may yield nothing (§1b)",
+        ],
+        [
+          "before its form is released (`methods/minding.md`, §2)",
+          "before its form is released (§2)",
+        ],
+        [
+          "a stored cross-graph agenda (`methods/minding.md`, §4)",
+          "a stored cross-graph agenda (§4)",
+        ],
         ["are modelled (§2b)", "are modelled (A2b)"],
-        ["Nothing leaves here either (`methods/minding.md`, \"Privacy\").", "Nothing leaves here either (Privacy, above)."],
+        [
+          'Nothing leaves here either (`methods/minding.md`, "Privacy").',
+          "Nothing leaves here either (Privacy, above).",
+        ],
       ],
     },
   },
@@ -85,9 +132,18 @@ const SKILLS = {
     description:
       "Lead a person with no working graph to working on their own, one step at a time: read the readiness signs from data, offer one step, do it with them, say the result and what it means, read again. Starts from the window's onboarding progress or the bot's button after sign-in, or on the person's word. Triggers: 'onboarding', 'start onboarding', 'help me get started', 'I don't know where to start', 'where do I begin', 'redo onboarding'. Not for a person who already works in their graph — help with their task instead. Needs the verstak_* tools.",
     rewrites: [
-      ["from the door's Survey, without a separate call", "at session start or from the window's or bot's onboarding button, without a separate call"],
-      ["help on the material that exists (`methods/entry.md`, then the method the task needs).", `help on the material that exists: ${READ_THE_GRAPH}.`],
-      ["restore access (`methods/establish-mcp.md`) and read again", "say the read failed and read again"],
+      [
+        "from the door's Survey, without a separate call",
+        "at session start or from the window's or bot's onboarding button, without a separate call",
+      ],
+      [
+        "help on the material that exists (`methods/entry.md`, then the method the task needs).",
+        `help on the material that exists: ${READ_THE_GRAPH}.`,
+      ],
+      [
+        "restore access (`methods/establish-mcp.md`) and read again",
+        "say the read failed and read again",
+      ],
       ["; from then on the door's seat rule holds.", "."],
     ],
   },
@@ -96,10 +152,22 @@ const SKILLS = {
     description:
       "The Verstak method's door: the five ways the method fails, session start, cross-cutting norms (what goes into the graph and what into a case, case laws, one-off tasks, waiting on an answer, the ledger, communication), the routes from a request to its method, the forks where agents go wrong, and the moments that call a method unasked. Load when a skill points to verstak and one of its sections, when a request fits no other skill, or when it is unclear which method a task needs. Needs the verstak_* tools.",
     rewrites: [
-      ["→ **product-roadmap**", "→ product-roadmap, a plugin-only method this catalogue does not carry"],
-      ["and read the file it names in full.", "and load the skill it names, in full."],
-      ["# Verstak — the door\n", `# Verstak — the door\n\n> **In the conversation home.** The runtime gives you your seat: where a skill takes one (\`verstak_stand\`, \`register\`, a satellite), there is nothing to take — speak from the seat you have. Here there is no repository, shell or file access: the bridge's \`prepare\`, code-work, establish-mcp's install and update, onboarding's harness branch and the Survey's repository checks describe what the user's own harness does — say so and offer the step there; never claim to run it.\n`],
-      ["A **bold method name** is `methods/<name>.md` — read it, don't recall it.", "A **bold method name** is a skill of this catalogue — load it, don't recall it."],
+      [
+        "→ **product-roadmap**",
+        "→ product-roadmap, a plugin-only method this catalogue does not carry",
+      ],
+      [
+        "and read the file it names in full.",
+        "and load the skill it names, in full.",
+      ],
+      [
+        "# Verstak — the door\n",
+        `# Verstak — the door\n\n> **In the conversation home.** The runtime gives you your seat: where a skill takes one (\`verstak_stand\`, \`register\`, a satellite), there is nothing to take — speak from the seat you have. Here there is no repository, shell or file access: the bridge's \`prepare\`, code-work, establish-mcp's install and update, onboarding's harness branch and the Survey's repository checks describe what the user's own harness does — say so and offer the step there; never claim to run it.\n`,
+      ],
+      [
+        "A **bold method name** is `methods/<name>.md` — read it, don't recall it.",
+        "A **bold method name** is a skill of this catalogue — load it, don't recall it.",
+      ],
     ],
   },
   architect: {
@@ -162,7 +230,12 @@ const SKILLS = {
   intake: {
     description:
       "Let external text into the graph as a claim, never as a fact: an issue, docs, a README, a post, a news item, someone else's analysis, a transcript — mapped to node types, with provenance, deduplicated, anchored and checked; text headed for a case or another agent is checked against the graph first. Triggers: 'ingest this', 'seed the graph from these issues', 'add this issue', 'record this post', 'distribute this review across the cases'. Needs the verstak_* tools.",
-    rewrites: [["`product-roadmap` composes this method", "the plugin's product-roadmap method, not in this catalogue, composes this method"]],
+    rewrites: [
+      [
+        "`product-roadmap` composes this method",
+        "the plugin's product-roadmap method, not in this catalogue, composes this method",
+      ],
+    ],
   },
   integrity: {
     description:
@@ -175,6 +248,14 @@ const SKILLS = {
   "reality-audit": {
     description:
       "Witnessing by reality before saying verified, done, green or works: freeze the claims, name each one's canonical carrier and falsifier, climb the ladder to the first failure, one verdict per claim; scratch evidence stays provisional. Triggers: 'reality audit', 'does it really work', 'check the canonical artifact', 'tests passed'; after an owner correction or a failed falsifier; a non-zero exit code or mixed output. Needs the verstak_* tools.",
+  },
+  rules: {
+    description:
+      "Record a rule for agents so that it reaches them at its moment of work: the bridge gives what is marked for agents at the session's start or before the first call of a stage. Triggers: a correction of how agents work, 'here it must be so', 'always do so', 'never do that', 'remember a rule of the project', 'a rule for agents', add a rule for agents; a trap of the repository or a new way of checking is found. Composes writing. Needs the verstak_* tools.",
+  },
+  verifier: {
+    description:
+      "Check work someone else made by the ways of checking the graph holds: find them in the folder's holon and the holons above, choose those of the claim's class, run them on their carrier, one verdict per claim. Triggers: 'check what was made', 'accept the work by the project's ways', 'what verifies this', 'run the check', verify the change; at the start of the verifier subagent. Composes reality-audit. Needs the verstak_* tools.",
   },
   oracle: {
     slash: true,
@@ -275,7 +356,6 @@ const SKILLS = {
   },
 };
 
-
 const SOURCE_DIR = {
   door: join(root, "skills", "verstak"),
   methods: methodsDir,
@@ -289,13 +369,23 @@ function sourceFile(name, spec) {
 }
 
 // Pointers the home loop cannot follow; none may survive the rewrites.
-const DANGLING = [/methods\//, /references\//, /templates\//, /\bthe door\b/i, /\]\(/, /\*\*product-roadmap\*\*/, /\breference §/];
+const DANGLING = [
+  /methods\//,
+  /references\//,
+  /templates\//,
+  /\bthe door\b/i,
+  /\]\(/,
+  /\*\*product-roadmap\*\*/,
+  /\breference §/,
+];
 
 function rewriteOnce(body, rewrites, where) {
   for (const [from, to] of rewrites) {
     const count = body.split(from).length - 1;
     if (count !== 1) {
-      errors.push(`${where}: rewrite expected once, found ${count}: ${JSON.stringify(from)}`);
+      errors.push(
+        `${where}: rewrite expected once, found ${count}: ${JSON.stringify(from)}`,
+      );
       continue;
     }
     body = body.replace(from, () => to);
@@ -313,7 +403,10 @@ function appendix(spec) {
     if (!part) errors.push(`${where}: section §${n} not found`);
     return part ? part.replace(/^## (\S+) · /, "### A$1 · ").trimEnd() : "";
   });
-  return rewriteOnce([spec.heading, ...picked].join("\n\n"), spec.rewrites, where) + "\n";
+  return (
+    rewriteOnce([spec.heading, ...picked].join("\n\n"), spec.rewrites, where) +
+    "\n"
+  );
 }
 
 const errors = [];
@@ -321,7 +414,9 @@ const errors = [];
 // Every name a pointer can resolve to: the stems of the door's files.
 const STEMS = new Set(
   ["methods", "references", "templates"].flatMap((s) =>
-    readdirSync(SOURCE_DIR[s]).filter((f) => f.endsWith(".md")).map((f) => f.slice(0, -3)),
+    readdirSync(SOURCE_DIR[s])
+      .filter((f) => f.endsWith(".md"))
+      .map((f) => f.slice(0, -3)),
   ),
 );
 
@@ -346,7 +441,10 @@ function outsideFences(text, fn) {
 function render(name, spec) {
   const source = spec.source ?? "methods";
   const where = `${source === "door" ? "" : `${source}/`}${sourceFile(name, spec)}`;
-  let text = readFileSync(join(SOURCE_DIR[source], sourceFile(name, spec)), "utf8");
+  let text = readFileSync(
+    join(SOURCE_DIR[source], sourceFile(name, spec)),
+    "utf8",
+  );
   // The door's own frontmatter is the plugin's; the home gets its own below.
   if (source === "door") text = text.replace(/^---\n[\s\S]*?\n---\n+/, "");
   const front = ["---", `name: ${name}`];
@@ -354,7 +452,8 @@ function render(name, spec) {
   front.push(`description: ${JSON.stringify(spec.description)}`, "---", "");
   // A template is the text of a file align writes into a repository, pointers
   // and all: it ships verbatim inside a fence, nothing rewritten.
-  if (source === "templates") return front.join("\n") + "\n" + `~~~~markdown\n${text.trimEnd()}\n~~~~\n`;
+  if (source === "templates")
+    return front.join("\n") + "\n" + `~~~~markdown\n${text.trimEnd()}\n~~~~\n`;
   let body = rewriteOnce(text, spec.rewrites ?? [], where);
   if (spec.appendix) body = body.trimEnd() + "\n\n" + appendix(spec.appendix);
   // A file named by path becomes the name load_skill opens: a method its bold
@@ -366,7 +465,9 @@ function render(name, spec) {
       return (before.split("**").length - 1) % 2 ? `\`${x}\`` : `**${x}**`;
     });
     part = part.replace(/`(?:references|templates)\/([a-z-]+)\.md`/g, "`$1`");
-    return source === "door" ? part : part.replace(/\b[Tt]he door\b/g, "`verstak`");
+    return source === "door"
+      ? part
+      : part.replace(/\b[Tt]he door\b/g, "`verstak`");
   });
   let fenced = false;
   body.split("\n").forEach((line, i) => {
@@ -375,31 +476,51 @@ function render(name, spec) {
     if (fenced) return;
     for (const re of DANGLING) {
       if (source === "door" && re.source === "\\bthe door\\b") continue;
-      if (re.test(line)) errors.push(`home/${name}/SKILL.md body:${i + 1}: pointer the home cannot follow (${re}): ${line.trim().slice(0, 120)}`);
+      if (re.test(line))
+        errors.push(
+          `home/${name}/SKILL.md body:${i + 1}: pointer the home cannot follow (${re}): ${line.trim().slice(0, 120)}`,
+        );
     }
-    for (const [, named] of line.matchAll(/(?:\*\*|`)([a-z][a-z-]*)(?:\*\*|`)/g)) {
-      if (STEMS.has(named) && !(named in SKILLS)) errors.push(`home/${name}/SKILL.md body:${i + 1}: ${named} is not in the home catalogue`);
+    for (const [, named] of line.matchAll(
+      /(?:\*\*|`)([a-z][a-z-]*)(?:\*\*|`)/g,
+    )) {
+      if (STEMS.has(named) && !(named in SKILLS))
+        errors.push(
+          `home/${name}/SKILL.md body:${i + 1}: ${named} is not in the home catalogue`,
+        );
     }
     for (const [tool] of line.matchAll(/\bverstak_[a-z_]+/g)) {
-      if (!tool.endsWith("_") && !surfaceTools.has(tool)) errors.push(`home/${name}/SKILL.md body:${i + 1}: ${tool} is not on the surface (fixtures/surface.json)`);
+      if (!tool.endsWith("_") && !surfaceTools.has(tool))
+        errors.push(
+          `home/${name}/SKILL.md body:${i + 1}: ${tool} is not on the surface (fixtures/surface.json)`,
+        );
     }
   });
   return front.join("\n") + "\n" + body;
 }
 
 const check = process.argv.includes("--check");
-const outputs = Object.entries(SKILLS).map(([name, spec]) => [name, render(name, spec)]);
+const outputs = Object.entries(SKILLS).map(([name, spec]) => [
+  name,
+  render(name, spec),
+]);
 
 if (errors.length === 0) {
   if (check) {
     const present = existsSync(homeDir) ? readdirSync(homeDir) : [];
     for (const extra of present.filter((n) => !(n in SKILLS))) {
-      errors.push(`home/${extra}: not generated from the skill — remove it or add it to scripts/build-home.mjs`);
+      errors.push(
+        `home/${extra}: not generated from the skill — remove it or add it to scripts/build-home.mjs`,
+      );
     }
     for (const [name, text] of outputs) {
       const path = join(homeDir, name, "SKILL.md");
-      if (!existsSync(path)) errors.push(`home/${name}/SKILL.md: missing (run 'make build')`);
-      else if (readFileSync(path, "utf8") !== text) errors.push(`home/${name}/SKILL.md: differs from its source under skills/verstak/ (run 'make build' and commit)`);
+      if (!existsSync(path))
+        errors.push(`home/${name}/SKILL.md: missing (run 'make build')`);
+      else if (readFileSync(path, "utf8") !== text)
+        errors.push(
+          `home/${name}/SKILL.md: differs from its source under skills/verstak/ (run 'make build' and commit)`,
+        );
     }
   } else {
     for (const [name, text] of outputs) {
@@ -413,4 +534,8 @@ if (errors.length) {
   for (const e of errors) console.error(`✗ ${e}`);
   process.exit(1);
 }
-console.log(check ? "✓ home/ in sync with skills/verstak/methods/" : `Built: ${outputs.map(([n]) => `home/${n}/SKILL.md`).join(" ")}`);
+console.log(
+  check
+    ? "✓ home/ in sync with skills/verstak/methods/"
+    : `Built: ${outputs.map(([n]) => `home/${n}/SKILL.md`).join(" ")}`,
+);
