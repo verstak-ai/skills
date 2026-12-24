@@ -93,3 +93,24 @@ jobs:
       - run: sudo sysctl -w net.ipv4.ip_local_port_range="44000 60999"
       - name: Drive the bridge over stdio against a local fake server, and the layer's own contracts
         run: make test
+
+  # The release PR (graph @nks/nks-dev, node #2600): what ships is the release build that
+  # release-please's bundle-sync commits into the branch, and its push is a synchronize of
+  # this PR - so this runs on the head that carries those outputs. The same suites, against
+  # the committed outputs at the workspace root (the layout of dist/dev) instead of dist/dev.
+  release-build:
+    name: Release build — behaviour of the committed outputs
+    if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'release-please--')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: js/package-lock.json
+      - run: make deps
+      - name: Ephemeral ports off the callback rungs
+        run: sudo sysctl -w net.ipv4.ip_local_port_range="44000 60999"
+      - name: Behavioural suites against the committed release outputs
+        run: VERSTAK_BUILT_DIR="$GITHUB_WORKSPACE" make test

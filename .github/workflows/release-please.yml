@@ -61,6 +61,38 @@ jobs:
           git commit -m "chore: rebuild the shipped JS and bundles for the stamped version"
           git push
 
+  # A person's first line takes the scripts from the latest release, never from main: a script must
+  # not run ahead of the bridge it calls. Until they are attached that address answers 404, so
+  # the job depends on nothing but the release, and ends by downloading both and comparing them.
+  install-scripts:
+    needs: release-please
+    if: ${{ needs.release-please.outputs.release_created == 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      RELEASE_TAG: ${{ needs.release-please.outputs.tag_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.release-please.outputs.tag_name }}
+      # --clobber: a rerun lays the same bytes of the tag again.
+      - name: Attach the installation scripts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$RELEASE_TAG" install.sh install.ps1 --clobber
+      - name: Both are at the release's address, byte for byte
+        run: |
+          for name in install.sh install.ps1; do
+            url="https://github.com/$GITHUB_REPOSITORY/releases/download/$RELEASE_TAG/$name"
+            for try in 1 2 3 4 5 6; do
+              if curl -fsSL -o "$RUNNER_TEMP/$name" "$url" && cmp "$name" "$RUNNER_TEMP/$name"; then continue 2; fi
+              sleep 10
+            done
+            echo "::error::$url is not the tag's $name"
+            exit 1
+          done
+
   # The OpenCode plugin as an npm archive (scripts/pack-opencode.mjs), packed from the
   # tag's committed release outputs and attached to its GitHub release under a versioned
   # address: releases/download/vX.Y.Z/verstak-opencode-X.Y.Z.tgz — never /latest/, which
