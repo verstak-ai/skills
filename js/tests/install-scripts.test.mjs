@@ -30,11 +30,20 @@ import { REPO } from "./built.mjs";
 const TAG = "v5.1.0";
 const CORE = `skills/${BRIDGE_SKILL}/scripts/${BRIDGE_FILE}`;
 const SCRIPT = join(REPO, "install.sh");
+/** PowerShell 7 on PATH, where it stands (the Windows runner, a machine with it); absent — the .ps1 probes skip themselves. */
+const PWSH =
+  spawnSync("pwsh", ["-NoProfile", "-NonInteractive", "-Command", "exit 0"], { timeout: 20_000 })
+    .status === 0;
+
 const OTHER = new RegExp("is" + "kron|[\\u0400-\\u04FF]", "iu");
 const NODE_DIR = dirname(process.execPath);
 const PAGE = envName("BRIDGE_RELEASES_PAGE_URL");
 const RAW = envName("BRIDGE_RAW_URL");
 
+/** The sh script runs on a POSIX shell: on Windows it is judged by its text and by PowerShell below. */
+const NOT_HERE =
+  process.platform === "win32" &&
+  "the sh script needs a POSIX shell: not on Windows (judged by its text)";
 /** The shells this platform promises; a name missing here is not a failure of the script. */
 const SHELLS = [
   "/bin/sh",
@@ -131,6 +140,10 @@ function run(m, source, script = SCRIPT, args = [], extra = {}) {
     const child = spawn("/bin/sh", [script, ...args], { env, stdio: ["ignore", "pipe", "pipe"] });
     let out = "";
     let err = "";
+    child.on("error", (e) => {
+      clearTimeout(timer);
+      resolve({ status: null, stdout: out, stderr: `${err}\n${e.message}` });
+    });
     child.stdout.setEncoding("utf8").on("data", (c) => (out += c));
     child.stderr.setEncoding("utf8").on("data", (c) => (err += c));
     const timer = setTimeout(() => child.kill("SIGKILL"), 60_000);
@@ -181,100 +194,145 @@ test("a person takes the scripts from the published release, never from main", (
 });
 
 for (const shell of SHELLS)
-  test(`${shell.name}: install.sh parses, and one cut short runs nothing`, async () => {
-    assert.equal(spawnSync(shell.path, ["-n", SCRIPT]).status, 0, `${shell.name} -n`);
-    const m = machine(true);
-    const source = await startSource();
-    const lines = readFileSync(SCRIPT, "utf8").split("\n");
-    const cut = join(m.root, "cut.sh");
-    writeFileSync(cut, lines.slice(0, Math.floor(lines.length * 0.6)).join("\n"));
-    try {
-      const r = spawnSync(shell.path, [cut], { env: m.env, encoding: "utf8", timeout: 20_000 });
-      assert.notEqual(r.status, 0, "a cut script does not pass");
-      assert.deepEqual(source.hits, [], "nothing was asked of the source");
-      assert.deepEqual(readdirSync(m.tmp), [], "no temporary directory was made");
-    } finally {
-      await source.stop();
-      m.clean();
-    }
-  });
+  test(
+    `${shell.name}: install.sh parses, and one cut short runs nothing`,
+    { skip: NOT_HERE },
+    async () => {
+      assert.equal(spawnSync(shell.path, ["-n", SCRIPT]).status, 0, `${shell.name} -n`);
+      const m = machine(true);
+      const source = await startSource();
+      const lines = readFileSync(SCRIPT, "utf8").split("\n");
+      const cut = join(m.root, "cut.sh");
+      writeFileSync(cut, lines.slice(0, Math.floor(lines.length * 0.6)).join("\n"));
+      try {
+        const r = spawnSync(shell.path, [cut], { env: m.env, encoding: "utf8", timeout: 20_000 });
+        assert.notEqual(r.status, 0, "a cut script does not pass");
+        assert.deepEqual(source.hits, [], "nothing was asked of the source");
+        assert.deepEqual(readdirSync(m.tmp), [], "no temporary directory was made");
+      } finally {
+        await source.stop();
+        m.clean();
+      }
+    },
+  );
 
 for (const [what, withNode, set, says] of [
   ["no Node", false, {}, /Node 22 or newer is needed, and it is not in PATH/],
   ["Node 18", "18", {}, /Node 22 or newer is needed, and this one is 18\.20\.1/],
 ])
-  test(`${what}: refused before the first download, in words, with what to do`, async () => {
-    const m = machine(withNode === true);
-    if (withNode === "18") {
-      writeFileSync(
-        join(m.root, "bin", "node"),
-        `#!/bin/sh\ncase "$1" in -p) echo 18.20.1 ;; esac\n`,
-      );
-      chmodSync(join(m.root, "bin", "node"), 0o755);
-    }
+  test(
+    `${what}: refused before the first download, in words, with what to do`,
+    { skip: NOT_HERE },
+    async () => {
+      const m = machine(withNode === true);
+      if (withNode === "18") {
+        writeFileSync(
+          join(m.root, "bin", "node"),
+          `#!/bin/sh\ncase "$1" in -p) echo 18.20.1 ;; esac\n`,
+        );
+        chmodSync(join(m.root, "bin", "node"), 0o755);
+      }
+      const source = await startSource();
+      try {
+        const r = await run(m, source, SCRIPT, [], set);
+        assert.equal(r.status, 1, r.stdout + r.stderr);
+        assert.match(r.stderr, says);
+        assert.match(r.stderr, /Nothing on this computer was changed\./);
+        assert.match(r.stderr, /Install Node 22 or newer \(https:\/\/nodejs\.org\/\)/);
+        assert.deepEqual(source.hits, [], "the source was not asked");
+        assert.deepEqual(readdirSync(m.tmp), []);
+      } finally {
+        await source.stop();
+        m.clean();
+      }
+    },
+  );
+
+test(
+  "the fresh tag's bridge is taken from the raw host and run with the person's flags",
+  { skip: NOT_HERE },
+  async () => {
+    const m = machine(true);
     const source = await startSource();
     try {
-      const r = await run(m, source, SCRIPT, [], set);
-      assert.equal(r.status, 1, r.stdout + r.stderr);
-      assert.match(r.stderr, says);
-      assert.match(r.stderr, /Nothing on this computer was changed\./);
-      assert.match(r.stderr, /Install Node 22 or newer \(https:\/\/nodejs\.org\/\)/);
-      assert.deepEqual(source.hits, [], "the source was not asked");
+      const r = await run(m, source, SCRIPT, ["--no-modify-path", "--plan"]);
+      assert.equal(r.status, 0, r.stdout + r.stderr);
+      assert.match(r.stdout, /^BRIDGE \["install","--no-modify-path","--plan"\] — ünïcödé$/m);
+      assert.deepEqual(source.hits, ["/page", `/raw/${TAG}/${CORE}`]);
+      assert.deepEqual(readdirSync(m.tmp), [], "the downloaded file is gone");
+      assert.deepEqual(readdirSync(m.home), [], "the script itself lays nothing home");
+      // The bridge's exit code is the script's.
+      const again = await run(m, source, SCRIPT, [], { FAKE_EXIT: "4" });
+      assert.equal(again.status, 4, again.stdout + again.stderr);
+    } finally {
+      await source.stop();
+      m.clean();
+    }
+  },
+);
+
+test(
+  "a source set by the environment is named; a page naming no tag refuses before a download",
+  { skip: NOT_HERE },
+  async () => {
+    const m = machine(true);
+    const source = await startSource();
+    try {
+      const r = await run(m, source, SCRIPT, ["--plan"]);
+      assert.equal(r.status, 0, r.stdout + r.stderr);
+      assert.match(
+        r.stderr,
+        /The source is set by the environment: VERSTAK_BRIDGE_RELEASES_PAGE_URL - http:\/\/127\.0\.0\.1:\d+\/page, VERSTAK_BRIDGE_RAW_URL - http:\/\/127\.0\.0\.1:\d+\/raw/,
+      );
+      source.location = "";
+      const refused = await run(m, source, SCRIPT, ["--plan"]);
+      assert.equal(refused.status, 1, refused.stdout + refused.stderr);
+      assert.match(
+        refused.stderr,
+        /the latest release is not known from http:\/\/127\.0\.0\.1:\d+\/page/,
+      );
+      assert.equal(source.hits.at(-1), "/page");
+      source.location = `/x/releases/tag/${TAG}`;
+      source.file = "absent";
+      const gone = await run(m, source, SCRIPT, ["--plan"]);
+      assert.equal(gone.status, 1, gone.stdout + gone.stderr);
+      assert.match(
+        gone.stderr,
+        /not downloaded: http:\/\/127\.0\.0\.1:\d+\/raw\/v5\.1\.0\/skills\/verstak\/scripts\/verstak-bridge\.mjs/,
+      );
       assert.deepEqual(readdirSync(m.tmp), []);
     } finally {
       await source.stop();
       m.clean();
     }
+  },
+);
+
+/** PowerShell's own parser over a file: its errors, empty when the file parses. */
+function parseErrors(file) {
+  const script = `$t=$null; $e=$null; [System.Management.Automation.Language.Parser]::ParseFile('${file.replaceAll("'", "''")}', [ref]$t, [ref]$e) | Out-Null; $e | ForEach-Object { $_.Message }; if ($e.Count) { exit 1 }`;
+  const r = spawnSync("pwsh", ["-NoProfile", "-NonInteractive", "-Command", script], {
+    encoding: "utf8",
+    timeout: 60_000,
   });
+  if (r.error) return [r.error.message];
+  return r.status === 0 ? [] : (r.stdout + r.stderr).trim().split("\n").filter(Boolean);
+}
 
-test("the fresh tag's bridge is taken from the raw host and run with the person's flags", async () => {
-  const m = machine(true);
-  const source = await startSource();
-  try {
-    const r = await run(m, source, SCRIPT, ["--no-modify-path", "--plan"]);
-    assert.equal(r.status, 0, r.stdout + r.stderr);
-    assert.match(r.stdout, /^BRIDGE \["install","--no-modify-path","--plan"\] — ünïcödé$/m);
-    assert.deepEqual(source.hits, ["/page", `/raw/${TAG}/${CORE}`]);
-    assert.deepEqual(readdirSync(m.tmp), [], "the downloaded file is gone");
-    assert.deepEqual(readdirSync(m.home), [], "the script itself lays nothing home");
-    // The bridge's exit code is the script's.
-    const again = await run(m, source, SCRIPT, [], { FAKE_EXIT: "4" });
-    assert.equal(again.status, 4, again.stdout + again.stderr);
-  } finally {
-    await source.stop();
-    m.clean();
-  }
-});
-
-test("a source set by the environment is named; a page naming no tag refuses before a download", async () => {
-  const m = machine(true);
-  const source = await startSource();
-  try {
-    const r = await run(m, source, SCRIPT, ["--plan"]);
-    assert.equal(r.status, 0, r.stdout + r.stderr);
-    assert.match(
-      r.stderr,
-      /The source is set by the environment: VERSTAK_BRIDGE_RELEASES_PAGE_URL - http:\/\/127\.0\.0\.1:\d+\/page, VERSTAK_BRIDGE_RAW_URL - http:\/\/127\.0\.0\.1:\d+\/raw/,
+test(
+  "install.ps1 parses whole in PowerShell, and one cut short does not parse",
+  { skip: !PWSH },
+  (t) => {
+    const dir = mkdtempSync(join(tmpdir(), "verstak-install-ps-"));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const script = join(REPO, "install.ps1");
+    assert.deepEqual(parseErrors(script), []);
+    const lines = readFileSync(script, "utf8").split("\n");
+    const cut = join(dir, "cut.ps1");
+    writeFileSync(cut, lines.slice(0, Math.floor(lines.length * 0.6)).join("\n"));
+    assert.ok(
+      parseErrors(cut).length > 0,
+      "a cut script must not parse: it would run half of an installation",
     );
-    source.location = "";
-    const refused = await run(m, source, SCRIPT, ["--plan"]);
-    assert.equal(refused.status, 1, refused.stdout + refused.stderr);
-    assert.match(
-      refused.stderr,
-      /the latest release is not known from http:\/\/127\.0\.0\.1:\d+\/page/,
-    );
-    assert.equal(source.hits.at(-1), "/page");
-    source.location = `/x/releases/tag/${TAG}`;
-    source.file = "absent";
-    const gone = await run(m, source, SCRIPT, ["--plan"]);
-    assert.equal(gone.status, 1, gone.stdout + gone.stderr);
-    assert.match(
-      gone.stderr,
-      /not downloaded: http:\/\/127\.0\.0\.1:\d+\/raw\/v5\.1\.0\/skills\/verstak\/scripts\/verstak-bridge\.mjs/,
-    );
-    assert.deepEqual(readdirSync(m.tmp), []);
-  } finally {
-    await source.stop();
-    m.clean();
-  }
-});
+  },
+);

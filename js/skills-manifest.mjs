@@ -14,20 +14,33 @@ const blob = (body) =>
   createHash("sha1").update(`blob ${body.length}\0`).update(body).digest("hex");
 const byPath = (a, b) => (a.path < b.path ? -1 : 1);
 
-/** The files under skills/ as `git add -A` would commit them; built — outputs not on the disk yet. */
+/**
+ * The files under skills/ as `git add -A` would commit them; built — outputs not on the disk yet.
+ * The mode of a tracked file is the one git records (the index), the same on every platform: a
+ * Windows checkout has no executable bit to read, and the release is committed from a tree that has.
+ */
 export function filesOnDisk(root, built = new Map()) {
   const listed = git(root, "ls-files", "-z", "-co", "--exclude-standard", "--", "skills");
   const paths = new Set([
     ...listed.split("\0").filter(Boolean),
     ...[...built.keys()].filter((p) => p.startsWith("skills/")),
   ]);
+  const tracked = new Map(
+    git(root, "ls-files", "-s", "-z", "--", "skills")
+      .split("\0")
+      .filter(Boolean)
+      .map((l) => /^(\d+) [0-9a-f]+ \d\t([\s\S]+)$/.exec(l))
+      .filter(Boolean)
+      .map((m) => [m[2], m[1]]),
+  );
   const files = [];
   for (const path of paths) {
     const stat = lstatSync(join(root, path), { throwIfNoEntry: false });
     if (!stat && !built.has(path)) continue; // deleted in the working tree
     if (stat && !stat.isFile()) throw new Error(`${path}: not a file in the skill set`);
     const body = built.has(path) ? Buffer.from(built.get(path)) : readFileSync(join(root, path));
-    files.push({ path, mode: stat && stat.mode & 0o100 ? "100755" : "100644", sha: blob(body) });
+    const mode = tracked.get(path) ?? (stat && stat.mode & 0o100 ? "100755" : "100644");
+    files.push({ path, mode, sha: blob(body) });
   }
   return files.sort(byPath);
 }

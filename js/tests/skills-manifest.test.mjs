@@ -3,7 +3,8 @@
 // that disagrees with skills/ names where it differs.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
@@ -39,6 +40,24 @@ test("the manifest lists skills/ as git would commit it, with git's own hashes",
       encoding: "utf8",
     }).trim(),
   );
+});
+
+test("a tracked file's mode is git's, not the disk's: a Windows checkout has no bit to read", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "verstak-manifest-mode-"));
+  t.after(() => rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
+  const git = (...args) =>
+    execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  git("init", "-q");
+  mkdirSync(join(root, "skills/a/scripts"), { recursive: true });
+  const file = join(root, "skills/a/scripts/run.sh");
+  writeFileSync(file, "#!/bin/sh\n");
+  git("add", "-A");
+  git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "fixture");
+  // The index says executable, as after a commit from a tree that had the bit; the disk does not.
+  git("update-index", "--chmod=+x", "skills/a/scripts/run.sh");
+  chmodSync(file, 0o644);
+  const [entry] = filesOnDisk(root).filter((f) => f.path === "skills/a/scripts/run.sh");
+  assert.equal(entry.mode, "100755");
 });
 
 test("the manifest's text is the version and the files, one a line; a wrong one names its fault", () => {
