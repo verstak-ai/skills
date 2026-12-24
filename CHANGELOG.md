@@ -1,5 +1,20 @@
 # Changelog
 
+## [4.19.0](https://github.com/verstak-ai/skills/compare/v4.18.0...v4.19.0) (2026-12-24)
+
+
+### Features
+
+* the bridge core at iskron-ai/skills v8.42.0 and the verstak delivery under its mechanisms ([#517](https://github.com/verstak-ai/skills/issues/517)) ([6c505cd](https://github.com/verstak-ai/skills/commit/6c505cd9775ed285d094125911b73120f539c19c))
+* the rules and verifier methods, the installation without npx in the corpus, the corpus in plain English ([#519](https://github.com/verstak-ai/skills/issues/519)) ([544d4eb](https://github.com/verstak-ai/skills/commit/544d4eb3c90bc309531d5827a9b49d07c686fde7))
+
+
+### Bug Fixes
+
+* the corpus and the words by the full reading of the 4.19.0 candidate, and the release PR's suites judge the committed outputs ([#521](https://github.com/verstak-ai/skills/issues/521)) ([af01e5e](https://github.com/verstak-ai/skills/commit/af01e5ed6d340f1a228b30961e4eb868378c6e6f))
+* the platform's wake-ups of one batch stand in one section under one head, and the watch method carries the step by a tact's frame ([#520](https://github.com/verstak-ai/skills/issues/520)) ([d8a68cf](https://github.com/verstak-ai/skills/commit/d8a68cfb454bac641f78aa478232ab610ba81c1b))
+* uninstall --purge says it takes the bridge's whole directory, a file of one's own put there included ([#522](https://github.com/verstak-ai/skills/issues/522)) ([a93f55b](https://github.com/verstak-ai/skills/commit/a93f55b18b85665622ffd8d71203ceaf554438bc))
+
 ## [4.18.0](https://github.com/verstak-ai/skills/compare/v4.17.3...v4.18.0) (2026-12-23)
 
 
