@@ -111,8 +111,14 @@ const unmarked = (text: string): string => {
   return t.startsWith(FRAME_MARK) ? t.slice(FRAME_MARK.length) : t;
 };
 
-/** The sections layout (frame-layout.ts) names what is the seat's by the title of its section. */
-const MINE = new Set(LANGS.flatMap((l) => [FRAME_LAYOUT[l].urgent(), FRAME_LAYOUT[l].yours()]));
+/** The sections layout (frame-layout.ts) names what is the seat's by the title of its section; the platform's wake-ups are addressed to it too (#14710). */
+const MINE = new Set(
+  LANGS.flatMap((l) => [
+    FRAME_LAYOUT[l].urgent(),
+    FRAME_LAYOUT[l].platform(),
+    FRAME_LAYOUT[l].yours(),
+  ]),
+);
 
 /** A frame's text (under the delivery's mark or not) that addresses nothing to the seat. */
 export function quiet(text: string): boolean {
