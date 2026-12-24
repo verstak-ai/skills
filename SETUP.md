@@ -1,10 +1,14 @@
 # verstak setup — reference
 
-A reference for installing **verstak**, for an agent and a person alike. The skill is
-installed through the harness's own channel (step 1); the graph is connected by the
-installed skill's `establish-mcp` method, led by the word "/verstak connect the graph".
-Here are the per-harness branches and troubleshooting; when you walk them, go in order and
-report the result of each step.
+A reference for installing **verstak**, for an agent and a person alike. The order is one for
+the whole machine: find the harnesses and show the plan (step 0) → lay the shared core once and
+give each client its skill (step 1) → connect each client and check them all (step 2) → restart
+(step 4) → onboard the one current folder in a new session (step 5). Go in order and report the
+result of each step.
+
+**How many clients to set up is decided by the person's request.** "Globally", "for all my
+harnesses", "on my machine" — every one found, not only the one you run in; one client named —
+its branch alone. Onboarding concerns the one current folder either way.
 
 Expect approval prompts. Your harness may gate or refuse any command below — that is a
 permission decision, not a broken step, and nothing in this file can override it. Asking
@@ -39,23 +43,133 @@ action that is theirs (a click on the sign-in link, an approval, a restart). Eve
 else on this page is routing knowledge for *you*; bring it up only when the user asks
 why something failed.
 
-## 0. Detect your harness
+## 0. Find the machine's harnesses and show the plan
 
-Identify which agent you are running as — Claude Code (terminal or desktop-hosted),
-Claude Desktop chat, Codex, OpenCode, pi, Antigravity (`agy`), DeepSeek Harness (`dsh`), Cursor,
-or other — and follow that branch below.
+**Find them.** These commands only look. macOS and Linux:
 
-## 1. Install
+```sh
+for c in claude codex opencode agy pi dsh cursor windsurf bb; do command -v "$c"; done
+ls -d "$HOME/Library/Application Support/Claude" "$HOME/.cursor" "$HOME/.codeium/windsurf" "$HOME/.config/opencode" 2>/dev/null || true
+```
 
-Every harness has its own channel; none is the main one. The first installation of the bridge itself is one line: it lays the bridge in `~/.verstak-bridge`, the `verstak` command in your PATH, the skills, the subagent roles and, where OpenCode is installed, its plugin. Node 22 or newer is needed; without it the line says what to install. On macOS and Linux:
+Windows, PowerShell:
+
+```powershell
+Get-Command claude, codex, opencode, agy, pi, dsh, cursor, windsurf, bb -ErrorAction SilentlyContinue | Select-Object Name, Source
+Get-Item "$env:APPDATA\Claude", "$HOME\.cursor", "$HOME\.codeium\windsurf", "$HOME\.config\opencode" -ErrorAction SilentlyContinue | Select-Object FullName
+```
+
+A directory without its program is the trace of an old installation, not a client; a windowed
+program may be installed with no command in `PATH`. In doubt, ask the person. Note which agent
+you run as, too: its session is the first to restart. You are inside **bb** if the environment has
+`BB_THREAD_ID` or `bb status` answers; then the clients are bb itself and every provider of its
+threads, not only the provider of yours.
+
+**See what already stands** at each one found:
+
+| Client | Check by | What it needs beyond the shared core |
+|---|---|---|
+| Claude Code | `claude mcp list` — `plugin:verstak:verstak` | the plugin: step 1 |
+| Codex | `codex mcp list` — `verstak`, `command node` | the plugin: step 1; the hooks: step 2 |
+| OpenCode | `doctor`, the OpenCode lines | nothing: the core lays its plugin |
+| pi | `pi list` — `git:github.com/verstak-ai/skills` | the package: step 1 |
+| Antigravity (`agy`) | `doctor`, the Antigravity lines | the bridge entry and the hook plugin: step 2 |
+| dsh | its profile's `cordis.patch.yml` | the profile patch and the plugin: step 2 |
+| Cursor, Windsurf, others | the client's MCP config | the bridge entry: step 2, "The bridge without a plugin" |
+| Claude Desktop | `claude_desktop_config.json` | the skill and the bridge entry: steps 1 and 2 |
+| bb | `bb plugin list` — `verstak … running` | the BB plugin: step 2, "Inside BB" |
+
+`doctor` is `node ~/.verstak-bridge/verstak-bridge.mjs doctor`; no bridge home yet means no core
+yet.
+
+**Show the person the plan in one message and wait for one consent to the whole of it:**
+
+- which clients were found, what already works at each and what will be added;
+- what the shared core will lay — the `--plan` output of step 1;
+- that the orchestrator switches itself on, and that it and the `PATH` edit can be refused now
+  (`--no-orchestra`, `--no-modify-path`) — **before** the core and before the BB plugin;
+- what you can't do yourself: the sign-in in a browser, the skill upload in Claude Desktop, the
+  restarts.
+
+**Three rules for the whole installation:**
+
+- **Leave what works alone.** A client is connected — note it and go on; its version lags —
+  section 3.
+- **One bridge per client:** either the plugin or package, or an MCP entry written by hand, never
+  both. Found a second connection — name it to the person; they remove it, or you on their word.
+- **Keep others' settings.** Read a config whole and add your one entry to it; don't overwrite the
+  file, don't touch others' entries and hooks. It doesn't parse as JSON — stop and say so.
+
+A failure at one client doesn't stop the rest: name it in the outcome and go on.
+
+What a client gets is decided by what it can do: one that runs local stdio MCP servers gets the
+delivery with the bridge, by its branches in steps 1 and 2; one without them (the claude.ai web app
+and the like) has only the fallback connector, with its price — step 2, "Claude Code with the
+plugin"; one with neither, or a machine without Node 22+ — Troubleshooting, "The bridge cannot run
+here at all".
+
+## 1. Lay the shared core once, then the skill for each client
+
+### The shared core — once per machine
+
+One line lays the bridge in `~/.verstak-bridge`, the `verstak` command in your PATH, the skills,
+the subagent roles and, where OpenCode is installed, its plugin. For OpenCode, Antigravity (`agy`),
+DeepSeek Harness (`dsh`), Cursor, Windsurf, Claude Desktop and any other agent without a plugin of
+its own this is their installation; Claude Code, Codex and pi get theirs by the branches below. The
+person asked only for Claude Code, Codex or pi — its branch is enough: the bridge comes with the
+plugin or package. Node 22 or newer is needed; without it the line says what to install.
+
+**First see what would go where** — `--plan` writes nothing. macOS and Linux:
+
+```sh
+curl -fsSL https://github.com/verstak-ai/skills/releases/latest/download/install.sh | sh -s -- --plan
+```
+
+Windows, PowerShell:
+
+```powershell
+& ([scriptblock]::Create((irm https://github.com/verstak-ai/skills/releases/latest/download/install.ps1))) --plan
+```
+
+The output is part of step 0's plan. Tell the person about the orchestrator too: it is on by default
+(section 3, `BB and agents raised by themselves`) and can be refused right away — `--no-orchestra`.
+
+The `opencode` command is there but the directory `~/.config/opencode` isn't yet — create it before
+the installation (`mkdir -p ~/.config/opencode`): without it the core doesn't lay OpenCode's plugin.
+
+**Then, with their consent, the installation.** macOS and Linux:
 
 ```sh
 curl -fsSL https://github.com/verstak-ai/skills/releases/latest/download/install.sh | sh
 ```
 
-On Windows (PowerShell): `irm https://github.com/verstak-ai/skills/releases/latest/download/install.ps1 | iex`. The same line with `--plan` shows what would go where and writes nothing (`| sh -s -- --plan`; in PowerShell `& ([scriptblock]::Create((irm https://github.com/verstak-ai/skills/releases/latest/download/install.ps1))) --plan`). `--no-modify-path` leaves your shell's files alone; `--no-orchestra` refuses the orchestrator from the start (section 3, `BB and agents raised by themselves`). What the line lays — "What the line lays" below. Then a **new terminal window** and `verstak login` (a link in the browser and, where the server gives one, a code for a phone; it waits until you are in).
+Windows, PowerShell:
 
-A harness plugin brings the bridge as its own MCP server and needs no line; the line is for the rest:
+```powershell
+irm https://github.com/verstak-ai/skills/releases/latest/download/install.ps1 | iex
+```
+
+The person refused something — **instead of** that line, the same installation with flags; keep only
+the ones needed. macOS and Linux:
+
+```sh
+curl -fsSL https://github.com/verstak-ai/skills/releases/latest/download/install.sh | sh -s -- --no-orchestra --no-modify-path
+```
+
+Windows, PowerShell:
+
+```powershell
+& ([scriptblock]::Create((irm https://github.com/verstak-ai/skills/releases/latest/download/install.ps1))) --no-orchestra --no-modify-path
+```
+
+`--no-modify-path` leaves your shell's files alone; `--no-orchestra` refuses the orchestrator from the
+start. What the line lays — "What the line lays" below. Then a **new terminal window** and `verstak
+login` (a link in the browser and, where the server gives one, a code for a phone; it waits until
+you are in).
+
+### The skill, client by client
+
+Walk the branch of every client in the plan. Each has its own channel; none is the main one.
 
 **Claude Code** — the plugin. It namespaces the skill under `verstak` and brings the
 bridge as its MCP server (step 2).
@@ -76,18 +190,22 @@ codex plugin marketplace add https://github.com/verstak-ai/skills
 codex plugin add verstak@verstak-ai
 ```
 
-**Antigravity (`agy`), DeepSeek Harness (`dsh`), Cursor, Windsurf, any other agent** — the one line above (Codex without the plugin too). The skill lands in
-`~/.agents/skills/verstak/`, with links where those programs read skills
-(`~/.gemini/config/skills`, `~/.cursor/skills`, `~/.codeium/windsurf/skills`). With the Claude Code or
-Codex plugin on the same machine, a flat `verstak` shows beside the plugin's `verstak:verstak`
-(in `~/.agents/skills/`, which Codex reads): then the plugin is your channel, and the flat copy
-is removed by `verstak skills remove`.
+The hooks, runs without a person and hearing the channel — step 2, Codex.
 
-**OpenCode** — the one line above: where `~/.config/opencode` exists, it lays the delivery's
+**Antigravity (`agy`), DeepSeek Harness (`dsh`), Cursor, Windsurf, any other agent** — the core has
+already laid the skill (Codex without the plugin too): in `~/.agents/skills/verstak/`, with links
+where those programs read skills (`~/.gemini/config/skills`, `~/.cursor/skills`,
+`~/.codeium/windsurf/skills`). Their connection is step 2.
+
+Codex reads `~/.agents/skills/` too, so beside its plugin the flat `verstak` shows next to
+`verstak:verstak`: there the plugin is your channel. Remove the flat copy (`verstak skills remove`)
+only where no other client on the machine uses it — OpenCode, Antigravity, dsh, Cursor and Windsurf
+do.
+
+**OpenCode** — the core lays everything: where `~/.config/opencode` exists, the delivery's
 plugin `~/.config/opencode/plugins/verstak.js` too; the tools and the channel come with it
 (step 2, OpenCode). Nothing is linked into `~/.claude/skills/`, so a Claude Code plugin on the
-machine sees no second `verstak`. Codex reads `~/.agents/skills/` too: beside the Codex plugin
-this copy still shows.
+machine sees no second `verstak`.
 
 **pi** — one command installs the skill and the `verstak` extension:
 
@@ -95,25 +213,18 @@ this copy still shows.
 pi install git:github.com/verstak-ai/skills
 ```
 
-The extension raises the bridge itself and registers the `verstak_*` tools; the line is not
+The extension raises the bridge itself and registers the `verstak_*` tools; the core's line is not
 needed for pi. Update: `pi update git:github.com/verstak-ai/skills`.
 
 **Claude Desktop chat** — the user uploads `verstak.skill` from the root of the latest
 release (`https://github.com/verstak-ai/skills/releases/latest` names the tag, the file is
 `https://raw.githubusercontent.com/verstak-ai/skills/TAG/verstak.skill`; by hand: open the
 latest release, its tag, `verstak.skill`, "Download raw file") in the app's skill settings.
-The bridge is laid by the one line above — it needs a terminal, so dictate it — and its entry
-is written by hand: step 2, the Claude Desktop branch.
+The bridge is laid by the core's line — it needs a terminal, so without one of your own dictate
+it — and its entry is written by hand: step 2, the Claude Desktop branch.
 
-**bb** — the plugin installs the bridge itself on the machine bb runs on, where there is none:
-
-```sh
-bb plugin install https://github.com/verstak-ai/skills.git --plugin verstak --yes
-bb verstak login
-```
-
-Node 22 or newer is needed. `bb verstak status` shows what stands, `bb verstak setup` installs
-or finishes, `bb verstak setup --plan` shows what would go where; step 2, "Inside BB".
+**bb** — its plugin comes last, once the choice about the orchestrator and `PATH` is made: step 2,
+"Inside BB".
 
 ### What the line lays
 
@@ -145,7 +256,10 @@ which checks its bytes against the release before the first write; it never take
 `main`. Once you are signed in, the orchestrator is on by default — section 3, `BB and agents raised by
 themselves`.
 
-## 2. Connect the graph server
+## 2. Connect the graph server to each client
+
+Walk the branch of every client in the plan, and end with "Check every client". The sign-in in a
+browser is one per machine: once you are in through the first client, the other bridges need none.
 
 ### Claude Code with the plugin
 
@@ -232,7 +346,10 @@ tools are visible and not callable. Add `--approve-for-me`: approvals go through
 review in the workspace-write sandbox. The flag that also removes the sandbox is for
 externally isolated environments only.
 
-**Codex hears the channel through the app-server door.** A seat's frame enters a running
+**Codex hears the channel through the app-server door — optional, after the installation.** The
+tools and writes work without it, and it is no part of the common installation: offer it when the
+person needs a word to enter a running Codex thread by itself. The recipe is for macOS and Linux,
+not tried on Windows. A seat's frame enters a running
 thread only if the thread lives under a local app-server daemon. The daemon starts from a
 managed Codex install (`$CODEX_HOME/packages/standalone/current/codex`). Keep `CODEX_HOME`
 short — a unix socket path is limited; a home inside `~/Library/Application Support/…` is
@@ -268,11 +385,31 @@ the daemon, `watchdog-exit` remains.
 
 ### Antigravity (`agy`)
 
-The skill by the flat install of step 1 (or a copy in `~/.gemini/config/skills/`), the home bridge `verstak-bridge` in `~/.gemini/config/mcp_config.json` (`mcpServers.verstak-bridge` → `node ~/.verstak-bridge/verstak-bridge.mjs`), and the global hook plugin in `~/.gemini/config/plugins/verstak-agy/`, copied from `references/agy-plugin` of the installed skill (`plugin.json`, `hooks.json`, `hook.mjs` — it hands the bridge's daemon `SessionStart`, the refusal of `ask_question` once the folder is attached, `PreInvocation`, `PostInvocation` (push and merge) and `Stop`, with a local fallback while the daemon is cold); no hook file goes into the repository. `node ~/.verstak-bridge/verstak-bridge.mjs doctor` checks all three.
+The skill by the core's line of step 1 (or a copy in `~/.gemini/config/skills/`), the home bridge `verstak-bridge` in `~/.gemini/config/mcp_config.json` (`mcpServers.verstak-bridge` → `node ~/.verstak-bridge/verstak-bridge.mjs`), and the global hook plugin in `~/.gemini/config/plugins/verstak-agy/`, copied from `references/agy-plugin` of the installed skill (`plugin.json`, `hooks.json`, `hook.mjs` — it hands the bridge's daemon `SessionStart`, the refusal of `ask_question` once the folder is attached, `PreInvocation`, `PostInvocation` (push and merge) and `Stop`, with a local fallback while the daemon is cold); no hook file goes into the repository. The plugin's directory is its own and touches nobody else's hooks:
+
+```sh
+mkdir -p ~/.gemini/config/plugins/verstak-agy
+cp ~/.agents/skills/verstak/references/agy-plugin/* ~/.gemini/config/plugins/verstak-agy/
+```
+
+Windows, PowerShell:
+
+```powershell
+New-Item -ItemType Directory -Force "$HOME\.gemini\config\plugins\verstak-agy" | Out-Null
+Copy-Item "$HOME\.agents\skills\verstak\references\agy-plugin\*" "$HOME\.gemini\config\plugins\verstak-agy\"
+```
+
+`node ~/.verstak-bridge/verstak-bridge.mjs doctor` checks all three.
 
 ### DeepSeek Harness (`dsh`)
 
-The skill by the flat install of step 1 (dsh reads `~/.agents/skills/`), the bridge as the home copy, and the delivery's profile patch `references/dsh-profile.yml` of the installed skill: `dsh headless --patch <file>`, or its entries in `$DSH_HOME/profiles/<profile>/cordis.patch.yml` (`settings.yaml` isn't applied headless). The patch carries the bridge's MCP entry — dsh clears the MCP process's environment of names with `TOKEN`, `KEY`, `SECRET` (observed), so `HOME`, `VERSTAK_BRIDGE_TOKEN` and `VERSTAK_BRIDGE_URL` go explicitly from dsh's own; the tools come as `mcp__verstak__verstak_*`, the same `verstak_*` — the skill catalogue uncut (dsh cuts descriptions at 500 characters) and `AGENTS.md` whole (cut at 64 KB). Hearing and rituals are the delivery's plugin `references/dsh-plugin`, into the same profile: `dsh plugin --profile <profile> add "$SKILL_DIR/references/dsh-plugin"` — it seats the binding's role on this session's bridge before the first request, refuses `ask_user_question` once the folder is attached, puts a case's word to the seat as the next turn, and fills `repository` on the first push; without it no case frames arrive — check your cases by `read`.
+The skill and the bridge by the core's line of step 1 (dsh reads `~/.agents/skills/`); the connection by the entries of `~/.agents/skills/verstak/references/dsh-profile.yml` in the profile's patch layer, `$DSH_HOME/profiles/<profile>/cordis.patch.yml` (without `DSH_HOME` the home is `~/.dsh`; `settings.yaml` isn't applied headless). The profiles are the directories `headless`, `web` and others that hold a `cordis.yml`; walk each one the person uses:
+
+- `id: mcp-verstak` is already in the layer — connected, add no second one;
+- otherwise add the entries at the end of the list, removing nothing. An entry with the same `id` (`tool-skill`, `agent-instructions`) already stands — start no second one: add the missing key to its `config`, and leave a value the person set;
+- hearing and rituals aren't in the patch, the delivery's plugin carries them: `dsh plugin --profile <profile> add ~/.agents/skills/verstak/references/dsh-plugin`. It seats the binding's role on this session's bridge before the first request, refuses `ask_user_question` once the folder is attached, puts a case's word to the seat as the next turn, and fills `repository` on the first push; without it no case frames arrive — check your cases by `read`.
+
+For one run, writing nothing into the profile: `dsh headless --patch <file>`. The patch carries the bridge's MCP entry — dsh clears the MCP process's environment of names with `TOKEN`, `KEY`, `SECRET` (observed), so `HOME`, `VERSTAK_BRIDGE_TOKEN` and `VERSTAK_BRIDGE_URL` go explicitly from dsh's own; the tools come as `mcp__verstak__verstak_*`, the same `verstak_*` — the skill catalogue uncut (dsh cuts descriptions at 500 characters) and `AGENTS.md` whole (cut at 64 KB).
 
 ### OpenCode
 
@@ -404,9 +541,33 @@ Remove the token and the bridge returns to OAuth. Never put it in a committed fi
 The BB plugin `verstak` wakes a [BB](https://getbb.app) thread when a word, an invitation or
 an answer to a card arrives. Frames that come during a turn wait and arrive as one message
 once the thread is free, so a pile of them doesn't stand ahead of your own next message. The
-plugin also installs the bridge itself on the machine bb runs on, where there is none — Node
-22 or newer and `git` are needed; for the threads' own harness do step 1 of its branch too.
-You need BB 0.52 or newer:
+plugin also installs the bridge itself on the machine bb runs on, where there is none.
+
+**Before the command, settle the orchestrator and `PATH` with the person.** Where verstak isn't
+on the machine of the bb server yet, the plugin installs it by itself right after it loads, with
+the orchestrator and the `PATH` edit: asking after the command is too late. They refuse one or
+both — first lay the shared core (step 1) on that same machine, keeping only the flags needed, and
+only then the plugin:
+
+```sh
+curl -fsSL https://github.com/verstak-ai/skills/releases/latest/download/install.sh | sh -s -- --no-orchestra --no-modify-path
+```
+
+The core of step 1 already stands — the choice was made there: the plugin doesn't reinstall it and
+doesn't change the flags.
+
+**What is set up where:**
+
+- **the machine of the bb server, once** — the core and the BB plugin `verstak`: the bridge, the
+  sign-in and the waking of threads;
+- **every provider of the threads** — its own connection, steps 1 and 2: Claude Code and Codex the
+  plugin, pi the package, OpenCode the plugin from the core, Antigravity the bridge entry and the
+  hook plugin. The BB plugin doesn't replace it: without it that provider's threads have no
+  `verstak_*` tools;
+- **another machine connected to bb** — the plugin lays nothing there: the core and the providers
+  are set up on that machine itself.
+
+You need BB 0.52 or newer, Node 22 or newer and `git`:
 
 ```sh
 bb plugin install https://github.com/verstak-ai/skills.git --plugin verstak --yes
@@ -419,7 +580,9 @@ bb verstak login                 # the sign-in link and, where the server gives 
 without a name BB refuses and lists the entries. Nothing to clone or build. A minute after
 the installation `bb verstak status` names the bridge's version and Node; `bb verstak setup`
 installs or finishes by hand, `bb verstak setup --plan` shows what would go where and writes
-nothing. After `verstak_stand` the agent attaches its own seat (`bb verstak attach`);
+nothing. A session already open gets no `verstak_*` tools: start a new thread.
+
+After `verstak_stand` the agent attaches its own seat (`bb verstak attach`);
 `bb verstak list` shows what is attached. OpenCode (with the plugin) and pi threads take
 frames themselves; the BB plugin refuses to attach them. Never run a watchdog command inside
 a BB turn: it can block your next message.
@@ -438,6 +601,21 @@ plugin, and removing the old one deletes its settings and any frames it still ho
 5. Run `bb verstak attach <seat> --thread <thread>` for each pair.
 6. Ask each attached agent to reread its open cases. A frame BB had refused may be gone with
    the old plugin; the words and cards it announced are still in the case.
+
+### Check every client
+
+Walk the table of step 0 once more, now as a check. No single command covers them all: `doctor` sees
+the bridge home, the sign-in, Claude Code, Codex, OpenCode and Antigravity, and does **not** check
+the BB plugin, the pi package, dsh, Cursor, Windsurf and Claude Desktop — check those yourself by the
+table's command or file.
+
+```sh
+node ~/.verstak-bridge/verstak-bridge.mjs doctor
+```
+
+Tell the person the outcome, a line for each client found: **worked before**, **set up now** or
+**needs you** — and for what: the sign-in, a restart, the skill upload. An entry in a config doesn't
+prove the client works: a tool call in its new session does (step 5). Not checked — say so.
 
 ## 3. Update
 
@@ -515,23 +693,37 @@ account; the seat's answer tells your agent of it once.
 
 - To turn it off: `verstak orchestra off` — the refusal is remembered and survives an update
   and a new installation. Back on: `verstak orchestra on`.
-- To refuse at the installation itself: the flag `--no-orchestra` of the line of step 1. Where
-  the bb plugin installed (it does so by itself, within a minute of `bb plugin install`), refuse
-  after it with `verstak orchestra off`; its setting `orchestra` off (`bb plugin config verstak
-  set orchestra false`) makes only a later `bb verstak setup` refuse it.
+- To refuse at the installation itself: the flag `--no-orchestra` of the line of step 1; with bb,
+  that line first and the plugin after it (step 2, "Inside BB"). The bb plugin has already installed
+  (it does so by itself, within a minute of `bb plugin install`) — `verstak orchestra off`; its
+  setting `orchestra` off (`bb plugin config verstak set orchestra false`) makes only a later
+  `bb verstak setup` refuse it.
 - A launcher of your own, other models, a limit of your own, Orca — the `verstak` skill's
   `establish-mcp` method, `The bridge orchestrator`, and its reference on the recipe.
 
 ## 4. Restart
 
-Tell the user installation is done and ask them to restart the session so the skill and
-the connection are picked up, then to start the new session with the `verstak` door
-(`/verstak:verstak` with the Claude Code plugin). This is the end of what you can do here.
+Only a new session sees the skill and the connection, and it **doesn't remember** this conversation
+or the request to onboard the folder. So hand the person a ready phrase and tell them: open a new
+session (in bb, a new thread) of your agent **in this same folder** and paste it as the first message:
+
+```text
+Check access to Verstak, onboard this folder and show me which project it is connected to
+```
+
+Name the folder's full path. The other clients you set up need only a new session when the person
+next opens them; windowed apps need a restart. They need no second onboarding: the binding lies in
+the folder or in the bridge home, one for all. This is the end of what you can do here.
 
 ## 5. First session
 
-In the fresh session the user calls the `verstak` door and says what they want in their
-own words. The agent checks the connection — `verstak_realm(action="list")` answers with
+The person pastes the phrase of section 4, or calls the `verstak` door (`/verstak:verstak` with the
+Claude Code plugin) and says what they want in their own words. Given that phrase, load the
+`verstak` skill and go in order: access, onboarding of the current folder, the answer which graph
+and project it is connected to. The folder is already attached — don't onboard it again, show the
+connection.
+
+The agent checks the connection — `verstak_realm(action="list")` answers with
 the graphs — and tells the person in plain words what now holds: the `verstak` skill's
 `establish-mcp` method, `Once the graph answers`, carries those three lines, not the setup's
 mechanics (blocked tools, entry names), which read as "Verstak is off".
