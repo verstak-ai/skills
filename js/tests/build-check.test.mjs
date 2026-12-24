@@ -14,6 +14,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
+import { pathToFileURL } from "node:url";
 
 import { BUILT_ONBOARD_HOOK, REPO } from "./built.mjs";
 
@@ -154,7 +155,10 @@ function gitFixture(t, v) {
 }
 
 async function manifestOf(root) {
-  const { filesOnDisk, manifestText } = await import(join(root, "js/skills-manifest.mjs"));
+  // A file URL: on Windows the ESM loader takes an absolute path only as file://.
+  const { filesOnDisk, manifestText } = await import(
+    pathToFileURL(join(root, "js/skills-manifest.mjs")).href
+  );
   const version = /^export const VERSION = "([^"]+)";/m.exec(
     readFileSync(join(root, "js/delivery/version.ts"), "utf8"),
   )[1];
