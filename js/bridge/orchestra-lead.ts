@@ -49,6 +49,7 @@ import {
 } from "./orchestra-tact.ts";
 import { takeCall } from "./orchestra-take.ts";
 import { cleanupEndedTrees } from "./orchestra-tree-clean.ts";
+import { endUnseated } from "./orchestra-unseated.ts";
 
 const w = (): OrchestraWords => words(ORCHESTRA);
 
@@ -124,6 +125,7 @@ export function leadAct(
       const foreign = await foreignStops(authDir, base, token, runs, frozenSeats);
       said.push(...foreign.said);
       if (seats) await bindOwnSeats(runs, seats);
+      said.push(...(await endUnseated(authDir, base, token, runs, gone)));
       said.push(...(await expireLaunches(runs, gone, undefined, undefined, held)));
       said.push(...settleStops(runs, owned, foreign.fresh));
       // A dsh run the tact just ended sleeps when its case stays open (#10995) — before any

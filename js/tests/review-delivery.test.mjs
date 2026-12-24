@@ -10,9 +10,7 @@
 //     address, never the hidden verstak_realm(action="list");
 //   - runtime prompts and descriptions carry no maintainer node refs and no numero signs
 //     (English says case #N; input matching still accepts both # and №);
-//   - the dsh graph_collab start tail loads the Start and the collab method;
-//   - the own-human/Companion channel recipient matcher (graph @nks/nks-dev, nodes
-//     #13142, #12981).
+//   - the dsh graph_collab start tail loads the Start and the collab method.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
@@ -21,10 +19,8 @@ import {
   ORACLE_ATTENTIONS,
   ORACLE_PROMPTS,
   ORACLE_SKILL_SLICES,
-  SECRETARY_PROMPTS,
 } from "../delivery/mediator-prompts.ts";
 import { extractCaseRefs, ORACLE_PATTERNS, stripSurfaceRefs } from "../delivery/oracle-surface.ts";
-import { isOwnHumanOrCompanionStanding } from "../delivery/patterns/channel.ts";
 import { ROLES } from "../delivery/roles.ts";
 import { CONTRACT_WORDS } from "../delivery/words/contract.ts";
 import { DSH } from "../delivery/words/dsh.ts";
@@ -133,22 +129,9 @@ test("runtime prompts and descriptions carry no maintainer node refs, no maintai
     ["prefetchTruncated", ORACLE_PROMPTS.en.prefetchTruncated(100, 500)],
     ["memoryHookFilter(user_word)", ORACLE_PROMPTS.en.memoryHookFilter("user_word")],
     ["memoryHookFilter(session_end)", ORACLE_PROMPTS.en.memoryHookFilter("session_end")],
-    ["secretary system(seat)", SECRETARY_PROMPTS.en.system(true, true)],
-    ["secretary system(no seat)", SECRETARY_PROMPTS.en.system(false, false)],
-    ["secretary finalSynthesis", SECRETARY_PROMPTS.en.finalSynthesis(true)],
-    ["secretary finalSynthesis(no refs)", SECRETARY_PROMPTS.en.finalSynthesis(false)],
-    ["inboundTriage", SECRETARY_PROMPTS.en.inboundTriage()],
-    ["steerPrefix", SECRETARY_PROMPTS.en.steerPrefix()],
-    ["followUpPrefix", SECRETARY_PROMPTS.en.followUpPrefix()],
-    [
-      "fallbackHumanSteer",
-      SECRETARY_PROMPTS.en.fallbackHumanSteer("3", "s.dev", "word", {
-        messageId: "m1",
-        author: "s.dev",
-      }),
-    ],
     ["oracle description", ORACLE_WORDS.en.description()],
     ["secretary description", SECRETARY_WORDS.en.description()],
+    ["secretary noServer", SECRETARY_WORDS.en.noServer()],
     ["oracle provenance", ORACLE_WORDS.en.provenance()],
     ["oracle showRefs", ORACLE_WORDS.en.showRefs()],
     ["oracle guardOwnerAct", ORACLE_WORDS.en.guardOwnerAct("merge the branch")],
@@ -167,7 +150,6 @@ test("English runtime words say case #N; input matching still accepts both # and
   assert.match(ORACLE_WORDS.en.provenance(), /case #N/);
   assert.match(ORACLE_WORDS.en.guardOwnerAct("merge the branch"), /case #N record/);
   assert.match(SECRETARY_WORDS.en.room(), /case #N/);
-  assert.match(SECRETARY_PROMPTS.en.finalSynthesis(true), /case numbers #N/);
   assert.match(ORACLE_PROMPTS.en.baseCanon("recall", "ask"), /case #N/);
 
   // Input side: the numero sign stays a accepted case-reference form (the server prints it).
@@ -193,36 +175,6 @@ test("the dsh graph_collab start tail loads the Start and the collab method", ()
     DSH.en.startListen("oracle_collab"),
     /follow only the methods oracle, work, and collab/,
   );
-});
-
-test("the channel recipient matcher admits only the own human and their Companion", () => {
-  const admits = isOwnHumanOrCompanionStanding;
-  // The session's own human, in either case, with surrounding space trimmed.
-  assert.equal(admits("@alari", "alari"), true);
-  assert.equal(admits("@Alari", "alari"), true);
-  assert.equal(admits("@alari", "ALARI"), true);
-  assert.equal(admits("  @alari  ", " alari "), true);
-  // Their Companion: bare, or with a separator and a suffix.
-  assert.equal(admits("@alari:companion", "alari"), true);
-  assert.equal(admits("@alari:Companion", "alari"), true);
-  assert.equal(admits("@alari:companion-2", "alari"), true);
-  assert.equal(admits("@alari:companion.window", "alari"), true);
-  assert.equal(admits("@alari:companion-x_1.2", "alari"), true);
-  assert.equal(admits("@alari:companion ", "alari"), true);
-  // Not the own human's receiver: other handles, other seats, malformed companions.
-  assert.equal(admits("@other", "alari"), false);
-  assert.equal(admits("@alari:window", "alari"), false);
-  assert.equal(admits("@alari:companionfoo", "alari"), false, "a separator is required");
-  assert.equal(admits("@alari:companion-", "alari"), false, "a suffix must follow the separator");
-  assert.equal(admits("@alari:companion@evil", "alari"), false);
-  assert.equal(admits("@alari/sub", "alari"), false);
-  assert.equal(admits("alari", "alari"), false, "no @");
-  // A handle with regex metacharacters is matched literally, and an unusable own handle
-  // admits nothing.
-  assert.equal(admits("@a.b-c", "a.b-c"), true);
-  assert.equal(admits("@aXb-c", "a.b-c"), false);
-  assert.equal(admits("@alari", ""), false);
-  assert.equal(admits("@alari", "not a handle!"), false);
 });
 
 test("the verifier and reviewer roles name the ways of checking before acceptance", () => {

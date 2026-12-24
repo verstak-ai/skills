@@ -4,6 +4,7 @@
 // the session said busy and did not go idle yet, or a tact prompt waits untaken in its queue.
 import { type ChannelEvent } from "../bridge/hold.ts";
 import { envName, OPENCODE } from "../delivery/index.ts";
+import { type Frame } from "../shared/channel.ts";
 import { words } from "../shared/lang.ts";
 import { isTact, onlyTacts, tactAt } from "../shared/seen.ts";
 import { type Say } from "./tools.ts";
@@ -20,6 +21,7 @@ type Send = (
   text: string,
   what: string,
   child: boolean,
+  frames: readonly Frame[],
 ) => Promise<{ session: string; inbox: string | null } | null>;
 
 export interface Tacts {
@@ -63,7 +65,7 @@ export function setupTacts(
   };
 
   function put(session: string | null, child: boolean, ev: ChannelEvent, what: string): void {
-    void send(session, ev.text ?? "", what, child).then((got) => {
+    void send(session, ev.text ?? "", what, child, ev.frames ?? []).then((got) => {
       if (!got?.inbox || takenEarly.delete(got.inbox)) return; // no taking id — not seen
       queued.set(got.inbox, { session: got.session, at: Date.now() });
       for (const k of queued.keys()) if (queued.size > 100) queued.delete(k);

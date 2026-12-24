@@ -5,7 +5,11 @@
 import { MIND_ROW, tool } from "../delivery/index.ts";
 import { AGENTS_SLICE, FORMER_AGENTS_SLICES } from "../delivery/stages.ts";
 import { type AgentRecord, recordOf, type RecordSource, touchedOf } from "./agentrecords.ts";
+import { type Listed, type Machines, readMachines } from "./machines.ts";
 import type { MindCall } from "./mindslice.ts";
+
+/** What marks the holon of the human's machine (#14832). */
+const MACHINE = "kind:machine";
 
 /** The other modes of each axis: the server drops the inactive before it cuts the page (#14515). */
 export const ACTIVE_MODES = {
@@ -73,8 +77,8 @@ async function listed(
   call: MindCall,
   realm: string,
   query: Record<string, unknown>,
-): Promise<[string, number][]> {
-  const out: [string, number][] = [];
+): Promise<Listed[]> {
+  const out: Listed[] = [];
   for (let page = 0; page < MAX_PAGES; page++) {
     const got = await call(tool("search"), {
       realm,
@@ -85,10 +89,10 @@ async function listed(
       ...(page ? { offset: page * PAGE } : {}),
     });
     if (got.isError) throw new Error(got.text);
-    const rows = got.text.split("\n").flatMap((l): [string, number][] => {
+    const rows = got.text.split("\n").flatMap((l): Listed[] => {
       const m = MIND_ROW.exec(l);
       const version = /\bv(\d+)\b/.exec(m?.[3] ?? "")?.[1];
-      return m && version ? [[m[2], Number(version)]] : [];
+      return m && version ? [[m[2], Number(version), INACTIVE.test(m[3])]] : [];
     });
     out.push(...rows);
     if (rows.length < PAGE) break;
@@ -99,8 +103,49 @@ async function listed(
 /** Laid into turns at all: the verifier reads the ways of its stage itself. */
 const isFed = (r: AgentRecord): boolean => r.stage !== "verify";
 
-const phenomena = (call: MindCall, s: Source): Promise<[string, number][]> =>
-  listed(call, s.realm, { ...scopeOf(s), node_type: "phenomenon" });
+/**
+ * Those of the records that lie in the holon: the search counts a kriya as the holon's by any
+ * phenomenon it touches, the applied too (#14630).
+ */
+async function lyingIn(call: MindCall, s: Source, seqs: string[], seen: Seen): Promise<string[]> {
+  const way = (seq: string): boolean => {
+    const record = seen.get(seq)?.record;
+    return record?.type === "kriya" && isFed(record);
+  };
+  if (!s.holon || !seqs.some(way)) return seqs;
+  const rows = await listed(call, s.realm, { ...scopeOf(s), node_type: "phenomenon" });
+  const own = new Set(rows.map(([seq]) => seq));
+  return seqs.filter((seq) => !way(seq) || seen.get(seq)?.touched.some((x) => own.has(x)));
+}
+
+/** Those let go are asked for too: a machine that is gone still names its records. */
+const ANY_MODES = { epistemic_mode: undefined, ontic_mode: undefined, volitive_mode: undefined };
+
+const machinesOf = (call: MindCall, s: Source, seen: Seen): Promise<Machines> =>
+  readMachines({
+    holons: () =>
+      listed(call, s.realm, {
+        node_type: "holon",
+        attrs_filter: MACHINE,
+        ...ANY_MODES,
+      }),
+    card: async (seq) => {
+      const card = await call(tool("look"), { realm: s.realm, node_id: `#${seq}` });
+      if (card.isError) throw new Error(card.text);
+      return card.text;
+    },
+    async records(holon) {
+      const at = { ...s, holon };
+      const [marked] = queriesOf(at);
+      const rows = await listed(call, s.realm, marked);
+      return lyingIn(
+        call,
+        at,
+        rows.map(([seq]) => seq),
+        seen,
+      );
+    },
+  });
 
 export function createAgentStore(
   o: { now?: () => number; ttlMs?: number; retryMs?: number; staleMs?: number } = {},
@@ -138,13 +183,16 @@ export function createAgentStore(
       };
       await Promise.all(Array.from({ length: PARALLEL }, worker));
       e.seen = seen;
-      // The search counts a kriya as the holon's by any phenomenon it touches, the applied too.
-      const ways = [...seen.values()].some((x) => x.record?.type === "kriya" && isFed(x.record));
-      const own = s.holon && ways ? new Set((await phenomena(call, s)).map(([seq]) => seq)) : null;
-      e.records = [...seen.values()].flatMap(({ record, touched }) => {
+      const lying = await lyingIn(call, s, [...seen.keys()], seen);
+      // Read anew each term: a machine renamed or a record moved leaves the record's version as it was.
+      const machines = s.kind === "mind" && seen.size ? await machinesOf(call, s, seen) : null;
+      e.records = lying.flatMap((seq) => {
+        const record = seen.get(seq)?.record;
         if (!record) return [];
-        const foreign = own && record.type === "kriya" && isFed(record);
-        return foreign && !touched.some((seq) => own.has(seq)) ? [] : [record];
+        // The record's own name is older than its holon's, but it does not outlive a machine that is gone.
+        const lies = machines?.get(seq);
+        const hosts = lies?.every((host) => !host) ? lies : (record.hosts ?? lies);
+        return [hosts ? { ...record, hosts } : record];
       });
     } catch {
       whole = false;

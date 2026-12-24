@@ -11,6 +11,7 @@ import { listens, nameOf, readBoard, undelivered } from "./board.ts";
 import { boardRead } from "./boardread.ts";
 import { short } from "./call.ts";
 import { CFG } from "./config.ts";
+import { reclaimPark } from "./dshpark.ts";
 import { liveHearing, localHolder } from "./hearing.ts";
 import {
   awaitHello,
@@ -80,10 +81,9 @@ async function busyBack(rec: HoldRecord): Promise<string> {
 }
 
 /**
- * Return from disk the seat a former bridge of this directory held (#5061), only
- * when its local socket is dead and no other seat is led; hearing is proven by a
- * fresh hello. The busy line returns only to the session that said it (#6017).
- * null — nothing to return.
+ * Return from disk the seat a former bridge of this directory held (#5061), only when its local
+ * socket is dead and no other seat is led; hearing is proven by a fresh hello. The busy line
+ * returns only to the session that said it (#6017). null — nothing to return.
  */
 export async function resumeFromDisk(
   realm: string,
@@ -106,6 +106,7 @@ export async function resumeFromDisk(
   noteStoodAt(key, rec.stoodAt ?? rec.at); // a return is no new stand: the seat keeps its era (an earlier build's record: its take or pause moment)
   noteResuming(1);
   try {
+    reclaimPark(key);
     holdStanding(rec.url, rec.statusUrl);
     const hello = await awaitHello(4000);
     if (hello && holdsKey(key)) {

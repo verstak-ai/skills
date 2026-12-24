@@ -31,6 +31,7 @@ import { NOT_SENT, UNKNOWN } from "./errors.ts";
 import { markFallback } from "./fallback.ts";
 import { currentPatSha, refreshFilePat } from "./hot-config.ts";
 import { lostPlaces, placeWord, realmListAsk, resumeCall, seeSession } from "./lostplaces.ts";
+import { probeAnswer } from "./probeanswer.ts";
 import { type Raise, raiseDaemon, SELF } from "./raise.ts";
 import { type BridgeSession, openSession } from "./session.ts";
 import { sleep } from "./store.ts";
@@ -432,6 +433,8 @@ export function thinMain(argv: string[]): void {
       log(`unparseable line from harness: ${trimmed.slice(0, 120)}`);
       return;
     }
+    const probe = initCopy ? null : probeAnswer(msg);
+    if (probe) return writeHarness(probe);
     handshake.asked(msg);
     if (msg.method === "initialize") initCopy = msg;
     if (msg.method === "notifications/initialized") initializedSeen = true;

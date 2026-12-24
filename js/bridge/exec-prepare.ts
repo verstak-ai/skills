@@ -1,8 +1,8 @@
 // Runs ONLY inside the Orca terminal's environment; never imports the daemon's auth (#9969).
 import { execFile } from "node:child_process";
 import { realpathSync } from "node:fs";
-import { hostname } from "node:os";
 
+import { isThisHost } from "../shared/thishost.ts";
 import { claimAttempt, type ExecReceipt, readReceipt, saveReceipt } from "./exec-receipt.ts";
 import { parseExec } from "./exec-spec.ts";
 
@@ -75,7 +75,7 @@ export async function prepareExec(path: string, api: ApiCall = execApi): Promise
       version?: string;
       hostname?: string;
     };
-    if (info.version !== "2.2.7" || info.hostname?.toLowerCase() !== hostname().toLowerCase())
+    if (info.version !== "2.2.7" || !isThisHost(info.hostname))
       throw new Error("exec_server_unverified");
     r.phase = "create-sent";
     saveReceipt(path, r);

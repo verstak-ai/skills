@@ -5,6 +5,7 @@ import { CASE_LINE, ROOM, ROOM_AUTO, ROOM_REL, VERDICT } from "../delivery/index
 import { addressedMine, ASK_KINDS, askedMine, askText, askValues } from "./asks.ts";
 import { classifyOrigin, type Frame, isDirectWord } from "./channel.ts";
 import { errandOf, leftToMe } from "./errand.ts";
+import { caseWhere, collabWords } from "./frame-door.ts";
 import { words } from "./lang.ts";
 import { signedAuthor, signKey, signOf } from "./on-behalf.ts";
 import {
@@ -176,6 +177,15 @@ function kindText(kind: string, v: Rec, f: Rec, pending: boolean, aborted: boole
   }
 }
 
+/** How to object to a closing; the secretary is told the case too, its call names no record alone (#14848). */
+function objectHint(frame: Frame, entry: string): string {
+  const collab = collabWords([frame]);
+  if (!collab) return words(ROOM).closingMay(entry);
+  const room = obj(frame.room);
+  const number = JSON.stringify(need(room.seq ?? room.id));
+  return collab.closingMay(caseWhere(str(room.realm) || str(frame.realm), number), entry);
+}
+
 /** A technical room frame (event_kind room.*) — kind, rule, word; null — not decided here. */
 export function roomKind(frame: Frame | null | undefined): RoomKind | null {
   if (!frame || typeof frame !== "object") return null;
@@ -289,7 +299,7 @@ export function roomKind(frame: Frame | null | undefined): RoomKind | null {
       : [];
     const myId = str(f.to_standing_id);
     const mayI = !!myId && may.includes(myId);
-    text += "; " + (mayI ? W.closingMay(need(values.entry_id)) : W.closingNot());
+    text += "; " + (mayI ? objectHint(frame, need(values.entry_id)) : W.closingNot());
   }
   const stack: Stack =
     rule === "stack"

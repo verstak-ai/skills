@@ -4,6 +4,11 @@ import type { Run } from "./orchestra-runs.ts";
 import { seatRevoked } from "./orchestra-seat-revoked.ts";
 import { ORCHESTRA_SESSION_HEADER, ORCHESTRA_SESSION_ID } from "./orchestra-session.ts";
 
+/** The refusals a failed read answers with — the role node's door, the history under the seat
+ * revoke check: they decide nothing, the next read answers again (graph @nks/nks-dev, node
+ * #14860). The judged calls keep their own passing set (orchestra-judged.ts). */
+export const PASSING_READS = new Set(["role_unreadable", "seat_history_unreadable"]);
+
 export async function roleRefusal(
   base: string,
   token: string,

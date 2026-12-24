@@ -6,6 +6,7 @@ import { dirname } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
 import { envName, LOGGERS, method, PI, PLUGIN, PRODUCT, tool } from "../delivery/index.ts";
+import { bbProfile, checkBbTools, profileEnv } from "../shared/bb-profile.ts";
 import { Bridge, resultToContent, snippet, toParameters } from "../shared/bridge-client.ts";
 import { HARNESS_VERSION_ENV, PI_CLIENT, SKILLS_ROOT_ENV } from "../shared/clients.ts";
 import { words } from "../shared/lang.ts";
@@ -135,13 +136,15 @@ export function setupBridge(
       return;
     }
 
-    const caps = activeCapabilities();
+    const profile = bbProfile(process.cwd(), (m) => notify(P.profileUnread(m), "warning"));
+    const caps = profile ?? activeCapabilities();
     const spawnArgs =
       caps && !args.includes("--capabilities") ? [...args, "--capabilities", caps] : args;
 
     // The session this bridge serves, named to it (#12751): its subscribe and end carry pi's id.
     const env = {
       ...(await hostEnv()),
+      ...profileEnv(profile),
       ...(sessionId ? { [envName("HARNESS_SESSION")]: sessionId } : {}),
       ...(sessionFile ? { [envName("HARNESS_TRANSCRIPT")]: sessionFile } : {}),
     };
@@ -228,6 +231,7 @@ export function setupBridge(
     // Registering the list: first at start, again on the bridge's list_changed (#5406); pi keeps a
     // tool by name — a repeat replaces it; a tool the server dropped leaves the active set.
     function registerAll(list: any[]): void {
+      if (profile) checkBbTools(list);
       for (const t of list) known.add(String(t.name));
       for (const tool of list) {
         const name = String(tool.name);

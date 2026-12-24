@@ -1,12 +1,11 @@
 // The adapters consume the same admitted row and tree; only explicit exec selects the Orca
 // exec path, and the harness dsh or a headless one the bridge's own process (#10777, #12904).
-import { devOracleCapabilities } from "../shared/dev-oracle.ts";
-import { narrowBriefMode } from "../shared/mediator-lifecycle.ts";
 import { bbTitle } from "./orchestra-bb-title.ts";
 import { BRIEF_MAX, launchAdmitted, launchPrompt } from "./orchestra-launch-admitted.ts";
 import type { Launcher } from "./orchestra-launchers.ts";
 import type { LaunchPass } from "./orchestra-pass.ts";
 import { coverRefusal, homeOf } from "./orchestra-raise-gates.ts";
+import { runBriefMode } from "./orchestra-run-mode.ts";
 import { type Run, writeRuns } from "./orchestra-runs.ts";
 import { type Take } from "./orchestra-take.ts";
 import { prepareTree } from "./orchestra-tree.ts";
@@ -43,6 +42,9 @@ export async function startRun(
     ...(own.harnesses[String(row.harness).trim()].bb
       ? {
           bb_title: bbTitle(row),
+          ...(row.bb_capabilities === "oracle,collab"
+            ? { bb_capabilities: row.bb_capabilities }
+            : {}),
           ...(typeof row.bb_parent === "string" ? { bb_parent: row.bb_parent } : {}),
         }
       : {}),
@@ -54,11 +56,7 @@ export async function startRun(
   // A role raised in its home by the description names itself: the seat takes it, not the
   // cover's role (#10598).
   const home = !!homeOf(own, run.realm, run.karta);
-  const prePrompt = launchPrompt(
-    run,
-    own,
-    narrowBriefMode(devOracleCapabilities(run.worktree, authDir)),
-  );
+  const prePrompt = launchPrompt(run, own, runBriefMode(run, authDir));
   const { exec, dsh, headless, bb } = own.harnesses[run.harness];
   const bridged = dsh ?? headless;
   if (!exec && !bridged && !bb && prePrompt.length > BRIEF_MAX) return "brief_too_long";

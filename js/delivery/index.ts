@@ -7,7 +7,6 @@ export { CONTEXT_DOOR, CONTEXT_GATE, type ContextGateWords } from "./context-gat
 export { AGENTS_BUDGET, CONTRACT_SUPPORT } from "./contract.ts";
 export { DEFAULT_LANG, type Lang, langOfServer, LANGS } from "./lang.ts";
 export {
-  type DirectReplyAddress,
   ORACLE_AGENT_CAPSULES,
   ORACLE_ATTENTIONS,
   ORACLE_PROMPTS,
@@ -16,8 +15,6 @@ export {
   type OracleAttention,
   type OraclePromptWords,
   type OracleSkillSlice,
-  SECRETARY_PROMPTS,
-  type SecretaryPromptWords,
 } from "./mediator-prompts.ts";
 export {
   extractCaseRefs,
@@ -28,12 +25,7 @@ export {
 } from "./oracle-surface.ts";
 export { BOARD_FORM, BOARD_HEADER } from "./patterns/board.ts";
 export { CASE_EXIT_CLOSED } from "./patterns/caseexit.ts";
-export {
-  ACTION_LIST_RE,
-  isOwnHumanOrCompanionStanding,
-  SEAT_GONE_RE,
-  UNATTRIBUTED_RE,
-} from "./patterns/channel.ts";
+export { ACTION_LIST_RE, SEAT_GONE_RE, UNATTRIBUTED_RE } from "./patterns/channel.ts";
 export { SERVER_CHOICE } from "./patterns/config.ts";
 export { COVER } from "./patterns/cover.ts";
 export { NOTICE_MARK } from "./patterns/deliver.ts";
@@ -46,12 +38,14 @@ export { SAT_LOGIN_RE, SAT_OLD_FLAG_RE } from "./patterns/satprobe.ts";
 export { LAYOUT_LABEL, SECTIONS } from "./patterns/sections.ts";
 export {
   APP_DIR,
+  BB_PLUGINS,
   BRIDGE_FILE,
   BRIDGE_NAME,
   BRIDGE_SKILL,
   CLIENTS,
   COMMAND,
   CONNECTOR_PATTERN,
+  DSH_PLUGIN,
   DSH_PROFILE,
   ENV_PREFIX,
   envName,
@@ -77,6 +71,7 @@ export {
   SUB_ENTRY_PREFIX,
 } from "./product.ts";
 export {
+  COLLAB_KEY,
   DONE_KEY,
   FRAME_MARK,
   HALTS_CAPABILITY,
@@ -127,9 +122,12 @@ export { DEAF, type DeafWords } from "./words/deaf.ts";
 export { DIRECT_READ_WORD, type DirectReadWords } from "./words/direct-reads.ts";
 export { DOCTOR, type DoctorWords } from "./words/doctor.ts";
 export { AGY, type AgyWords } from "./words/doctoragy.ts";
+export { DOCTOR_CLIENTS, type DoctorClientsWords } from "./words/doctorclients.ts";
 export { HARNESS, type HarnessWords } from "./words/doctorharness.ts";
 export { DOOR, type DoorWords } from "./words/door.ts";
 export { DSH, type DshWords } from "./words/dsh.ts";
+export { FRAME_CAPTION, type FrameCaptionWords } from "./words/frame-caption.ts";
+export { FRAME_COLLAB, type FrameCollabWords } from "./words/frame-collab.ts";
 export { FRAME_LAYOUT, type FrameLayoutWords, type VimarshaFacts } from "./words/frame-layout.ts";
 export {
   CASE_LINE,

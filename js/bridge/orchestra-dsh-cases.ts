@@ -5,8 +5,9 @@
 // orchestrator counts no wakes and judges no "open share". The platform counts the seat's
 // composition (cases, its own open lines, unanswered questions to it) on its own wakes of the seat
 // and, after it stayed empty across them, writes "to stop" (cause idle_due) on the raised tape;
-// then the orchestrator re-reads the tape and orders the seat to stop with composition_empty
-// (orchestra-quench.ts). Besides that, only an explicit stop order on the seat or the agent's own
+// then the orchestrator re-reads the tape and orders the seat to stop with composition_empty.
+// A live park also permits the fresh empty composition to trigger this order immediately (#14725);
+// the server rechecks all obligations under the seat lock. Besides that, an explicit stop or own
 // leave ends the sleep; no window, no closed case, no answered ask does. Every word to the seat or
 // its role wakes it. The rule is not per harness: it holds for every run whose continuation
 // returns to the same session — dsh's `--session-id` and the headless harnesses' own returns

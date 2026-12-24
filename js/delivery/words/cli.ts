@@ -31,11 +31,11 @@ export const CLI: Readonly<Record<Lang, CliWords>> = {
       (--tools — which tools the harness sees, ${tool("stand")} always; without the flag — all)
   node verstak-bridge.mjs watchdog [key] [--auth-dir <dir>] [--lang en]
   node verstak-bridge.mjs watchdog-exit [key] [--auth-dir <dir>] [--lang en]
-  node verstak-bridge.mjs wake-text [--lang en]   (for the BB plugin: gathered watchdog-exit wakes, from stdin, as one text)
+  node verstak-bridge.mjs wake-text [--caption] [--lang en]   (for the BB plugin: gathered watchdog-exit wakes, from stdin, as one text; --caption — a JSON line with the caption)
   node verstak-bridge.mjs watchdog-openclaw [key] --url <url> --token <token> [--session-key <key>] [--agent-id <id>] [--realm <graph> --karta <role> [--name <name>]] [--auth-dir <dir>] [--lang en]
   node verstak-bridge.mjs watchdog-codex [key] [--auth-dir <dir>] [--lang en]   (from the Codex shell: CODEX_THREAD_ID, CODEX_HOME)
       (--lang — the surface language; the bridge block prints the watchdog command with it)
-  node verstak-bridge.mjs doctor [server-url] [--auth-dir <dir>]
+  node verstak-bridge.mjs doctor [server-url] [--json] [--auth-dir <dir>]   (--json — only the summary of this machine's clients, as data: no network, no writes)
   node verstak-bridge.mjs status [--json] [--auth-dir <dir>] [--lang en]
   node verstak-bridge.mjs stop <seat|session id> [--realm <graph>] [--auth-dir <dir>] [--lang en]   (a stop order to the seat; an older api — a revoke)
   node verstak-bridge.mjs orchestra <on|off|status|step|demands> [--realm <graph>]… [--auth-dir <dir>] [--lang en]   (on — machine consent, with --launcher <name> --model <id> also the launcher's description in mind; step — one tact, step --dry-run — what it would raise, acting on nothing; demands — queue JSON without execution)

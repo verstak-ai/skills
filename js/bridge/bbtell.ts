@@ -1,8 +1,9 @@
 // One bb tell at a time per BB thread for the bridge's own wake (graph @nks/nks-dev,
 // #4057, #13626): which bb and how it is called live in bbcli.ts, the consumer in bbconsumer.ts.
 import { scoped } from "../shared/scope.ts";
-import { type WakeParts, wakePartsText } from "../shared/wakeparts.ts";
+import { type WakeParts } from "../shared/wakeparts.ts";
 import { bbChildEnv, TELL_MODE, threadGone } from "./bbcli.ts";
+import { tellText } from "./bbtext.ts";
 import { type Door } from "./door.ts";
 import { isCut } from "./endedseats.ts";
 import { BB_RUN_TIMEOUT_MS, bbRun } from "./orchestra-bb.ts";
@@ -157,7 +158,7 @@ export class TellQueue {
     };
     const laid = batch.flatMap((one) => one.parts ?? []);
     const words = batch.filter((one) => laid.length < 2 || !one.parts).map((one) => one.text);
-    const text = [laid.length > 1 ? wakePartsText(laid) : "", ...words].filter((t) => t.trim());
+    const text = [laid.length > 1 ? tellText(laid) : "", ...words].filter((t) => t.trim());
     const abort = new AbortController();
     const result = bbRun(
       this.bin,

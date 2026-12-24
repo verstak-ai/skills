@@ -68,6 +68,11 @@ export const DONE_KEY = `${PRODUCT}/done`;
  * in the body.
  */
 export const HINTS_WAKE_KEY = `${PRODUCT}/hints-wake`;
+/**
+ * The frame field set by a narrow session's bridge: the case tools are hidden, the hints call the
+ * case secretary (graph @nks/nks-dev, node #14848).
+ */
+export const COLLAB_KEY = `${PRODUCT}/collab`;
 
 /**
  * Server protocol keys not derived from the product name: the server's surface names them

@@ -11,6 +11,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { type Bridge } from "../shared/bridge-client.ts";
 import { type TurnWord, type WordLine, wordLine } from "../shared/pulseword.ts";
+import { createBackgroundWork } from "./background.ts";
 import { createInboxBook } from "./inbox.ts";
 
 type State = "idle" | "busy" | "interrupted" | "failed";
@@ -57,8 +58,11 @@ export function createPulseFeed(opts: {
   bridgeOf: (session: string) => Bridge | null;
   /** The session holds more inbox items laid by the channel and not taken than the book awaits (inbox.ts). */
   overflow?: (session: string, waiting: number) => void;
+  /** Child session → its parent: whose subagents run beside a turn (background.ts, #14753). */
+  parents?: ReadonlyMap<string, string>;
 }): PulseFeed {
   const lines = new Map<string, WordLine>();
+  const beside = createBackgroundWork(opts.parents ?? new Map());
   const inboxes = createInboxBook(opts.overflow);
   let stopped = false;
 
@@ -78,6 +82,10 @@ export function createPulseFeed(opts: {
 
   return {
     onEvent(ev: any): void {
+      for (const root of beside.onEvent(ev)) {
+        const background = beside.of(root);
+        if (background || lines.get(root)?.word().background) tell(root, { background });
+      }
       const session: unknown = ev?.data?.sessionID;
       if (typeof session !== "string") return;
       const type: unknown = ev?.type;

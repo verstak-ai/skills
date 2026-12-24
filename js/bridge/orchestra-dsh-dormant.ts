@@ -8,14 +8,21 @@
 // (`pi --session`, `claude --resume`; orchestra-headless-run.ts, #12904).
 import { caseRealm } from "../delivery/case-label.ts";
 import { ORCHESTRA } from "../delivery/index.ts";
-import { devOracleCapabilities } from "../shared/dev-oracle.ts";
 import { words } from "../shared/lang.ts";
-import { narrowBriefMode } from "../shared/mediator-lifecycle.ts";
-import { parkGone, parkToContinuation, seatWordsOf } from "./dshparkend.ts";
+import { parkGone, parkToContinuation } from "./dshparkend.ts";
 import { continueOpenCode } from "./exec-continue.ts";
+import { seatLives } from "./orchestra-bb-idle.ts";
 import { archiveEndedBb, wakeBb } from "./orchestra-bb-proc.ts";
 import { type CaseEntry, readCaseHistory, readCaseStatus } from "./orchestra-case-read.ts";
-import { judgeShare, shareJudgment } from "./orchestra-case-share.ts";
+import { judgeShare } from "./orchestra-case-share.ts";
+import {
+  judgeCallShare,
+  otherCases,
+  pageConsumed,
+  pendingDormantShare,
+  readErrorWhy,
+  rejudgeDormantShare,
+} from "./orchestra-dormant-share.ts";
 import { caseLed } from "./orchestra-dsh-cases.ts";
 import {
   callSeats,
@@ -31,12 +38,15 @@ import { markDue } from "./orchestra-own-revoke.ts";
 import { passOn, type ReturnPass } from "./orchestra-pass.ts";
 import { homeLine } from "./orchestra-raise-gates.ts";
 import { resolveInvite } from "./orchestra-resolve.ts";
-import { roleRefusal } from "./orchestra-role.ts";
+import { PASSING_READS, roleRefusal } from "./orchestra-role.ts";
+import { runBriefMode } from "./orchestra-run-mode.ts";
 import { readRuns, type Run, runIdentity } from "./orchestra-runs.ts";
 import { sessionSleepable } from "./orchestra-sleepable.ts";
 import { wakeFailed } from "./orchestra-wake-fail.ts";
+import { wakeBrief, wakeName, wakeOf } from "./orchestra-wake-word.ts";
 import { DORMANT_WINDOW_MS } from "./orchestra-window.ts";
 
+export { readErrorWhy } from "./orchestra-dormant-share.ts";
 export { dshSleepable } from "./orchestra-sleepable.ts";
 const w = () => words(ORCHESTRA);
 /** An exit end that is a stop order's (exec-exit.ts): our own exit stop ended the seat. */
@@ -45,14 +55,6 @@ const SEAT_GONE = new Set(["own_stop_expired"]);
 /** A foreign stop's status word: an open order was merely ordered, a closed one has its outcome. */
 const stopElsewhere = (state: string): string =>
   state === "issued" || state === "accepted" ? "stop_ordered_elsewhere" : `stop_${state}_elsewhere`;
-
-/** A read refusal's row word: the holder says a 409 standing_required cannot come under
- * advance=false — its arrival is an api defect and is named as itself; everything else is a
- * plain transient (#10995 review 3). */
-export const readErrorWhy = (e: unknown): string =>
-  (e as Error).message === "api_defect_standing_required"
-    ? "dormant_read_error:api_defect_standing_required"
-    : "dormant_read_error";
 
 /**
  * Arm the sleep on a run whose end was already decided: the case must still be open, and the
@@ -168,11 +170,7 @@ export async function goDormant(
   if (caseLed(r)) judgeShare(r, true, "retired only by the platform's composition signal");
   else
     try {
-      const share = shareJudgment(read.entries, seats, karta ?? r.dormant?.karta);
-      // No seat of the run known: no line of it can be read — not «no line» (#12941).
-      if (!share.open && !seats.length) judgeShare(r, "unknown", "the run's seat is not known");
-      else judgeShare(r, share.open, share.why);
-      if (!share.open) return false;
+      if (!judgeCallShare(r, read.entries, seats, karta ?? r.dormant?.karta)) return false;
     } catch (e) {
       return sleepOnError(e);
     }
@@ -283,31 +281,11 @@ async function stepSleeps(
         out.push(w().leadRow(r.realm, r.room, r.invite, r.why));
         continue;
       }
-      // No share is judged for a dsh run: a pending judgment only clears (#10995 v15).
-      if (sleep.share_pending && caseLed(r)) {
-        judgeShare(r, true, "retired only by the platform's composition signal");
-        sleep = { ...sleep, share_pending: false };
-        r.dormant = sleep;
+      if (!(await pendingDormantShare(base, token, r))) {
+        out.push(w().leadRow(r.realm, r.room, r.invite, r.why ?? ""));
+        continue;
       }
-      if (sleep.share_pending) {
-        const history = await readCaseHistory(base, token, r.room);
-        const karta = history.entries.find((e) => e.n === r.invite)?.to_karta_node_id;
-        const share = shareJudgment(history.entries, sleep.seats ?? [], karta ?? sleep.karta);
-        judgeShare(r, share.open, share.why);
-        if (!share.open) {
-          r.why = "dormant_no_open_share";
-          // An OpenCode run slept before its exit stop goes back to it: the confirmed read
-          // permits the stop the failed one could not (PR #999 review).
-          if (sleep.exit_from) {
-            r.state = sleep.exit_from;
-            delete r.dormant;
-          } else r.state = "ended";
-          out.push(w().leadRow(r.realm, r.room, r.invite, r.why));
-          continue;
-        }
-        sleep = { ...sleep, share_pending: false };
-        r.dormant = sleep;
-      }
+      sleep = r.dormant ?? sleep;
       // A sleep armed on a transient refusal carries no wake caches: one read from the invite
       // itself re-establishes them — the role's uuid from the invite entry, the seat's own
       // asks — before the judgement, which always starts at the cursor and never walks it
@@ -350,8 +328,10 @@ async function stepSleeps(
     const verdict = judge(entries, sleep.cursor ?? 0, r, !caseLed(r));
     // A word to the parked seat wakes as a waking entry does (#13573); an end on the page wins.
     const wakeN = "wake" in verdict ? verdict.wake.n : null;
-    const seatWords = seatWordsOf(r);
-    if (!("end" in verdict) && (wakeN !== null || seatWords > 0)) {
+    const wake = "end" in verdict ? null : wakeOf(r, wakeN);
+    if (wake && seatLives(r)) {
+      if (wakeN !== null) r.dormant = { ...r.dormant, cursor: wakeN };
+    } else if (wake) {
       // OpenCode (#12835, #12845): while its server lives, its plugin carries the word — the
       // sleep stands; a server gone raises the same session anew (exec-continue.ts). A tree run
       // without exec keeps the word until the window.
@@ -440,8 +420,9 @@ async function stepSleeps(
         continue;
       }
       if (roleWhy) {
-        r.state = "ended";
+        // A transient read's refusal decides nothing (#14860): the row sleeps on, the next tact retries.
         r.why = roleWhy;
+        if (!PASSING_READS.has(roleWhy)) r.state = "ended";
         out.push(w().leadRow(r.realm, r.room, r.invite, roleWhy));
         continue;
       }
@@ -460,14 +441,11 @@ async function stepSleeps(
         out.push(w().leadRow(r.realm, r.room, r.invite, r.why));
         continue;
       }
-      const narrow = narrowBriefMode(devOracleCapabilities(r.worktree, authDir));
+      const narrow = runBriefMode(r, authDir);
       const room = caseRealm(`№${r.room}`, r.realm);
-      const cont =
-        wakeN !== null
-          ? w().dshContinue(room, wakeN, narrow)
-          : w().dshContinueSeat(room, seatWords, narrow);
+      const cont = wakeBrief(wake, room, narrow);
       const task = offer.bb && r.harness === "opencode" ? cont : homeLine(resolved.own, r) + cont;
-      parkToContinuation(r, seatWords);
+      parkToContinuation(r, wake.seat);
       const why = offer.bb
         ? await wakeBb(authDir, passOn(sleep), runs, key, offer.bb, task)
         : spec
@@ -483,8 +461,8 @@ async function stepSleeps(
       }
       // A return the harness refused, or the third failed one of this word, ends the run (#12946).
       else wakeFailed(r, wakeN ?? 0, why);
-      const word = wakeN ?? `seat_${seatWords}`;
-      out.push(w().leadRow(r.realm, r.room, r.invite, `dormant_woken_${word}, ${why}`));
+      const word = `dormant_woken_${wakeName(wake)}, ${why}`;
+      out.push(w().leadRow(r.realm, r.room, r.invite, word));
       continue;
     }
     if ("end" in verdict) {
@@ -494,7 +472,28 @@ async function stepSleeps(
       out.push(w().leadRow(r.realm, r.room, r.invite, r.why));
       continue;
     }
-    if ("cursor" in verdict) r.dormant = { ...r.dormant, cursor: verdict.cursor };
+    if (!("cursor" in verdict)) continue;
+    // A live session on the seat works past the orchestrator (#14753): judged once it is gone.
+    if (!caseLed(r) && (otherCases(r) || seatLives(r))) continue;
+    if (
+      !caseLed(r) &&
+      verdict.cursor > (sleep.cursor ?? 0) &&
+      pageConsumed(entries, verdict.cursor)
+    ) {
+      try {
+        const share = await rejudgeDormantShare(authDir, base, token, key, r, gone);
+        if (share !== "open") {
+          if (share === "ended") out.push(w().leadRow(r.realm, r.room, r.invite, r.why ?? ""));
+          continue;
+        }
+      } catch (e) {
+        r.why = readErrorWhy(e);
+        out.push(w().leadRow(r.realm, r.room, r.invite, `${r.why} (${(e as Error).message})`));
+        continue;
+      }
+    }
+    if (caseLed(r) || pageConsumed(entries, verdict.cursor))
+      r.dormant = { ...r.dormant, cursor: verdict.cursor };
   }
   return out;
 }

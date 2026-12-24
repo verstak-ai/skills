@@ -13,8 +13,10 @@ import { bbThread } from "./bbrun.ts";
 import { attachBbWake, detachBbWake } from "./bbwake.ts";
 import { bridgeBorn } from "./bridge-births.ts";
 import { harnessName } from "./client.ts";
+import { CFG } from "./config.ts";
 import { type ChannelEvent, Door, type DoorHooks } from "./door.ts";
 import { endedSince } from "./endedseats.ts";
+import { harnessWorks } from "./harnessworks.ts";
 import {
   dropHoldRecord,
   formerKeysOf,
@@ -70,9 +72,10 @@ export const standingAddresses = (): string[] =>
   );
 
 /** Whose session it is for a raise it calls (orchestra-bb-parents.ts). */
-const callerFields = (): Pick<SeatHolder, "addresses" | "thread"> => ({
+const callerFields = (): Pick<SeatHolder, "addresses" | "thread" | "works"> => ({
   addresses: standingAddresses(),
   thread: bbThread(),
+  works: CFG.satellite || harnessWorks(),
 });
 
 /** The daemon's sessions whose thin bridge lives and stands a seat, by the bridge's pid: a

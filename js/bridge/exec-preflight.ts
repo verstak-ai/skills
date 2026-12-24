@@ -1,12 +1,9 @@
 // Observed status + host name forms on Orca 1.4.242 (#9966v14), before side effects.
-import { hostname } from "node:os";
-
+import { isThisHost } from "../shared/thishost.ts";
 import { run } from "./orchestra-orca.ts";
 
 export const execHost = (host: string | null): boolean =>
-  !!host &&
-  host.toLowerCase() === hostname().toLowerCase() &&
-  ["darwin", "linux"].includes(process.platform);
+  isThisHost(host) && ["darwin", "linux"].includes(process.platform);
 
 export type OrcaReply = {
   ok?: boolean;

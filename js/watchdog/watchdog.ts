@@ -8,9 +8,10 @@ import { writeSync } from "node:fs";
 import { envName } from "../delivery/index.ts";
 import { addressedToMine } from "../shared/addressed.ts";
 import { type Frame } from "../shared/channel.ts";
+import { captionOf } from "../shared/frame-caption.ts";
 import { batchLine, caseKey, frameToText, type Shown } from "../shared/frame-text.ts";
 import { openCardsText } from "../shared/open-cards.ts";
-import { deliveryKeys, noteSeen, seenIds } from "../shared/seen.ts";
+import { deliveryKeys, eventIn, noteSeen, seenIds } from "../shared/seen.ts";
 import { seenFilePathOf } from "../shared/standings.ts";
 import { adoptSeenPath, attach, heldText, resolveStanding, staleOf } from "./client.ts";
 import { RingReplay } from "./replay.ts";
@@ -18,7 +19,9 @@ import { doer, wd } from "./words.ts";
 
 // Claude Code's Monitor cuts an event line longer than ~500 chars and glues the lines
 // of one burst into one event. A message frame goes as the same text as in pi and
-// OpenCode, its body line by line (graph @nks/nks-dev, nodes #5011, #5033).
+// OpenCode, its body line by line (graph @nks/nks-dev, nodes #5011, #5033). The feed shows a
+// person the event's first line alone, cut to the window, while the agent gets the whole event
+// (#14764): a single frame's first line names it already, several get the caption for a first line.
 const LINE_MAX = 400;
 
 export function wrapLines(text: string, max = LINE_MAX): string[] {
@@ -131,7 +134,11 @@ export function runWatchdog(argv: string[]): void {
     head = false;
     const marks = riderMarks.splice(0);
     return {
-      lines: () => heldText(groups, (k) => seen.has(k), shown, apart),
+      lines: () => {
+        const lines = heldText(groups, (k) => seen.has(k), shown, apart);
+        if (!lines.length || (!groups.length && shown.length === 1)) return lines;
+        return [captionOf(shown.length ? shown.map((s) => s.frame) : groups.flat()), ...lines];
+      },
       marks,
       frames: groups.flat(),
       // Not printed: the heads wait again for the next addressed line.
@@ -268,7 +275,8 @@ export function runWatchdog(argv: string[]): void {
             keys = b.keys;
             put = !!b.text;
             if (!put) r?.back();
-            return put ? wrapLines(b.text) : [];
+            const fresh = (ev.frames ?? []).filter((f) => !eventIn(f, (k) => seen.has(k)));
+            return put ? [captionOf(fresh, b.text), ...wrapLines(b.text)] : [];
           };
           out(lines, false, () => {
             for (const k of keys) noteSeen(seenPath, k, seen);

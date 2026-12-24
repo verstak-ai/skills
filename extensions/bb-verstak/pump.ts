@@ -54,7 +54,7 @@ export interface PumpOptions {
   outbox: WakeOutbox;
   binding: WatchBinding;
   /** Resolves when BB accepted the message (or the thread is gone); throws to keep its frames. */
-  onWake: (binding: WatchBinding, payload: string) => Promise<void>;
+  onWake: (binding: WatchBinding, text: string, caption: string | null) => Promise<void>;
   /** One text of the kept wakes that go together (parts.ts). Absent — their texts in a row. */
   join?: JoinWakes;
   /** Whether the thread takes a wake now; false holds the frames here. Absent — always. */
@@ -140,10 +140,13 @@ export class DeliveryPump {
       try {
         const sent = await inLane(binding.threadId, async () => {
           if (signal.aborted || (ready && !(await ready(binding))) || signal.aborted) return false;
-          const text = await (this.o.join ?? joinTexts)(unit.map((h) => h.payload));
+          const payloads = unit.map((h) => h.payload);
+          const wake = this.o.join
+            ? await this.o.join(payloads)
+            : { text: joinTexts(payloads), caption: null };
           if (signal.aborted) return false;
           step.sending = true;
-          await onWake(binding, text);
+          await onWake(binding, wake.text, wake.caption);
           for (const h of unit) outbox.release(h.id);
           return true;
         });

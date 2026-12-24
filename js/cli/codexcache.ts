@@ -1,9 +1,22 @@
 // Copies of this delivery's plugin in the Codex cache: `<home>/plugins/cache/<market>/<plugin>/`,
 // other plugins add a version level (`…/<plugin>/<version>/`); both layouts are read.
 import { existsSync, readdirSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
 
 import { PRODUCT_RE } from "./installnames.ts";
+
+/** The Codex homes standing on this machine: CODEX_HOME, the default one, Orca's own. */
+export function codexHomes(): string[] {
+  const homes = [
+    process.env.CODEX_HOME?.trim() || "",
+    join(homedir(), ".codex"),
+    ...(process.platform === "darwin"
+      ? [join(homedir(), "Library", "Application Support", "orca", "codex-runtime-home", "home")]
+      : []),
+  ].filter(Boolean);
+  return [...new Set(homes)].filter((h) => existsSync(h));
+}
 
 export interface CodexCopy {
   market: string;

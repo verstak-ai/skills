@@ -8,6 +8,7 @@ import { caseRealm } from "../delivery/case-label.ts";
 import { FRAME_LAYOUT, LAYOUT_HEAD, ROOM } from "../delivery/index.ts";
 import { addressedToMine } from "./addressed.ts";
 import { classifyOrigin, type Frame } from "./channel.ts";
+import { collabWords } from "./frame-door.ts";
 import { wakeFragment } from "./frame-parts.ts";
 import { caseOf, closingOf, recordText } from "./frame-text.ts";
 import { graphInboxKey, isGraphInbox } from "./graph-inbox.ts";
@@ -84,7 +85,8 @@ function settled(f: Frame, cards: OpenCards | null): boolean {
 /** Kinds in which a person speaks; their joining or leaving a case is no word. */
 const SPOKEN = new Set(["said", "body", "ask", "answer", "ack", "retract", "objection"]);
 
-function urgent(f: Frame, cards: OpenCards | null): boolean {
+/** A person's word or a question awaiting an answer: what a wake and its caption name first. */
+export function urgent(f: Frame, cards: OpenCards | null): boolean {
   const kind = roomKind(f)?.kind;
   if (kind === "ask") return !settled(f, cards);
   return (f.origin ?? classifyOrigin(f)) === "human" && (!kind || SPOKEN.has(kind));
@@ -272,7 +274,9 @@ export function layoutText(all: readonly Frame[], o: LayoutOptions = {}): string
         mine.filter((f) => !top.includes(f)),
       ),
       [
-        ...(quiet.length ? [W().background(quiet.join(", "))] : []),
+        ...(quiet.length
+          ? [W().background(quiet.join(", "), collabWords(rest)?.background())]
+          : []),
         ...graph.map(vimarshaLine),
       ].join("\n"),
       cardLines(carrier, top, seat.realm),

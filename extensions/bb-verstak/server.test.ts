@@ -16,12 +16,19 @@ interface Seat {
   thread: string;
 }
 
+/** One message to BB: the parts the thread's timeline shows, and the text for the agent alone. */
+interface Sent {
+  threadId: string;
+  seen: string[];
+  text: string;
+}
+
 /** The plugin on a base of its own; `start` runs its service, `seats` are what the bridge names. */
 async function onBb(
   seats: Seat[],
   fn: (t: {
     db: DatabaseSync;
-    sent: Array<{ threadId: string; text: string }>;
+    sent: Sent[];
     logs: string[];
     attach: (key: string, thread: string) => Promise<string>;
     detach: (key: string | null, thread: string) => Promise<string>;
@@ -48,7 +55,7 @@ else { process.stderr.write("listening on it\\n"); setInterval(() => {}, 1000); 
 `,
   );
   const db = new DatabaseSync(join(dir, "data.db"));
-  const sent: Array<{ threadId: string; text: string }> = [];
+  const sent: Sent[] = [];
   const logs: string[] = [];
   const log = (m: string): void => void logs.push(m);
   let service: ((signal: AbortSignal) => Promise<void>) | null = null;
@@ -87,9 +94,13 @@ else { process.stderr.write("listening on it\\n"); setInterval(() => {}, 1000); 
           return { archivedAt: null, status: "idle", environmentId: null };
         },
         queuedMessages: { list: async () => [] },
-        send: async (m: { threadId: string; input: Array<{ text: string }> }) => {
-          if (m.input[0]!.text.includes("poison")) throw new Error("HTTP 409");
-          sent.push({ threadId: m.threadId, text: m.input[0]!.text });
+        send: async (m: { threadId: string; input: Array<{ text: string; visibility?: string }> }) => {
+          if (m.input.some((p) => p.text.includes("poison"))) throw new Error("HTTP 409");
+          sent.push({
+            threadId: m.threadId,
+            seen: m.input.filter((p) => p.visibility !== "agent-only").map((p) => p.text),
+            text: m.input.filter((p) => p.visibility === "agent-only").map((p) => p.text).join(""),
+          });
         },
       },
     },
@@ -185,6 +196,28 @@ test("a start lets a bound self-hearing seat go; what was printed for its thread
       assert.equal(to("thr_cc").length, 1);
     },
   );
+});
+
+test("the timeline gets one caption line, the whole frame goes to the agent alone (#14772)", async () => {
+  const body = "Case №7\nthe whole word of the frame";
+  const parts = (caption?: string): string =>
+    JSON.stringify({ wake_parts: 1, text: body, ...(caption ? { caption } : {}), frames: [{}], raw: [] });
+  const cases: Array<[string, string]> = [
+    [parts("Anna · case №7\n· awaits an answer"), "Anna · case №7 · awaits an answer"],
+    // An older bridge names no caption, and a plain text has none: the seat's head stands for it.
+    [parts(), "[verstak · cc--931--_nks_nks-dev]"],
+    [body, "[verstak · cc--931--_nks_nks-dev]"],
+  ];
+  for (const [payload, caption] of cases)
+    await onBb([{ name: "cc", harness: "claude-code", thread: "thr_cc" }], async ({ db, sent, start }) => {
+      bind(db, "cc", "thr_cc");
+      hold(db, "cc", "thr_cc", payload);
+      start();
+      await until("the frame sent", () => sent.length > 0 && kept(db).length === 0);
+      assert.deepEqual(sent.map((s) => s.seen), [[caption]]);
+      assert.ok(sent[0]!.text.startsWith("\n\n"), "BB joins the parts without a gap of its own");
+      assert.ok(sent[0]!.text.endsWith(body), sent[0]!.text);
+    });
 });
 
 test("a seat a self-hearing harness took from another thread: the frames kept for that thread stay, and are said", async () => {

@@ -6,6 +6,7 @@ import { type Launcher, type Launchers } from "./orchestra-launchers.ts";
 import { processGone } from "./orchestra-process-end.ts";
 import { homeOf } from "./orchestra-raise-gates.ts";
 import { markHolds } from "./orchestra-reap-absent.ts";
+import { askedProfile } from "./orchestra-run-mode.ts";
 import { LIVE, type Run } from "./orchestra-runs.ts";
 
 type Row = Record<string, unknown>;
@@ -125,6 +126,8 @@ export function resolveInvite(
     return { code: models.length ? "model_ambiguous" : "model_missing" };
   const model = missing(source.model) ? models[0] : (text(source.model) ?? "");
   if (!models.includes(model)) return { code: "model_not_offered" };
+  const asked = askedProfile(source.capabilities, own, harness);
+  if ("code" in asked) return asked;
   // A role with a home in the description is raised there: the call needs no repository (#10598).
   if (!text(source.repository) && !homeOf(own, String(source.realm), Number(source.karta)))
     return { code: own.clone ? "clone_refused (no_repository)" : "no_checkout" };
@@ -135,5 +138,6 @@ export function resolveInvite(
       r.launcher === own.launcher && LIVE.includes(r.state) && !markHolds(r) && !processGone(r),
   ).length;
   if (live >= own.limit) return { code: "limit_reached" };
-  return { own, row: { ...source, launcher: own.launcher, harness, model }, choice };
+  const narrow = asked.profile ? { bb_capabilities: asked.profile } : {};
+  return { own, row: { ...source, launcher: own.launcher, harness, model, ...narrow }, choice };
 }

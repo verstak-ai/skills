@@ -104,19 +104,25 @@ export function closeRun(
     // A seatless run (bbrun.ts) took none: its end sends none (case №6388). Under bb an end with
     // no word of the harness (SIGTERM of its idle sweeper) is a transport restart: bb raises the
     // same session again on the thread's next message — the seat waits as on an announced absence.
-    const restart = !now && !!bbThread();
+    // The seat of an orchestrator's own run is parked, neither closed by the window nor left
+    // unheard: the run may sleep, and a word to its seat must reach the machine (dshparkend.ts,
+    // #13573, #14753). Parked here, at the decision: a holder gone between the check and the park
+    // leaves the seat to the ordinary path, never to nobody (PR #1096 review).
+    const park =
+      !now &&
+      !CFG.satellite &&
+      !paused &&
+      !handover &&
+      !awayAnnounced() &&
+      parkable() &&
+      parkHeld();
+    if (park) log(`${why}: the seat parked for its run's sleep (#13573)`);
+    const restart = !now && !!bbThread() && !park;
     if (restart && !CFG.satellite && !handover)
       log(
         `${why} under bb thread ${bbThread()} without the harness's end — a transport restart, the seat is kept`,
       );
     const away = awayAnnounced() || restart;
-    // The seat of an orchestrator's own dsh run is parked, not closed by the window: the run may
-    // sleep, and a word to its seat must reach the machine (dshparkend.ts, #13573). Parked here,
-    // at the decision: a holder gone between the check and the park leaves the seat to the
-    // ordinary death window, never to nobody (PR #1096 review).
-    const park =
-      !now && !CFG.satellite && !paused && !handover && !away && parkable() && parkHeld();
-    if (park) log(`${why}: the seat parked for its dsh run's sleep (#13573)`);
     const mortal = !CFG.satellite && !paused && !handover && !away && !seatless() && !park;
     // A satellite's end is its death, as the harness's word is: a seat answered late goes at once (lateSeat).
     R.late = mortal && !now ? "window" : (CFG.satellite || mortal) && !paused ? "now" : "hold";

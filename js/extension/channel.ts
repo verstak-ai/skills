@@ -11,7 +11,7 @@ import { randomUUID } from "node:crypto";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
 import { type ChannelEvent } from "../bridge/hold.ts";
-import { envName, LOGGERS, PLUGIN, PRODUCT } from "../delivery/index.ts";
+import { envName, PLUGIN, PRODUCT } from "../delivery/index.ts";
 import { addressedToMine } from "../shared/addressed.ts";
 import { type Frame } from "../shared/channel.ts";
 import {
@@ -20,7 +20,6 @@ import {
   caseKey,
   countsWithShown,
   frameToText,
-  markFrame,
 } from "../shared/frame-text.ts";
 import { isGraphInbox } from "../shared/graph-inbox.ts";
 import { carryGraphReceipt, receiptGraph } from "../shared/graph-receipt.ts";
@@ -39,6 +38,7 @@ import {
 import { separateGraphBatch } from "../shared/softbatch.ts";
 import { batchBodyText, ridesIn } from "../shared/stalebatch.ts";
 import { authDirFromEnv } from "../shared/standings.ts";
+import { feedMessage, setupFeed } from "./feed.ts";
 
 /** The fold window of unaddressed case frames; the variable is a probe seam. */
 const ASIDE_MS = Number(process.env[envName("PI_ASIDE_MS")]) || 3_000;
@@ -53,6 +53,7 @@ const TACT_POLL_MS = 1_000;
  */
 export function setupChannel(pi: ExtensionAPI): (params: any) => void {
   const P = words(PLUGIN);
+  setupFeed(pi);
   let ctxRef: any = null;
   let ended = true;
 
@@ -74,10 +75,7 @@ export function setupChannel(pi: ExtensionAPI): (params: any) => void {
   // fatal — the holding ended (a dead token); without it — a word into the turn, the holding goes on.
   function loud(text: string, fatal = true) {
     if (ctxRef?.hasUI) ctxRef.ui.notify(text, fatal ? "error" : "warning");
-    pi.sendMessage(
-      { customType: LOGGERS.channel, content: markFrame(text), display: true, details: { fatal } },
-      { triggerTurn: true, deliverAs: "steer" },
-    );
+    pi.sendMessage(feedMessage(text, [], { fatal }), { triggerTurn: true, deliverAs: "steer" });
   }
 
   // Case records not addressed to the seat (#6574) gather in a short window and leave as one
@@ -102,15 +100,10 @@ export function setupChannel(pi: ExtensionAPI): (params: any) => void {
     digests.clear();
     for (const { frame, raw } of held) {
       noteText(deliveryKeys(frame));
-      pi.sendMessage(
-        {
-          customType: LOGGERS.channel,
-          content: markFrame(frameToText(frame, raw)),
-          display: true,
-          details: frame,
-        },
-        { triggerTurn: true, deliverAs: "followUp" },
-      );
+      pi.sendMessage(feedMessage(frameToText(frame, raw), [frame], frame), {
+        triggerTurn: true,
+        deliverAs: "followUp",
+      });
     }
   }
   function noteText(keys: string[] | undefined): void {
@@ -129,15 +122,10 @@ export function setupChannel(pi: ExtensionAPI): (params: any) => void {
   function flushAsides(): void {
     const got = takeAsides();
     if (!got.length) return;
-    pi.sendMessage(
-      {
-        customType: LOGGERS.channel,
-        content: markFrame(batchText(got)),
-        display: true,
-        details: { count: got.map((f) => f.id ?? null) },
-      },
-      { triggerTurn: false, deliverAs: "nextTurn" },
-    );
+    pi.sendMessage(feedMessage(batchText(got), got, { count: got.map((f) => f.id ?? null) }), {
+      triggerTurn: false,
+      deliverAs: "nextTurn",
+    });
   }
 
   // The harness admits a new turn here: graph updates stay foldable until this boundary.
@@ -151,12 +139,7 @@ export function setupChannel(pi: ExtensionAPI): (params: any) => void {
     const token = randomUUID();
     graphHandoff = { token, unit, kept: out.kept, keys: out.keys };
     return {
-      message: {
-        customType: LOGGERS.channel,
-        content: markFrame(batchText(out.kept)),
-        display: true,
-        details: { graphInbox: true, receipt: token },
-      },
+      message: feedMessage(batchText(out.kept), out.kept, { graphInbox: true, receipt: token }),
     };
   });
 
@@ -180,17 +163,10 @@ export function setupChannel(pi: ExtensionAPI): (params: any) => void {
     const frames = ev.frames ?? [];
     const gathered = aside.filter((f) => !isGraphInbox(f));
     const got = ev.body && ridesIn(gathered, frames, ev.body) ? takeAsides() : [];
+    const text =
+      Array.isArray(ev.frames) && ev.body ? batchBodyText(frames, ev.body, got) : (ev.text ?? "");
     pi.sendMessage(
-      {
-        customType: LOGGERS.channel,
-        content: markFrame(
-          Array.isArray(ev.frames) && ev.body
-            ? batchBodyText(frames, ev.body, got)
-            : (ev.text ?? ""),
-        ),
-        display: true,
-        details: ev.kind === "stale" ? { stale: true } : { backlog: true },
-      },
+      feedMessage(text, frames, ev.kind === "stale" ? { stale: true } : { backlog: true }),
       { triggerTurn: true, deliverAs: "steer" },
     );
   }
@@ -247,15 +223,10 @@ export function setupChannel(pi: ExtensionAPI): (params: any) => void {
     aside.splice(0);
     if (ctxRef?.isIdle?.() === false) ctxRef.abort?.();
     if (ctxRef?.hasUI) ctxRef.ui.notify(text, "error");
-    pi.sendMessage(
-      {
-        customType: LOGGERS.channel,
-        content: markFrame(text),
-        display: true,
-        details: { stopped: true },
-      },
-      { triggerTurn: false, deliverAs: "nextTurn" },
-    );
+    pi.sendMessage(feedMessage(text, [], { stopped: true }), {
+      triggerTurn: false,
+      deliverAs: "nextTurn",
+    });
   }
 
   return (params: any) => {
@@ -325,15 +296,10 @@ export function setupChannel(pi: ExtensionAPI): (params: any) => void {
           : raw;
         // A room frame of a "pile" kind (#5851) waits for the turn's end; one without event_kind steers.
         const later = byKind(frame) && stackOf(frame) === "batch";
-        pi.sendMessage(
-          {
-            customType: LOGGERS.channel,
-            content: markFrame(text),
-            display: true,
-            details: frame ?? { raw },
-          },
-          { triggerTurn: true, deliverAs: later ? "followUp" : "steer" },
-        );
+        pi.sendMessage(feedMessage(text, frame ? [frame] : [], frame ?? { raw }), {
+          triggerTurn: true,
+          deliverAs: later ? "followUp" : "steer",
+        });
         return;
       }
       case "dead":
@@ -342,18 +308,6 @@ export function setupChannel(pi: ExtensionAPI): (params: any) => void {
         return;
       case "stale":
       case "backlog":
-        if (ev.secretaryDelivery === "followUp" && ev.text) {
-          pi.sendMessage(
-            {
-              customType: LOGGERS.channel,
-              content: markFrame(ev.text),
-              display: true,
-              details: { secretaryDelivery: "followUp" },
-            },
-            { triggerTurn: true, deliverAs: "followUp" },
-          );
-          return;
-        }
         {
           const parts = separateGraphBatch(ev);
           aside.push(...parts.graph.filter((f) => !eventIn(f, (k) => marks.has(k))));

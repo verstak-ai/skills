@@ -1,7 +1,7 @@
 // The extinguishing half of the tact (graph @nks/nks-dev, nodes #5042, #8203, #7518, #6010,
 // #8216): the raised tape tells which of OUR launches sat down (its spawned_for) and its
-// composition at the greatest n; an empty composition alone ends nothing — the moment is the
-// platform's idle_due for our seat (idle_warned only warns; the bridge counts no wakes). The
+// composition at the greatest n; a live parked sleep can end at empty composition, otherwise
+// the moment is the platform's idle_due (idle_warned only warns; the bridge counts no wakes). The
 // tape is read again from the fresh cursor first (any later signal cancels the end), then the
 // seat gets a stop order with composition_empty and an idempotent client_id; a 409 answer
 // leaves the agent alive, unrepeated. The orchestrator never revokes a seat silently and never
@@ -12,9 +12,9 @@ import { ORCHESTRA, type OrchestraWords } from "../delivery/index.ts";
 import { type StopAnswer, stopStanding } from "../shared/api/places.ts";
 import { words } from "../shared/lang.ts";
 import { expectOwnStop, parkOf, unpark } from "./dshpark.ts";
-import { caseLed } from "./orchestra-dsh-cases.ts";
 import { signalRun } from "./orchestra-dsh-reinvite.ts";
 import { isHeadless } from "./orchestra-headless.ts";
+import { asleepDue } from "./orchestra-park-empty.ts";
 import type { Run } from "./orchestra-runs.ts";
 import { markEndedSeats } from "./orchestra-seat-end.ts";
 import { RAISE_WINDOW_MS } from "./orchestra-window.ts";
@@ -94,7 +94,7 @@ async function order(base: string, token: string, r: Run, key: string) {
       reason_code: "composition_empty",
       client_id: `orchestra-${createHash("sha256").update(key).digest("hex").slice(0, 32)}`,
       // The idle_due's n: the server lays the order only if no newer signal came (#7518).
-      ...(r.idle_due && r.n !== undefined ? { if_signal_n: r.n } : {}),
+      ...((r.idle_due || asleepDue(r)) && r.n !== undefined ? { if_signal_n: r.n } : {}),
     },
     {
       headers: {
@@ -152,10 +152,8 @@ export async function quench(
   now = Date.now(),
 ): Promise<string[]> {
   const said = await markEndedSeats(base, token, runs, gone);
-  // A sleeping dsh run is retired the same way, at the platform's idle_due alone: its process is
-  // gone by design, and nothing else of ours ends it (orchestra-dsh-cases.ts, #5042, #10995 v15).
-  const asleep = (r: Run): boolean =>
-    r.state === "dormant" && caseLed(r) && !!r.idle_due && r.rooms === 0;
+  // Only a live parked sleep can retire early; after daemon restart idle_due remains (#14725).
+  const asleep = asleepDue;
   const isDue = (r: Run): boolean =>
     !r.seat_ended &&
     !!r.standing_id &&
@@ -179,6 +177,19 @@ export async function quench(
       // The parked seat takes our own order as ours, not as a hand's end (dshpark.ts).
       if (sleeping) expectOwnStop(r.standing_id ?? "");
       const got = await order(base, token, r, key);
+      if (sleeping && got.status === 409) {
+        const park = parkOf(r.standing_id);
+        if (park) delete park.stopUntil;
+        if (r.n !== undefined) r.park_empty_refused_n = r.n;
+      } else if (
+        sleeping &&
+        !r.idle_due &&
+        got.status !== 410 &&
+        (got.status < 200 || got.status >= 300) &&
+        r.n !== undefined
+      ) {
+        r.park_empty_refused_n = r.n;
+      }
       // Never sat within the window: the launch failed (#9970) — said so before the stop's outcome.
       const why = r.sat || sleeping ? "" : "no_join, ";
       // A sleeping run ends on the order laid, or on a seat already gone (410).

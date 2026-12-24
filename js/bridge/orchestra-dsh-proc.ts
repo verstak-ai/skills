@@ -148,6 +148,10 @@ export function dshFailure(r: Run): string | undefined {
 export function endDshUnseated(r: Run, live: boolean): boolean {
   if (!r.dsh?.exit || !r.tree?.exit || r.standing_id || !live) return false;
   r.state = "ended";
-  r.why = dshFailure(r) ?? `${ownTag(r)}_ended_${r.dsh.final ?? "no_final"}`;
+  r.why =
+    (r.dsh.terminated === "no_seat" || r.dsh.signalled?.why === "no_seat") &&
+    r.why?.startsWith(`${ownTag(r)}_no_seat_`)
+      ? r.why
+      : (dshFailure(r) ?? `${ownTag(r)}_ended_${r.dsh.final ?? "no_final"}`);
   return true;
 }

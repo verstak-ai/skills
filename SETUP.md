@@ -82,6 +82,12 @@ threads, not only the provider of yours.
 `doctor` is `node ~/.verstak-bridge/verstak-bridge.mjs doctor`; no bridge home yet means no core
 yet.
 
+**The bridge is already on the machine** — its summary gives what is found and what stands for all
+clients at once, with no network and no writes: `node ~/.verstak-bridge/verstak-bridge.mjs doctor
+--json`; how to read it — "Check every client" at the end of step 2. Keep the output: the difference
+from it shows what this run set up. A refusal `unknown argument: --json` — the bridge is older than
+the summary: go by the table.
+
 **Show the person the plan in one message and wait for one consent to the whole of it:**
 
 - which clients were found, what already works at each and what will be added;
@@ -483,6 +489,7 @@ claude mcp add --scope user verstak -- node "$HOME/.verstak-bridge/verstak-bridg
 ```
 
 **Codex without the plugin** — the command in its branch above. **Cursor** — merge into `~/.cursor/mcp.json`;
+**Windsurf** — into `~/.codeium/windsurf/mcp_config.json`;
 **Claude Desktop** — into `claude_desktop_config.json` (`~/Library/Application
 Support/Claude/` on macOS, `%APPDATA%\Claude\` on Windows; restart the app); other
 harnesses — their stdio server config:
@@ -604,14 +611,44 @@ plugin, and removing the old one deletes its settings and any frames it still ho
 
 ### Check every client
 
-Walk the table of step 0 once more, now as a check. No single command covers them all: `doctor` sees
-the bridge home, the sign-in, Claude Code, Codex, OpenCode and Antigravity, and does **not** check
-the BB plugin, the pi package, dsh, Cursor, Windsurf and Claude Desktop — check those yourself by the
-table's command or file.
+One command reads the files of all ten clients of step 0's table — it calls none of their commands
+and writes nothing:
 
 ```sh
-node ~/.verstak-bridge/verstak-bridge.mjs doctor
+node ~/.verstak-bridge/verstak-bridge.mjs doctor --json    # the same in words: doctor, "clients of this machine"
 ```
+
+A refusal `unknown argument: --json` — the bridge is older than the summary: `node
+~/.verstak-bridge/verstak-bridge.mjs update`; that didn't help — walk the table of step 0 once more,
+now as a check.
+
+Each client has one entry: `state`, what was found (`parts`), what lacks (`missing`, and where —
+`missing_at`: Codex and dsh may have several homes or profiles), `live` — whether the bridge's daemon
+holds a session of this client now (`null` — unknown).
+
+| `state` | What it is and what to do |
+|---|---|
+| `absent` | no program — it doesn't go into the outcome; the person has it but not in `PATH` — check by the table of step 0 |
+| `found` | the program is there, the bridge isn't — the client's whole branch, if it is in the plan |
+| `partial` | the bridge or another part lacks — the client's row below |
+| `connected` | everything is recorded; `live` isn't `true` — it needs a new session, a windowed app a restart |
+| `duplicate` | more than one bridge — show the person both paths from `parts`; the plugin or package stays, the entry written by hand goes |
+| `unread` | the file in `reason` wasn't read — read it yourself or ask the person; don't say "not connected" |
+
+| `id` | What lacks → where to get it |
+|---|---|
+| `claude-code` | `bridge`, `hooks`, `skills` — the plugin: step 1, "Claude Code" |
+| `codex` | `bridge`, `skills` — the plugin: step 1, "Codex"; `hooks` — the command `codex-hook --install`: step 2, "Codex"; the home isn't `~/.codex` — the same command with `--codex-home <the path from missing_at>` |
+| `opencode` | `bridge`, `hooks`, `skills` — the core's line: step 1; an `mcp` entry beside the plugin is removed: step 2, "OpenCode" |
+| `antigravity` | `bridge` — the bridge entry, `hooks` — the hook plugin: step 2, "Antigravity"; `skills` — the core's line |
+| `bb` | `bridge` — the BB plugin: step 2, "Inside BB"; `duplicate` — the former `verstak-wakeup` stands beside it, same place; the threads' providers have rows of their own |
+| `pi` | `bridge`, `hooks`, `skills` — the package: step 1, "pi" |
+| `dsh` | `bridge` — the profile's entries, `hooks` — the profile's plugin: step 2, "DeepSeek Harness"; `skills` — the core's line |
+| `cursor`, `windsurf` | `bridge` — the bridge entry: step 2, "The bridge without a plugin"; `skills` — the core's line |
+| `claude-desktop` | `bridge` — the bridge entry: step 2, "The bridge without a plugin"; the person uploads the skill, the summary doesn't see it: step 1 |
+
+The sign-in is one per machine; the full `doctor` speaks of it, and of a path to the server past the
+bridge.
 
 Tell the person the outcome, a line for each client found: **worked before**, **set up now** or
 **needs you** — and for what: the sign-in, a restart, the skill upload. An entry in a config doesn't

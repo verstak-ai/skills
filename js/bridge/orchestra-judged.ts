@@ -17,8 +17,9 @@ type Runs = Record<string, Run>;
 
 export const REREAD_MS = Number(process.env[envName("ORCHESTRA_REREAD_MS")]) || 10 * 60_000;
 
-/** Refusals that stand only until something answers. */
-const PASSING = new Set(["launch_unclear", "seat_history_unreadable"]);
+/** Refusals that stand only until something answers; a transient read's codes are not
+ * refusable at all (orchestra-refuse.ts, #14872). */
+const PASSING = new Set(["launch_unclear"]);
 
 interface Verdict {
   form: string;

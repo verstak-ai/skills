@@ -22,7 +22,12 @@ const NEED_DONE = new Set([
 ]);
 // The bridge's own process ended with no seat — dsh's or a headless harness's (#12904).
 const NO_SEAT = new Set(
-  OWN_TAGS.flatMap((tag) => [`${tag}_no_seat_terminated`, `${tag}_no_session`]),
+  [...OWN_TAGS, "bb"].flatMap((tag) => [
+    `${tag}_no_seat_terminated`,
+    `${tag}_no_session`,
+    `${tag}_no_seat_case_closed`,
+    `${tag}_no_seat_invite_withdrawn`,
+  ]),
 );
 
 /** The reason our own last stop order was issued with: composition_empty, no_join, client_exited. */

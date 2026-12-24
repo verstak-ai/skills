@@ -21,10 +21,34 @@ export interface AgentRecord {
   body: string;
   /** null — for the whole work. */
   stage: Stage | null;
+  /** A personal record true on these machines only (#14836); none — on any. */
+  hosts?: string[];
 }
 
 const HEAD = /^\s*(\S.*?) \(#(\d+), ([a-z]+), v(\d+)\)\s*$/;
-const ATTR = /^\s+(slice|stage): (\S+)\s*$/;
+const ATTR = /^\s+(slice|stage|kind|host): (\S+)\s*$/;
+
+/** The lines of the body: from the opening fence to the closing one; no body — -1, cut short — null. */
+function bodyOf(lines: readonly string[]): { open: number; end: number } | null {
+  const open = lines.findIndex((l) => /^⟦+$/.test(l));
+  if (open < 0) return { open, end: -1 };
+  const close = "⟧".repeat(lines[open].length);
+  const end = lines.findIndex((l, i) => i > open && l === close);
+  return end < 0 ? null : { open, end };
+}
+
+/** The attributes of a card; cut short — null. They stand after the body: a line of it is not read. */
+export function attrsOf(card: string): Record<string, string> | null {
+  const lines = card.split("\n");
+  const body = bodyOf(lines);
+  if (!body) return null;
+  const attrs: Record<string, string> = {};
+  for (const l of lines.slice(body.end + 1)) {
+    const m = ATTR.exec(l);
+    if (m) attrs[m[1]] ??= m[2];
+  }
+  return attrs;
+}
 
 const stageOf = (word: string | undefined): Stage | null =>
   (STAGES as readonly string[]).includes(word ?? "") ? (word as Stage) : null;
@@ -40,17 +64,10 @@ export function recordOf(
 ): AgentRecord | null | undefined {
   const lines = card.split("\n");
   const head = HEAD.exec(lines.find((l) => l.trim()) ?? "");
-  const open = lines.findIndex((l) => /^⟦+$/.test(l));
-  if (!head) return undefined;
-  const close = open < 0 ? "" : "⟧".repeat(lines[open].length);
-  const end = open < 0 ? -1 : lines.findIndex((l, i) => i > open && l === close);
-  if (open >= 0 && end < 0) return undefined;
-  // Attributes stand after the body: a line of the body that looks like one is not read.
-  const attrs: Record<string, string> = {};
-  for (const l of lines.slice(end + 1)) {
-    const m = ATTR.exec(l);
-    if (m) attrs[m[1]] ??= m[2];
-  }
+  const fence = bodyOf(lines);
+  const attrs = attrsOf(card);
+  if (!head || !fence || !attrs) return undefined;
+  const { open, end } = fence;
   const verify = attrs.slice === FORMER_VERIFY_SLICE;
   const marked =
     verify || attrs.slice === AGENTS_SLICE || FORMER_AGENTS_SLICES.includes(attrs.slice ?? "");
@@ -66,6 +83,8 @@ export function recordOf(
     name: head[1],
     body: open < 0 ? "" : lines.slice(open + 1, end).join("\n"),
     stage: verify ? "verify" : stageOf(attrs.stage),
+    // The word host is the personal graph's: a project's record has no machine (#14836).
+    ...(source === "mind" && attrs.host ? { hosts: [attrs.host] } : {}),
   };
 }
 

@@ -46,9 +46,24 @@ test("a payload reads as its own text; a plain or broken one as it is", () => {
 
 test("several kept wakes are laid out by the bridge; one alone does not ask it", async () => {
   await withBridge(ECHO, async (join, warned) => {
-    assert.equal(await join([parts(1), "plain", parts(2)]), "wake-text --lang ru of 3");
-    assert.equal(await join([parts(1)]), "text 1");
-    assert.equal(await join(["one", "two"]), "one\n\ntwo");
+    // This stand-in answers as a bridge older than the caption: its plain text is the wake.
+    assert.deepEqual(await join([parts(1), "plain", parts(2)]), {
+      text: "wake-text --lang ru --caption of 3",
+      caption: null,
+    });
+    assert.deepEqual(await join([parts(1)]), { text: "text 1", caption: null });
+    assert.deepEqual(await join(["one", "two"]), { text: "one\n\ntwo", caption: null });
+    assert.deepEqual(warned, []);
+  });
+});
+
+test("the caption comes with the parts of one wake and with the bridge's layout of several (#14772)", async () => {
+  const one = JSON.stringify({ wake_parts: 1, text: "text", caption: "Anna · №7", frames: [], raw: [] });
+  const laid = `process.stdin.resume().on("end", () =>
+  process.stdout.write(JSON.stringify({ wake_text: 1, caption: "Anna · №7 +1", text: "laid out" })));`;
+  await withBridge(laid, async (join, warned) => {
+    assert.deepEqual(await join([one]), { text: "text", caption: "Anna · №7" });
+    assert.deepEqual(await join([one, parts(2)]), { text: "laid out", caption: "Anna · №7 +1" });
     assert.deepEqual(warned, []);
   });
 });
@@ -56,7 +71,7 @@ test("several kept wakes are laid out by the bridge; one alone does not ask it",
 test("a bridge that fails or says nothing leaves the texts as printed, and the log says so", async () => {
   for (const code of ["process.exit(2);", ""]) {
     await withBridge(code, async (join, warned) => {
-      assert.equal(await join([parts(1), parts(2)]), "text 1\n\ntext 2");
+      assert.deepEqual(await join([parts(1), parts(2)]), { text: "text 1\n\ntext 2", caption: null });
       assert.equal(warned.length, 1);
     });
   }
@@ -78,12 +93,12 @@ test("the pump hands gathered wakes to the join once and releases them all", asy
     outbox,
     binding,
     signal: abort.signal,
-    join: async (p) => (asked.push(p.length), `joined ${p.length}`),
-    onWake: async (_b, text) => void sent.push(text),
+    join: async (p) => (asked.push(p.length), { text: `joined ${p.length}`, caption: "one line" }),
+    onWake: async (_b, text, caption) => void sent.push(`${caption}: ${text}`),
   });
   try {
     await new Promise((r) => setTimeout(r, 60));
-    assert.deepEqual([asked, sent, outbox.pending(binding)], [[3], ["joined 3"], []]);
+    assert.deepEqual([asked, sent, outbox.pending(binding)], [[3], ["one line: joined 3"], []]);
   } finally {
     abort.abort();
     await pump.done;

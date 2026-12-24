@@ -40,8 +40,9 @@ import { escapeRe } from "../shared/regex.ts";
 import { seamRunDir } from "../shared/seam-entrance.ts";
 import { compareVersions } from "../shared/semver.ts";
 import { VERSION, versionIn } from "../shared/version.ts";
-import { codexCopies } from "./codexcache.ts";
+import { codexCopies, codexHomes } from "./codexcache.ts";
 import { agyReport } from "./doctoragy.ts";
+import { clientsJson, clientsReport } from "./doctorclients.ts";
 import { type Launch, launchReport, openCodeRuntimeWord } from "./doctornode.ts";
 import { secondPathReport } from "./doctorpaths.ts";
 import { pluginAgainstBridge } from "./doctorplugin.ts";
@@ -308,17 +309,6 @@ function claudePluginReport(): void {
   }
 }
 
-function codexHomes(): string[] {
-  const homes = [
-    process.env.CODEX_HOME?.trim() || "",
-    join(homedir(), ".codex"),
-    ...(process.platform === "darwin"
-      ? [join(homedir(), "Library", "Application Support", "orca", "codex-runtime-home", "home")]
-      : []),
-  ].filter(Boolean);
-  return [...new Set(homes)].filter((h) => existsSync(h));
-}
-
 function codexPluginReport(home: string): void {
   const cache = join(home, "plugins", "cache");
   if (!existsSync(cache)) return;
@@ -454,7 +444,9 @@ async function daemonReport(): Promise<void> {
 }
 
 export async function runDoctor(argv: string[]): Promise<void> {
-  setConfig(parseArgs(argv));
+  setConfig(parseArgs(argv.filter((a) => a !== "--json")));
+  // Under --json — the summary of clients alone: nothing else of the report is a contract.
+  if (argv.includes("--json")) return out(await clientsJson(CFG.authDir));
   out(dw().title(BUILD));
   out(dw().thisFile(fileURLToPath(import.meta.url)));
   out(`node: ${process.version}`);
@@ -469,6 +461,7 @@ export async function runDoctor(argv: string[]): Promise<void> {
   if (CFG.pat) await patReport();
   else grantReport();
   harnessReport();
+  await clientsReport(out, CFG.authDir);
   await skillsReport(out, codexHomes());
   await subagentsReport(out);
 }

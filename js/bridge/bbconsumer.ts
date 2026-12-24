@@ -4,8 +4,9 @@
 import { carryGraphMarks, noteSeen, seenIds } from "../shared/seen.ts";
 import { staleOf } from "../shared/stalebatch.ts";
 import { WakeFeed } from "../shared/wake.ts";
-import { type WakeParts, wakePartsText } from "../shared/wakeparts.ts";
+import { type WakeParts } from "../shared/wakeparts.ts";
 import { type TellQueue } from "./bbtell.ts";
+import { tellText } from "./bbtext.ts";
 import { type ChannelEvent, type Door } from "./door.ts";
 import { whenOrdersRead } from "./ordergate.ts";
 import { log } from "./streams.ts";
@@ -41,7 +42,7 @@ export class BbWake {
             this.deferred = true; // taken over when the last client leaves (regain)
             return false;
           }
-          return lines.length ? this.tell(wakePartsText([parts]), false, parts) : true; // else only marks
+          return lines.length ? this.tell(tellText([parts]), false, parts) : true; // else only marks
         },
         quiet: (ids) => ids.forEach((k) => noteSeen(door.seenPath, k, door.seen)),
         note: (text) => log(text),

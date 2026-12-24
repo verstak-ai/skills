@@ -36,7 +36,7 @@ function entryReport(out: Out, file: string): void {
 }
 
 /** hooks.json files under the agy home, a few levels down (the plugin's directory is the agy's). */
-function hookFiles(dir: string, depth = 3): string[] {
+export function hookFiles(dir: string, depth = 3): string[] {
   let names: string[];
   try {
     names = readdirSync(dir);
@@ -60,7 +60,7 @@ const isDir = (p: string): boolean => {
 };
 
 /** Events of one hooks file that run the delivery hook; [] — not ours. */
-function ourEvents(file: string): string[] {
+export function ourEvents(file: string): string[] {
   try {
     const groups = Object.values(JSON.parse(readFileSync(file, "utf8")) as object);
     const events = new Set<string>();

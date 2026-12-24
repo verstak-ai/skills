@@ -4,6 +4,7 @@
 import { FRAME_TEXT, ROOM } from "../delivery/index.ts";
 import { classifyOrigin, type Frame, type FrameOrigin, isDirectWord } from "./channel.ts";
 import { clockNoticeText } from "./clock-notices.ts";
+import { collabWords } from "./frame-door.ts";
 import { words } from "./lang.ts";
 import { cardRepeatText } from "./open-cards.ts";
 import { need, obj, str } from "./room-fields.ts";
@@ -64,7 +65,12 @@ function directWordReply(frame: Frame, origin: FrameOrigin): string {
     id: !str(frame.id),
   };
   return Object.values(missing).every((x) => !x)
-    ? T().directWordReply(need(f.realm), need(karta), need(p.from_standing), need(frame.id))
+    ? (collabWords([frame]) ?? T()).directWordReply(
+        need(f.realm),
+        need(karta),
+        need(p.from_standing),
+        need(frame.id),
+      )
     : T().noReplyAddress(missing, person);
 }
 

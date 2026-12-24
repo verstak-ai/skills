@@ -64,6 +64,9 @@ export interface Run {
    * for a repeat of the launch and for the platform's call after this run's end. */
   bb_parent?: string;
   bb_title?: string;
+  /** The narrow profile this one launch was called with (#14720): its repeats, continuations and
+   * the platform's own call after its end keep it. */
+  bb_capabilities?: "oracle,collab";
   /** A thread raised and managed through the local `bb` CLI (#13430, #13431). */
   bb?: {
     thread?: string;
@@ -74,6 +77,12 @@ export interface Run {
     dispatched_at: string;
     baseline_updated_at?: string;
     active_seen?: boolean;
+    /** The session worked beside its ended turn when last seen (orchestra-bb-idle.ts, #14753);
+     * `quiet_at` — since when it no longer does. */
+    background?: boolean;
+    quiet_at?: string;
+    /** That work was cut by the runtime's end, not finished: the thread is woken to look. */
+    cut?: boolean;
     final?: string;
     exit?: string;
     stopped?: string;
@@ -195,6 +204,8 @@ export interface Run {
    * holding one binds it as `standing_id` (orchestra-headless-seat.ts); the rest are not ours. */
   seat_claims?: Record<string, { n?: number; rooms?: number; sat?: boolean; idle_due?: boolean }>;
   n?: number;
+  /** Last signal n whose parked empty-composition stop was refused (#14725). */
+  park_empty_refused_n?: number;
   rooms?: number;
   sat?: boolean;
   /** The platform's idle_due for this seat stands, not yet followed by any other signal (#6010). */

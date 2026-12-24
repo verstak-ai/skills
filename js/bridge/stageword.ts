@@ -48,6 +48,8 @@ export const S = scoped(() => ({
   halted: new Set<Stage>(),
   /** Stages with records that wait for the next answer, and the folder they were asked for. */
   waiting: new Map<Stage, string | null>(),
+  /** What the journal last said of other machines' records, by the stage. */
+  foreign: new Map<Stage, string>(),
   /** The start was given to this session. */
   started: false,
   /** A narrow session's first oracle answer has asked for the start. */
@@ -174,6 +176,16 @@ export interface Answered {
   absent: boolean;
 }
 
+/** Why a personal rule did not come: said once a stage while the count stays the same. */
+function noteForeign(stage: Stage, byHost: Record<string, number>): void {
+  const line = Object.entries(byHost)
+    .map(([host, n]) => `${n} of ${host}`)
+    .join(", ");
+  if (S.foreign.get(stage) === line) return;
+  S.foreign.set(stage, line);
+  log(`stage ${stage}: withheld as another machine's: ${line}`);
+}
+
 export async function wordOf(a: Asked): Promise<Answered> {
   const at = place(a.cwd);
   const start = a.stage === "start";
@@ -200,6 +212,7 @@ export async function wordOf(a: Asked): Promise<Answered> {
       stops: a.stops,
       longOnly: a.longOnly,
       onUnread: (s) => (sources = s),
+      onForeign: (byHost) => noteForeign(a.stage, byHost),
     });
     const holons = sources.flatMap((s) => (s.kind === "mind" ? [] : (s.holon ?? [])));
     const unread = { holons, mind: missed || sources.some((s) => s.kind === "mind") };

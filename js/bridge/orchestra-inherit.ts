@@ -51,6 +51,9 @@ export function inheritCall(
       launcher: heir.launcher,
       harness: heir.harness,
       model: heir.model,
+      // The platform names no profile of its own: without the ended run's one its replacement
+      // would rise broad and nobody would hear of it (#14720).
+      ...(heir.bb_capabilities ? { capabilities: heir.bb_capabilities } : {}),
       repository: source.repository ?? heir.repository,
       author: heir.author ?? null,
       ...(heir.author_user_id ? { author_user_id: heir.author_user_id } : {}),

@@ -56,6 +56,13 @@ export function visibleCapabilitySummary(): string {
   return shown.sort().join(", ");
 }
 
+const shows = (name: string): boolean =>
+  downstreamCapabilityAllows(name) && (toolSet()?.has(name) ?? true);
+
+/** The session shows the secretary, and a tool a frame's hints name — cases or channel — is hidden. */
+export const collabOnly = (): boolean =>
+  shows(SECRETARY_TOOL_NAME) && !(shows(tool("case")) && shows(tool("channel")));
+
 /** Refusal aloud for a call outside `--capabilities` or `--tools`. */
 export function outsideSetRefusal(msg: JsonRpcMessage): JsonRpcMessage | null {
   if (msg?.method !== "tools/call" || msg.id === undefined || msg.id === null) return null;

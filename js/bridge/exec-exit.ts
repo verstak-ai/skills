@@ -14,8 +14,9 @@ import { foreignStops } from "./orchestra-foreign.ts";
 import { endHung } from "./orchestra-headless-hang.ts";
 import { stopUnserved } from "./orchestra-headless-order.ts";
 import { bindOwnSeats } from "./orchestra-headless-seat.ts";
+import { holdSnapshot, retryOldHold } from "./orchestra-hold-end.ts";
 import { endOwnSeat } from "./orchestra-own-end.ts";
-import { revokeDue } from "./orchestra-own-revoke.ts";
+import { handEnd, revokeDue } from "./orchestra-own-revoke.ts";
 import { processEnd } from "./orchestra-process-end.ts";
 import type { SeatHolder } from "./orchestra-reap-held.ts";
 import { LIVE, readRuns, type Run, runIdentity, writeRuns } from "./orchestra-runs.ts";
@@ -65,10 +66,17 @@ export async function observeExec(
     }
     writeRuns(authDir, runs);
     const identity = runIdentity(r);
-    if (
+    const seen = JSON.stringify(r.bb);
+    const exited =
       !(r.exec?.exit || r.tree?.exit) &&
-      (r.dsh ? await observeDsh(r, holders) : r.bb ? await observeBb(r) : await execExited(r))
-    ) {
+      (r.dsh
+        ? await observeDsh(r, holders)
+        : r.bb
+          ? await observeBb(r, Date.now(), holders)
+          : await execExited(r));
+    // What a pass saw of a living thread is kept for the next one (#14753).
+    if (!exited && r.bb && JSON.stringify(r.bb) !== seen) writeRuns(authDir, runs);
+    if (exited) {
       const latest = readRuns(authDir)[key];
       if (!latest || runIdentity(latest) !== identity) continue;
       const at = new Date().toISOString();
@@ -97,11 +105,18 @@ export async function observeExec(
     await foreignStops(authDir, base, token, latest);
     writeRuns(authDir, latest);
     await settle();
+    const beforeExit = readRuns(authDir);
     await finishExits(authDir, base, token, boundary);
     // Ended rows whose seat is still ours: the one own revoke (orchestra-own-revoke.ts, #12941).
     const ended = readRuns(authDir);
-    for (const r of Object.values(ended))
-      if (await revokeDue(base, token, r)) writeRuns(authDir, ended);
+    const records = holdSnapshot();
+    for (const [key, r] of Object.entries(ended)) {
+      // A retry laid by finishExits waits for the next pass, rather than retrying the same
+      // uncertain event twice in one observer pass (#14726).
+      if (r.own_revoke === "due" && beforeExit[key]?.own_revoke !== "due") continue;
+      retryOldHold(r, handEnd(r), records);
+      if (await revokeDue(base, token, r, records)) writeRuns(authDir, ended);
+    }
     // A parked seat whose run is over is let go (dshparkend.ts, #13573).
     await settleParks(ended);
     writeRuns(authDir, ended);

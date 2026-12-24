@@ -7,23 +7,37 @@ import { spawn } from "node:child_process";
 export const PARTS_ENV = { VERSTAK_WATCHDOG_PARTS: "1" } as const;
 
 const PARTS_START = '{"wake_parts":1,';
+const LAID_START = '{"wake_text":1,';
 const JOIN_TIMEOUT_MS = 20_000;
 const MAX_JOINED_BYTES = 4 * 1024 * 1024;
 
 const isParts = (payload: string): boolean => payload.startsWith(PARTS_START);
 
-/** The text a kept payload reads as by itself. */
-export function textOf(payload: string): string {
-  if (!isParts(payload)) return payload;
+/** One message to a thread: the text for the agent and the line its timeline shows. */
+export interface Wake {
+  text: string;
+  /** null — the bridge is older than the caption, or the payload is a plain text. */
+  caption: string | null;
+}
+
+/** The wake a JSON line of the bridge says; null — it is not one. */
+function readWake(line: string): Wake | null {
   try {
-    const { text } = JSON.parse(payload) as { text?: unknown };
-    return typeof text === "string" && text ? text : payload;
+    const { text, caption } = JSON.parse(line) as { text?: unknown; caption?: unknown };
+    if (typeof text !== "string" || !text) return null;
+    return { text, caption: typeof caption === "string" && caption.trim() ? caption : null };
   } catch {
-    return payload;
+    return null;
   }
 }
 
-export type JoinWakes = (payloads: readonly string[]) => Promise<string>;
+const wakeOf = (payload: string): Wake =>
+  (isParts(payload) ? readWake(payload) : null) ?? { text: payload, caption: null };
+
+/** The text a kept payload reads as by itself. */
+export const textOf = (payload: string): string => wakeOf(payload).text;
+
+export type JoinWakes = (payloads: readonly string[]) => Promise<Wake>;
 
 /** Finished texts one after another: what is left when the bridge cannot lay the parts out. */
 export const joinTexts = (payloads: readonly string[]): string => payloads.map(textOf).join("\n\n");
@@ -38,15 +52,18 @@ export function bridgeJoin(
   warn: (message: string) => void,
 ): JoinWakes {
   return async (payloads) => {
-    if (payloads.filter(isParts).length < 2) return joinTexts(payloads);
+    if (payloads.length === 1) return wakeOf(payloads[0]!);
+    const printed: Wake = { text: joinTexts(payloads), caption: null };
+    if (payloads.filter(isParts).length < 2) return printed;
     try {
-      const text = (await run(o(), JSON.stringify(payloads))).trim();
-      if (text) return text;
+      const said = (await run(o(), JSON.stringify(payloads))).trim();
+      // A bridge older than `--caption` ignores it and prints the text alone.
+      if (said) return (said.startsWith(LAID_START) ? readWake(said) : null) ?? { text: said, caption: null };
       warn("wake-text answered nothing: the gathered wakes go as printed");
     } catch (err) {
       warn(`wake-text failed, the gathered wakes go as printed: ${err instanceof Error ? err.message : String(err)}`);
     }
-    return joinTexts(payloads);
+    return printed;
   };
 }
 
@@ -55,7 +72,7 @@ function run(
   input: string,
 ): Promise<string> {
   return new Promise((resolve, reject) => {
-    const child = spawn(o.nodeBin, [o.bridgePath, "wake-text", "--lang", o.lang], {
+    const child = spawn(o.nodeBin, [o.bridgePath, "wake-text", "--lang", o.lang, "--caption"], {
       env: o.env,
       stdio: ["pipe", "pipe", "pipe"],
       windowsHide: true,
