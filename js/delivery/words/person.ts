@@ -53,7 +53,7 @@ const ABOUT = about({
   install:
     "Puts the bridge, the command, the OpenCode plugin, the roles and the skills of this release in place. Safe to repeat: what stands is not written again.",
   uninstall:
-    "Removes what was installed; what you changed is left and named, with --purge as well. --purge also removes the sign-in and the state.",
+    "Removes what was installed; the installed files you changed are left and named, with --purge as well. --purge also removes the whole directory of the bridge (~/.verstak-bridge): the sign-in, the state and any file of your own you put there — move it out first.",
   version: `${COMMAND} version — the version of the bridge and of the running daemon.`,
 });
 
