@@ -8,11 +8,11 @@
 // line, else its handle) is the one whose calls are own — another account's only when the description
 // lists it (@handle or account id) in callers. A description naming another host is someone
 // else's; one without a host answers any leading machine; a broken one raises nothing, aloud.
-import { hostname } from "node:os";
 import { isAbsolute } from "node:path";
 
 import { tool } from "../delivery/index.ts";
 import { mcpSession } from "../shared/mcpsession.ts";
+import { isThisHost } from "../shared/thishost.ts";
 import { nodeBody } from "./node-body.ts";
 import { accountId, readAccount, UUID } from "./orchestra-account.ts";
 import { cardHere } from "./orchestra-cards.ts";
@@ -110,7 +110,6 @@ export async function readLaunchers(serverUrl: string, token: string): Promise<L
     here: [],
     whole: true,
   };
-  const here = hostname().toLowerCase();
   try {
     await throughGate(serverUrl, () => s.open(), "open"); // every upstream initialize (#11375)
     const account = await readAccount(s);
@@ -129,7 +128,7 @@ export async function readLaunchers(serverUrl: string, token: string): Promise<L
     const nodeOf = new Map<Launcher, string>();
     for (const seq of seqs) {
       const body = await nodeBody(s.call, tool("look"), "mind", seq);
-      const seen = cardHere(body, here);
+      const seen = cardHere(body);
       if (seen) out.here.push(seen);
       const l = parseLauncher(body);
       if ("code" in l) {
@@ -138,7 +137,7 @@ export async function readLaunchers(serverUrl: string, token: string): Promise<L
       }
       l.seq = Number(seq);
       // Host names are case-insensitive: the human writes what the machine shows, in any case.
-      if (l.host === null || l.host.toLowerCase() === here) {
+      if (l.host === null || isThisHost(l.host)) {
         mine.push(l);
         nodeOf.set(l, `#${seq}`);
       } else out.elsewhere.set(l.launcher, l.host);

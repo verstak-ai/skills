@@ -5,6 +5,7 @@ import { test } from "node:test";
 
 import { NOTIFIED_HARNESSES } from "../../extensions/bb-verstak/attach.ts";
 import { bridgeJoin } from "../../extensions/bb-verstak/parts.ts";
+import { tellText } from "../bridge/bbtext.ts";
 import { NOTIFIED_CLIENTS } from "../shared/clients.ts";
 import { wakeLine } from "../shared/wakeparts.ts";
 import { BUILT_BRIDGE } from "./built.mjs";
@@ -17,11 +18,13 @@ test("the plugin's list of harnesses that hear themselves is the bridge's", () =
 
 const ME = "@tester:proba";
 const author = { kind: "standing", standing: "@aleksei:probe", karta: { seq: 48, name: "Dev" } };
-const said = (n, body) => {
+const frameOf = (n, body) => {
   const at = `2026-12-23T10:00:0${n}Z`;
   const line = { entry_id: n, at, kind: "said", key: "said", author };
-  const frame = {
+  return {
     type: "message",
+    realm: "@o/r",
+    karta_seq: 931,
     id: `room-msg-${n}`,
     room: { id: "r-1", seq: 7, zachin: "Roof", realm: "@o/r", status: "open" },
     entry_id: n,
@@ -32,8 +35,20 @@ const said = (n, body) => {
     body,
     provenance: { from_standing: author.standing, from_karta_seq: 48, auth: "pat", via: "room" },
   };
-  return wakeLine({ frames: [frame], raw: [] });
 };
+const said = (n, body) => wakeLine({ frames: [frameOf(n, body)], raw: [] });
+
+test("the bridge's own tell: one case is one line with the call that reads it, two go whole", () => {
+  const line = tellText([{ frames: [frameOf(4, "first word")], raw: [] }]);
+  assert.match(line, /^Verstak · case #7 “Roof” · message — /u);
+  assert.match(line, /verstak_case\(.*action="history".*\)/u);
+  assert.match(line, /since="3"/u);
+  assert.doesNotMatch(line, /first word|\n|[\u0400-\u04ff]/u);
+  const other = frameOf(5, "other word");
+  other.room = { ...other.room, id: "r-2", seq: 8 };
+  const two = tellText([{ frames: [frameOf(4, "first word"), other], raw: [] }]);
+  assert.match(two, /first word[\s\S]*other word/u);
+});
 
 test("two gathered wakes become one text of the built bridge, the case named once", async () => {
   const warned = [];
@@ -41,8 +56,11 @@ test("two gathered wakes become one text of the built bridge, the case named onc
     () => ({ nodeBin: process.execPath, bridgePath: BRIDGE, lang: "en", env: process.env }),
     (m) => void warned.push(m),
   );
-  const text = await join([said(1, "first word"), said(2, "second word")]);
+  const { text, caption } = await join([said(1, "first word"), said(2, "second word")]);
   assert.deepEqual(warned, []);
+  // The person's timeline shows this line alone (graph @nks/nks-dev, node #14772).
+  assert.match(caption, /^Verstak · case #7 “Roof” · message — .* · and 1 more$/u);
+  assert.doesNotMatch(caption, /first word|second word|\n/u);
   assert.match(text, /^\[verstak · /u);
   assert.match(text, /first word[\s\S]*second word/u);
   assert.equal(text.split("Roof").length - 1, 1, text);

@@ -50,7 +50,7 @@ Propose areas from the user's life, not from this list:
 | 🏢 work / client projects | that organization's graphs and repos | the organization's cadence |
 | 🜂 own product | what the user owns and steers | daily |
 | 🏠 personal | own projects without outside obligations | irregular |
-| 💻 workstation | machines, checkouts, deployments, tool surfaces | when setup changes |
+| 💻 workstation | machines — each a sub-holon of its own (§7), deployments, tool surfaces | when setup changes |
 | 🧪 experiments | disposable, measurable, closed on the spot | per run |
 
 **Workstation** pays off first: it is the only home for facts that otherwise die with one machine.
@@ -92,7 +92,11 @@ Dated `sachverhalt` nodes (§7) are woven the same way. No muting attributes; th
 
 ## 7 · The local setup — `ding` with a closed lifecycle
 
-Machines, servers, deployments, checkouts: each a `ding` in the workstation area, produced and consumed by kriyas (provisioning / decommissioning); an open lifecycle means it was written as a note, not modelled. Machines here are the user's own; a server that exists for one project belongs to that project's graph.
+**A machine is a holon of its own** under the workstation area (`contains` from it), named as the user calls it, `attrs` `{"kind":"machine","host":"<all that hostname prints on it, lower case>"}`. The first fact about the machine creates it; an older card with no holon → create the holon and move the card's `context` there in the same move. Inside is what is true of this machine: the machine itself as a `ding`, checkouts, harnesses, services, hardware limits, dates, and the rules and ways for agents that hold only on it. What holds on any machine lies outside.
+
+The bridge gives a record marked with `slice` from a machine's holon only to agents on that machine; a question can read it from any. A rule about one machine whose subject lies in another holon carries `attrs.host` itself: its own field outranks the holon's. True on several machines → no `host`, the condition in the text. A machine renamed → correct the holon's `host`, leave the records; a machine gone → its holon to `atita`, and its records no longer come to agents.
+
+Machines, servers, deployments, checkouts: each a `ding`, produced and consumed by kriyas (provisioning / decommissioning); an open lifecycle means it was written as a note, not modelled. Machines here are the user's own; a server that exists for one project belongs to that project's graph.
 
 Record only what doesn't survive a machine change and can't be read off the current machine: addresses, host roles, what is deployed where by what path. Never credentials or anything you wouldn't commit. Only the machine's own traits — a project's deploy onto it lives in that project's repository.
 

@@ -18,6 +18,7 @@ A correction about the course of a one-off job ("no tests this time") does not b
 | Source | Where | Who edits |
 |---|---|---|
 | the person — how agents are to work with them, in any project | the personal graph `mind`, by **minding** | the agent, from their word |
+| the person — true on one machine of theirs only | `mind`, that machine's holon (`kind=machine` with `host`), by **minding**; its subject lies in another holon — `host` on the record itself | the agent, from their word |
 | this repository | the folder's holon (`holon` of `.verstak.yaml`), or the part of it the rule is about; a folder without our binding has no bridge to give a rule — there `AGENTS.md` | the holon's steward |
 | every repository of the working graph | the graph's holon of shared norms: `verstak_search(realm=<graph>, q="", node_type="holon", attrs_filter="kind:standards")`; none → ask the graph's owner where the shared norms live, don't create the holon | its steward |
 
@@ -33,7 +34,7 @@ Not the steward — record a question to them (`posed_to`, **writing**); don't w
 
 A kriya lies in the holon through its own phenomena: what it eats (`ahara`) and what it produces (`utpatti`), each with `context` to the holon; the kriya itself has no such arrow. Without them the way is not found in the holon.
 
-On the node itself: `attrs={"slice":"agents"}`, and where one stage is enough — `attrs={"slice":"agents","stage":"<stage>"}`. The mark goes only on what is recorded for the agent's turn: a product principle, a decision about the system's form, the look of a screen are found from the subject of the edit, without the mark.
+On the node itself: `attrs={"slice":"agents"}`, and where one stage is enough — `attrs={"slice":"agents","stage":"<stage>"}`. A third key, `host`, only in `mind`: the record comes only to agents on the machine of that name — all that `hostname` prints, in lower case. The mark goes only on what is recorded for the agent's turn: a product principle, a decision about the system's form, the look of a screen are found from the subject of the edit, without the mark.
 
 **Will.** The person's word "decided", "always so" — `adhimoksha`, who said it in `reasoning`; your own proposal — `chanda`. The rest about modes and arrows — **writing**.
 

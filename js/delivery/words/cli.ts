@@ -31,7 +31,7 @@ export const CLI: Readonly<Record<Lang, CliWords>> = {
       (--tools — which tools the harness sees, ${tool("stand")} always; without the flag — all)
   node verstak-bridge.mjs watchdog [key] [--auth-dir <dir>] [--lang en]
   node verstak-bridge.mjs watchdog-exit [key] [--auth-dir <dir>] [--lang en]
-  node verstak-bridge.mjs wake-text [--lang en]   (for the BB plugin: gathered watchdog-exit wakes, from stdin, as one text)
+  node verstak-bridge.mjs wake-text [--caption] [--lang en]   (for the BB plugin: gathered watchdog-exit wakes, from stdin, as one text; --caption — a JSON line with the caption)
   node verstak-bridge.mjs watchdog-openclaw [key] --url <url> --token <token> [--session-key <key>] [--agent-id <id>] [--realm <graph> --karta <role> [--name <name>]] [--auth-dir <dir>] [--lang en]
   node verstak-bridge.mjs watchdog-codex [key] [--auth-dir <dir>] [--lang en]   (from the Codex shell: CODEX_THREAD_ID, CODEX_HOME)
       (--lang — the surface language; the bridge block prints the watchdog command with it)

@@ -424,6 +424,17 @@ function cursorOf(frames: Frame[]): { realm: string; room: string; since: number
   };
 }
 
+/** The call that reads these frames back, when all of them are records of one case; else null. */
+export function oneCasePointer(frames: Frame[]): string | null {
+  const cases = new Set(
+    frames.map((f) => {
+      const c = caseOf(f);
+      return c && JSON.stringify([c.realm, c.room]);
+    }),
+  );
+  return cases.size === 1 && cursorOf(frames) ? batchPointer(frames) : null;
+}
+
 /** Where to read in full when no one case's history names it all: the seat's cases. */
 const allCases = (frames: readonly Frame[]): string =>
   T().inFull(collabWords(frames)?.myCases() ?? "");

@@ -3,6 +3,7 @@
 // the exit watchdog as one JSON line, keeps them and hands them back to `wake-text`
 // (watchdog/waketext.ts); the bridge's own BB wake joins them in its queue (bridge/bbtell.ts).
 import { type Frame } from "./channel.ts";
+import { captionOf } from "./frame-caption.ts";
 import { layoutText, WAKE_CHARS } from "./frame-layout.ts";
 
 export interface WakeParts {
@@ -20,10 +21,18 @@ export function wakePartsText(parts: readonly WakeParts[]): string {
   return [text, ...parts.flatMap((p) => p.raw)].filter(Boolean).join("\n\n");
 }
 
-/** The parts with their own text beside: the text serves a reader that cannot join them. */
+/** The one line of the same wake for a timeline a person reads (#14772). */
+export const wakePartsCaption = (parts: readonly WakeParts[]): string =>
+  captionOf(
+    parts.flatMap((p) => p.frames),
+    parts.flatMap((p) => p.raw).join("\n"),
+  );
+
+/** The parts with their own text and caption beside: they serve a reader that cannot join them. */
 export function wakeLine(parts: WakeParts): string {
   const text = wakePartsText([parts]);
-  const line = JSON.stringify({ wake_parts: 1, text, ...parts });
+  const caption = wakePartsCaption([parts]);
+  const line = JSON.stringify({ wake_parts: 1, text, caption, ...parts });
   return line.length > LINE_CHARS ? text : line;
 }
 
@@ -47,7 +56,20 @@ export function readWakeLine(payload: string): WakeParts | null {
 
 /** Kept payloads, oldest first, as one text: parts joined into one layout, texts after it. */
 export function joinPayloads(payloads: readonly string[]): string {
+  const { parts, texts } = splitPayloads(payloads);
+  return [wakePartsText(parts), ...texts].filter(Boolean).join("\n\n");
+}
+
+/** The caption of the same payloads: one line for all that goes together. */
+export function joinCaption(payloads: readonly string[]): string {
+  const { parts, texts } = splitPayloads(payloads);
+  return wakePartsCaption([...parts, { frames: [], raw: texts }]);
+}
+
+function splitPayloads(payloads: readonly string[]): { parts: WakeParts[]; texts: string[] } {
   const read = payloads.map(readWakeLine);
-  const laid = wakePartsText(read.filter((p): p is WakeParts => p !== null));
-  return [laid, ...payloads.filter((_, i) => read[i] === null)].filter(Boolean).join("\n\n");
+  return {
+    parts: read.filter((p): p is WakeParts => p !== null),
+    texts: payloads.filter((_, i) => read[i] === null),
+  };
 }
