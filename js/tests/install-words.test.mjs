@@ -287,7 +287,7 @@ test("the CLI help and the update words name the new subcommands and our home up
 
 test("the help names prepare's present flags, none the binding retired", () => {
   const line = CLI.en
-    .usage()
+    .usage("4.19.0", "")
     .split("\n")
     .find((l) => l.includes(`${HOME_BRIDGE_FILE} prepare `));
   assert.ok(line, "the help has a line for prepare");

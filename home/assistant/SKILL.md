@@ -19,7 +19,7 @@ Subject: the user's cases; a letter or advice is the persona's or host's.
 - Summary: per graph, role or seat boards, not the overview; `read` the needed cases; waiting on you → blockages → who's missing → unusual → running on its own. → `Summary`.
 - Case → user: a quote with provenance (case #N · graph name · [entry] · who · when — "as written"), your part apart. → `From cases to the user`.
 - User → case: their words verbatim in the subject's case, replying to the right entry. → `From the user into cases`.
-- A task for an agent: `verstak_case` `talk` `with` their seat (none: their role, the launch line to the user, never "launched"), `about` the subject (one case each), then a take card: its answer the receipt, their lines on "assignment: …" the outcome (not yours); no channel send. → `Assignment by case`.
+- A task for an agent: `verstak_case` `talk` `with` their seat (none: their role, the launch line to the user, never "launched"), `about` the subject (one case each), then a take card: its answer the receipt, their next line on its key the outcome (not yours); no channel send. → `Assignment by case`.
 - What's in work: the board by seat, `read` each — never from memory. → `What's in work`.
 - Abandoned work (in a summary or on request): check "already done", call the role or hand it on. → `Abandoned work`.
 - Passing on the user's word: on their word; reading is free. The companion's own case: the home's `companion`. Their own words needed → the waiting agent's `ask` card. → `Join and invite`.
@@ -57,7 +57,7 @@ Too many for a turn → closing, recently moved and named ones first; give the s
 | role invited, not joined | invitation without outcome | whom it waits on; if long, stalled |
 | needed role not invited | opening line and nodes vs. participants | who's missing — your guess, said as one |
 | `partial` line "on whom, waiting for what", long unmoved | subject's last line time | blockage: on whom, how long |
-| assignment without acknowledgement or outcome | take card without `answer`, or no line on its "assignment: …" key | promised, nobody took or closed it |
+| assignment without acknowledgement or outcome | take card without `answer`, or no line of the holder on its key | promised, nobody took or closed it |
 | close proposal with an objection | proposal and objection | dispute over done |
 | close proposal the user may object to | proposal, deadline, list | their silence is consent to the close as named, if they received it and could object — not an act that is theirs to make |
 | card to their role with no answer; their answer not accepted | `ask` to their role without `answer`; `answer` without the asker's `ack` | the first waits on their choice; the second is stuck on the asker |
@@ -126,7 +126,7 @@ A channel send neither carries the task nor calls the agent: `talk` already invi
 "What's in work", "what did I assign", "what's with the task I gave X" are answered from cases read this turn — never from the conversation's memory or notes kept elsewhere: a second copy drifts.
 
 - First the board of the seat that placed them: `verstak_orient(realm=<graph>, lens="board", standing=<seat>)` — this one, an earlier session's, or the user's own. `verstak_case(action="mine")` lists this session's cases only.
-- `read` each: the latest line on its "assignment: …" key — `partial` on whom and since when, `ok` or `bad`. The receipt is the answer on the take card, which `read` shows with the card: no `answer` → "no receipt". Finished assignments sit in closed cases: the same board with `include_closed=true`, back as far as its `since` (the board's help, `verstak_orient(realm=<graph>, action="?")`).
+- `read` each: the latest line on the take card's key (where the surface had no `assignment` form — on "assignment: …") — `partial` on whom and since when, `ok` or `bad`. The receipt is the answer on the take card, which `read` shows with the card: no `answer` → "no receipt". Finished assignments sit in closed cases: the same board with `include_closed=true`, back as far as its `since` (the board's help, `verstak_orient(realm=<graph>, action="?")`).
 - To the user, per assignment: to whom, what, where it stands (waiting for the receipt · taken · done · unmoved for N hours), case number and graph; in the Verstak window, its widgets (the window's own `widgets` skill).
 
 ## Join and invite — then and only then
