@@ -8,6 +8,8 @@ export interface PluginWords {
   noBridge: (tried: string) => string;
   bridgeLine: (line: string) => string;
   notRaised: (message: string) => string;
+  /** The bridge's launch registry was not read: a narrow profile of a bb launch, if any, is not applied (#14720). */
+  profileUnread: (message: string) => string;
   refusalNoText: (name: string) => string;
   relistFailed: (message: string) => string;
   listening: () => string;
@@ -31,6 +33,8 @@ export const PLUGIN: Readonly<Record<Lang, PluginWords>> = {
       ". Set VERSTAK_BRIDGE_PATH or install the bridge by the verstak skill's establish-mcp method.",
     bridgeLine: (line) => `Verstak/bridge: ${line}`,
     notRaised: (message) => `Verstak: the bridge did not come up — ${message}`,
+    profileUnread: (message) =>
+      `Verstak: the launch registry was not read (${message}) — this launch's narrow profile, if one was asked for, is not applied`,
     refusalNoText: (name) => `${name}: refusal without text`,
     relistFailed: (message) =>
       `Verstak: the tool list was not reread after the change on the server — ${message}`,

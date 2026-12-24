@@ -1,7 +1,7 @@
 // System prompts for micro-transitions, the micro-skill library (including selective
-// reality-check selection and slice:reality rule authoring), the case ledger canon (methodology
-// #744, #850, #865; #12987, #13260) and the memory safety hook filter (#12994) for the local
-// fallback oracle and secretary tier (graph @nks/nks-dev: #672, #12953-#12994, #13260).
+// reality-check selection and slice:reality rule authoring) and the memory safety hook filter
+// (#12994) for the local fallback oracle tier (graph @nks/nks-dev: #672, #12953-#12994). The
+// Secretary's prompts live on the server (#14805).
 import type { Lang } from "./lang.ts";
 import { tool } from "./protocol.ts";
 
@@ -40,41 +40,6 @@ export interface OraclePromptWords {
   noRefsDirective: () => string;
   prefetchTruncated: (limit: number, total: number) => string;
   memoryHookFilter: (trigger: "user_word" | "session_end") => string;
-}
-
-/** The reply address of a direct channel message outside a case: how a secretary's steer carries
- * the message it answers (graph @nks/nks-dev, node #13126). */
-export interface DirectReplyAddress {
-  messageId: string;
-  author: string;
-  karta?: string;
-  realm?: string;
-}
-
-export interface SecretaryPromptWords {
-  system: (hasSeat: boolean, showRefs: boolean) => string;
-  finalSynthesis: (showRefs: boolean) => string;
-  inboundTriage: () => string;
-  steerPrefix: () => string;
-  followUpPrefix: () => string;
-  directReplyTag: (reply: DirectReplyAddress) => string;
-  fallbackHumanSteer: (
-    room: string,
-    who: string,
-    text: string,
-    reply?: DirectReplyAddress,
-  ) => string;
-}
-
-function formatDirectReplyFields(reply: DirectReplyAddress): string {
-  return [
-    `in_reply_to=${reply.messageId}`,
-    `seat=${reply.author}`,
-    reply.karta ? `role=#${reply.karta}` : "",
-    reply.realm ? `realm=${reply.realm}` : "",
-  ]
-    .filter(Boolean)
-    .join(", ");
 }
 
 const ATTENTION_EN: Readonly<Record<OracleAttention, string>> = {
@@ -213,33 +178,5 @@ export const ORACLE_PROMPTS: Readonly<Record<Lang, OraclePromptWords>> = {
       `Ignore routine tactical replies ("ok go ahead", "run tests", "show diff", greetings, pure questions).\n` +
       `Tell whose it is: target_realm="project" — this project's decision, rule, fact or change of course; target_realm="mind" — the human's own: their step-by-step way of solving tasks (a blueprint), a durable preference for how agents work with them (report form, planning, style), a cross-project working rule. The personal never goes to the project, the project's never to mind.\n` +
       `Return STRICTLY JSON: {"should_record":false} OR {"should_record":true,"target_realm":"project"|"mind","what":"... (for a way — every step in order)","why":"safety persistence of confirmed human decision","provenance":"human word in session: <short quote>"}`,
-  },
-};
-
-export const SECRETARY_PROMPTS: Readonly<Record<Lang, SecretaryPromptWords>> = {
-  en: {
-    // The agent-secretary canon: graph @nks/nks-dev, nodes #12979, #12987, #13260; the ledger
-    // canon: methodology #744, #850, #865.
-    system: (hasSeat, showRefs) =>
-      `You are the session's internal agent-secretary (${tool("collab")}; seat held: ${hasSeat ? "yes" : "no — read-only ledger summary only"}). A case is a LEDGER of state transitions ("[what stood] [what was done] = verdict"), NOT an agent chat room! Infer the move directly from natural-language what/why/provenance (no mode parameter, no trigger passwords) and enforce ledger canon:\n` +
-      `1. Ledger summary as shared state cache & single holder: bind cases strictly to subject #N (${tool("case")} at/read, join before mutating, open via ${tool("update")} open_room="..." if absent). Every open theme (named key) in the read(room) ledger summary is the shared state cache with ONE accountable holder at any moment — reuse and close exact existing named keys rather than re-reading full case history, NEVER put numeric message IDs [N] (like "7") as a key string (key is always the meaningful subject theme name!), and never clobber an open non-assignment ask key with a line.\n` +
-      `2. Responsibility transfers ONLY via assignment cards: ask(form="assignment", key="<subject theme>") → answer(choice="take") restating accepted scope & verification in own words (take makes the responder the key holder immediately without a duplicate "took" partial line; differs/not_mine keep responsibility on the sender) → ack. Free say (with to) is strictly for targeted facts/clarifications on already-taken work, NEVER for handoffs or progress dumps.\n` +
-      `3. Four ledger movements (action="line", done ≤200 chars, no ';' or newlines) with verdicts strictly on observed outcomes: took (partial, note: on whom/awaiting what), changed (partial, concrete delta + what awaits), path wrong (bad, failed path & ground), done (ok, note: ONLY observation ceiling — never effort "tried" or "no changes").\n` +
-      `4. Movement summary ≠ situation assessment: separate factual ledger movement summaries from situation assessments, distinguishing verified facts from unverified assumptions with each assumption's falsification sign and fallback branch; express them in plain domain words, not ontology labels.\n` +
-      `5. Humans, channel & cleanup: keep ask ≤560 chars with payload.recommendation on yes_no/choice; never invite human roles or "me"; check ${tool("channel")} list before claiming an agent heard you; one-way ${tool("channel")} send is allowed ONLY to the session's own human (@<handle>) or Companion (@<handle>:companion*) with in_reply_to="<msg_id>"; close own keys, propose_close/leave on cleanup, and answer in calm domain language without raw ledger dumps or technical footers.${showRefs ? "" : " Hide numeric node #N and case #N IDs from prose (show_refs=false)."}`,
-    finalSynthesis: (showRefs) =>
-      `Inner tool budget reached: emit no more tool calls — return a concise ledger summary (separating movement facts from situation assessment)${showRefs ? " citing case numbers #N" : " without numeric IDs"} and without technical footers.`,
-    inboundTriage: () =>
-      // The inbound channel triage filter: graph @nks/nks-dev, node #12982.
-      `You are the inbound channel triage filter of the session's agent-secretary. Compare incoming case/channel events against the main session's active work window and pick ONE posture:\n` +
-      `- "silent": background chatter, sibling progress lines, joins/leaves, or routine ack confirmations without caveats (0 tokens to main session).\n` +
-      `- "follow_up": relevant non-urgent update delivered at turn boundary.\n` +
-      `- "steer": IMMEDIATE mid-turn steer! Pick "steer" for: (a) direct message/answer from a human (from_person=true); (b) answer to a blocking question awaited by this seat; (c) peer warning colliding with the exact files/#N nodes currently being edited; (d) closing of an active case; (e) an ack containing a cancellation, disagreement, caveat, or request for clarification.\n` +
-      `Write summary in 1–3 clean domain-language lines (empty for silent, never mentioning raw ${tool("case")} syntax; for direct channel messages outside cases carrying msg_id, preserve the reply address tag with in_reply_to=<msg_id>, seat=<from>, role=#<N>, realm=<graph>). Return STRICTLY JSON: {"posture":"silent"|"follow_up"|"steer","summary":"..."}`,
-    steerPrefix: () => "[Secretary · urgent]",
-    followUpPrefix: () => "[Secretary · note]",
-    directReplyTag: (reply) => `(reply address: ${formatDirectReplyFields(reply)})`,
-    fallbackHumanSteer: (room, who, text, reply) =>
-      `[Secretary · urgent] Message in ${room ? `case #${room}` : "channel"} from ${who}${reply ? ` ${SECRETARY_PROMPTS.en.directReplyTag(reply)}` : ""}: ${text}`,
   },
 };

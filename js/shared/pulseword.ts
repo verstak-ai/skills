@@ -12,6 +12,8 @@ export interface TurnWord {
   turn_at?: string;
   read_at?: string;
   act_at?: string;
+  /** Works of the session running beside its turn: subagents, background commands (#14753). */
+  background?: number;
 }
 
 export interface WordLine {

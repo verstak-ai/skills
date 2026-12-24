@@ -8,9 +8,7 @@
 // goes, its slot is free, the case is told (refuseTaken). An unread bb thread list keeps the
 // row in ambiguity at the bound, as a spawn timeout does.
 import { ORCHESTRA } from "../delivery/index.ts";
-import { devOracleCapabilities } from "../shared/dev-oracle.ts";
 import { words } from "../shared/lang.ts";
-import { narrowBriefMode } from "../shared/mediator-lifecycle.ts";
 import { bbReady } from "./orchestra-bb.ts";
 import type { BbSeen } from "./orchestra-bb-gate.ts";
 import { launchBb } from "./orchestra-bb-proc.ts";
@@ -22,6 +20,7 @@ import { type DefaultScope, OUTSIDE_DEFAULT } from "./orchestra-pass.ts";
 import { refusable } from "./orchestra-refuse.ts";
 import { admit, waiting } from "./orchestra-relaunch-admit.ts";
 import { refuseRun } from "./orchestra-relaunch-refuse.ts";
+import { runBriefMode } from "./orchestra-run-mode.ts";
 import { type Run, writeRuns } from "./orchestra-runs.ts";
 import type { Take } from "./orchestra-take.ts";
 import { LAUNCH_TRIES, unlaunched } from "./orchestra-unlaunched.ts";
@@ -116,7 +115,7 @@ async function relaunch(
     r.at = new Date().toISOString();
     const spec = got.own.harnesses[r.harness].bb;
     if (isBb && spec) {
-      const narrow = narrowBriefMode(devOracleCapabilities(r.worktree, authDir));
+      const narrow = runBriefMode(r, authDir);
       return launchBb(authDir, got.pass, runs, key, got.own, spec, got.project ?? "", narrow);
     }
     const outcome = await launchAdmitted(authDir, got.pass, runs, key, got.own, gone);

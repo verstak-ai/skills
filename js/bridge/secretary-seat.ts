@@ -1,10 +1,9 @@
 // Server-screened seat lifecycle under the agent-secretary (#12998, #12999 v3):
 // when the session runs with the secretary capability (`collab`), `register` asks the server
 // (`secretary: "auto"`) to bind the seat to the user's house secretary seat (`standings.secretary_id`).
-// An older server that refuses the `secretary` field triggers one fallback retry without it and
-// keeps client-side inbound filtering active; a confirmed server-screened seat bypasses local
-// client-side LLM triage because the server routes background frames and `look_up` wakeups to the
-// house secretary directly and only delivers personal pushes and direct human words to the socket.
+// An older server that refuses the `secretary` field triggers one retry without it. Screening is
+// the server's alone: a screened seat gets personal pushes and direct human words, an unscreened
+// one gets every frame, and the bridge delivers either as it came (#14805).
 import { scoped } from "../shared/scope.ts";
 import { normKarta } from "../shared/seat.ts";
 import { hasSecretary } from "./capabilities.ts";
@@ -144,7 +143,7 @@ export function settleSecretary(
   }
   if (!namesSecretaryRefusal(text, ...said)) return false;
   if (!S.refused) {
-    log("secretary refused by the server (register) — falling back to client-side inbound filter");
+    log("secretary refused by the server (register) — the seat's frames come unscreened");
   }
   S.refused = true;
   delete args.secretary;

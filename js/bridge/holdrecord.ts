@@ -42,6 +42,8 @@ export interface HoldRecord {
   key?: string;
   /** harness session that stood on the place (OpenCode plugin session id): a cwd resume returns it only to that session (#6017) */
   session?: string;
+  /** Harness session named to this record's channel (#14726). */
+  channel_session?: string;
   /** released by the holder's leave: neither watchdog nor cwd/key resume raise it, only stand by name */
   left?: boolean;
   /** written at (epoch ms), rewritten also when a session leaves with a live socket (#6649); a socketless place lives six hours at the platform */
@@ -184,6 +186,8 @@ export function writeHoldRecord(
       JSON.stringify({
         ...rec,
         session: session ?? undefined,
+        channel_session:
+          rec.channel_session ?? (was?.url === rec.url ? was.channel_session : undefined),
         left: left || undefined,
         provisional:
           rec.provisional ??

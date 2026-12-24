@@ -38,6 +38,8 @@ export function startRow(v: unknown, realm: string): Row {
     repository: text(h.repository),
     model: a.model == null ? null : (text(a.model) ?? ""),
     harness: a.harness == null ? null : (text(a.harness) ?? ""),
+    // The profile the call asks for this one launch (#14720), judged by orchestra-run-mode.ts.
+    ...(a.capabilities == null ? {} : { capabilities: text(a.capabilities) ?? "" }),
     launcher: a.launcher == null ? null : (text(a.launcher) ?? ""),
     author: text(x.author),
     // The author's account id (#11011); the platform's own invite and an older api carry none.

@@ -18,8 +18,11 @@ export interface FrameLayoutWords {
   platform: () => string;
   /** The section of the rest addressed to the seat. */
   yours: () => string;
-  /** The line of the unaddressed: cases — backgroundCase pieces joined by commas; one reading hint per batch. */
-  background: (cases: string) => string;
+  /**
+   * The line of the unaddressed: cases — backgroundCase pieces joined by commas; one reading hint per
+   * batch, read — in place of the usual one.
+   */
+  background: (cases: string, read?: string) => string;
   backgroundCase: (label: string, n: number, since: number | null) => string;
   /** The mark of a real cut: how many characters are left out and where to read the case from. */
   cut: (rest: number, since: number | null) => string;
@@ -33,8 +36,8 @@ export const FRAME_LAYOUT: Readonly<Record<Lang, FrameLayoutWords>> = {
     urgent: () => "⚡ User / awaits an answer",
     platform: () => "🔔 Platform — wake-up",
     yours: () => "📬 To you in cases",
-    background: (cases) =>
-      `🔇 background (none to you): ${cases} — to read: ${tool("case")}(action="history", room, since)`,
+    background: (cases, read = `${tool("case")}(action="history", room, since)`) =>
+      `🔇 background (none to you): ${cases} — to read: ${read}`,
     backgroundCase: (label, n, since) =>
       `${label} +${n}${since === null ? "" : ` (since ${since})`}`,
     cut: (rest, since) => `… [+${rest} chars${since === null ? "" : `, since=${since}`}]`,

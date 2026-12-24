@@ -19,6 +19,9 @@ export interface SeatHolder {
    * bb): whose call it is (orchestra-bb-parents.ts). */
   addresses?: string[];
   thread?: string | null;
+  /** A turn or work beside it runs in the session (harnessworks.ts), or it is a subagent's
+   * own seat, live until its errand's outcome: its runtime is not unloaded (#14753). */
+  works?: boolean;
 }
 /** Why this terminal must not be closed — `client_holds_seat <seat>` or `client_hold_unknown
  * (<refusal>)`; null — every live seat holder was read and none stands in it. */

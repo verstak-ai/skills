@@ -388,17 +388,16 @@ export function buildOracleContext(
   const realm = explicitRealm ?? binding.graph ?? state.standing?.realm ?? null;
   const matchesBinding =
     !explicitRealm || Boolean(binding.graph && sameOracleRealm(explicitRealm, binding.graph));
-  const matchesStanding = Boolean(
-    state.standing?.realm && realm && sameOracleRealm(realm, state.standing.realm),
-  );
-  const holon = matchesBinding ? (binding.holon ?? null) : null;
-  const role =
-    (matchesBinding ? binding.agent_role : undefined) ??
-    (matchesStanding && state.standing?.karta != null ? String(state.standing.karta) : null);
-  const seat =
-    matchesStanding && state.standing?.name
-      ? `${state.standing.realm} #${state.standing.karta} ${state.standing.name}`
+  const standing =
+    state.standing?.realm && realm && sameOracleRealm(realm, state.standing.realm)
+      ? state.standing
       : null;
+  const holon = matchesBinding ? (binding.holon ?? null) : null;
+  // The held seat signs the call, so its role goes before the folder's (#14805).
+  const role =
+    (standing?.karta != null ? String(standing.karta).replace(/^#/, "") : null) ??
+    (matchesBinding ? (binding.agent_role ?? null) : null);
+  const seat = standing?.name ? `${standing.realm} #${standing.karta} ${standing.name}` : null;
   const tw = readHarnessTranscriptWindow(explicitTranscript, dir);
   const claudeTranscript = !sessionOfBridge()
     ? discoverClaudeProjectTranscript(dir, envOf(envName("HARNESS_SESSION"))?.trim())

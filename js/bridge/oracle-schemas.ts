@@ -150,7 +150,8 @@ export async function callUpstreamMediator(
   callerId: string | number | null | undefined,
   clientKey?: unknown,
 ): Promise<JsonRpcMessage | null> {
-  if (envOf(envName("ORACLE_LOCAL_ONLY"))?.trim() === "1") return null;
+  // The override is the oracle's: the Secretary has no local run (#14805).
+  if (name === tool("oracle") && envOf(envName("ORACLE_LOCAL_ONLY"))?.trim() === "1") return null;
   const schemas = await ensureUpstreamSchemas();
   checkOracleCancellation(callerId);
   if (!schemas.has(name)) return null;

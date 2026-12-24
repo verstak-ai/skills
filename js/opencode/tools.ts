@@ -2,6 +2,7 @@
 // The cached list and status do not wait for sign-in; ctx.tool.reload replaces the list in the background.
 import { oracleTool } from "../bridge/oracle-tool.ts";
 import { method, OPENCODE, PLUGIN, tool as toolName } from "../delivery/index.ts";
+import { bbProfile, profileEnv } from "../shared/bb-profile.ts";
 import { toParameters } from "../shared/bridge-client.ts";
 import { words } from "../shared/lang.ts";
 import { latchSessionCapabilities } from "../shared/session-caps.ts";
@@ -12,7 +13,7 @@ import { listedKind, listInBackground, waitListed } from "./firstlist.ts";
 import { type Halted, idleHalf, type SpawnBasis, type ToolsHalf } from "./half.ts";
 import { createHandoff } from "./handoff.ts";
 import * as holder from "./holder.ts";
-import { hostEnvOf } from "./host.ts";
+import { homeOf, hostEnvOf } from "./host.ts";
 import { createKeeper } from "./keep.ts";
 import { holdersOf } from "./keepalive.ts";
 import { createLauncher } from "./launch.ts";
@@ -66,7 +67,9 @@ export async function setupTools(
   }
   const path = found.path;
   const builds = buildsLine(path, import.meta.url);
-  const hostEnv = await hostEnvOf(ctx); // OpenCode's version and the set's root — once per plugin
+  // OpenCode's version, the set's root and a bb launch's own profile (#14720) — once per plugin.
+  const profile = bbProfile(homeOf(ctx)?.directory, (m) => say(P.profileUnread(m), "warning"));
+  const hostEnv = { ...(await hostEnvOf(ctx)), ...profileEnv(profile) };
   await wireNotes(ctx); // the plugin's own words ride the next tool reply (replynotes.ts)
   const slots = new OwnedSlots(); // a dropped root's slot takes its reservation along (reserve.ts)
   const unasked = new WeakSet<Slot>(); // a root's slot that has not asked for its seat from disk yet

@@ -23,13 +23,7 @@ import { apisOf } from "./realmapi.ts";
 import { bearer } from "./transport.ts";
 
 export type ModelTier = "decision" | "flash" | "craft" | "critique" | "architect";
-export type UsageSource =
-  | "oracle.classify"
-  | "oracle.read"
-  | "oracle.write"
-  | "oracle.memory_sync"
-  | "secretary.triage"
-  | "secretary.case_op";
+export type UsageSource = "oracle.classify" | "oracle.read" | "oracle.write" | "oracle.memory_sync";
 export type UsageSurface = "mcp" | "background";
 
 export class QuotaExhaustedError extends Error {
@@ -275,10 +269,7 @@ export async function completeWithTier(
     // qwen3.7-flash) emit reasoning_content before content and otherwise starve small budgets (160/320).
     const effectiveMaxTokens = opts.maxTokens ? Math.max(opts.maxTokens, 1024) : undefined;
     const disableThinking =
-      (tier === "decision" ||
-        tier === "flash" ||
-        opts.usageSource === "oracle.classify" ||
-        opts.usageSource === "secretary.triage") &&
+      (tier === "decision" || tier === "flash" || opts.usageSource === "oracle.classify") &&
       !opts.tools?.length;
     for (const model of models) {
       const personal = isPersonalByokModel(model);

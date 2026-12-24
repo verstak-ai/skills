@@ -4,9 +4,8 @@
 // on bash tool_result, and compaction role recovery on session_compact.
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
-import { envName, LOGGERS, PRODUCT, tool } from "../delivery/index.ts";
+import { envName, PRODUCT, tool } from "../delivery/index.ts";
 import { devOracleCapabilities, hookClientCapabilities } from "../shared/dev-oracle.ts";
-import { markFrame } from "../shared/frame-text.ts";
 import { QUESTION_TOOLS } from "../shared/lifecycle-core.ts";
 import { evaluateLifecycleHook } from "../shared/lifecycle-hook.ts";
 import { isNarrowMediatorCaps } from "../shared/mediator-lifecycle.ts";
@@ -16,6 +15,7 @@ import { seamSocketPath } from "../shared/seam-entrance.ts";
 import { sendHook } from "../shared/seam-hook-client.ts";
 import { authDirFromEnv } from "../shared/standings.ts";
 import { VERSION } from "../shared/version.ts";
+import { feedMessage } from "./feed.ts";
 
 const TIMEOUT_MS = Number(process.env[envName("SESSION_HOOK_TIMEOUT_MS")]) || 250;
 const HOOK_BUILD = `v${VERSION}+pi-extension`;
@@ -246,14 +246,9 @@ export function setupLifecycle(
       ...(capabilities ? { capabilities } : {}),
     });
     if (!reply.messages?.length) return;
-    pi.sendMessage(
-      {
-        customType: LOGGERS.channel,
-        content: markFrame(reply.messages.join("\n\n")),
-        display: true,
-        details: { compacted: true },
-      },
-      { triggerTurn: false, deliverAs: "nextTurn" },
-    );
+    pi.sendMessage(feedMessage(reply.messages.join("\n\n"), [], { compacted: true }), {
+      triggerTurn: false,
+      deliverAs: "nextTurn",
+    });
   });
 }

@@ -3,12 +3,18 @@
 // (graph @nks/nks-dev, node #5207); a real break arrives as invalid JSON and never reaches
 // body parsing. The frame's body_chars is the serialized size, not a checksum.
 import { classifyOrigin, type Frame } from "../shared/channel.ts";
+import { collabMark } from "../shared/frame-door.ts";
 import { cardFrame } from "../shared/open-cards.ts";
+import { collabOnly } from "./narrow.ts";
 import { state } from "./transport.ts";
 
-/** The bridge stamps the speaker: only it knows its standing's role. */
+/**
+ * The bridge stamps the speaker: only it knows its standing's role — and whether its session
+ * shows the secretary in place of the case tools a frame's hints name (#14848).
+ */
 export function stampOrigin(frame: Frame | null): Frame | null {
   frame = cardFrame(frame);
   if (!frame || frame.type !== "message") return frame;
-  return { ...frame, origin: classifyOrigin(frame, state.standing?.karta) };
+  const origin = classifyOrigin(frame, state.standing?.karta);
+  return { ...frame, origin, ...collabMark(collabOnly()) };
 }

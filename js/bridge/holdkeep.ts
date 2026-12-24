@@ -1,7 +1,9 @@
 // Hold record when a session leaves an unreleased seat (graph @nks/nks-dev, nodes #5067, #6649).
 import { envName } from "../delivery/index.ts";
+import { channelTokenOf } from "../shared/api/channel.ts";
 import { bindScope } from "../shared/scope.ts";
 import { joinedCases } from "./caseexit.ts";
+import { channelSessionOf } from "./channelnamed.ts";
 import { harnessName } from "./client.ts";
 import { CFG } from "./config.ts";
 import {
@@ -55,6 +57,7 @@ export function keepHoldRecord(): void {
         cwd: ch.cwd ?? was.cwd,
         client: harnessName(),
         key,
+        channel_session: channelSessionOf(channelTokenOf(ch.url) ?? "") ?? was.channel_session,
       },
       false,
       at,

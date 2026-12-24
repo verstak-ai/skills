@@ -11,7 +11,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 
 import { type ChannelEvent } from "../bridge/hold.ts";
-import { CLIENTS, LOGGERS, PRODUCT } from "../delivery/index.ts";
+import { CLIENTS, PRODUCT } from "../delivery/index.ts";
 import { addressedToMine } from "../shared/addressed.ts";
 import { type Door, openDoor } from "../shared/appserver.ts";
 import { type Frame } from "../shared/channel.ts";
@@ -27,6 +27,7 @@ import {
   resolveStanding,
   staleOf,
 } from "./client.ts";
+import { frameTurn, HELLO_WAIT_MS, takesToolOutput } from "./codexturn.ts";
 import { afterTurn, type Carrier, DEFER_MS, DeferHold } from "./defer.ts";
 import { doer, wd } from "./words.ts";
 
@@ -65,6 +66,9 @@ export function runWatchdogCodex(argv: string[]): void {
   let door: Door | null = null;
   let ready: Promise<Door> | null = null;
   let nextId = 1;
+  let hello: { id: number; done: (toolOutput: boolean) => void } | null = null;
+  let toolOutput = false; // the daemon takes a frame as a tool's output, not as a person's input
+  const turnOf = (text: string): object => frameTurn(threadId, text, toolOutput);
   let forgotten = false; // another took this seat beside off (#7504): nothing more goes into the thread
 
   function open(): Promise<Door> {
@@ -74,6 +78,7 @@ export function runWatchdogCodex(argv: string[]): void {
       (m) => {
         // A frame is delivered when the thread ACCEPTED turn/start, not when it was sent (#5428).
         // A daemon's own request (has a method) is not a reply, even with a matching id.
+        if (!m?.method && hello && m?.id === hello.id) return hello.done(takesToolOutput(m));
         const ids = !m?.method && typeof m?.id === "number" ? waiting.get(m.id) : undefined;
         if (!ids) return;
         waiting.delete(m.id);
@@ -92,14 +97,21 @@ export function runWatchdogCodex(argv: string[]): void {
         for (const r of gone) settle(r, false);
         note(wd().doorClosed(why, lost.join(", ")));
       },
-    ).then((d) => {
-      door = d;
+    ).then(async (d) => {
+      const id = nextId++;
+      const told = new Promise<boolean>((done) => {
+        hello = { id, done };
+        setTimeout(() => done(false), HELLO_WAIT_MS); // a silent daemon gets the frame as input
+      });
       d.send({
         method: "initialize",
-        id: nextId++,
+        id,
         params: { clientInfo: { name: CLIENTS.watchdog, title: PRODUCT, version: "1" } },
       });
       d.send({ method: "initialized" });
+      toolOutput = await told;
+      if (!ready) throw new Error(wd().refusal()); // the door closed before it answered
+      door = d;
       const back = again.splice(0);
       if (back.length && !forgotten) putStale(back);
       return d;
@@ -131,7 +143,7 @@ export function runWatchdogCodex(argv: string[]): void {
       d.send({
         method: "turn/start",
         id: reqId,
-        params: { threadId, input: [{ type: "text", text }], turnTrigger: LOGGERS.channel },
+        params: turnOf(text),
       });
       note(wd().frameSent(threadId));
     } catch (e) {

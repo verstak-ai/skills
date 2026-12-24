@@ -50,6 +50,8 @@ export interface Reported {
 }
 
 export interface EndOptions {
+  /** Override the channel's remembered harness session. */
+  session?: string;
   /** Today's event, not the vest: a satellite's end. */
   legacy?: boolean;
   /** Who archived the session (the harness's word), carried in the reason. */
@@ -102,7 +104,7 @@ export async function reportEnd(
   if (!token)
     return { how: "unknown", why: "no token in the socket address", ended: [], waiting: [] };
   const base = apiBase(socketUrl);
-  const session = channelSessionOf(token);
+  const session = opts.session ?? channelSessionOf(token);
   const reason = opts.legacy ? undefined : (opts.reason ?? REASON[event]);
   const vest = !!reason && !legacyBases.has(base);
   if (!vest && opts.vestOnly)

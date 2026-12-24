@@ -1,8 +1,6 @@
 // Launch only after the call, checkout and its tree pass the admission gates.
 import { type NarrowBriefMode, ORCHESTRA, SPAWN_LINE } from "../delivery/index.ts";
-import { devOracleCapabilities } from "../shared/dev-oracle.ts";
 import { words } from "../shared/lang.ts";
-import { narrowBriefMode } from "../shared/mediator-lifecycle.ts";
 import { launchExec } from "./exec-launch.ts";
 import { launchBb } from "./orchestra-bb-proc.ts";
 import { launchBridged } from "./orchestra-headless-run.ts";
@@ -14,6 +12,7 @@ import { type LaunchPass, OUTSIDE_DEFAULT } from "./orchestra-pass.ts";
 import { homeLine, homeOf } from "./orchestra-raise-gates.ts";
 import { orcaLocal } from "./orchestra-reap-absent.ts";
 import { refuseRun } from "./orchestra-relaunch-refuse.ts";
+import { runBriefMode } from "./orchestra-run-mode.ts";
 import { type Run, writeRuns } from "./orchestra-runs.ts";
 import { unlaunched } from "./orchestra-unlaunched.ts";
 
@@ -50,7 +49,7 @@ export async function launchAdmitted(
   const run = runs[key];
   const { exec, dsh, headless, bb } = own.harnesses[run.harness];
   const bridged = dsh ?? headless;
-  const narrow = narrowBriefMode(devOracleCapabilities(run.worktree, authDir));
+  const narrow = runBriefMode(run, authDir);
   const prompt = launchPrompt(run, own, narrow);
   if (!exec && !bridged && !bb && prompt.length > BRIEF_MAX) {
     delete run.relaunch;

@@ -9,6 +9,7 @@ import {
   bbRun,
   type BbSpec,
 } from "./orchestra-bb.ts";
+import { paceWake, worksBeside } from "./orchestra-bb-idle.ts";
 import { spawnThread } from "./orchestra-bb-spawn.ts";
 import { bbTitle } from "./orchestra-bb-title.ts";
 import { bearBy } from "./orchestra-birth.ts";
@@ -16,6 +17,7 @@ import type { Launcher } from "./orchestra-launcher-types.ts";
 import { freshLife } from "./orchestra-own-slept.ts";
 import type { LaunchPass, ReturnPass } from "./orchestra-pass.ts";
 import { homeLine, homeOf } from "./orchestra-raise-gates.ts";
+import type { SeatHolder } from "./orchestra-reap-held.ts";
 import { readRuns, type Run, runIdentity, writeRuns } from "./orchestra-runs.ts";
 import { rememberRuns } from "./orchestra-runs-delta.ts";
 import { unlaunched } from "./orchestra-unlaunched.ts";
@@ -157,6 +159,7 @@ export async function wakeBb(
   const thread = curBb?.thread;
   const bin = bbBin(spec.bin ?? curBb?.bin);
   if (!curBb || !thread || !bin) return !thread ? "bb_thread_missing" : "bb_missing";
+  await paceWake();
   const before = structuredClone(run);
   const expected = runIdentity(run);
   const latest = readRuns(authDir)[key];
@@ -173,6 +176,7 @@ export async function wakeBb(
   delete run.bb.final;
   delete run.bb.exit;
   delete run.bb.stopped;
+  delete run.bb.cut;
   run.state = "launched";
   writeRuns(authDir, runs);
   const res = await bearBy(
@@ -209,7 +213,12 @@ async function archiveThread(bin: string, id: string): Promise<boolean> {
   return r.code === 0 || BB_ARCHIVED_OR_GONE_RE.test(`${r.err}\n${r.out}`);
 }
 
-export async function observeBb(r: Run, now = Date.now()): Promise<boolean> {
+/** `holders` — the daemon's live sessions: one of this thread at work keeps the runtime. */
+export async function observeBb(
+  r: Run,
+  now = Date.now(),
+  holders?: () => SeatHolder[],
+): Promise<boolean> {
   const b = r.bb;
   if (!b?.thread || b.exit) return false;
   const bin = bbBin(b.bin);
@@ -245,6 +254,7 @@ export async function observeBb(r: Run, now = Date.now()): Promise<boolean> {
     (t.activeBackgroundAgentCount ?? 0) > 0;
   if (busy) {
     b.active_seen = true;
+    delete b.quiet_at;
     return false;
   }
   if (t.status === "error") {
@@ -263,7 +273,7 @@ export async function observeBb(r: Run, now = Date.now()): Promise<boolean> {
       updatedMs > dispatchedMs) ||
     !Number.isFinite(dispatchedMs) ||
     now - dispatchedMs >= STARTUP_GRACE_MS;
-  if (!settled) return false;
+  if (!settled || worksBeside(r, holders, now)) return false;
   if (!(await stopRuntime(bin, b.thread))) return false;
   return finish("completed", "0");
 }

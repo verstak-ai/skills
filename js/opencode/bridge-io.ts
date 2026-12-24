@@ -24,6 +24,7 @@ import {
 } from "../delivery/index.ts";
 import { type Bridge, resultToContent } from "../shared/bridge-client.ts";
 import { OPENCODE_CLIENT } from "../shared/clients.ts";
+import { pinnedCapabilities } from "../shared/dev-oracle.ts";
 import { FIELDS_CAPABILITIES } from "../shared/fields.ts";
 import { COMPACT_COUNTS } from "../shared/frame-format.ts";
 import { homeBridgePath } from "../shared/home.ts";
@@ -123,6 +124,9 @@ function readCacheFile(): { askedAt: number; tools: any[] } | null {
 }
 
 export function readCache(): any[] | null {
+  // The file is the whole machine's: a launch narrowed alone (#14720) neither starts from its
+  // neighbours' catalog nor leaves them its own.
+  if (pinnedCapabilities()) return null;
   const list = readCacheFile()?.tools;
   return list?.length ? list : null;
 }
@@ -133,6 +137,7 @@ export function readCache(): any[] | null {
  * newer list. `askedAt` — taken before the request. Written through a rename: never half a file.
  */
 export function writeCache(tools: any[], askedAt: number): void {
+  if (pinnedCapabilities()) return;
   try {
     if (!listReplaces(askedAt, readCacheFile()?.askedAt ?? 0)) return;
     mkdirSync(join(cachePath(), ".."), { recursive: true, mode: 0o700 });

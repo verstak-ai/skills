@@ -1,5 +1,5 @@
-// The channel half (graph @nks/nks-dev #4266): the bridge holds the socket; the plugin prompts
-// the session. Direct words steer; wake-up and stale batches queue, except a launcher's word to
+// The channel half (graph @nks/nks-dev #4266): the bridge holds the socket; the plugin lays
+// frames into the session (lay.ts). Direct words steer; wake-up and stale batches queue, except a launcher's word to
 // its lead (#7505). Case counts ride the next prompt; addressed case words wake (#6574).
 // Life checks queue to the root (#1046). Delivery is handing control back to the agent (#4355).
 // A frame goes to its bridge's session, or the freshest root if unnamed; a child gets only its own (#5154).
@@ -23,6 +23,7 @@ import { digestHolds } from "./digests.ts";
 import { createHolds, live } from "./endgate.ts";
 import { createHalts, descendantsOf } from "./halts.ts";
 import { archiver } from "./host.ts";
+import { lay, type Opening } from "./lay.ts";
 import { channelEnds } from "./leadends.ts";
 import { type ChildLeads, fromLauncher, NO_LEADS } from "./leadframes.ts";
 import { pileCounts, pileText, settleCuts } from "./pilecuts.ts";
@@ -38,7 +39,7 @@ import {
   toRiders,
 } from "./piles.ts";
 import type { Context } from "./plugin.ts";
-import { CHANNEL_PROMPT, forgetTurns, persistTurns } from "./stopturn.ts";
+import { forgetTurns, persistTurns } from "./stopturn.ts";
 import { setupTacts } from "./tacts.ts";
 import { type Say } from "./tools.ts";
 import type { Laid } from "./turnend.ts";
@@ -86,6 +87,7 @@ export function setupChannel(
   onStop: (session: string) => void = () => {},
   leads: ChildLeads = NO_LEADS,
   prompted: Laid = () => {},
+  opening: (p: Opening) => Promise<void> = async () => {},
 ): Channel {
   const W = words(OPENCODE);
   const P = words(PLUGIN);
@@ -109,6 +111,7 @@ export function setupChannel(
     frame = W.frame(),
     delivery: "steer" | "queue" = "steer",
     child = false,
+    frames: readonly Frame[] = [],
   ): Promise<{ session: string; inbox: string | null } | null> {
     let id = session;
     if (id && ends.has(id)) return null;
@@ -132,13 +135,9 @@ export function setupChannel(
     const wake = wakeText(text, delivery === "steer" && tacts.occupied(id)); // a queued one: new turn
     text = rideEnds(id, wake.text); // a child_ended not yet in a prompt rides this one (childendride.ts)
     try {
-      // The metadata marks the prompt as the channel's: a stop refuses its turn (stopturn.ts).
-      const metadata = { [CHANNEL_PROMPT]: true };
-      const p = { sessionID: id, text: markFrame(text), delivery, metadata };
-      const r: any = await ctx.session.prompt(p);
+      const o = { sessionID: id, text: markFrame(text), delivery, frames, own: text };
+      const got = { session: id, inbox: await lay(ctx, o, opening) };
       say(W.delivered(frame, id), "info");
-      const inbox = r?.id ?? r?.data?.id;
-      const got = { session: id, inbox: typeof inbox === "string" ? inbox : null };
       prompted(got.session, got.inbox, delivery, laidEnds(id, text));
       wakes.laid(got.session, got.inbox, wake.seal);
       return got;
@@ -152,7 +151,7 @@ export function setupChannel(
   const takenEarly = new Set<string>();
   // The attention tact does not enter a busy turn — it waits for its end, last (tacts.ts, #6569).
   const tacts = setupTacts(
-    (session, text, what, child) => deliver(session, text, what, "queue", child),
+    (session, text, what, child, frames) => deliver(session, text, what, "queue", child, frames),
     takenEarly,
     freshestRoot,
     say,
@@ -182,7 +181,8 @@ export function setupChannel(
     p.pending = { session: "", inbox: null, at };
     const t = takeRiders(p, false);
     const text = await pileText(t, frames, ask ? leads.bridgeOf?.(p.session ?? "") : null, p);
-    void deliver(p.session, text, W.caseBatch(frames.length), "queue", p.child).then((got) => {
+    const what = W.caseBatch(frames.length);
+    void deliver(p.session, text, what, "queue", p.child, frames).then((got) => {
       // Without an id the taking is not seen: the next pile goes by the window.
       const inbox = got?.inbox && !takenEarly.delete(got.inbox) ? got.inbox : null;
       p.pending = got && inbox ? { session: got.session, inbox, at } : null;
@@ -222,7 +222,7 @@ export function setupChannel(
     noteOwn,
     (id, { frame, raw, hints, child }, p) => {
       const text = ridingOf([p], frame, raw, hints);
-      void deliver(id, text, W.frameId(String(frame.id ?? "?")), "queue", child);
+      void deliver(id, text, W.frameId(String(frame.id ?? "?")), "queue", child, [frame]);
     },
   );
   function noteOwn(p: Pile | undefined, keys: string[] | undefined): void {
@@ -254,8 +254,8 @@ export function setupChannel(
     noteOwn(own, parts.rest.marks);
     if (!parts.rest.text) return;
     const b = { ...parts.rest, text: ridersInBatch(own, parts.rest) };
-    if (lead) void deliver(session, b.text, what, "steer", child);
-    else if (!tact(session, child, b, what)) void deliver(session, b.text, what, "queue", child);
+    if (!lead && tact(session, child, b, what)) return;
+    void deliver(session, b.text, what, lead ? "steer" : "queue", child, b.frames ?? []);
   }
   const launcherWordIn = (
     session: string | null,
@@ -435,6 +435,7 @@ export function setupChannel(
             frame?.id != null ? W.frameId(String(frame.id)) : W.frameNoId(),
             "steer",
             child,
+            frame ? [frame] : [],
           );
           return;
         }

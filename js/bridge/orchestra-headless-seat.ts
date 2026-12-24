@@ -7,6 +7,7 @@
 // orchestra-tree-holders.ts): the tree is taken only when its root is the run's very process, a
 // holder is in it only by its bridge's pair and where the holders read before and after the tree
 // agree, and a reading that is unknown binds nothing — the reason stands, the next pass reads.
+import { SUB_RE } from "../shared/satname.ts";
 import { isHeadless } from "./orchestra-headless.ts";
 import { runProcess } from "./orchestra-own-proof.ts";
 import { PROC_IO, type ProcIo } from "./orchestra-proc-state.ts";
@@ -34,6 +35,24 @@ export async function bindOwnSeats(
 ): Promise<boolean> {
   let moved = false;
   for (const r of Object.values(runs)) {
+    if (r.bb?.thread && !r.bb.exit && r.state === "launched" && r.standing_id && holders) {
+      try {
+        const seat = r.standing_id;
+        if (
+          holders().some(
+            (h) =>
+              h.thread === r.bb?.thread &&
+              h.ids?.some((id, i) => id === seat && !SUB_RE.test(h.seats[i] ?? "")),
+          )
+        ) {
+          bindSeat(r, seat);
+          moved = true;
+        }
+      } catch {
+        // An unread holder list is not proof of a returned seat.
+      }
+      continue;
+    }
     const d = r.dsh;
     const unraised = awaitingSeat(r);
     const own = unraised ? r.standing_id : undefined;

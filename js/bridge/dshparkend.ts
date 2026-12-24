@@ -1,11 +1,13 @@
 // Which session end parks its seat (graph @nks/nks-dev, nodes #13573, #10995; dshpark.ts): the
 // main seat of a session the orchestrator raised for a run of its own whose continuation returns
 // to the same session (orchestra-dsh-cases.ts: dsh and the headless harnesses, #5042, #7493 v9, #12963) — the
-// launch pair of the session names such a run of the registry that has not ended. Its end is no
+// launch pair of the session names such a run of the registry that has not ended — or a run in a
+// bb thread, whatever its harness (#14753): its runtime is unloaded between turns. Its end is no
 // death: the run may sleep and a word to its seat must wake it, so the death window does not
 // close it — the orchestrator ends it, lets it go to the continuation, or a hand ends it.
+import { bbThread } from "./bbrun.ts";
 import { CFG } from "./config.ts";
-import { endPark, parked, parkOf, parkSeat, touchPark, unpark } from "./dshpark.ts";
+import { endPark, type Park, parked, parkOf, parkSeat, touchPark, unpark } from "./dshpark.ts";
 import { handSeat } from "./dshparkhand.ts";
 import { standingIdIn } from "./hold.ts";
 import { H } from "./holdstate.ts";
@@ -16,29 +18,44 @@ import { sameRealm } from "./realms.ts";
 import { launchPairOf } from "./spawned-for.ts";
 import { state } from "./transport.ts";
 
-/** The session's main seat belongs to a live own dsh run of the orchestrator. */
+const OVER = new Set<Run["state"]>(["ended", "refused", "no_seat"]);
+
+/** The launch pair of the live run whose main seat this session holds: an own process of the
+ * orchestrator by the session's pair, a bb run by its thread — a turn a person opened in a sleeping
+ * thread names no pair (#14753). null — none. */
+function runPair(): Park["pair"] | null {
+  const s = state.standing;
+  if (!s) return null;
+  let runs: Run[];
+  try {
+    runs = Object.values(readRuns(CFG.authDir));
+  } catch {
+    return null;
+  }
+  const live = runs.filter((r) => !OVER.has(r.state) && sameRealm(r.realm, s.realm));
+  const thread = bbThread();
+  const raised = thread
+    ? live.find((r) => r.bb?.thread === thread && String(r.karta) === String(s.karta))
+    : undefined;
+  if (raised) return { invite: raised.pair ?? raised.invite, room: raised.room };
+  const pair = launchPairOf(s);
+  const own =
+    pair &&
+    live.some(
+      (r) =>
+        parkedHarness(r.harness) &&
+        !!r.dsh &&
+        r.room.toLowerCase() === pair.room.toLowerCase() &&
+        (r.pair ?? r.invite) === pair.invite,
+    );
+  return own ? { invite: pair.invite, room: pair.room } : null;
+}
+
+/** The session's main seat belongs to a live run of the orchestrator that may sleep. */
 export function parkable(): boolean {
   const s = state.standing;
   if (CFG.satellite || !s?.name || !H.holder?.alive || !H.currentKey || !H.currentUrl) return false;
-  if (!standingIdIn(s.realm)) return false;
-  const pair = launchPairOf(s);
-  if (!pair) return false;
-  let runs: ReturnType<typeof readRuns>;
-  try {
-    runs = readRuns(CFG.authDir);
-  } catch {
-    return false;
-  }
-  return Object.values(runs).some(
-    (r) =>
-      parkedHarness(r.harness) &&
-      !!r.dsh &&
-      r.state !== "ended" &&
-      r.state !== "refused" &&
-      sameRealm(r.realm, s.realm) &&
-      r.room.toLowerCase() === pair.room.toLowerCase() &&
-      (r.pair ?? r.invite) === pair.invite,
-  );
+  return !!standingIdIn(s.realm) && !!runPair();
 }
 
 /**
@@ -74,7 +91,7 @@ export async function settleParks(runs: Record<string, Run>): Promise<void> {
  * a dropped connection only loses the park, its words stay counted on the row; else null.
  */
 export function parkGone(r: Run): string | null {
-  const park = r.dsh ? parkOf(r.standing_id) : undefined;
+  const park = r.dsh || r.bb ? parkOf(r.standing_id) : undefined;
   if (park && !park.gone) touchPark(park.standing);
   if (!park?.gone || !r.standing_id || !r.dormant) return null;
   const words = unpark(r.standing_id, "its hold ended", park.gone !== "dropped");
@@ -88,7 +105,7 @@ export function parkGone(r: Run): string | null {
 
 /** Words to the sleeping run's seat not yet handed to a continuation. */
 export const seatWordsOf = (r: Run): number =>
-  r.dsh ? (parkOf(r.standing_id)?.words ?? 0) + (r.dormant?.seat_words ?? 0) : 0;
+  r.dsh || r.bb ? (parkOf(r.standing_id)?.words ?? 0) + (r.dormant?.seat_words ?? 0) : 0;
 
 /** The parked seat goes to the continuation, which returns to it by the hold record and drains
  * its spool (hold.ts takeSpool); the words stay counted on the row until the launch holds. */
@@ -104,22 +121,15 @@ export function parkToContinuation(r: Run, words: number): void {
 export function parkHeld(): boolean {
   const s = state.standing;
   const id = s ? standingIdIn(s.realm) : null;
-  const pair = s ? launchPairOf(s) : undefined;
+  const pair = runPair();
   if (!H.holder?.alive || !H.currentKey || !H.currentUrl || !id || !pair) return false;
-  parkSeat(
-    H.holder,
-    H.currentKey,
-    H.currentUrl,
-    id,
-    { invite: pair.invite, room: pair.room },
-    {
-      name: s?.name ?? "",
-      realm: s?.realm ?? "",
-      karta: s?.karta ?? "",
-      // `stop @handle:name` checks the owner by it (PlaceSnapshot, #7494; PR #1097 review).
-      ...(H.door?.address ? { address: H.door.address } : {}),
-    },
-  );
+  parkSeat(H.holder, H.currentKey, H.currentUrl, id, pair, {
+    name: s?.name ?? "",
+    realm: s?.realm ?? "",
+    karta: s?.karta ?? "",
+    // `stop @handle:name` checks the owner by it (PlaceSnapshot, #7494; PR #1097 review).
+    ...(H.door?.address ? { address: H.door.address } : {}),
+  });
   // The socket lives on in the park: the hold record's term counts from now (holdkeep.ts).
   H.heardAt = Date.now();
   H.holder = null;

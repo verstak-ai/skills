@@ -34,6 +34,7 @@ import {
   initializeArrived,
   settlePreinitialize,
 } from "./preinitialize.ts";
+import { probeAnswer } from "./probeanswer.ts";
 import { holdFromEnv } from "./resume.ts";
 import { closeRun, deathPending } from "./runend.ts";
 import { releaseSatelliteClaims } from "./satellite.ts";
@@ -170,6 +171,8 @@ function openIn(io: SessionIO, origin: SessionOrigin | null, scope: Scope | null
         log(`unparseable line from harness: ${trimmed.slice(0, 120)}`);
         return;
       }
+      const probe = generation ? null : probeAnswer(msg);
+      if (probe) return emit(probe);
       // Only an agent's tool call counts as work, not the bridge's or plugin's own calls (graph @nks/nks-dev, node #6510).
       if (msg.method === "tools/call" && !String(msg.id ?? "").startsWith(ID_PREFIX))
         noteAgentWork();

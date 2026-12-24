@@ -19,10 +19,13 @@ export interface PiWords {
   stillRaising: () => string;
   versionUnreadable: () => string;
   homeNewer: (home: string, packaged: string) => string;
+  /** The key's hint under a folded frame. */
+  expand: () => string;
 }
 
 export const PI: Readonly<Record<Lang, PiWords>> = {
   en: {
+    expand: () => "to expand",
     broken: (list) => `Verstak: did not come up — ${list}`,
     channelPart: (message) => `channel: ${message}`,
     lifecyclePart: (message) => `lifecycle: ${message}`,

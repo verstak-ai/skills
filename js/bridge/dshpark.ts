@@ -9,8 +9,11 @@
 // restarted daemon has none.
 import { unlinkSync } from "node:fs";
 
+import { addressedToMine } from "../shared/addressed.ts";
 import { apiBase } from "../shared/api/door.ts";
 import { DEAD_TOKEN_CODES, EVICTED_CODE, type Frame, type Holder } from "../shared/channel.ts";
+import { after, mineOf, obj, seatIs, str } from "../shared/room-fields.ts";
+import { roomKind } from "../shared/room-kinds.ts";
 import { currentScope, runIn, type Scope } from "../shared/scope.ts";
 import { type SessionSnapshot } from "../shared/snapshot.ts";
 import { spoolFilePathOf } from "../shared/standings.ts";
@@ -58,13 +61,33 @@ const goneWord = (code: number): string =>
         ? "dead"
         : "dropped";
 
+/** An invite (or its withdrawal) names this seat itself — not only the role whose call it is. */
+function namesSeat(f: Record<string, unknown>): boolean {
+  const line = obj(f.line);
+  const target = after(str(line.key), "invite:");
+  return (!!target && mineOf(f).includes(target)) || seatIs(f, obj(line.fields).standing) === true;
+}
+
 /** A word that wakes the run: a message to the seat — a direct word, the platform's wake-up; a
- * case's frame only when addressed to the seat (the journal judges the rest), a graph event never. */
+ * case's frame only when addressed to the seat by the shared rule (addressed.ts, #6574), a graph
+ * event never. Beyond that rule the wake keeps its own judgement (graph @nks/nks-dev, node
+ * #14861): a case's closing the tact judges by the journal, a role's call raises a fresh run,
+ * and a word in flight wakes by its body alone — its said still passes through the rule, which
+ * remembers the word for its body, so the body wakes exactly once. */
 export function wakesSeat(frame: Frame | null, seat: string): boolean {
   if (frame?.type !== "message" || frame.provenance?.via === "graph") return false;
   const f = frame as Record<string, unknown>;
   const room = !!f.room || (typeof f.event_kind === "string" && f.event_kind.startsWith("room."));
-  return !room || frame.to_standing_id === seat;
+  if (!room) return true;
+  const rk = roomKind(frame);
+  // An old-form case frame (no event_kind) keeps the old rule: delivery alone wakes it.
+  if (!rk) return frame.to_standing_id === seat;
+  if (frame.to_standing_id !== seat) return false;
+  const addressed = addressedToMine(frame);
+  if (rk.kind === "closing" || rk.kind === "closed") return false;
+  if ((rk.kind === "invite" || rk.kind === "withdraw") && !namesSeat(f)) return false;
+  if (rk.phase) return false;
+  return addressed;
 }
 
 function onRaw(p: Park, path: string, raw: string): void {
@@ -190,6 +213,14 @@ export function unpark(standing: string, why: string, drop = true): number {
       /* none written */
     }
   return p.words;
+}
+
+/** The seat's own session came back to it past the orchestrator — a person's word opened the bb
+ * thread (#14753): the park lets go first, or the return would evict it as a stranger; what it
+ * spooled goes to the session. */
+export function reclaimPark(key: string): void {
+  for (const p of [...parks.values()])
+    if (p.key === key) unpark(p.standing, "its session returned to it", false);
 }
 
 /**

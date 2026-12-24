@@ -3,6 +3,7 @@ import { FRAME_MARK, FRAME_TEXT, LAYOUT_HEAD, ROOM } from "../delivery/index.ts"
 import { addressedToMine, closedQuestion } from "./addressed.ts";
 import { classifyOrigin, type Frame } from "./channel.ts";
 import { clockNoticeText } from "./clock-notices.ts";
+import { caseWhere, collabWords } from "./frame-door.ts";
 import { compactCounts, sectionsLayout } from "./frame-format.ts";
 import { layoutText, WAKE_CHARS } from "./frame-layout.ts";
 import { looseText, tail, textOf } from "./frame-parts.ts";
@@ -299,7 +300,7 @@ function groupedCounts(counted: Frame[], shown: Shown[], incomplete: boolean): s
     return [...groups.flatMap((g) => [legacyCountLine(g, incomplete), ...under(g)]), ...rest()];
   if (groups.length === 1 && !incomplete)
     return [caseCountLine(groups[0]), ...under(groups[0]), ...rest()];
-  const pointer = incomplete ? T().inFull("") : batchPointer(groups.flat());
+  const pointer = incomplete ? allCases(groups.flat()) : batchPointer(groups.flat());
   if (groups.length === 1)
     return [`${countText(groups[0], true)}; ${pointer}.`, ...under(groups[0]), ...rest()];
   return [...groups.flatMap((g) => [countText(g, true), ...under(g)]), `${pointer}.`, ...rest()];
@@ -370,7 +371,7 @@ function legacyCountLine(frames: Frame[], incomplete: boolean): string {
   const count = countText(frames, false);
   if (!count) return "";
   const yours = frames.some((f) => addressedToMine(f)) ? "; " : T().noneYours();
-  return count + yours + (incomplete ? T().inFull("") : batchPointer(frames)) + ".";
+  return count + yours + (incomplete ? allCases(frames) : batchPointer(frames)) + ".";
 }
 
 function countText(frames: Frame[], withCursor: boolean): string {
@@ -423,12 +424,21 @@ function cursorOf(frames: Frame[]): { realm: string; room: string; since: number
   };
 }
 
+/** Where to read in full when no one case's history names it all: the seat's cases. */
+const allCases = (frames: readonly Frame[]): string =>
+  T().inFull(collabWords(frames)?.myCases() ?? "");
+
 export function batchPointer(frames: Frame[]): string {
   const cursors = casesOf(frames).map(cursorOf);
   const c = cursors[0];
-  if (!c || cursors.some((cursor) => !cursor)) return T().inFull("");
+  const collab = collabWords(frames);
+  if (!c || cursors.some((cursor) => !cursor)) return allCases(frames);
   if (cursors.length > 1)
-    return T().inFull(T().caseHistory('realm=R, action="history", room="N"', "S"));
+    return T().inFull(
+      collab?.caseHistory('realm=R, room="N"', "S") ??
+        T().caseHistory('realm=R, action="history", room="N"', "S"),
+    );
+  if (collab) return T().inFull(collab.caseHistory(caseWhere(c.realm, c.room), c.since));
   return T().inFull(
     T().caseHistory(`realm=${JSON.stringify(c.realm)}, action="history", room=${c.room}`, c.since),
   );

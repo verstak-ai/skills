@@ -74,6 +74,13 @@ export const APP_DIR = `${PRODUCT[0].toUpperCase()}${PRODUCT.slice(1)}`;
 
 /** Claude Code and Codex plugin: `<name>@<marketplace>`; the MCP entry key is the product name too. */
 export const PLUGIN_NAME = PRODUCT;
+/**
+ * This delivery's BB plugins: the present name and the one before 4.17.1. BB takes them for two
+ * plugins, and together they wake a thread twice.
+ */
+export const BB_PLUGINS: readonly string[] = [PRODUCT, `${PRODUCT}-wakeup`];
+/** The package of the delivery's dsh plugin, as a profile names it. */
+export const DSH_PLUGIN = `@${PRODUCT}/dsh-plugin`;
 /** A subagent's satellite bridge entry: `<prefix>-<role>`. */
 export const SUB_ENTRY_PREFIX = `${PRODUCT}-sub`;
 /**

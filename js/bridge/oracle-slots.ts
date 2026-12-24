@@ -68,21 +68,13 @@ export function slotPairFor(
   usageSource?: UsageSource,
 ): { primary: string | null; backup: string | null } {
   const slots = profile?.slots;
-  const isClassify =
-    usageSource === "oracle.classify" || usageSource === "secretary.triage" || tier === "decision";
-  if (isClassify) {
+  if (usageSource === "oracle.classify" || tier === "decision") {
     const cls = slots?.classifier;
-    const parentByok = usageSource?.startsWith("secretary.")
-      ? personalByokOf(slots?.secretary)
-      : (personalByokOf(slots?.oracle_read) ?? personalByokOf(slots?.oracle));
+    const parentByok = personalByokOf(slots?.oracle_read) ?? personalByokOf(slots?.oracle);
     return {
       primary: cls?.model || null,
       backup: cls?.backup_model || parentByok || null,
     };
-  }
-  if (usageSource?.startsWith("secretary.")) {
-    const sec = slots?.secretary;
-    return { primary: sec?.model || null, backup: sec?.backup_model || null };
   }
   if (usageSource === "oracle.read") {
     const rd = slots?.oracle_read;

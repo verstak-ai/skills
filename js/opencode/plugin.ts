@@ -13,18 +13,20 @@ import type { Plugin } from "@opencode/plugin";
 import { OPENCODE, PLUGIN, PRODUCT } from "../delivery/index.ts";
 import { markFrame } from "../shared/frame-text.ts";
 import { words } from "../shared/lang.ts";
+import { createAdmit } from "./admit.ts";
 import { createArchive } from "./archive.ts";
 import { authDir } from "./bridge-io.ts";
 import { setupChannel } from "./channel.ts";
 import { setupCommands } from "./commands.ts";
 import { createCompaction } from "./compaction.ts";
 import { setupContextGate } from "./context-gate.ts";
-import { directWord, readsHidden, standDirect } from "./direct.ts";
+import { directWord, hideFromRoot, readsHidden, standDirect } from "./direct.ts";
 import { idleHalf, type Listed } from "./half.ts";
 import { createHalts } from "./halts.ts";
 import { createHookContext } from "./hook-context.ts";
 import { homeOf } from "./host.ts";
 import { createKeepAlive, keepaliveTitle } from "./keepalive.ts";
+import type { Opening } from "./lay.ts";
 import { teller } from "./leaddoors.ts";
 import { channelEnds } from "./leadends.ts";
 import { leadsOf } from "./leadframes.ts";
@@ -77,10 +79,12 @@ async function setup(ctx: Context): Promise<() => Promise<void>> {
   let ch: ReturnType<typeof setupChannel> | null = null;
   let cancelContext = nothing;
   let cancelCompaction = nothing;
+  let admit = async (_p: Opening): Promise<void> => {};
   // The session's word on its turn goes to the bridge of its own seat (pulse.ts, #7529).
   const pulse = createPulseFeed({
     bridgeOf: (s) => half.bridgeOf(s),
     overflow: (s, n) => say(W.pulseOverflow(s, n), "warning"),
+    parents,
   });
   // The session rituals by the repository's cover: start word, memory guard, push and merge (rites.ts).
   // rootOf — the hidden-skill fence is the root session's alone (#13267).
@@ -112,6 +116,7 @@ async function setup(ctx: Context): Promise<() => Promise<void>> {
         pulse.prompted(s, inbox);
         turns.laid(s, inbox, text);
       },
+      (p) => admit(p),
     );
     ch = c0;
     // A stale call that asks nothing of the session wakes no turn (quiet-calls.ts).
@@ -221,38 +226,21 @@ async function setup(ctx: Context): Promise<() => Promise<void>> {
   } catch (e) {
     say(W.ritesDown((e as Error).message), "error");
   }
-  // The launch line with a case (launch.ts): the prompt hook waits for the standing and the entry.
-  // A root's first prompt waits for its seating, bounded (rootseat.ts), before the model's request.
+  // Called by the host for a prompt and by the channel for a frame it lays past one (admit.ts).
+  admit = createAdmit({
+    say,
+    rootOf,
+    closed,
+    half: () => half,
+    command: (s, metadata) => commands.word(s, metadata),
+    hookContext,
+    spawnStarts,
+    turns,
+    rites,
+    started,
+  });
   try {
-    await ctx.session.hook("prompt", async (p) => {
-      const sid = String(p.sessionID);
-      // A channel prompt, by its metadata, kept in memory and on disk (stopturn.ts).
-      const unkept = st.admitted(sid, String(p.messageID), p.metadata);
-      if (unkept) say(W.haltUnwritten(sid, unkept), "warning");
-      const ready = hookContext.prepare(sid, String(p.messageID));
-      ready.put(commands.word(sid, p.metadata));
-      const root = (await rootOf(sid)) === sid;
-      try {
-        const launch = await spawnStarts.prompt(sid, p.prompt.text, String(p.messageID));
-        turns.prompt(sid, p.prompt.text);
-        const word = await half.launch(sid, launch);
-        ready.put(word);
-        const rite = root && !closed(sid) ? await rites.word(sid) : null;
-        ready.put(rite);
-        const start = root ? await spawnStarts.start(sid, () => started(sid)) : [];
-        spawnStarts.guard(sid);
-        for (const w of start) ready.put(w);
-        // Raised for an invite: the case it was taken for, by the delivery, not the brief (#10043).
-        ready.put(spawnStarts.taken(sid, half.collabOnly() || rites.collabOnly(sid)));
-        spawnStarts.guard(sid);
-        if (root) await st.personSaid(p, launch, closed(sid), half.bridgeOf(sid), ready.ride);
-      } catch (e) {
-        spawnStarts.failed(sid);
-        await spawnStarts.cleanup(sid, () => half.releaseSeat(sid));
-        if (root) half.finishSeat(sid);
-        throw e;
-      }
-    });
+    await ctx.session.hook("prompt", (p) => admit(p));
   } catch (e) {
     say(W.launchDown((e as Error).message), "error");
   }
@@ -276,6 +264,7 @@ async function setup(ctx: Context): Promise<() => Promise<void>> {
         if (stops.halted(sid) && st.channelTurn(sid, req.messages)) throw Error(W.haltedTurn(sid));
         if (hook === "context" && !stops.halted(sid)) st.turnStarted(sid, req.messages);
         annotate(req, (s) => half.leadOf(s));
+        await hideFromRoot(sid, req.tools, rootOf, capsOf);
         if (hook === "compaction") {
           await armCompaction(half.bridgeOf(sid));
           hookContext.compact(sid);

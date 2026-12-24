@@ -10,19 +10,21 @@ import { type Account, accountOf, sameAccount, UUID } from "./orchestra-account.
 import type { Launchers } from "./orchestra-launchers.ts";
 import { namedRefusals, rememberRefusal } from "./orchestra-refusal-store.ts";
 import type { Post } from "./orchestra-refuse-post.ts";
+import { PASSING_READS } from "./orchestra-role.ts";
 import type { Run } from "./orchestra-runs.ts";
 
 export { refuseCall } from "./orchestra-refuse-post.ts";
 type Row = Record<string, unknown>;
 /** Not a refusal of the call: a wait, a sleeping share, a read that failed, the api's own
- * answer to a take. */
+ * answer to a take — a transient read's codes come from PASSING_READS (orchestra-role.ts,
+ * #14872): they decide nothing, the next tact judges the call anew. */
 const NOT_REFUSALS = new Set([
   "dormant_share",
   "limit_reached",
   "cloning",
-  "role_unreadable",
   "call_not_open",
   "call_unknown",
+  ...PASSING_READS,
 ]);
 
 /** Whether the code refuses the call; another machine's call (`*_elsewhere`) is not ours to. */

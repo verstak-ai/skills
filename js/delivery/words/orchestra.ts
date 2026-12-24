@@ -98,6 +98,8 @@ export interface OrchestraWords {
   bbParentBrief: () => string;
   /** The brief continuing a doze: a word in the case raises the same dsh session. */
   dshContinueSeat: (room: string, words: number, narrowMode?: NarrowBriefMode) => string;
+  /** The brief continuing a bb thread whose background work the runtime's unloading cut (#14753). */
+  bbContinueCut: (room: string, narrowMode?: NarrowBriefMode) => string;
   dshContinue: (room: string, n: number, narrowMode?: NarrowBriefMode) => string;
   /** Dry run: rows — the per-invitation lines joined by newlines (may be empty). */
   plan: (rows: string) => string;
@@ -252,6 +254,10 @@ export const ORCHESTRA: Readonly<Record<Lang, OrchestraWords>> = {
     dshContinueSeat: (room, count, mode) =>
       withCardRule(
         `Resume the same seat for case ${room}. Read the ${count} waiting messages and handle your part in that case.${mode ? " Stay in " + mode + " mode." : ""}`,
+      ),
+    bbContinueCut: (room, mode) =>
+      withCardRule(
+        `Call continuation: bb unloaded this thread's runtime while your subagents or background commands ran — their work was cut and no result will come by itself. Take your same seat, check what they finished and bring your share in case ${room} to its outcome; wait for long work inside the turn.${mode ? " Stay in " + mode + " mode." : ""}`,
       ),
     dshContinue: (room, n, narrowMode) =>
       withCardRule(

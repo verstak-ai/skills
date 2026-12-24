@@ -14,6 +14,7 @@ import { HOSTED_CLIENTS } from "../shared/clients.ts";
 import { bindScope, scoped } from "../shared/scope.ts";
 import { harnessName } from "./client.ts";
 import { CFG } from "./config.ts";
+import { noteHarnessWork } from "./harnessworks.ts";
 import { sessionOfBridge } from "./holdrecord.ts";
 import { H, whenPulsed } from "./holdstate.ts";
 import { onDispatcher } from "./muxhold.ts";
@@ -157,6 +158,7 @@ export function runPulse(msg: JsonRpcMessage): JsonRpcMessage {
     if (v && (!said[k] || v > said[k])) said[k] = v;
   }
   P.said = said;
+  noteHarnessWork(said.state, p.background);
   try {
     consider();
   } catch (e) {

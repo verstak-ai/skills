@@ -3,6 +3,7 @@
 // head or none. Read back from the words the delivery writes them with (frame-text.ts,
 // stalebatch.ts), whitespace aside: the watchdog wraps long lines (watchdog.ts wrapLines).
 import {
+  FRAME_COLLAB,
   FRAME_LAYOUT,
   FRAME_MARK,
   FRAME_TEXT,
@@ -27,12 +28,21 @@ const NUM = new RegExp(String(N), "g");
 const eitherQuote = (pattern: string, value: string): string =>
   pattern.replaceAll(`="${value}"`, `="?${value}"?`);
 
+/** The history call of one case, by the case tool or by the secretary (#14848). */
+const historyCall = (lang: (typeof LANGS)[number]): string =>
+  `(?:${[FRAME_TEXT[lang], FRAME_COLLAB[lang]]
+    .map((W) =>
+      eitherQuote(esc(flat(W.caseHistory(ARGS, N))), String(N))
+        .replace(ARGS, `[^()]*`)
+        .replace(NUM, String.raw`-?\d+`),
+    )
+    .join("|")})`;
+
 function countLine(lang: (typeof LANGS)[number]): string {
   const T = FRAME_TEXT[lang];
-  const call = eitherQuote(esc(flat(T.caseHistory(ARGS, N))), String(N))
-    .replace(ARGS, `[^()]*`)
-    .replace(NUM, String.raw`-?\d+`);
-  const cases = `(?:${call}(?:;${call})*|${esc(flat(T.myCases()))})`;
+  const C = FRAME_COLLAB[lang];
+  const call = historyCall(lang);
+  const cases = `(?:${call}(?:;${call})*|${esc(flat(T.myCases()))}|${esc(flat(C.myCases()))})`;
   const count = esc(flat(T.count(HEAD, N, 0)))
     .replace(HEAD, ".+?")
     .replace(NUM, String.raw`\d+`);
@@ -56,14 +66,14 @@ function compact(lang: (typeof LANGS)[number]): string {
     .replace(HEAD, caseHead)
     .replace(NUM, String.raw`\d+`);
   const gone = esc(flat(T.supersededLines(N))).replace(NUM, String.raw`\d+`);
-  const history = eitherQuote(esc(flat(T.inFull(T.caseHistory(ARGS, N)))), String(N))
-    .replace(ARGS, "[^()]*")
-    .replace(NUM, String.raw`-?\d+`);
-  const template = ["N", "S"].reduce(
+  const C = FRAME_COLLAB[lang];
+  const history = esc(flat(T.inFull(ARGS))).replace(ARGS, () => historyCall(lang));
+  const rawTemplate = ["N", "S"].reduce(
     (p, v) => eitherQuote(p, v),
     esc(flat(T.inFull(T.caseHistory('realm=R, action="history", room="N"', "S")))),
   );
-  const fallback = esc(flat(T.inFull("")));
+  const template = `${rawTemplate}|${esc(flat(T.inFull(C.caseHistory('realm=R, room="N"', "S"))))}`;
+  const fallback = `${esc(flat(T.inFull("")))}|${esc(flat(T.inFull(C.myCases())))}`;
   const cursor = String.raw`·realm="(?:[^"\\]|\\.)*",since=\d+`;
   const line = `${count}(?:${gone})?`;
   return `(?:${line}(?:${cursor})?;(?:${history}|${fallback})\\.|(?:${line}(?:${cursor})?){2,}(?:${template}|${fallback})\\.)`;
