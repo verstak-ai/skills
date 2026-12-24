@@ -10,6 +10,8 @@ Dividing signs: the door, Step 3 (the two channel pairs carry theirs below). Her
 |---|---|
 | **reconcile** ↔ **weaving** | reconcile: "in the code", "after the merge", "we renamed it". weaving: "there's no link", "where does this come from", "who does this" |
 | **integrity** ↔ **reality-audit** | reality-audit: any verb about working — "works", "fixed", "shipped", "installs". integrity: "who's affected", "is it backed by anything" |
+| **rules** ↔ **writing** / **minding** | rules: a correction of how agents work — "here it must be so", "always do so", "never do that", a trap of this repository, "how do we check this here". writing: a decision, a risk, a fact of the work. minding: how this user wants to be worked with, in any project |
+| **verifier** ↔ **reality-audit** | verifier: "check what was made", "by the project's ways", "what verifies this", "run the check" — the way comes from the graph. reality-audit: "does it really work", "I don't take your word for it" — the falsifier is built where no way holds |
 | **inquiry** ↔ **assembly** | inquiry: singular — "this question", "close it", "put it aside". assembly: "all of this", "the picture", "directions" |
 | **writing** ↔ **design** | writing: a fact being stated. design: "what's best", "which one", "think it through" |
 | **writing** ↔ **minding** | minding: "I", "me", "my" about machines, deadlines, people, habits — not about one project |
@@ -23,7 +25,7 @@ Dividing signs: the door, Step 3 (the two channel pairs carry theirs below). Her
 | **establish-mcp** ↔ **collaborate** | establish-mcp, connecting and maintaining the bridge: "I don't see the tools", "oauth", "update the bridge". collaborate, the seat and the channel's hearing: "you can't hear me", "the frame didn't arrive". "Writes have no author" — collaborate first; still authorless after standing again → establish-mcp |
 | **feedback** ↔ a complaint about the work | feedback: "the skill is wrong", "the description says one thing, it does another" |
 
-**A standing preference — one sign, whom it binds:** "always show the plan" said as this repo's rule by whoever holds its rules, binding anyone who works on this repo → the repo's holon in the project graph (no graph → `AGENTS.md`); how this user wants to be worked with, wherever they are → minding. Neither sign → keep it personal and ask; never write it to the repo on a guess — a personal preference in `AGENTS.md` binds others on a shared surface, while a project rule kept in mind is only missed by other agents. Files outside the worktree configure nothing.
+**A standing preference — one sign, whom it binds:** "always show the plan" said as this repo's rule by whoever holds its rules, binding anyone who works on this repo → the project's graph by **rules** (in a folder without our binding, `AGENTS.md`); how this user wants to be worked with, wherever they are → minding. Neither sign → keep it personal and ask; never write it to the repo on a guess — a personal preference in `AGENTS.md` binds others on a shared surface, while a project rule kept in mind is only missed by other agents. Files outside the worktree configure nothing.
 
 Still unresolved → ask the user in one line, naming both readings and what you'd do for each.
 
@@ -35,7 +37,7 @@ Still unresolved → ask the user in one line, naming both readings and what you
 ## writing — "so it doesn't get lost"
 
 **Gets:** a record anyone can find later. "write this down" · "record that we decided against the queue" · "note there's a risk" · "put this on Sam, he should answer"
-**Elsewhere:** "remember I'm on an old MacBook" → minding · "think through how to build it" → design · "the connection is missing" → weaving · "close this question" → inquiry · "open a direction" → assembly · "record what this issue says" → intake.
+**Elsewhere:** "remember I'm on an old MacBook" → minding · "always do so here", a correction of how agents work → rules · "think through how to build it" → design · "the connection is missing" → weaving · "close this question" → inquiry · "open a direction" → assembly · "record what this issue says" → intake.
 
 ## design — "how should this be built"
 
@@ -75,7 +77,17 @@ Still unresolved → ask the user in one line, naming both readings and what you
 ## reality-audit — "I don't take your word for it"
 
 **Gets:** "claim × verdict" with a named carrier and exit code. "show me" · "tests pass but it doesn't work for me" · "accept the work"
-**Elsewhere:** "what does this touch" → integrity · "code against the graph" → reconcile · "the skill let me down" → feedback · "what counts as done" → design, never mid-work · "review my diff" → a cold review. Needs no graph.
+**Elsewhere:** "what does this touch" → integrity · "code against the graph" → reconcile · "check it by the project's ways" → verifier · "the skill let me down" → feedback · "what counts as done" → design, never mid-work · "review my diff" → a cold review. Needs no graph.
+
+## verifier — "check what was made"
+
+**Gets:** one verdict per claim, by the ways of checking the graph holds — found in the folder's holon and the holons above, run on their carriers as written. "check what was made" · "accept the work by the project's ways" · "what verifies this" · "run the check"
+**Elsewhere:** "does it really work" → reality-audit (how to judge; where no way holds) · "review the diff" → a cold review · a fix → the author. Not a review and not a repair.
+
+## rules — "a rule for agents"
+
+**Gets:** a record marked for agents, with its stage of work, that the bridge gives at the session's start or before the first call of the stage. "here it must be so" · "always do so" · "never do that" · "remember a rule of the project" · "a trap of this repo" · "a new way of checking"
+**Elsewhere:** a decision or a risk → writing · how this user wants to be worked with, anywhere → minding · a build command, a config, a path → `AGENTS.md` · a correction for this one job ("no tests this time") → carried out, not recorded.
 
 ## intake — "here's someone else's text"
 
@@ -114,7 +126,7 @@ Still unresolved → ask the user in one line, naming both readings and what you
 
 ## foreman — "chief of staff", "spread this across the agents"
 
-**Gets:** the Chief of Staff (including local short forms of the title), who hands out work, notices who's stuck, and brings up only what needs the user's word. "assign this area to a deputy chief of staff" → `methods/foreman.md`, `Deputies`. "take the post" · "who's stuck?" · "task the agents by the graph, not by text" · "accept the work" · "plan the transformation in waves"
+**Gets:** the Chief of Staff ("foreman", "commander", "team lead"), who hands out work, notices who's stuck, and brings up only what needs the user's word. "assign this area to a deputy chief of staff" → `methods/foreman.md`, `Deputies`. "take the post" · "who's stuck?" · "task the agents by the graph, not by text" · "accept the work" · "plan the transformation in waves"
 **Elsewhere:** one assignment on the user's word → assistant; a handoff between agents → collaborate · "just do this small thing" → code-work · "an agenda" → assembly. Launched without the user's word → ask whether you coordinate.
 
 ## assistant — "how are things"
@@ -135,7 +147,7 @@ Still unresolved → ask the user in one line, naming both readings and what you
 ## minding — "remember this about me"
 
 **Gets:** a personal graph, and answers about themselves from it. "remember I'm on an M1 with 16 gigs" · "what do you know about me?"
-**Elsewhere:** "prod runs on that machine" → a project fact · "every change in this repo gets a plan", from whoever holds its rules → the repo's holon in the project graph, `AGENTS.md` without one ("always show me a plan first" and "keep replies short" stay here) · tokens and secrets → never.
+**Elsewhere:** "prod runs on that machine" → a project fact · "every change in this repo gets a plan", from whoever holds its rules → the project's graph by **rules** ("always show me a plan first" and "keep replies short" stay here) · tokens and secrets → never.
 
 ## An `AGENTS.md`, on request — "set up AGENTS.md" (`references/door-repo-setup.md`)
 

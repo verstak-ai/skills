@@ -52,7 +52,7 @@ function scalarError(value) {
       const rest = value.slice(i + 1).trim();
       if (rest !== "" && !rest.startsWith("#")) {
         return `unexpected content after closing ${q}: ${JSON.stringify(
-          rest.slice(0, 50)
+          rest.slice(0, 50),
         )} — likely an unescaped ${q} inside the value`;
       }
       return null; // properly closed
@@ -87,18 +87,27 @@ function validateSkill(name, base = "skills") {
     const line = fm[i];
     if (line.trim() === "" || line.trimStart().startsWith("#")) continue;
     if (/^\s/.test(line)) {
-      fail(where, `frontmatter line ${i + 2} is indented — only flat, single-line keys are allowed: ${JSON.stringify(line)}`);
+      fail(
+        where,
+        `frontmatter line ${i + 2} is indented — only flat, single-line keys are allowed: ${JSON.stringify(line)}`,
+      );
       continue;
     }
     const m = line.match(/^([A-Za-z][\w-]*):(?:\s+(.*))?$/);
     if (!m) {
-      fail(where, `frontmatter line ${i + 2} is not a \`key: value\` pair: ${JSON.stringify(line)}`);
+      fail(
+        where,
+        `frontmatter line ${i + 2} is not a \`key: value\` pair: ${JSON.stringify(line)}`,
+      );
       continue;
     }
     const key = m[1];
     const value = (m[2] ?? "").trimEnd();
     if (!ALLOWED_KEYS.has(key)) {
-      fail(where, `unexpected frontmatter key \`${key}\` (allowed: ${[...ALLOWED_KEYS].join(", ")})`);
+      fail(
+        where,
+        `unexpected frontmatter key \`${key}\` (allowed: ${[...ALLOWED_KEYS].join(", ")})`,
+      );
       continue;
     }
     if (seen.has(key)) fail(where, `duplicate frontmatter key \`${key}\``);
@@ -113,24 +122,36 @@ function validateSkill(name, base = "skills") {
     if (key === "name") {
       const unquoted = value.replace(/^["']|["']$/g, "");
       if (!/^[a-z][a-z0-9-]*$/.test(unquoted)) {
-        fail(where, `\`name\` must be kebab-case (^[a-z][a-z0-9-]*$), got ${JSON.stringify(unquoted)}`);
+        fail(
+          where,
+          `\`name\` must be kebab-case (^[a-z][a-z0-9-]*$), got ${JSON.stringify(unquoted)}`,
+        );
       } else if (unquoted !== name) {
-        fail(where, `\`name\` (${JSON.stringify(unquoted)}) must match the directory name (${JSON.stringify(name)})`);
+        fail(
+          where,
+          `\`name\` (${JSON.stringify(unquoted)}) must match the directory name (${JSON.stringify(name)})`,
+        );
       }
     }
     if (key === "slash") {
       // OpenCode decodes frontmatter `slash` as a boolean; a quoted "true"
       // arrives as a string and fails the decode, taking the skill with it.
       if (value !== "true" && value !== "false") {
-        fail(where, `\`slash\` must be a plain \`true\` or \`false\`, got ${JSON.stringify(value)}`);
+        fail(
+          where,
+          `\`slash\` must be a plain \`true\` or \`false\`, got ${JSON.stringify(value)}`,
+        );
       }
     }
     if (key === "description") {
       if (!value.startsWith('"') || !value.endsWith('"')) {
         fail(where, "`description` must be double-quoted");
       }
-      const unquoted = value.replace(/^"([\s\S]*)"$/, "$1").replace(/^'([\s\S]*)'$/, "$1");
-      if (unquoted.trim().length === 0) fail(where, "`description` must be non-empty");
+      const unquoted = value
+        .replace(/^"([\s\S]*)"$/, "$1")
+        .replace(/^'([\s\S]*)'$/, "$1");
+      if (unquoted.trim().length === 0)
+        fail(where, "`description` must be non-empty");
       // The agentskills spec caps description at 1024 — "characters" per the
       // docs, but byte-counting implementations (OpenCode) truncate or reject
       // at 1024 UTF-8 BYTES. Gate on the RENDERED value's bytes (what a YAML parser
@@ -141,9 +162,15 @@ function validateSkill(name, base = "skills") {
       else if (value[0] === "'") rendered = unquoted.replace(/''/g, "'");
       const bytes = Buffer.byteLength(rendered, "utf8");
       if (bytes > 1024) {
-        fail(where, `\`description\` is ${bytes} UTF-8 bytes — over the 1024-byte cliff (byte-counting harnesses truncate or reject it)`);
+        fail(
+          where,
+          `\`description\` is ${bytes} UTF-8 bytes — over the 1024-byte cliff (byte-counting harnesses truncate or reject it)`,
+        );
       } else if (bytes > 900) {
-        warn(where, `\`description\` is ${bytes} UTF-8 bytes — inside the 1024-byte cliff's blast radius; keep ≤900 for headroom`);
+        warn(
+          where,
+          `\`description\` is ${bytes} UTF-8 bytes — inside the 1024-byte cliff's blast radius; keep ≤900 for headroom`,
+        );
       }
       // The claude.ai plugin loader refuses a description with XML-tag-shaped
       // content ("SKILL.md description cannot contain XML tags") — and the
@@ -152,7 +179,10 @@ function validateSkill(name, base = "skills") {
       // description needs angle brackets, so ban them outright: write
       // placeholders as @handle/slug, not @<handle>/slug.
       if (/[<>]/.test(rendered)) {
-        fail(where, "`description` contains `<` or `>` — the claude.ai plugin loader rejects XML-tag-shaped descriptions and the whole plugin install fails with it; write placeholders without angle brackets (@handle/slug, not @<handle>/slug)");
+        fail(
+          where,
+          "`description` contains `<` or `>` — the claude.ai plugin loader rejects XML-tag-shaped descriptions and the whole plugin install fails with it; write placeholders without angle brackets (@handle/slug, not @<handle>/slug)",
+        );
       }
     }
   }
@@ -164,7 +194,7 @@ function validateSkill(name, base = "skills") {
 
 // 1. Validate every skill directory.
 const skillNames = readdirSync(skillsDir).filter((n) =>
-  statSync(join(skillsDir, n)).isDirectory()
+  statSync(join(skillsDir, n)).isDirectory(),
 );
 if (skillNames.length === 0) fail("skills/", "no skill directories found");
 for (const name of skillNames.sort()) validateSkill(name);
@@ -178,21 +208,62 @@ for (const name of skillNames.sort()) validateSkill(name);
 //     product-roadmap, and the references and templates they point to;
 //     check-bundles holds the sync.
 const HOME_SKILLS = [
-  "architect", "assembly", "assistant", "autonomous", "code-work",
-  "collab", "collaborate", "collaborate-channel", "collaborate-delegation", "design", "door-menu", "door-phrasebook",
-  "door-cases", "door-repo-setup", "door-start", "entry", "establish-mcp", "establish-mcp-harness-surfaces",
-  "establish-mcp-hooks", "establish-mcp-orca", "feedback", "foreman", "forgetting", "help", "inquiry", "intake", "integrity", "lead", "minding", "minding-intake-target", "minding-launcher",
-  "onboarding", "oracle", "reality-audit", "reconcile", "verstak", "weaving", "work", "writing",
-  "writing-batch", "writing-given-as", "writing-modes",
+  "architect",
+  "assembly",
+  "assistant",
+  "autonomous",
+  "code-work",
+  "collab",
+  "collaborate",
+  "collaborate-channel",
+  "collaborate-delegation",
+  "design",
+  "door-menu",
+  "door-phrasebook",
+  "door-cases",
+  "door-repo-setup",
+  "door-start",
+  "entry",
+  "establish-mcp",
+  "establish-mcp-harness-surfaces",
+  "establish-mcp-hooks",
+  "establish-mcp-orca",
+  "feedback",
+  "foreman",
+  "forgetting",
+  "help",
+  "inquiry",
+  "intake",
+  "integrity",
+  "lead",
+  "minding",
+  "minding-intake-target",
+  "minding-launcher",
+  "onboarding",
+  "oracle",
+  "reality-audit",
+  "reconcile",
+  "rules",
+  "verstak",
+  "verifier",
+  "weaving",
+  "work",
+  "writing",
+  "writing-batch",
+  "writing-given-as",
+  "writing-modes",
 ];
 const MAP_BUDGET = 1500;
 const homeDir = join(root, "home");
 const homeNames = existsSync(homeDir)
-  ? readdirSync(homeDir).filter((n) => statSync(join(homeDir, n)).isDirectory()).sort()
+  ? readdirSync(homeDir)
+      .filter((n) => statSync(join(homeDir, n)).isDirectory())
+      .sort()
   : [];
-for (const name of homeNames) if (!HOME_SKILLS.includes(name)) {
-  fail(`home/${name}`, "not part of the conversation home's catalogue");
-}
+for (const name of homeNames)
+  if (!HOME_SKILLS.includes(name)) {
+    fail(`home/${name}`, "not part of the conversation home's catalogue");
+  }
 for (const name of HOME_SKILLS) {
   const where = `home/${name}/SKILL.md`;
   const path = join(homeDir, name, "SKILL.md");
@@ -203,9 +274,17 @@ for (const name of HOME_SKILLS) {
   validateSkill(name, "home");
   const lines = readFileSync(path, "utf8").split("\n");
   const closeIdx = lines[0] === "---" ? lines.indexOf("---", 1) : -1;
-  const descLines = lines.slice(1, closeIdx).filter((l) => l.startsWith("description:"));
-  if (descLines.length !== 1 || !/^description:\s+"[\s\S]*"\s*$/.test(descLines[0])) {
-    fail(where, "the conversation home needs exactly one single-line, double-quoted `description`");
+  const descLines = lines
+    .slice(1, closeIdx)
+    .filter((l) => l.startsWith("description:"));
+  if (
+    descLines.length !== 1 ||
+    !/^description:\s+"[\s\S]*"\s*$/.test(descLines[0])
+  ) {
+    fail(
+      where,
+      "the conversation home needs exactly one single-line, double-quoted `description`",
+    );
   }
 }
 {
@@ -215,7 +294,10 @@ for (const name of HOME_SKILLS) {
     const lines = readFileSync(path, "utf8").split("\n");
     const heads = lines.flatMap((l, i) => (/^## Map\s*$/.test(l) ? [i] : []));
     if (heads.length !== 1) {
-      fail(where, `the conversation home needs exactly one \`## Map\` heading, found ${heads.length}`);
+      fail(
+        where,
+        `the conversation home needs exactly one \`## Map\` heading, found ${heads.length}`,
+      );
     } else {
       // Unicode code points from the heading line inclusive up to the next
       // line starting with "## ", trailing blank lines counted.
@@ -224,7 +306,10 @@ for (const name of HOME_SKILLS) {
       const section = lines.slice(heads[0], end).join("\n"); // the home: split and join by \n, the next heading's line excluded
       const length = [...section].length;
       if (length > MAP_BUDGET) {
-        fail(where, `\`## Map\` is ${length} code points — over the conversation home's ${MAP_BUDGET} budget`);
+        fail(
+          where,
+          `\`## Map\` is ${length} code points — over the conversation home's ${MAP_BUDGET} budget`,
+        );
       }
     }
   }
@@ -246,7 +331,10 @@ try {
   for (const plugin of manifest.plugins ?? []) {
     for (const key of COMPONENT_KEYS) {
       if (key in plugin) {
-        fail("marketplace.json", `plugin \`${plugin.name}\` carries a \`${key}\` list — components ship by auto-discovery from skills/; remove it (a second copy of the truth drifts)`);
+        fail(
+          "marketplace.json",
+          `plugin \`${plugin.name}\` carries a \`${key}\` list — components ship by auto-discovery from skills/; remove it (a second copy of the truth drifts)`,
+        );
       }
     }
   }
@@ -265,25 +353,40 @@ const pluginPath = join(root, ".claude-plugin", "plugin.json");
 try {
   const plugin = JSON.parse(readFileSync(pluginPath, "utf8"));
   if (!/^\d+\.\d+\.\d+$/.test(plugin.version ?? "")) {
-    fail("plugin.json", `\`version\` must be semver X.Y.Z, got ${JSON.stringify(plugin.version)}`);
+    fail(
+      "plugin.json",
+      `\`version\` must be semver X.Y.Z, got ${JSON.stringify(plugin.version)}`,
+    );
   }
   for (const key of COMPONENT_KEYS) {
     if (key in plugin) {
-      fail("plugin.json", `carries a \`${key}\` list — components ship by auto-discovery from skills/; keep plugin.json metadata-only`);
+      fail(
+        "plugin.json",
+        `carries a \`${key}\` list — components ship by auto-discovery from skills/; keep plugin.json metadata-only`,
+      );
     }
   }
   const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
   if (!(manifest.plugins ?? []).some((p) => p.name === plugin.name)) {
-    fail("plugin.json", `\`name\` (${JSON.stringify(plugin.name)}) matches no plugin in marketplace.json`);
+    fail(
+      "plugin.json",
+      `\`name\` (${JSON.stringify(plugin.name)}) matches no plugin in marketplace.json`,
+    );
   }
   for (const p of manifest.plugins ?? []) {
     if (p.name !== plugin.name) continue;
     if (p.version !== plugin.version) {
-      fail("marketplace.json", `plugin \`${p.name}\` has \`version\` ${JSON.stringify(p.version)} — must mirror plugin.json (${plugin.version}); release-please writes both`);
+      fail(
+        "marketplace.json",
+        `plugin \`${p.name}\` has \`version\` ${JSON.stringify(p.version)} — must mirror plugin.json (${plugin.version}); release-please writes both`,
+      );
     }
   }
   if (manifest.metadata?.version !== plugin.version) {
-    fail("marketplace.json", `metadata.version (${JSON.stringify(manifest.metadata?.version)}) must mirror plugin.json (${plugin.version})`);
+    fail(
+      "marketplace.json",
+      `metadata.version (${JSON.stringify(manifest.metadata?.version)}) must mirror plugin.json (${plugin.version})`,
+    );
   }
   // The Codex manifest is a fourth copy of the same number and drifts the same
   // silent way: Codex reads only .codex-plugin/plugin.json, so a stale value
@@ -296,7 +399,10 @@ try {
     try {
       const codex = JSON.parse(readFileSync(codexPath, "utf8"));
       if (codex.version !== plugin.version) {
-        fail(".codex-plugin/plugin.json", `\`version\` ${JSON.stringify(codex.version)} must mirror .claude-plugin/plugin.json (${plugin.version}); release-please writes both`);
+        fail(
+          ".codex-plugin/plugin.json",
+          `\`version\` ${JSON.stringify(codex.version)} must mirror .claude-plugin/plugin.json (${plugin.version}); release-please writes both`,
+        );
       }
     } catch (e) {
       fail(".codex-plugin/plugin.json", `could not read/parse: ${e.message}`);
@@ -315,9 +421,14 @@ try {
 for (const label of [".mcp.json", ".codex-plugin/plugin.json"]) {
   if (!existsSync(join(root, label))) continue;
   try {
-    const servers = JSON.parse(readFileSync(join(root, label), "utf8")).mcpServers;
+    const servers = JSON.parse(
+      readFileSync(join(root, label), "utf8"),
+    ).mcpServers;
     if (!servers || typeof servers !== "object" || Array.isArray(servers)) {
-      fail(label, `\`mcpServers\` must be an object of records naming the stdio bridge, got ${JSON.stringify(servers)}`);
+      fail(
+        label,
+        `\`mcpServers\` must be an object of records naming the stdio bridge, got ${JSON.stringify(servers)}`,
+      );
       continue;
     }
     for (const [name, rec] of Object.entries(servers)) {
@@ -325,9 +436,14 @@ for (const label of [".mcp.json", ".codex-plugin/plugin.json"]) {
         rec?.command === "node" &&
         Array.isArray(rec.args) &&
         rec.args.length === 1 &&
-        /(^|\/)skills\/verstak\/scripts\/verstak-bridge\.mjs$/.test(rec.args[0]);
+        /(^|\/)skills\/verstak\/scripts\/verstak-bridge\.mjs$/.test(
+          rec.args[0],
+        );
       if (rec?.url || (rec?.type && rec.type !== "stdio") || !bridge) {
-        fail(label, `record \`${name}\` is not the stdio bridge — the delivery reaches the graph only through skills/verstak/scripts/verstak-bridge.mjs, never by a url record`);
+        fail(
+          label,
+          `record \`${name}\` is not the stdio bridge — the delivery reaches the graph only through skills/verstak/scripts/verstak-bridge.mjs, never by a url record`,
+        );
       }
     }
   } catch (e) {
@@ -342,29 +458,44 @@ try {
   const agents = readFileSync(join(root, "docs/STRUCTURE.md"), "utf8");
   const m = /one skill \(([^)]*)\)/.exec(agents);
   if (!m) {
-    fail("docs/STRUCTURE.md", "inventory line not found (\"one skill (…)\")");
+    fail("docs/STRUCTURE.md", 'inventory line not found ("one skill (…)")');
   } else {
     const listed = new Set([...m[1].matchAll(/`([a-z-]+)`/g)].map((x) => x[1]));
     const onDisk = new Set(skillNames);
-    for (const name of onDisk) if (!listed.has(name)) {
-      fail("docs/STRUCTURE.md", `skill \`${name}\` exists in skills/ but is missing from the inventory line`);
-    }
-    for (const name of listed) if (!onDisk.has(name)) {
-      fail("docs/STRUCTURE.md", `inventory line names \`${name}\` but skills/${name}/ does not exist`);
-    }
+    for (const name of onDisk)
+      if (!listed.has(name)) {
+        fail(
+          "docs/STRUCTURE.md",
+          `skill \`${name}\` exists in skills/ but is missing from the inventory line`,
+        );
+      }
+    for (const name of listed)
+      if (!onDisk.has(name)) {
+        fail(
+          "docs/STRUCTURE.md",
+          `inventory line names \`${name}\` but skills/${name}/ does not exist`,
+        );
+      }
   }
 } catch (e) {
   fail("docs/STRUCTURE.md", `could not read: ${e.message}`);
 }
 try {
   const readme = readFileSync(join(root, "README.md"), "utf8");
-  const rows = new Set([...readme.matchAll(/^\| \*\*([a-z-]+)\*\* \|/gm)].map((x) => x[1]));
-  for (const name of skillNames) if (!rows.has(name)) {
-    fail("README.md", `skill \`${name}\` has no row in the skill table`);
-  }
-  for (const name of rows) if (!skillNames.includes(name)) {
-    fail("README.md", `table row \`${name}\` matches no directory in skills/`);
-  }
+  const rows = new Set(
+    [...readme.matchAll(/^\| \*\*([a-z-]+)\*\* \|/gm)].map((x) => x[1]),
+  );
+  for (const name of skillNames)
+    if (!rows.has(name)) {
+      fail("README.md", `skill \`${name}\` has no row in the skill table`);
+    }
+  for (const name of rows)
+    if (!skillNames.includes(name)) {
+      fail(
+        "README.md",
+        `table row \`${name}\` matches no directory in skills/`,
+      );
+    }
 } catch (e) {
   fail("README.md", `could not read: ${e.message}`);
 }
@@ -384,9 +515,12 @@ function walk(dir) {
 }
 walk(join(skillsDir, "verstak"));
 const methodsDir = join(skillsDir, "verstak/methods");
-if (!existsSync(methodsDir)) fail("skills/verstak/methods", "missing methods directory");
+if (!existsSync(methodsDir))
+  fail("skills/verstak/methods", "missing methods directory");
 const methodNames = (existsSync(methodsDir) ? readdirSync(methodsDir) : [])
-  .filter((name) => name.endsWith(".md")).map((name) => name.slice(0, -3)).sort();
+  .filter((name) => name.endsWith(".md"))
+  .map((name) => name.slice(0, -3))
+  .sort();
 const doorPath = join(skillsDir, "verstak/SKILL.md");
 const door = existsSync(doorPath) ? readFileSync(doorPath, "utf8") : "";
 // The committed JS outputs under skills/verstak/scripts/ are a release build, written only by the
@@ -397,25 +531,39 @@ const deliverySources = [];
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const path = join(dir, entry.name);
     if (entry.isDirectory()) walkDelivery(path);
-    else if (/\.(?:ts|mjs)$/.test(entry.name)) deliverySources.push(path.slice(root.length + 1));
+    else if (/\.(?:ts|mjs)$/.test(entry.name))
+      deliverySources.push(path.slice(root.length + 1));
   }
 })(join(root, "js", "delivery"));
-for (const file of [...contentFiles.filter((f) => !f.startsWith("skills/verstak/scripts/")), ...deliverySources]) {
+for (const file of [
+  ...contentFiles.filter((f) => !f.startsWith("skills/verstak/scripts/")),
+  ...deliverySources,
+]) {
   const text = readFileSync(join(root, file), "utf8");
-  if (/^skills\/verstak\/(methods|references)\//.test(file)
-      && /^\uFEFF?---\s*\r?\n/.test(text)) {
+  if (
+    /^skills\/verstak\/(methods|references)\//.test(file) &&
+    /^\uFEFF?---\s*\r?\n/.test(text)
+  ) {
     fail(`${file}:1`, "must not have frontmatter");
   }
-  for (const match of text.matchAll(/(?<![\w/.-])(?:methods|references|templates)\/[a-z][a-z0-9-]*\.(?:md|html)\b/g)) {
+  for (const match of text.matchAll(
+    /(?<![\w/.-])(?:methods|references|templates)\/[a-z][a-z0-9-]*\.(?:md|html)\b/g,
+  )) {
     if (!existsSync(join(skillsDir, "verstak", match[0]))) {
-      fail(`${file}:${text.slice(0, match.index).split("\n").length}`, `missing ${match[0]}`);
+      fail(
+        `${file}:${text.slice(0, match.index).split("\n").length}`,
+        `missing ${match[0]}`,
+      );
     }
   }
 }
 for (const name of methodNames) {
   // The door names methods in bold (**name**) once it has said that a bold name means methods/<name>.md.
   if (!door.includes(`methods/${name}.md`) && !door.includes(`**${name}**`)) {
-    fail("skills/verstak/SKILL.md:1", `must route to ${name} (methods/${name}.md or **${name}**)`);
+    fail(
+      "skills/verstak/SKILL.md:1",
+      `must route to ${name} (methods/${name}.md or **${name}**)`,
+    );
   }
 }
 for (const file of ["README.md"]) {
@@ -425,9 +573,14 @@ for (const file of ["README.md"]) {
     fail(file, "missing methods inventory");
     continue;
   }
-  const listed = new Set([...inventory.matchAll(/^\| `([a-z-]+)` \|/gm)].map((m) => m[1]));
-  for (const name of methodNames) if (!listed.has(name)) fail(file, `method ${name} missing from inventory`);
-  for (const name of listed) if (!methodNames.includes(name)) fail(file, `method ${name} has no methods file`);
+  const listed = new Set(
+    [...inventory.matchAll(/^\| `([a-z-]+)` \|/gm)].map((m) => m[1]),
+  );
+  for (const name of methodNames)
+    if (!listed.has(name)) fail(file, `method ${name} missing from inventory`);
+  for (const name of listed)
+    if (!methodNames.includes(name))
+      fail(file, `method ${name} has no methods file`);
 }
 
 // This repository's own cover also carries the sibling delivery's block beside ours, so that
@@ -441,7 +594,8 @@ function parallelCoverLines(file, text) {
   if (lines[0] !== "---") return exempt;
   let inBlock = false;
   for (let i = 1; i < lines.length && lines[i] !== "---"; i++) {
-    if (/^\S/.test(lines[i])) inBlock = new RegExp("^is" + "kron:\\s*$").test(lines[i]);
+    if (/^\S/.test(lines[i]))
+      inBlock = new RegExp("^is" + "kron:\\s*$").test(lines[i]);
     if (inBlock) exempt.add(i);
   }
   return exempt;
@@ -450,8 +604,17 @@ function parallelCoverLines(file, text) {
 // Inspect working-tree contents of text (tracked, or new and not ignored), not
 // history or binary bundles, so the local gate sees work before it is staged.
 const ls = (args) =>
-  execFileSync("git", ["ls-files", "-z", ...args], { cwd: root, encoding: "utf8" }).split("\0").filter(Boolean);
-for (const file of new Set([...ls([]), ...ls(["--others", "--exclude-standard"]), ...contentFiles])) {
+  execFileSync("git", ["ls-files", "-z", ...args], {
+    cwd: root,
+    encoding: "utf8",
+  })
+    .split("\0")
+    .filter(Boolean);
+for (const file of new Set([
+  ...ls([]),
+  ...ls(["--others", "--exclude-standard"]),
+  ...contentFiles,
+])) {
   if (file === "CHANGELOG.md" || !existsSync(join(root, file))) continue;
   if (statSync(join(root, file)).isDirectory()) continue;
   const buffer = readFileSync(join(root, file));
@@ -460,7 +623,8 @@ for (const file of new Set([...ls([]), ...ls(["--others", "--exclude-standard"])
   if (text.includes("\uFFFD")) continue;
   const parallel = parallelCoverLines(file, text);
   for (const [index, line] of text.split("\n").entries()) {
-    if (/\p{Script=Cyrillic}/u.test(line)) fail(`${file}:${index + 1}`, "Cyrillic is not allowed");
+    if (/\p{Script=Cyrillic}/u.test(line))
+      fail(`${file}:${index + 1}`, "Cyrillic is not allowed");
     if (new RegExp("is" + "kron", "i").test(line) && !parallel.has(index))
       fail(`${file}:${index + 1}`, "retired delivery name is not allowed");
   }
@@ -487,7 +651,10 @@ const overLine = (where, file) =>
     .forEach((line, i) => {
       const chars = [...line].length;
       if (chars > CLIENT_LINE_MAX_CHARS)
-        fail(`${where}:${i + 1}`, `the line is ${chars} characters: over the read tool's per-line cut (${CLIENT_LINE_MAX_CHARS}) — the tail will not reach the model; split it at sentence boundaries`);
+        fail(
+          `${where}:${i + 1}`,
+          `the line is ${chars} characters: over the read tool's per-line cut (${CLIENT_LINE_MAX_CHARS}) — the tail will not reach the model; split it at sentence boundaries`,
+        );
     });
 const READ_WRAPPER_RESERVE = { lines: 10, bytes: 1024 };
 function clientSkillOutput(name) {
@@ -499,7 +666,8 @@ function clientSkillOutput(name) {
   const walk = (d, rel) => {
     for (const e of readdirSync(d, { withFileTypes: true })) {
       if (e.isDirectory()) walk(join(d, e.name), `${rel}${e.name}/`);
-      else if (`${rel}${e.name}` !== "SKILL.md") files.push(`${dir}/${rel}${e.name}`);
+      else if (`${rel}${e.name}` !== "SKILL.md")
+        files.push(`${dir}/${rel}${e.name}`);
     }
   };
   walk(join(skillsDir, name), "");
@@ -514,30 +682,52 @@ function clientSkillOutput(name) {
     "Note: file list is sampled.",
     "",
     "<skill_files>",
-    ...files.sort().slice(0, 10).map((f) => `<file>${f}</file>`),
+    ...files
+      .sort()
+      .slice(0, 10)
+      .map((f) => `<file>${f}</file>`),
     "</skill_files>",
     "</skill_content>",
   ].join("\n");
 }
 function clientReadSize(file) {
   const lines = readFileSync(file, "utf8").split("\n");
-  const bytes = lines.reduce((sum, line, i) => sum + Buffer.byteLength(`${i + 1}: ${line}\n`, "utf8"), 0);
-  return { lines: lines.length + READ_WRAPPER_RESERVE.lines, bytes: bytes + READ_WRAPPER_RESERVE.bytes };
+  const bytes = lines.reduce(
+    (sum, line, i) => sum + Buffer.byteLength(`${i + 1}: ${line}\n`, "utf8"),
+    0,
+  );
+  return {
+    lines: lines.length + READ_WRAPPER_RESERVE.lines,
+    bytes: bytes + READ_WRAPPER_RESERVE.bytes,
+  };
 }
 const overClient = (where, tool, { lines, bytes }) => {
   if (lines > CLIENT_OUTPUT_MAX.lines || bytes > CLIENT_OUTPUT_MAX.bytes)
-    fail(where, `the ${tool} tool's output is ${bytes} bytes, ${lines} lines: over the client's limit (${CLIENT_OUTPUT_MAX.bytes} bytes, ${CLIENT_OUTPUT_MAX.lines} lines) — the tail will not reach the model; recompose without cutting meaning (#7597)`);
-  if (process.env.SKILL_OUTPUT_SIZES) console.log(`${where}\t${tool}\t${bytes}\t${lines}`);
+    fail(
+      where,
+      `the ${tool} tool's output is ${bytes} bytes, ${lines} lines: over the client's limit (${CLIENT_OUTPUT_MAX.bytes} bytes, ${CLIENT_OUTPUT_MAX.lines} lines) — the tail will not reach the model; recompose without cutting meaning (#7597)`,
+    );
+  if (process.env.SKILL_OUTPUT_SIZES)
+    console.log(`${where}\t${tool}\t${bytes}\t${lines}`);
 };
 for (const name of skillNames) {
   const out = clientSkillOutput(name);
-  overClient(`skills/${name}/SKILL.md`, "skill", { lines: out.split("\n").length, bytes: Buffer.byteLength(out, "utf8") });
+  overClient(`skills/${name}/SKILL.md`, "skill", {
+    lines: out.split("\n").length,
+    bytes: Buffer.byteLength(out, "utf8"),
+  });
   overLine(`skills/${name}/SKILL.md`, join(skillsDir, name, "SKILL.md"));
   for (const sub of ["methods", "references", "templates"]) {
     const d = join(skillsDir, name, sub);
     if (!existsSync(d)) continue;
-    for (const f of readdirSync(d).filter((n) => n.endsWith(".md")).sort()) {
-      overClient(`skills/${name}/${sub}/${f}`, "read", clientReadSize(join(d, f)));
+    for (const f of readdirSync(d)
+      .filter((n) => n.endsWith(".md"))
+      .sort()) {
+      overClient(
+        `skills/${name}/${sub}/${f}`,
+        "read",
+        clientReadSize(join(d, f)),
+      );
       overLine(`skills/${name}/${sub}/${f}`, join(d, f));
     }
   }
@@ -545,14 +735,20 @@ for (const name of skillNames) {
 
 // Report.
 if (warnings.length > 0) {
-  console.warn(`⚠ ${warnings.length} warning${warnings.length === 1 ? "" : "s"} (non-fatal):`);
+  console.warn(
+    `⚠ ${warnings.length} warning${warnings.length === 1 ? "" : "s"} (non-fatal):`,
+  );
   for (const w of warnings) console.warn(`  • ${w}`);
   console.warn("");
 }
 if (errors.length > 0) {
-  console.error(`✗ skill validation failed (${errors.length} problem${errors.length === 1 ? "" : "s"}):\n`);
+  console.error(
+    `✗ skill validation failed (${errors.length} problem${errors.length === 1 ? "" : "s"}):\n`,
+  );
   for (const e of errors) console.error(`  • ${e}`);
   console.error("");
   process.exit(1);
 }
-console.log(`✓ ${skillNames.length} skills valid: ${skillNames.sort().join(", ")}; home: ${HOME_SKILLS.join(", ")}`);
+console.log(
+  `✓ ${skillNames.length} skills valid: ${skillNames.sort().join(", ")}; home: ${HOME_SKILLS.join(", ")}`,
+);

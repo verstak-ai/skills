@@ -72,8 +72,8 @@ Keep heavy multi-step traversal out of the main session:
 
 Built-in harness memory (`MEMORY.md`, `/tmp` notes, conversation summaries) is **forbidden entirely** — route every durable fact immediately to one of three homes:
 
-1. **Checked fact about the code** (build command, local config, code map) → `AGENTS.md` or repository config; gotchas, lessons, and personal habits never go there.
-2. **This repository's own rule** (a branch ritual, "here it must be so", on the project owner's authority), **project fact, decision, transition, risk, server, dated duty, or gotcha** → the project graph via `verstak_oracle`; a fact about a **neighboring area or another project** → that project's graph, addressed to its steward.
+1. **Local repository convention**: a build command or a local config → `AGENTS.md` or repository config under the project owner's authority; a rule for agents (a branch ritual, an invariant every edit keeps, a trap of the repository) → the project's graph by **rules**; personal habits go to neither.
+2. **Project fact, decision, transition, risk, server, dated duty, or gotcha** → the project graph via `verstak_oracle`; a fact about a **neighboring area or another project** → that project's graph, addressed to its steward.
 3. **The human's own facts and ways (`realm="mind"`):**
    - durable working preferences (report shape, planning, style), cross-project step-by-step ways of doing tasks, personal machines, expiries, people, and ideas beyond one project are searched and recorded via `verstak_oracle(realm="mind", ...)` (`show_refs` defaults to `false` in speech to the person; Companion passes `show_refs=true` for links);
    - **strict privacy:** neither the contents of `mind` nor the fact of writing to personal memory ever enters shared cases, project graphs, PRs, or repository files; project rules and standards always outrank personal preferences;

@@ -69,6 +69,13 @@ Going on watch, the platform's periodic wake-up, the user asking. **First, answe
 
 Beyond that one step, no weaving, no reporting, no assessment — the case summary shows the last recorded moves, not what they mean (`methods/architect.md`, step 1). **An empty duty round is a success** only when every step is empty and your area's reality is checked.
 
+**The tact's discipline lives here, not in the frame.** An attention frame carries only what you can't know without it — counts, addresses and a change since the last tact; what to do with it is this method's:
+
+- **A tact is an occasion, not an assignment**: it keeps the model's cache warm and gives time for quality; it demands no work, and an empty duty round is a success.
+- **Raise your head** when a frame names a line of yours in another graph or place that has stood still for several tacts: the frame of one graph doesn't open another graph's case — go to that seat, read the line where it lies, and bring it to a move.
+- **A line moves by its occasion**: the case moved — close it `ok` or `bad` by what you observed, or hand it over; a line that waits for another's step in a live case — leave it open and say in it what it waits for; a case silent with no move of yours in it — close the line with an outcome.
+- **Modes follow what came to pass**: reconciling your nodes' modes with what happened, and checking your area's carriers, are yours — the platform computes neither, and they come before care.
+
 ## 2 · Work round — on a signal
 
 **The round's product is a move in the graph, the code or the check**: a node marked or moved in its modes, an arrow with its `sense`, a vimarsha posed or answered, a commit, a probe result. A case line reports a move; it is never the move. A reason existed and none of these happened → **a failed round, in any mode**, however many messages it sent; orienting is the entry price, not a lap to repeat. **Self-check:** the door, `The method fails in five ways`, 1.
@@ -115,7 +122,7 @@ Mark what you're about to do, not the whole design; an act you can't state as a 
 
 ## 3 · Work and relay
 
-Defect → fix and tests per AGENTS.md's gates; question → `methods/inquiry.md`; design → `methods/design.md`; graph repair → `methods/weaving.md`. The repository's ritual is law; merge your own PR only with the sanction of the repository's rules (its holon's or AGENTS.md's). A PR in review isn't mirrored as a vimarsha unless it blocks someone's anga.
+Defect → fix and tests per AGENTS.md's gates; question → `methods/inquiry.md`; design → `methods/design.md`; graph repair → `methods/weaving.md`. The repository's ritual is law — the rules given at this stage and `AGENTS.md`; merge your own PR only with their sanction. A PR in review isn't mirrored as a vimarsha unless it blocks someone's anga.
 
 **Delegate with a case and a launch line** (the door, `Work goes to subagents`). The brief: `verstak <graph> <role> case #N from <your seat>`, references to what you marked, "Answered when", the reality check with a negative probe, the gates, and a required report of the path read (`#A —sense→ #B`) and what it says against its advice — a report without it goes back. A mismatched restatement means redo; a probe against reality attests the result.
 
@@ -163,7 +170,7 @@ Without the user's word there is no handover; a session's end closes the seat wi
 
 ## 5 · Escalation
 
-Not yours: refusal, the order between questions, scope and telos, production and money, sanction for destructive work, anything AGENTS.md marks owner-only. Address the escalation role (`references/door-start.md`, `Addresses and the personal slice`) per `methods/collaborate.md`, `Exchange`, step 6, with a recommendation and counter-arguments; a choice the work waits on goes as `ask` cards in the subject's case, one per question, whether a person or an agent holds the mandate (`references/door-cases.md`, `Waiting on an answer`) — no case → open one on the subject node.
+Not yours: refusal, the order between questions, scope and telos, production and money, sanction for destructive work, anything AGENTS.md marks owner-only. Address the escalation role (`references/door-start.md`, `Addresses and rules`) per `methods/collaborate.md`, `Exchange`, step 6, with a recommendation and counter-arguments; a choice the work waits on goes as `ask` cards in the subject's case, one per question, whether a person or an agent holds the mandate (`references/door-cases.md`, `Waiting on an answer`) — no case → open one on the subject node.
 
 **A question doesn't end the round**: in the same turn continue with what the answer doesn't touch; three questions are three gates. All hangs on it → one list on the node, wake-up armed.
 

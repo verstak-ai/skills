@@ -2,6 +2,8 @@
 
 A reference of **minding** (`Where in mind`); read it whole before writing a description.
 
+First find what lies there: `verstak_search(realm="mind", q="", attrs_filter="slice:orchestra")`. The bridge writes the default card itself — `<adapter>-<machine name>`, `"auto":true`, the model `default` (the one chosen in the harness itself), the careful permission mode. The user wants another on this machine — edit that card, don't start a second beside it; don't change or remove `permission_mode` without their word: under `bb` without the key the access is full.
+
 The user wants agents launched without them — their machine and their choice: one phenomenon card under the holon of working with agents (none → create it, as a subject area by `Where in mind`), `attrs` `{"slice":"orchestra"}`, the body nothing but a JSON object, which the machine's bridge reads:
 
 ```json

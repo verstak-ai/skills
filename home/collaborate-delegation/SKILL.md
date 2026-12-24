@@ -17,7 +17,7 @@ node ~/.verstak-bridge/verstak-bridge.mjs prepare --roles
 
 The projected role files carry no `model:` field:
 - **nothing set in mind yet** → the subagent inherits the calling session's model: no question to the person at start, no slide to a cheap model;
-- **the person's preferences in mind (`slice:agents`) set or changed** → the `verstak_stand` answer gives them at the session's start, and the launching agent passes the chosen model as a parameter of the subagent call (in OpenCode the delivered plugin puts it in). A new choice of the person's takes effect at once in every repository, with no file regenerated.
+- **the person's preferences in mind about models set or changed** → the bridge gives them with their personal rules at the session's start, and the launching agent passes the chosen model as a parameter of the subagent call (in OpenCode the delivered plugin puts it in). A new choice of the person's takes effect at once in every repository, with no file regenerated.
 
 ## Nine roles and their return
 
@@ -30,7 +30,7 @@ The projected role files carry no `model:` field:
 | `weaver` | top | the volume edit of many nodes a decision touches, on its own satellite bridge | `STATUS:` + `NODES:` + the `#N` changed and divergences (≤16 lines) |
 | `ingester` | middle | the intake and weaving of a story with many doers, by **intake** and the decider's sketch, on its own satellite bridge | `STATUS:` + `NODES:` + transitions, joints and questions of substance (≤16 lines) |
 | `reviewer` | top | cold review of a branch's diff against the trunk, plus a read-only `INTEGRATION` report | `STATUS:` + `NODES:` + `file:line` findings + `INTEGRATION` (≤16 lines) |
-| `verifier` | top | cold acceptance of behaviour on its canonical carrier, by **reality-audit** | `STATUS:` + one `VERDICT: verified\|provisional\|contradicted\|blocked` line per claim, with evidence |
+| `verifier` | top | cold acceptance of behaviour on its canonical carrier, by the ways of checking the graph holds (**verifier**) and **reality-audit** | `STATUS:` + one `VERDICT: verified\|provisional\|contradicted\|blocked` line per claim, with evidence |
 | `deputy` | middle | Deputy Chief of Staff (`post=deputy-chief-of-staff`), leading only the cases of an area the **foreman** assigned (take cards, receipts, deadlines) | `STATUS:` + nodes + the table "subject → case → holder → set → answer → remainder" |
 
 ## The satellite bridge and the launch rules

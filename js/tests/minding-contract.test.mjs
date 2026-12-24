@@ -85,7 +85,7 @@ const PRESENT = {
     // the one slice given at the start — by the bridge with the seat's answer, after a compaction
     // and at a subagent's launch (graph @nks/nks-dev, nodes #8589, #9817) — and its label
     "except one slice: **working with agents**",
-    "the bridge appends them to the seat's answer, after a compaction and at a subagent's launch",
+    "the bridge gives them with the rules at the session's start, after a compaction and at a subagent's launch",
     'give it `attrs` `{"slice":"agents"}`',
     "an older such card without the label gets it in the same move",
     "Nothing personal goes into `AGENTS.md` or other project files.",
@@ -108,35 +108,37 @@ const PRESENT = {
     "before writing it, **whose fact?**",
     "before asking the user, search their mind",
     "An attached folder doesn't switch mind off",
-    // a purely project request runs without mind beyond the start slice
-    "purely technical work that needs nothing of the user doesn't read it beyond the start slice",
-    // the slice comes before the first move: the bridge's stand answer, or the door's own call
-    // for a session without a seat (graph @nks/nks-dev, node #9817)
-    "comes before your first move on their task: the bridge appends it to the `verstak_stand` answer",
-    "or a session without a seat → a root session reads it itself, readiness first",
+    // a purely project request runs without mind beyond the rules given at the start
+    "purely technical work that needs nothing of the user doesn't read it beyond the rules given at the start",
+    // the rules come before the first move, and the bridge gives them itself (graph @nks/nks-dev, nodes #9817, #14597)
+    "**The rules come before your first move on the task, and the bridge gives them itself**",
+    "the project's rules first, then your human's own, in the `verstak_stand` answer",
+    // the call itself stands in the door's Start (LAB probe of #9782: door-start went unopened)
+    "(`references/door-start.md`, `Addresses and rules`)",
     // the owner's word on the mark (graph @nks/nks-dev, #9818 accepted; case #3619 [97])
-    "a rule is cited in a case only when it describes that case, never into a brief (a subagent gets the slice from the bridge), the project graph or commits",
-    'attrs_filter="slice:agents,ways"',
+    "a rule is cited in a case only when it describes that case, never into a brief, the project graph or commits",
     "search their mind before asking them",
     "or their own way of working, development included → **minding**",
-    'this repo\'s own rule ("here it must be so", from its rule-holder) → a `grundsatz` marked `slice:agents` in the holon its binding names',
+    "a rule for agents: a correction of how agents work",
     "a standing preference (a fork by whom it binds: this repo's rule or the user's own)",
   ],
   start: [
-    // the start slice: given with the seat's answer, a delegate holds it like its launcher (#9817, #9818)
-    "a delegate holds it like its launcher — personal, a rule cited in a case only when it describes that case",
+    // the person's rules: given with the seat's answer, a delegate holds them like its launcher (#9817, #9818)
+    "A delegate holds the person's own like its launcher — personal, a rule cited in a case only when it describes that case",
+    // the bridge gives the rules by the stage of work (graph @nks/nks-dev, nodes #14574, #14597)
+    "**The rules are given by the bridge — don't look for them yourself.**",
+    "The rules of the other stages (branch, edit, push, merge, a question to a human, a subagent, the end of work) come before the first such action",
+    "is not a refusal — read and repeat the same call",
     // a root session that finds personal memory missing provides it, unasked (graph @nks/nks-dev, node #4694)
-    "`missing` → personal memory is provided here, unasked — by a root session talking to the user only",
+    "The block says personal memory isn't ready — a root session talking with the human does it itself",
+    "start one at once, unasked, by **minding**",
     // a delegate neither creates mind nor reads it itself (graph @nks/nks-dev, node #9817)
-    "a delegate never creates it and reads mind only to open what the bridge gave (a rule's body, the next page)",
-    "no read and no create, say so in a line",
-    // the call itself stands in the door's Start (LAB probe of #9782: door-start went unopened)
-    "The door's `Start`, step 3, carries the call and its moment",
+    "it never creates personal memory, and reads mind only to open what the bridge gave (a rule's body, the next page)",
+    "don't read or start `mind`",
     // a bare `mind` read only once readiness shows this account's own (graph @nks/nks-dev, node #8661)
     "the `personal_mind` sign must be present for this account",
-    "`present` → the door's one read (a full page → read the next with `offset`)",
     "`unknown` means the session's credential can't reach your own",
-    "below this project's rules",
+    "the person's own below the project's",
   ],
   phrasebook: [
     "**A standing preference — one sign, whom it binds:**",
