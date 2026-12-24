@@ -4,7 +4,8 @@
 // refusal before the first write says the machine is whole; the command is ours; the words
 // name our home and our variable, never another delivery's.
 import assert from "node:assert/strict";
-import { readdirSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 
 import { COMMAND, envName, HOME_BRIDGE_FILE, HOME_DIR } from "../delivery/product.ts";
@@ -18,6 +19,7 @@ import { PERSON } from "../delivery/words/person.ts";
 import { SKILL_CATCHUP } from "../delivery/words/skillcatchup.ts";
 import { SKILLS } from "../delivery/words/skills.ts";
 import { UPDATE } from "../delivery/words/update.ts";
+import { REPO } from "./built.mjs";
 
 // The name of the retired delivery is banned in tracked text; the RegExp is built in two parts.
 const OTHER = new RegExp("is" + "kron|nks\\.lab", "i");
@@ -294,4 +296,20 @@ test("the help names prepare's present flags, none the binding retired", () => {
   for (const flag of ["--mode", "--ensure", "--roles", "--mute-onboard"])
     assert.ok(line.includes(flag), flag);
   assert.doesNotMatch(line, /--contract|--stamp|--case|cover, stubs/);
+});
+
+test("uninstall --purge warns that the bridge's whole directory goes, a file of one's own with it", () => {
+  const usage = CLI.en
+    .usage("4.19.0", "")
+    .split("\n")
+    .find((l) => l.includes(`${HOME_BRIDGE_FILE} uninstall `));
+  assert.match(usage, /--purge — the whole bridge home too: .*any other file put there/);
+  const done = INSTALL.en.uninstalled(true, `/u/${HOME_DIR}`, true);
+  assert.ok(done.includes(`the whole /u/${HOME_DIR}`) && /any other file/.test(done), done);
+  for (const purged of [true, false])
+    assert.doesNotMatch(INSTALL.en.uninstalled(purged, "/h", true), /what is not ours stays/i);
+  assert.match(
+    JSON.stringify(readFileSync(join(REPO, "SETUP.md"), "utf8")),
+    /a file of your own put there/,
+  );
 });

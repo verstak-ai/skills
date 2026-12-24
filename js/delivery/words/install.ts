@@ -168,10 +168,10 @@ export const INSTALL: Readonly<Record<Lang, InstallWords>> = {
     daemonStopped: (pid) => `✓ the daemon is stopped (pid ${pid})`,
     uninstalled: (purged, home, left) =>
       (purged
-        ? "Done: everything Verstak installed is removed, with the sign-in and the state."
-        : `Done: everything Verstak installed is removed. The sign-in and the state stay in ${home}; to remove them too — uninstall --purge.`) +
+        ? `Done: everything Verstak installed is removed, with the whole ${home} — the sign-in, the state and any other file that was there.`
+        : `Done: everything Verstak installed is removed. The sign-in and the state stay in ${home}; to remove that whole directory too — uninstall --purge.`) +
       (left
-        ? " And what is not ours stays, named above: remove it yourself if you do not need it."
+        ? " The installed files you changed stay, named above: remove them yourself if you do not need them."
         : ""),
     uninstallPartial: (repeat) =>
       'Not everything is removed: the lines with "!" above say what is left. ' +

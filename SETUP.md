@@ -489,13 +489,14 @@ the installation itself:
 
 ```sh
 verstak uninstall            # or: node ~/.verstak-bridge/verstak-bridge.mjs uninstall
-verstak uninstall --purge    # the sign-in and the state in ~/.verstak-bridge too
+verstak uninstall --purge    # the whole ~/.verstak-bridge too: the sign-in, the state, anything in it
 ```
 
 Everything the installation laid is taken — the bridge, the `verstak` command, the OpenCode
-plugin, the roles, the skills, the marked block in your shell's file. Files you changed are
-left and named, with `--purge` as well: remove them yourself if you don't need them. The
-machine's daemon is stopped when no bridge is left.
+plugin, the roles, the skills, the marked block in your shell's file. Installed files you
+changed are left and named, with `--purge` as well: remove them yourself if you don't need
+them. `--purge` takes the directory `~/.verstak-bridge` whole, a file of your own put there
+included and not named: move it out first. The machine's daemon is stopped when no bridge is left.
 
 ### BB and agents raised by themselves
 
