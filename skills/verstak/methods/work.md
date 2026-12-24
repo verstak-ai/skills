@@ -2,12 +2,12 @@
 
 > **Mode condition:** use this method **only** in sessions where `verstak_oracle` replaces the raw graph read and write tools (with `verstak_collab` or `verstak_case` for cases, and `verstak_stand` for taking a seat). If `verstak_oracle` is not in your tool list, follow the door, `methods/code-work.md`, and `methods/autonomous.md`.
 
-This method runs the complete engineering, product, and watch loop of a narrow main session over `methods/oracle.md` (graph knowledge, personal memory, reality rules, and tool feedback) and `methods/collab.md` (cases, cards, and shielded channel listening), without loading raw ontological or case-ledger references.
+This method runs the complete engineering, product, and watch loop of a narrow main session over `methods/oracle.md` (graph knowledge, personal memory, reality rules, and tool feedback) and `methods/collab.md` (cases, cards, and channel listening), without loading raw ontological or case-ledger references.
 
 ## 1. Session start and two-step post-compaction recovery
 
 1. **Binding and seat.** Read `.verstak.yaml` (`graph`, `holon`, `agent_role`). Before your first graph write, case move, or watch round, call `verstak_stand(realm=..., karta=..., model=...)` once per session:
-   - the bridge registers your seat (under case-secretary protection when `verstak_collab` is open) and returns **the rules of this stage** — the project's first, then the **human's personal rules and ways** (`mind`); both rank below the repository's explicit rules and linters, and the rules of a later stage come before its first call;
+   - the bridge registers your seat (asking the server for the case secretary's protection when `verstak_collab` is open) and returns **the rules of this stage** — the project's first, then the **human's personal rules and ways** (`mind`); both rank below the repository's explicit rules and linters, and the rules of a later stage come before its first call;
    - inside BB, never launch a watchdog, even if an older bridge prints the command. It blocks the next turn. Let the orchestrator, harness or bridge wake this thread, or use `bb verstak attach` when the reply calls for the plugin. Outside BB, if `verstak_stand` prints a background watchdog command for your harness (Claude Code, Antigravity `agy`), launch it in the background; never run `sleep` polling loops in your main turn — they deafen the session.
 2. **Orient before acting.** Start from the graph, not code guesses:
    - ask `verstak_oracle` for the subject area map, prior decisions, rejected paths, affected neighbors, and active reality-verification rules;
@@ -66,6 +66,6 @@ Before saying "done", "works", or "verified", climb four rungs (full protocol: `
 
 ### Watch tacts under `verstak_collab`
 
-When standing watch on a live channel shielded by `verstak_collab`:
+When standing watch on a live channel under `verstak_collab` (frames coming unscreened: `methods/collab.md`, its opening):
 - **Urgent signal (`steer` from the secretary, direct human word, blocking peer answer or divergence, CI or live failure)** switches immediately into a **work tact**: restate uptake via `verstak_collab`, mark intent via `verstak_oracle`, and drive to a verified outcome — a signaled turn never ends as a plan without action.
 - **Quiet duty tact (attention wake or non-urgent digest)** spends **at most one bounded quality step** on the first non-empty rung: (1) open answers or lines in your cases via `verstak_collab` → (2) graph lag behind code via `verstak_oracle` → (3) health of live carriers in your area → (4) recording a deferred tool counterexample. If all four are clean, re-arm channel listening and stay silent — never post "nothing changed" status noise.
