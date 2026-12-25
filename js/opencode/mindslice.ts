@@ -6,23 +6,34 @@ import { findBindingUpward } from "../shared/binding.ts";
 import type { Bridge } from "../shared/bridge-client.ts";
 import { consumeCoverMigrationNotice } from "../shared/folderreg.ts";
 import { words } from "../shared/lang.ts";
+import type { RulesBridge, RulesDoor } from "./rulesbridge.ts";
 
 /** Longer than the bridge's own wait for a cold graph (stagestart.ts). */
 const RULES_MS = 12_000;
 /** A system block is not cut as a tool's answer is: all the rules at once. */
 const SYSTEM_BYTES = 400_000;
 
-export async function armCompaction(bridge: Bridge | null): Promise<void> {
-  await bridge
-    ?.request(method("context-restored"), {}, { timeoutMs: 10_000, service: true })
-    .catch(() => {});
+/** A session without a seat has nothing to restore but its count of what was given. */
+export async function armCompaction(
+  seat: Bridge | null,
+  door: () => Promise<RulesBridge | null>,
+): Promise<void> {
+  const at = { timeoutMs: 10_000, service: true };
+  if (seat) return void (await seat.request(method("context-restored"), {}, at).catch(() => {}));
+  const d = await door();
+  await d?.bridge.request(method("stage"), { phase: "forget", child: d.child }, at).catch(() => {});
 }
 
 export async function rulesBy(
   bridge: Pick<Bridge, "request">,
-  o: { dir?: string | null; authDir?: string; seatedRole?: string | null } = {},
+  o: {
+    dir?: string | null;
+    authDir?: string;
+    seatedRole?: string | null;
+    child?: string | null;
+  } = {},
 ): Promise<string> {
-  const ask = { phase: "start", cwd: o.dir, limit: SYSTEM_BYTES, whole: true };
+  const ask = { phase: "start", cwd: o.dir, child: o.child, limit: SYSTEM_BYTES, whole: true };
   const got = (await bridge
     .request(method("stage"), ask, { timeoutMs: RULES_MS })
     .catch(() => null)) as { text?: unknown } | null;
@@ -44,7 +55,7 @@ export async function rulesBy(
 }
 
 export interface RulesDoors {
-  bridgeOf: (s: string) => Bridge | null;
+  door: RulesDoor;
   heldRole: (s: string) => string | null;
   directoryOf: (s: string) => string | null | Promise<string | null>;
   authDir: () => string;
@@ -53,16 +64,15 @@ export interface RulesDoors {
 /** compacted — the cover's migration was said at the start already. */
 export function createRulesReader(
   d: RulesDoors,
-): (s: string, compacted?: boolean) => Promise<string> | null {
-  return (s, compacted = false) => {
-    const bridge = d.bridgeOf(s);
-    if (!bridge) return null;
-    return Promise.resolve(d.directoryOf(s)).then((dir) =>
-      rulesBy(bridge, {
-        dir,
-        authDir: d.authDir(),
-        seatedRole: compacted ? null : d.heldRole(s),
-      }),
-    );
+): (s: string, compacted?: boolean) => Promise<string | null> {
+  return async (s, compacted = false) => {
+    const by = await d.door(s);
+    if (!by) return null;
+    return rulesBy(by.bridge, {
+      dir: await d.directoryOf(s),
+      child: by.child,
+      authDir: d.authDir(),
+      seatedRole: compacted ? null : d.heldRole(s),
+    });
   };
 }

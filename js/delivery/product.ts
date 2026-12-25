@@ -13,6 +13,13 @@ const UPPER = PRODUCT.toUpperCase();
 export const ENV_PREFIX = `${UPPER}_`;
 /** A delivery environment variable: `envName("BRIDGE_URL")` is `VERSTAK_BRIDGE_URL`. */
 export const envName = (suffix: string): string => `${ENV_PREFIX}${suffix}`;
+/**
+ * The OpenCode plugin sets "1" in the environment of each of its bridges when its process is the
+ * machine's shared server (`opencode serve --service`, graph @nks/nks-dev, node #14886): a BB thread
+ * in that environment is then not this session's. By its prefix it is a session key; a daemon the
+ * bridge raises does not inherit it (shared/seam.ts).
+ */
+export const SHARED_SERVER_ENV = envName("SHARED_SERVER");
 
 /** The bridge's name: MCP client, user-agent, home directory. */
 export const BRIDGE_NAME = `${PRODUCT}-bridge`;

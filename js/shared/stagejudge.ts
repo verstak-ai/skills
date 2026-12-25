@@ -76,9 +76,12 @@ export function stagesOfCall(
   if (EDIT.has(name)) return ["edit"];
   if (SUBAGENT.has(name)) return ["subagent"];
   if (name === tool("case")) return i.action === "ask" ? ["human"] : [];
-  // A receiver — a person's address without a seat's name — carries the word to the human.
+  // A receiver — a person's address without a seat's name — carries the word to the human; of a role
+  // and of a card's addressee the bridge judges by the role's kind (bridge/humanrole.ts).
   if (name === tool("channel"))
-    return i.action === "send" && /^@[^:\s]+$/.test(String(i.standing ?? "")) ? ["human"] : [];
+    return i.action === "send" && (i.karta || /^@[^:\s]+$/.test(String(i.standing ?? "")))
+      ? ["human"]
+      : [];
   if (!SHELL.has(name)) return [];
   const command = String(i.command ?? i.cmd ?? i.CommandLine ?? "");
   if (!/\b(?:git|gh|fj)\b/.test(command)) return [];

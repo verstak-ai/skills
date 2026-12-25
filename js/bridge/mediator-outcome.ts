@@ -4,6 +4,7 @@
 import { randomUUID } from "node:crypto";
 
 import { method, tool } from "../delivery/index.ts";
+import { declares } from "../shared/toolreads.ts";
 import { DownError, errorMessage, UpstreamError } from "./errors.ts";
 import { log } from "./streams.ts";
 import { type JsonRpcMessage } from "./types.ts";
@@ -76,8 +77,7 @@ export function stampMediatorKey(msg: JsonRpcMessage): void {
 
 /** Whether the upstream tool's schema declares the key: a gateway before it is not sent one. */
 export function takesKey(schema: { inputSchema?: Record<string, unknown> } | undefined): boolean {
-  const props = schema?.inputSchema?.properties;
-  return !!props && typeof props === "object" && "idempotency_key" in props;
+  return declares(schema?.inputSchema, "idempotency_key");
 }
 
 /** The gateway echoes the key on a 200; another one is logged, the call stands. */

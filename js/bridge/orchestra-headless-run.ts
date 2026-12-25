@@ -12,6 +12,7 @@ import { launchDsh } from "./orchestra-dsh-run.ts";
 import { HEADLESS, headlessReady } from "./orchestra-headless.ts";
 import { bridgeEnv, servedServer } from "./orchestra-headless-bridge.ts";
 import type { HeadlessSpec } from "./orchestra-headless-types.ts";
+import { inMode } from "./orchestra-modes.ts";
 import { launchOwn } from "./orchestra-own-launch.ts";
 import type { LaunchPass } from "./orchestra-pass.ts";
 import type { Run } from "./orchestra-runs.ts";
@@ -67,15 +68,19 @@ function launchHeadless(
   });
 }
 
-/** The bridge's own launch of the offer's harness: dsh's, or a headless one's. */
-export const launchBridged = (
+/** The bridge's own launch of the offer's harness: dsh's, or a headless one's — in the permission
+ * mode of its pass, whatever the offer names. */
+export function launchBridged(
   authDir: string,
   pass: LaunchPass,
   runs: Record<string, Run>,
   key: string,
-  spec: DshSpec | HeadlessSpec,
+  offer: DshSpec | HeadlessSpec,
   brief: string,
-): Promise<string> =>
-  "harness" in spec
+): Promise<string> {
+  const spec = inMode(offer, pass.mode);
+  runs[key].permission = pass.permission;
+  return "harness" in spec
     ? launchHeadless(authDir, pass, runs, key, spec, brief)
     : launchDsh(authDir, pass, runs, key, spec, brief);
+}

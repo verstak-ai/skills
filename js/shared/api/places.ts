@@ -82,3 +82,34 @@ export function myStanding(
   const url = `${areaRoot(base, "places")}/me/standings?standing=${encodeURIComponent(id)}`;
   return ask(url, "GET", init);
 }
+
+/** What a seat holds, as the platform counts it: cases it sits in, its open lines, questions to it
+ * or its role. */
+export interface SeatHolds {
+  cases: number;
+  lines: number;
+  asked: number;
+}
+
+/** The one active seat's holdings; "gone" — no such active seat; null — not in this form. */
+export function seatHoldsOf(v: unknown, id: string): SeatHolds | "gone" | null {
+  const items = rowOf(v)?.items;
+  if (!Array.isArray(items)) return null;
+  const row = items.map(rowOf).find((x) => x?.id === id || x?.standing_id === id);
+  if (!row) return items.length ? null : "gone";
+  const h = rowOf(row.holds) ?? row;
+  if (typeof h.cases !== "number" || !Array.isArray(h.open_lines) || !Array.isArray(h.asked_of))
+    return null;
+  return { cases: h.cases, lines: h.open_lines.length, asked: h.asked_of.length };
+}
+
+/** GET /places/v1/me/standings?status=active&standing={id}&holds=true — by the account's key. */
+export function seatHolds(
+  base: string,
+  id: string,
+  init: Init,
+): Promise<Answer<SeatHolds | "gone" | null>> {
+  const q = new URLSearchParams({ status: "active", standing: id, holds: "true" });
+  const url = `${areaRoot(base, "places")}/me/standings?${q}`;
+  return read(url, "GET", init, (v) => seatHoldsOf(v, id));
+}

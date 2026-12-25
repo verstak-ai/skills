@@ -9,7 +9,7 @@ import { words } from "../shared/lang.ts";
 import { runIn, type Scope, scoped } from "../shared/scope.ts";
 import { ownPidAlive } from "../shared/seam-entrance.ts";
 import { seatHeld, seatLeft } from "./bbcaller.ts";
-import { bbThread } from "./bbrun.ts";
+import { ownThread } from "./bbrun.ts";
 import { attachBbWake, detachBbWake } from "./bbwake.ts";
 import { bridgeBorn } from "./bridge-births.ts";
 import { harnessName } from "./client.ts";
@@ -71,10 +71,15 @@ export const standingAddresses = (): string[] =>
     (a): a is string => !!a,
   );
 
+/** The graphs of the seats, in the order of their ids. */
+const ownRealms = (): string[] =>
+  [state.standing, ...extraPlaces().map((x) => x.standing)].flatMap((s) => (s ? [s.realm] : []));
+
 /** Whose session it is for a raise it calls (orchestra-bb-parents.ts). */
-const callerFields = (): Pick<SeatHolder, "addresses" | "thread" | "works"> => ({
+const callerFields = (): Pick<SeatHolder, "addresses" | "realms" | "thread" | "works"> => ({
   addresses: standingAddresses(),
-  thread: bbThread(),
+  realms: ownRealms(),
+  thread: ownThread(),
   works: CFG.satellite || harnessWorks(),
 });
 

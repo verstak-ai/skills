@@ -2,7 +2,7 @@
 // #12113, #12951): a satellite seat opens with graph and case only; a root session names none — all
 // groups. Under `--capabilities` (e.g. `oracle` or `oracle,case`), the bridge opens upstream with
 // `graph,case` (unless `settings` is also included) so the server accepts standing headers and the
-// local oracle can read and commit to the graph, while narrowing the downstream harness tool list.
+// server's oracle signs its writes with the seat, while narrowing the downstream harness tool list.
 import { tool } from "../delivery/index.ts";
 import { scoped } from "../shared/scope.ts";
 import { CFG } from "./config.ts";

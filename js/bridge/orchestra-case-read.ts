@@ -18,7 +18,10 @@ const TIMEOUT_MS = 10_000;
 /** One case-door GET under the orchestrator identity; a refusal's rule rides the error. A
  * 409 standing_required under advance=false cannot happen by the holder's word — its arrival
  * is an api defect, said aloud in the journal and named in the error. */
-async function caseGet<T>(token: string, door: (init: Init) => Promise<Answer<T>>): Promise<T> {
+export async function caseGet<T>(
+  token: string,
+  door: (init: Init) => Promise<Answer<T>>,
+): Promise<T> {
   const res = await door({
     headers: {
       authorization: `Bearer ${token}`,
@@ -48,6 +51,8 @@ export interface CaseEntry {
   author: string | null;
   key: string | null;
   verdict: string | null;
+  /** The line's own term. */
+  due: string | null;
   body_pending: boolean;
   aborted: boolean;
   /** The left's own reason, from payload (revoked, expired, unheard). */
@@ -97,6 +102,7 @@ function entryOf(v: unknown): CaseEntry {
     author: text(e.author),
     key: field(e.line, "key"),
     verdict: field(e.line, "verdict"),
+    due: field(e.line, "due") ?? field(e.line, "due_at"),
     body_pending: e.body_pending === true,
     aborted: e.aborted === true,
     reason: text(p.reason),

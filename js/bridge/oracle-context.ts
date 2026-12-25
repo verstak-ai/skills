@@ -65,12 +65,9 @@ export interface OracleSessionContext {
   holon: string | null;
   role: string | null;
   seat: string | null;
-  history: OracleDialogueTurn[];
   gitSummary: string;
   transcriptTail: string;
-  transcriptPresent: boolean;
   transcriptSawExec: boolean;
-  transcriptHasUserTurn: boolean;
 }
 
 export type MediatorKind = "oracle" | "collab";
@@ -104,11 +101,11 @@ export function parseMediatorChain(rawChain: unknown): MediatorKind[] {
 export function checkMediatorCircuitBreaker(
   chain: MediatorKind[],
   current: MediatorKind,
-): { blocked: true; chainLabel: string } | { blocked: false; nextChain: MediatorKind[] } {
+): { blocked: true; chainLabel: string } | { blocked: false } {
   if (chain.includes(current) || chain.length >= MAX_MEDIATOR_HOPS) {
     return { blocked: true, chainLabel: [...chain, current].join(" -> ") };
   }
-  return { blocked: false, nextChain: [...chain, current] };
+  return { blocked: false };
 }
 
 const MAX_TURNS = 10;
@@ -124,7 +121,7 @@ export function oracleSessionKey(dir: string): string {
 
 const ledgerPath = (key: string): string => join(CFG.authDir, "oracle-sessions", `${key}.json`);
 
-export function loadOracleHistory(key: string): OracleDialogueTurn[] {
+function loadOracleHistory(key: string): OracleDialogueTurn[] {
   try {
     const parsed = JSON.parse(readFileSync(ledgerPath(key), "utf8")) as {
       turns?: OracleDialogueTurn[];
@@ -333,26 +330,15 @@ const EXEC_TOOL_RE =
 function readHarnessTranscriptWindow(
   explicitTranscript?: string,
   dir?: string,
-): {
-  tail: string;
-  present: boolean;
-  sawExec: boolean;
-  hasUserTurn: boolean;
-} {
+): { tail: string; sawExec: boolean } {
   const file = discoverTranscriptFile(explicitTranscript, dir);
-  if (!file) return { tail: "", present: false, sawExec: false, hasUserTurn: false };
-  const raw = readTranscriptTailBytes(file);
-  if (!raw) return { tail: "", present: true, sawExec: false, hasUserTurn: false };
-  const sawExec = EXEC_TOOL_RE.test(raw);
-  const rawLines = raw.split(/\r?\n/).filter(Boolean);
-  const hasUserTurn = rawLines.some((l) => extractVisibleSpokenEntry(l)?.role === "user");
-  const lines = rawLines.map(summarizeMessageEntry).filter((s): s is string => Boolean(s));
-  return {
-    tail: lines.slice(-6).join("\n").slice(-2400),
-    present: true,
-    sawExec,
-    hasUserTurn,
-  };
+  const raw = file ? readTranscriptTailBytes(file) : "";
+  const lines = raw
+    .split(/\r?\n/)
+    .filter(Boolean)
+    .map(summarizeMessageEntry)
+    .filter((s): s is string => Boolean(s));
+  return { tail: lines.slice(-6).join("\n").slice(-2400), sawExec: EXEC_TOOL_RE.test(raw) };
 }
 
 export function sameOracleRealm(a: string, b: string): boolean {
@@ -413,12 +399,9 @@ export function buildOracleContext(
     holon,
     role,
     seat,
-    history: loadOracleHistory(sessionKey),
     gitSummary: readGitSummary(dir),
     transcriptTail: tw.tail,
-    transcriptPresent: tw.present,
     transcriptSawExec: tw.sawExec,
-    transcriptHasUserTurn: tw.hasUserTurn,
   };
 }
 

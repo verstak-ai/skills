@@ -1,5 +1,7 @@
 // Local standing replies obey the same harness capability gate as upstream tool replies.
 import { serialized } from "./call.ts";
+import { noteReturned } from "./conversation.ts";
+import { joinSeat } from "./conversationjoin.ts";
 import { forHarness } from "./fields.ts";
 import { noteHarnessSession, readHoldRecord } from "./holdrecord.ts";
 import { initializeSession } from "./initialize.ts";
@@ -47,13 +49,18 @@ export const standForHarness = async (
 ) => {
   noteNamed(msg);
   // The agent's stand inside a launch whose seat is held: that seat, nothing sent (#12942).
-  const stand = async (): Promise<JsonRpcMessage> => (await launchSeatAnswer(msg)) ?? runStand(msg);
+  const stand = async (): Promise<JsonRpcMessage> =>
+    (await launchSeatAnswer(msg)) ?? (await joinSeat(msg)) ?? runStand(msg);
   const run = () => withCallOrigin(msg.id, stand);
   return forHarness(
     notice(await (!standRealm(msg) && preinitializeWaiting() ? run() : serialized(run))),
   );
 };
-export const resumeByOrigin = (msg: JsonRpcMessage) =>
-  serialized(() =>
+export const resumeByOrigin = async (msg: JsonRpcMessage): Promise<JsonRpcMessage> => {
+  const reply = await serialized(() =>
     withSeatOrigin(true, () => (isResumeCall(msg) ? runResume(msg) : runCheck(msg))),
   );
+  const { resumed, key } = (reply.result ?? {}) as { resumed?: boolean; key?: string };
+  if (resumed && key) noteReturned(key);
+  return reply;
+};

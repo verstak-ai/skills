@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 
 import { envName, method, sanitizeMediatorProse } from "../delivery/index.ts";
 import { lang } from "../shared/lang.ts";
-import { mapOracleModelError } from "./mediator-quota.ts";
+import { quotaExhaustedReply } from "./mediator-quota.ts";
 import { markPendingTurnAnswered, type PendingTurnWatermark } from "./memory-turn-ledger.ts";
 import { isMindRealm } from "./mind-fence.ts";
 import {
@@ -176,7 +176,8 @@ async function localOracleReplyInner(
       },
     };
   } catch (e) {
-    if (e instanceof QuotaExhaustedError) return mapOracleModelError(id, e);
+    if (e instanceof QuotaExhaustedError)
+      return quotaExhaustedReply(id, "oracle", undefined, e.byokErrors);
     const text = sanitizeMediatorProse(
       `${envName("ORACLE_ENGINE_PATH")}=${path}: ${String(e)}`,
       input.show_refs,

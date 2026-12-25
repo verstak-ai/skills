@@ -6,8 +6,16 @@ import { sameDir as oneDir } from "../shared/canon.ts";
 import { standingsDirOf } from "../shared/standings.ts";
 import { harnessName } from "./client.ts";
 import { CFG } from "./config.ts";
+import { conversationKeys } from "./conversation.ts";
 import { ledKey } from "./hold.ts";
-import { eraOf, formerKeysIn, type HoldRecord, keyOf, readHoldRecord } from "./holdrecord.ts";
+import {
+  eraOf,
+  formerKeysIn,
+  type HoldRecord,
+  keyOf,
+  ownRecord,
+  readHoldRecord,
+} from "./holdrecord.ts";
 
 export interface ResumeSelector {
   /** Standing key — preferred: the exact record. */
@@ -41,6 +49,7 @@ export function recordsFor(sel: ResumeSelector): {
     return { own: [], sameDir: [], legacy: [], left: [], neighbour: [], stale: [] };
   const mine = harnessName();
   const led = ledKey();
+  const talks = conversationKeys(sel.session ?? null).length > 0;
   const byKey: HoldRecord[] = [];
   const byCwd: HoldRecord[] = [];
   const sameDir: string[] = [];
@@ -57,7 +66,7 @@ export function recordsFor(sel: ResumeSelector): {
       const keyed = !!sel.key && (key === sel.key || formerKeysIn(rec).includes(sel.key));
       const inDir = oneDir(rec.cwd, sel.cwd); // /tmp and /private/tmp are one directory (#5048)
       // Stood by this session — taken outside the directory too: sessions move (#6550).
-      const stoodBy = !!sel.session && rec.session === sel.session;
+      const stoodBy = (!!sel.session && rec.session === sel.session) || ownRecord(rec);
       if (!keyed && !inDir && !stoodBy) continue;
       // Read by key as stand does: an expired record is erased and not read.
       const fresh = readHoldRecord(key);
@@ -67,9 +76,12 @@ export function recordsFor(sel: ResumeSelector): {
         left.push(key);
         continue;
       }
-      const stoodHere = key === led || (!!sel.session && fresh.session === sel.session);
+      const own = (!!sel.session && fresh.session === sel.session) || ownRecord(fresh);
+      const stoodHere = key === led || own;
       // By key too, a neighbour's seat is not taken: another named session stood on it (#6706).
-      const theirs = !!sel.session && !!fresh.session && fresh.session !== sel.session;
+      // So is another conversation's, whatever its session (#14878).
+      const theirs =
+        !own && ((!!sel.session && !!fresh.session) || (talks && !!fresh.conversation));
       if (keyed && theirs) neighbour.push(key);
       else if (keyed) byKey.push(fresh);
       else if (stoodHere) byCwd.push(fresh);

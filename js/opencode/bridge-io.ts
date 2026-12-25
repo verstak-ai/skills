@@ -182,7 +182,7 @@ export async function handshake(
               ...COMPACT_COUNTS,
               [HALTS_CAPABILITY]: {},
               [HINTS_WAKE_KEY]: {},
-              ...tellsStages(),
+              ...tellsStages(undefined, "kept"), // the start is kept by startrules.ts
             },
           },
           clientInfo: { name: OPENCODE_CLIENT, version: "1" },

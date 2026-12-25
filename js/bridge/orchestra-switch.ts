@@ -2,6 +2,7 @@
 import { ORCHESTRA } from "../delivery/index.ts";
 import { words } from "../shared/lang.ts";
 import type { OrchestraNet } from "./orchestra.ts";
+import { modeLine } from "./orchestra-auto-words.ts";
 import { ensureLauncher, launcherSpecOf } from "./orchestra-describe.ts";
 import type { OrchestraAnswer, OrchestraExtra } from "./orchestra-door.ts";
 import {
@@ -66,5 +67,6 @@ export async function switchOrchestra(
   });
   if (!laid) return { ok: false, said: [described, w.notAdmitted()].filter(Boolean).join("\n") };
   net?.changed?.();
-  return { ok: true, said: [described, w.on(named.join(", "))].filter(Boolean).join("\n") };
+  const said = [described, w.on(named.join(", ")), modeLine(authDir)];
+  return { ok: true, said: said.filter(Boolean).join("\n") };
 }

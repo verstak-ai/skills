@@ -25,6 +25,7 @@ import {
 } from "../shared/seam-host.ts";
 import { compareVersions } from "../shared/semver.ts";
 import { VERSION, versionIn } from "../shared/version.ts";
+import { onThreadLeft, takeParkedThreads, threadsLeaving, threadsParked } from "./bbpark.ts";
 import { forgetBridge, noteBridge } from "./bridge-births.ts";
 import { BUILD } from "./build.ts";
 import { parseArgs } from "./config.ts";
@@ -148,7 +149,12 @@ export async function daemonMain(argv: string[]): Promise<void> {
 
   const idle = idleWatch(
     IDLE_MS,
-    () => draining || sessions.size > 0 || dying.size > 0 || orchestraLeading(authDir),
+    () =>
+      draining ||
+      sessions.size > 0 ||
+      dying.size > 0 ||
+      threadsParked() > 0 ||
+      orchestraLeading(authDir),
     () => {
       flushRefusals(authDir);
       server?.close();
@@ -156,6 +162,7 @@ export async function daemonMain(argv: string[]): Promise<void> {
     },
   );
   const armIdle = idle.arm;
+  onThreadLeft(armIdle);
 
   const drainEngines = async (): Promise<void> => {
     for (const [id, e] of engines) if (e.scope) handed.set(id, e.scope);
@@ -166,6 +173,7 @@ export async function daemonMain(argv: string[]): Promise<void> {
     if (draining) return;
     draining = true;
     idle.hold();
+    threadsLeaving();
     log(`handing over to ${to}: ${why} — ${sessions.size} session(s)`);
     // Thin bridges wait for the successor instead of raising a daemon themselves.
     for (const so of sockets) writeFrame(so, { t: "handover", why });
@@ -414,6 +422,7 @@ export async function daemonMain(argv: string[]): Promise<void> {
   // One process engine for all sessions; the release check tells every session and
   // a fresh downloaded copy raises a successor.
   startEngine(cfg, { freshness: false });
+  takeParkedThreads(cfg); // the seats of bb threads the former daemon held asleep (#14829)
   startFreshnessWatch(
     authDir,
     cfg.serverUrl,
@@ -432,6 +441,7 @@ export async function daemonMain(argv: string[]): Promise<void> {
     if (draining) return;
     draining = true;
     idle.hold();
+    threadsLeaving();
     log(`${sig} — ending ${sessions.size} session(s)`);
     await drainEngines(); // drain active calls before closing idle peers' seats (#13220)
     // A session whose bridge is alive is a holder change, not a leave; a dead bridge's seat is

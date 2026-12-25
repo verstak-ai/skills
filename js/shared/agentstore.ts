@@ -58,12 +58,18 @@ interface Entry {
   flight: Promise<AgentRecord[] | null> | null;
 }
 
-const scopeOf = (s: Source): Record<string, unknown> => ({
+/** A source as this read asks for it: `member` — the server itself gives only what lies in the holon. */
+interface Asked extends Source {
+  member: boolean;
+}
+
+const scopeOf = (s: Asked): Record<string, unknown> => ({
   ...(s.holon ? { context_holon: `#${s.holon.replace(/^#/, "")}` } : {}),
+  ...(s.holon && s.member ? { membership: "own" } : {}),
   ...(s.own ? { transitive: false } : {}),
 });
 
-const queriesOf = (s: Source): Record<string, unknown>[] => {
+const queriesOf = (s: Asked): Record<string, unknown>[] => {
   const scope = scopeOf(s);
   const slices = s.kind === "mind" ? [AGENTS_SLICE, ...FORMER_AGENTS_SLICES] : [AGENTS_SLICE];
   const marked = { ...scope, attrs_filter: `slice:${slices.join(",")}` };
@@ -104,15 +110,15 @@ async function listed(
 const isFed = (r: AgentRecord): boolean => r.stage !== "verify";
 
 /**
- * Those of the records that lie in the holon: the search counts a kriya as the holon's by any
- * phenomenon it touches, the applied too (#14630).
+ * Those of the records that lie in the holon: a search without membership (#14840) counts a kriya as
+ * the holon's by any phenomenon it touches, the applied too (#14630).
  */
-async function lyingIn(call: MindCall, s: Source, seqs: string[], seen: Seen): Promise<string[]> {
+async function lyingIn(call: MindCall, s: Asked, seqs: string[], seen: Seen): Promise<string[]> {
   const way = (seq: string): boolean => {
     const record = seen.get(seq)?.record;
     return record?.type === "kriya" && isFed(record);
   };
-  if (!s.holon || !seqs.some(way)) return seqs;
+  if (!s.holon || s.member || !seqs.some(way)) return seqs;
   const rows = await listed(call, s.realm, { ...scopeOf(s), node_type: "phenomenon" });
   const own = new Set(rows.map(([seq]) => seq));
   return seqs.filter((seq) => !way(seq) || seen.get(seq)?.touched.some((x) => own.has(x)));
@@ -121,7 +127,7 @@ async function lyingIn(call: MindCall, s: Source, seqs: string[], seen: Seen): P
 /** Those let go are asked for too: a machine that is gone still names its records. */
 const ANY_MODES = { epistemic_mode: undefined, ontic_mode: undefined, volitive_mode: undefined };
 
-const machinesOf = (call: MindCall, s: Source, seen: Seen): Promise<Machines> =>
+const machinesOf = (call: MindCall, s: Asked, seen: Seen): Promise<Machines> =>
   readMachines({
     holons: () =>
       listed(call, s.realm, {
@@ -148,12 +154,20 @@ const machinesOf = (call: MindCall, s: Source, seen: Seen): Promise<Machines> =>
   });
 
 export function createAgentStore(
-  o: { now?: () => number; ttlMs?: number; retryMs?: number; staleMs?: number } = {},
+  o: {
+    now?: () => number;
+    ttlMs?: number;
+    retryMs?: number;
+    staleMs?: number;
+    /** The asking session's search tool takes `membership`; a server that does not drops it silently. */
+    takesMembership?: () => boolean;
+  } = {},
 ): AgentStore {
   const now = o.now ?? Date.now;
   const entries = new Map<string, Entry>();
 
-  async function refresh(call: MindCall, s: Source, e: Entry): Promise<AgentRecord[] | null> {
+  async function refresh(call: MindCall, from: Source, e: Entry): Promise<AgentRecord[] | null> {
+    const s: Asked = { ...from, member: o.takesMembership?.() ?? false };
     let whole = true;
     try {
       const nodes = new Map<string, number>();

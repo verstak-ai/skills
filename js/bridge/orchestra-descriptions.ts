@@ -4,6 +4,8 @@
 // slept run a word has woken; the registration rides on every such reading (orchestra-autoreg.ts).
 import { ORCHESTRA } from "../delivery/index.ts";
 import { words } from "../shared/lang.ts";
+import { inheritAuto } from "./orchestra-auto-inherit.ts";
+import { noteCards } from "./orchestra-auto-words.ts";
 import { registerDefaults } from "./orchestra-autoreg.ts";
 import { unjudged } from "./orchestra-judged.ts";
 import { type Launchers, readLaunchers } from "./orchestra-launchers.ts";
@@ -26,6 +28,8 @@ export function descriptions(
   let reading: Promise<Launchers> | undefined;
   const read = async (): Promise<Launchers> => {
     const ls = await readLaunchers(mcpUrl, token);
+    await inheritAuto(authDir, mcpUrl, token, ls);
+    noteCards(authDir, ls);
     said.push(...(await registerDefaults(authDir, mcpUrl, token, ls)));
     seen.read = new Date().toISOString();
     seen.cards = ls.refused.map((r) =>

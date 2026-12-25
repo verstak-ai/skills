@@ -9,15 +9,24 @@ export const CALL_STAGES: readonly Stage[] = ["branch", "edit", "push", "merge",
 /** Told by the bridge itself, on its own tools. */
 export const BRIDGE_STAGES: readonly Stage[] = ["start", "human", "finish"];
 
-/** The client's words in its initialize: the stages its calls are told by. */
-export const tellsStages = (calls: readonly Stage[] = CALL_STAGES) => ({
-  [STAGES_CAPABILITY]: { calls },
+/**
+ * The client's words in its initialize: the stages its calls are told by, and whether it keeps the
+ * start's records before the agent itself, in every request — the bridge then queues them nowhere.
+ */
+export const tellsStages = (calls: readonly Stage[] = CALL_STAGES, start?: "kept") => ({
+  [STAGES_CAPABILITY]: { calls, ...(start ? { start } : {}) },
 });
+
+function toldBy(initParams: unknown): { calls?: unknown; start?: unknown } | null {
+  const p = initParams as { capabilities?: { experimental?: Record<string, unknown> } } | null;
+  return (p?.capabilities?.experimental?.[STAGES_CAPABILITY] ?? null) as ReturnType<typeof toldBy>;
+}
+
+export const holdsStart = (initParams: unknown): boolean => toldBy(initParams)?.start === "kept";
 
 /** The stages the client named; none — an older half or a harness without one. */
 export function declaredStages(initParams: unknown): Stage[] {
-  const p = initParams as { capabilities?: { experimental?: Record<string, unknown> } } | null;
-  const named = p?.capabilities?.experimental?.[STAGES_CAPABILITY] as { calls?: unknown } | null;
+  const named = toldBy(initParams);
   const calls = Array.isArray(named?.calls) ? (named.calls as unknown[]) : [];
   return CALL_STAGES.filter((s) => calls.includes(s));
 }

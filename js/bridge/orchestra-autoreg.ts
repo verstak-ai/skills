@@ -8,6 +8,7 @@ import { hostname } from "node:os";
 import { ORCHESTRA } from "../delivery/index.ts";
 import { words } from "../shared/lang.ts";
 import { mcpSession } from "../shared/mcpsession.ts";
+import { autoPermitted } from "./orchestra-auto.ts";
 import { capabilities, type Capability } from "./orchestra-capabilities.ts";
 import { defaultRefused } from "./orchestra-default.ts";
 import { LAUNCHER_DEFAULTS } from "./orchestra-defaults.ts";
@@ -15,6 +16,7 @@ import { layCard } from "./orchestra-describe.ts";
 import type { Adapter, Launchers } from "./orchestra-launcher-types.ts";
 import { LAUNCHER_MAX, parseLauncher } from "./orchestra-launchers.ts";
 import { type OrchestraMemory, readMemory, writeMemory } from "./orchestra-memory.ts";
+import { widen, widenings } from "./orchestra-widen.ts";
 import { throughGate } from "./returngate.ts";
 import { throughWindow } from "./windowfetch.ts";
 
@@ -41,6 +43,12 @@ export async function registrationDue(authDir: string): Promise<boolean> {
   const now = JSON.stringify(await undescribed(readMemory(authDir)));
   if (now === "[]") compared.set(authDir, now);
   return now !== "[]" && now !== last;
+}
+
+/** The person's permission changed what the card should offer: compared anew by the next tact. */
+export function registrationAgain(authDir: string): void {
+  compared.delete(authDir);
+  notBefore.delete(authDir);
 }
 
 /** Mind did not answer the comparison: the next tacts leave it alone for a while. */
@@ -92,7 +100,9 @@ export async function registerDefaults(
   const missing = await undescribed(memory);
   compared.set(authDir, JSON.stringify(missing));
   // A card whose adapter or machine cannot be read may be this very one: nothing beside it.
-  if (!missing.length || !ls.whole || ls.here.some((c) => !c.adapter)) return [];
+  if (!ls.whole || ls.here.some((c) => !c.adapter)) missing.length = 0;
+  const wider = autoPermitted(authDir) ? await widenings(ls, memory) : [];
+  if (!missing.length && !wider.length) return [];
   const w = words(ORCHESTRA);
   const said: string[] = [];
   const s = mcpSession(mcpUrl, token, "orchestra", throughWindow);
@@ -109,6 +119,13 @@ export async function registerDefaults(
       const own = parseLauncher(body);
       if (!("code" in own)) ls.own.set(launcher, { ...own, seq: Number(seq) || undefined });
       said.push(w.registered(launcher, seq, c.harnesses.join(", ")));
+    }
+    // A card just written is widened in this very reading, by its own number.
+    for (const x of missing.length && autoPermitted(authDir)
+      ? await widenings(ls, memory)
+      : wider) {
+      launcher = x.own.launcher;
+      said.push(await widen(s, authDir, ls, memory, x));
     }
   } catch (e) {
     // Written or not, the next reading of mind says; it comes before any second writing.

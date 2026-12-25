@@ -10,8 +10,9 @@ import { harnessName } from "./client.ts";
 import { CFG } from "./config.ts";
 import { noteHook } from "./hookproof.ts";
 import type { BridgeSession } from "./session.ts";
+import { S } from "./stagecount.ts";
 import { type StageAnswer, stageOfHarness } from "./stagegate.ts";
-import { S } from "./stageword.ts";
+import { forgetGiven } from "./standtail.ts";
 
 /** The hook's client waits 300 ms: a colder read is not waited for, and the call goes. */
 const WAIT_MS = 220;
@@ -22,6 +23,9 @@ const WAIT_MS = 220;
  * (10 KB). The word leaves room for its closing line.
  */
 const HOOK_BYTES = 9_000;
+
+/** Starts of a session whose context no longer holds what was given before (#14817, #14818). */
+const ANEW = new Set(["compact", "clear", "resume"]);
 
 /** Bridge session → the Codex thread its hooks spoke for. */
 const threads = new Map<string, string>();
@@ -67,6 +71,11 @@ export async function stageHook(
   noteHook(req);
   const agy = req.harness === "antigravity";
   if (req.harness !== "claude-code" && req.harness !== "codex" && !agy) return {};
+  if (!agy && req.event === "SessionStart" && ANEW.has(req.source ?? "")) {
+    const own = sessionAbove(engines, attached, req)?.scope;
+    if (own) runIn(own, forgetGiven);
+    return {};
+  }
   if (!req.stages) return {};
   const engine = agy ? sessionOfRefs(engines, req) : sessionAbove(engines, attached, req);
   if (!engine?.scope) return {};

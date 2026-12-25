@@ -13,7 +13,8 @@ export type StepCode =
   | `setup.${"laid" | "same" | "link" | "edited" | "failed"}`
   | `roles.${"laid" | "same" | "edited" | "failed"}`
   | `skills.${"laid" | "same" | "edited" | "foreign" | "failed"}`
-  | `orchestra.${"off" | "same" | "failed"}`;
+  | `orchestra.${"off" | "same" | "failed"}`
+  | `auto.${"on" | "refused" | "failed"}`;
 
 /** A refusal before the first write, or a failure of laying the bridge. */
 export type RefusalCode =
@@ -118,6 +119,11 @@ const STEP: Readonly<Record<StepCode, (s: Said) => string>> = {
   "orchestra.same": () => "= the orchestrator is already off",
   "orchestra.failed": (s) =>
     `! the refusal of the orchestrator is not written: ${s.path} — ${s.why}. ${rest} Turn it off yourself: ${COMMAND} orchestra off`,
+  "auto.on": () => "✓ raised agents work without confirmations, as asked",
+  "auto.refused": (s) =>
+    `– raised agents are not permitted to work without confirmations: that is the person's word, and this was not run at a terminal. ${rest} The person types it themselves: ${s.why}`,
+  "auto.failed": (s) =>
+    `! the permission of raised agents is not written: ${s.path} — ${s.why}. ${rest} Type it yourself: ${COMMAND} orchestra auto on`,
 };
 
 const REFUSED: Readonly<Record<RefusalCode, (s: Said) => string>> = {
@@ -149,7 +155,7 @@ const REFUSED: Readonly<Record<RefusalCode, (s: Said) => string>> = {
 export const INSTALL: Readonly<Record<Lang, InstallWords>> = {
   en: {
     usage: () =>
-      "usage: install [--plan] [--json] [--door <host>@<version>] [--no-modify-path] [--no-orchestra]",
+      "usage: install [--plan] [--json] [--door <host>@<version>] [--no-modify-path] [--no-orchestra | --auto]",
     uninstallUsage: () => "usage: uninstall [--purge] [--json]",
     title: (version) => `Verstak ${version} — installation`,
     planned: (version, places) =>

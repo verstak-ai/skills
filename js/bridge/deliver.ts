@@ -15,6 +15,7 @@ import { localAway } from "./away.ts";
 import { ownClient } from "./cacheanswer.ts";
 import { crossPlaceRefusal, resolveAgainstLed, serialized } from "./call.ts";
 import { noteCaseRead } from "./caseread.ts";
+import { withPulse } from "./childrenpulse.ts";
 import {
   claimReply,
   refused as refusalReply,
@@ -365,10 +366,9 @@ async function deliverOne(
         // the place — a satellite's case join, a provisional seat's first write (replynotes.ts).
         await noteReply(msg, held);
         const reply = absorbCloseReply(msg, absorbRevokeReply(msg, absorbChannelReply(msg, held)));
-        // Hint fields only for the bridge; a session whose wake shows no block keeps them in the text.
-        const shown = forHarness(withNotice(takeHints(reply, wakeTakesHints())));
+        const shown = forHarness(withNotice(takeHints(reply, wakeTakesHints()))); // hints: for the bridge, or the text
         noteCaseRead(msg.params?.name, msg.params?.arguments, shown); // as the harness gets it (#11594)
-        emit(await withWaiting(msg, shown));
+        emit(withPulse(msg, await withWaiting(msg, shown)));
       }
       endTaking?.();
       return;

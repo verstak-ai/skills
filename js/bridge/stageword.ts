@@ -1,28 +1,32 @@
 // One word of a stage for this session (graph @nks/nks-dev, node #14597): whose folder, whose mind,
 // which stages are told here, and what was given already. The gate (stagegate.ts), the hooks
 // (stagehook.ts) and the start (stagestart.ts) all ask here.
-import { COVER } from "../delivery/index.ts";
+import { COVER, tool } from "../delivery/index.ts";
 import type { Stage } from "../delivery/stages.ts";
 import { createFeed, type Feed, type StageWord } from "../shared/agentfeed.ts";
 import { createGiven } from "../shared/agentgiven.ts";
 import { createAgentStore, type Source } from "../shared/agentstore.ts";
 import { findBindingUpward } from "../shared/binding.ts";
 import { codexSession, isAntigravityClient, isCodexClient } from "../shared/clients.ts";
-import { findOwnMind, type MindCall, resolveMindListedRealm } from "../shared/mindslice.ts";
-import { scoped, sessionCwd, sessionParentPid } from "../shared/scope.ts";
+import { findOwnMind, type MindCall } from "../shared/mindslice.ts";
+import { sessionCwd, sessionParentPid } from "../shared/scope.ts";
 import { BRIDGE_STAGES, CALL_STAGES, declaredStages } from "../shared/stagecan.ts";
+import { aheadLine, type Picked } from "../shared/stagesahead.ts";
+import { declares } from "../shared/toolreads.ts";
 import { retryingReads } from "../shared/transient.ts";
 import { callTool } from "./call.ts";
 import { hasSettings, isNarrowOracle } from "./capabilities.ts";
 import { harnessName } from "./client.ts";
 import { CFG } from "./config.ts";
 import { awaitHello } from "./hold.ts";
+import { sessionOfBridge } from "./holdrecord.ts";
 import { H } from "./holdstate.ts";
 import { hasHook, type Hooked, hookFolder } from "./hookproof.ts";
 import { withFullCapMindCall } from "./ownmind.ts";
 import { apiRealmList } from "./realmapi.ts";
-import { canonRealm } from "./realms.ts";
+import { countOf, fullRealm, S } from "./stagecount.ts";
 import { log } from "./streams.ts";
+import { upstreamToolSchemas } from "./toolsync.ts";
 import { state } from "./transport.ts";
 import type { JsonRpcMessage } from "./types.ts";
 
@@ -31,9 +35,12 @@ import type { JsonRpcMessage } from "./types.ts";
  * address on another server is another graph.
  */
 const feeds = new Map<string, Feed>();
+/** By the list this session was served (#14887); none served yet — not known, so no. */
+const takesMembership = (): boolean =>
+  declares(upstreamToolSchemas().get(tool("search"))?.inputSchema, "membership");
 function feedHere(): Feed {
   const server = CFG.serverUrl ?? "";
-  const feed = feeds.get(server) ?? createFeed(createAgentStore());
+  const feed = feeds.get(server) ?? createFeed(createAgentStore({ takesMembership }));
   feeds.set(server, feed);
   return feed;
 }
@@ -42,32 +49,6 @@ const WAIT_MS = 4000;
 const HELLO_MS = 4000;
 /** Late-bound: call.ts sits in an import cycle and is not yet defined while this module loads. */
 const call: MindCall = retryingReads((name, args) => callTool(name, args));
-
-export const S = scoped(() => ({
-  given: createGiven(),
-  halted: new Set<Stage>(),
-  /** Stages with records that wait for the next answer, and the folder they were asked for. */
-  waiting: new Map<Stage, string | null>(),
-  /** What the journal last said of other machines' records, by the stage. */
-  foreign: new Map<Stage, string>(),
-  /** The start was given to this session. */
-  started: false,
-  /** A narrow session's first oracle answer has asked for the start. */
-  oracled: false,
-  /** The human's own graph as the start established it; null — the human has none; undefined — not established. */
-  mind: undefined as string | null | undefined,
-  /** The harness's own number of the session, by its last call. */
-  session: null as string | null,
-}));
-
-/** A restored context starts the count anew; the start then rides the next answer by itself. */
-export function forgetStages(): void {
-  S.given.forget();
-  S.halted.clear();
-  S.waiting.clear();
-  if (S.started) S.waiting.set("start", null);
-  S.started = false;
-}
 
 /** The stages told in this session; a record of any other goes with the start. */
 function told(): ReadonlySet<Stage> {
@@ -108,8 +89,11 @@ function place(named?: string | null): { realm: string; holon: string } | null {
     : (bindingOf(H.standCwd) ?? bindingOf(sessionCwd()) ?? bindingOf(hookFolder(hooked())));
   const { graph, holon } = bound?.data ?? {};
   if (!graph || !holon) return null;
-  return { realm: resolveMindListedRealm(canonRealm(graph) || graph), holon };
+  return { realm: fullRealm(graph), holon };
 }
+
+/** The session works in a folder bound to a graph: only such a one has stages. */
+export const inBoundFolder = (): boolean => place() !== null;
 
 const handleOf = (address: string): string | null =>
   /^@([A-Za-z0-9_.-]+):/.exec(address)?.[1] ?? null;
@@ -161,6 +145,8 @@ const mindAtHand = (): string | null => {
 export interface Asked {
   stage: Stage;
   cwd?: string | null;
+  /** A child session this bridge speaks for (stagecount.ts); none — the bridge's own. */
+  child?: string | null;
   waitMs?: number;
   limit?: number;
   stops?: boolean;
@@ -176,17 +162,32 @@ export interface Answered {
   absent: boolean;
 }
 
-/** Why a personal rule did not come: said once a stage while the count stays the same. */
-function noteForeign(stage: Stage, byHost: Record<string, number>): void {
-  const line = Object.entries(byHost)
-    .map(([host, n]) => `${n} of ${host}`)
-    .join(", ");
-  if (S.foreign.get(stage) === line) return;
-  S.foreign.set(stage, line);
-  log(`stage ${stage}: withheld as another machine's: ${line}`);
+/**
+ * The trace of a giving (#14804): by it a live session's journal says whether the rules came, without
+ * the agent's word — and how many were withheld as another machine's (#14836). No text of a record
+ * and no word of a human goes here.
+ */
+function trace(
+  a: Asked,
+  n: { given: number; left: number; foreign: Record<string, number> },
+  picked: Picked | null,
+  late: boolean,
+): void {
+  const root = sessionOfBridge() ?? S.session ?? "unnamed";
+  const seat = state.standing?.name;
+  const who = [a.child ? `${a.child} (child of ${root})` : root, seat && `seat ${seat}`];
+  const known = picked ? picked.all - n.given - n.left : 0;
+  const elsewhere = Object.entries(n.foreign).map(([host, k]) => `, ${k} foreign (${host})`);
+  const what = `${n.given} given, ${known} known already, ${n.left} left${elsewhere.join("")}`;
+  log(
+    `rules: stage ${a.stage}, session ${who.filter(Boolean).join(", ")}: ${what}${late ? ", not all read" : ""}`,
+  );
 }
 
 export async function wordOf(a: Asked): Promise<Answered> {
+  const count = countOf(a.child);
+  let picked: Picked | null = null;
+  let foreign: Record<string, number> = {};
   const at = place(a.cwd);
   const start = a.stage === "start";
   const none: Answered = { word: null, unread: null, absent: false };
@@ -207,12 +208,13 @@ export async function wordOf(a: Asked): Promise<Answered> {
       mind,
       stage: a.stage,
       can: at ? told() : new Set<Stage>(["start"]),
-      given: a.whole ? createGiven() : S.given,
+      given: a.whole ? createGiven() : count.given,
       limit: a.limit,
       stops: a.stops,
       longOnly: a.longOnly,
       onUnread: (s) => (sources = s),
-      onForeign: (byHost) => noteForeign(a.stage, byHost),
+      onPicked: (p) => (picked = p),
+      onForeign: (byHost) => (foreign = byHost),
     });
     const holons = sources.flatMap((s) => (s.kind === "mind" ? [] : (s.holon ?? [])));
     const unread = { holons, mind: missed || sources.some((s) => s.kind === "mind") };
@@ -230,15 +232,25 @@ export async function wordOf(a: Asked): Promise<Answered> {
   clearTimeout(timer);
   const left = got.word?.left ?? 0;
   if (!got.word?.text) got.word = null;
-  if (got.word) {
-    S.given.note(got.word.laid);
-    log(`stage ${a.stage}: ${got.word.laid.length} record(s) given, ${left} left`);
-  }
+  const laid = got.word?.laid ?? [];
+  count.given.note(laid);
   // The other records of the stage were not looked at: what waits of them goes on waiting.
-  if (a.longOnly) return got;
-  if (left || (start && got.unread)) S.waiting.set(a.stage, a.cwd ?? null);
-  else S.waiting.delete(a.stage);
-  if (start && got.word) S.started = true;
+  if (a.longOnly) {
+    if (got.word) trace(a, { given: laid.length, left, foreign }, null, false);
+    return got;
+  }
+  trace(a, { given: laid.length, left, foreign }, picked, !picked || !!got.unread);
+  // The start names the stages ahead that have records: once, and again if not all was read (#14820).
+  const ahead =
+    start && picked && (a.whole || !count.named) ? aheadLine(picked, isNarrowOracle()) : null;
+  if (ahead) {
+    got.word = { text: [got.word?.text, ahead].filter(Boolean).join("\n\n"), laid, left };
+    count.named = !got.unread;
+  }
+  // Only the bridge's own session has answers for the rest to ride.
+  if (!a.child && (left || (start && got.unread))) S.waiting.set(a.stage, a.cwd ?? null);
+  else if (!a.child) S.waiting.delete(a.stage);
+  if (start && got.word) count.started = true;
   return got;
 }
 

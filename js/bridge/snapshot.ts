@@ -2,7 +2,7 @@
 import { apiBase } from "../shared/api/door.ts";
 import { runIn } from "../shared/scope.ts";
 import { safePlace, type SessionSnapshot } from "../shared/snapshot.ts";
-import { bbThread } from "./bbrun.ts";
+import { ownThread } from "./bbrun.ts";
 import { bbWakeHeld } from "./bbwake.ts";
 import { harnessName, notifiedClient } from "./client.ts";
 import { CFG } from "./config.ts";
@@ -43,7 +43,7 @@ export function sessionSnapshot(
       ...(H.currentUrl ? { api: apiBase(H.currentUrl) } : {}),
       harness: harnessName(),
       harness_session: sessionOfBridge(),
-      bb_thread_id: bbThread(),
+      bb_thread_id: ownThread(),
       places: heldPlaces().map((p) => {
         const standing = p.primary
           ? state.standing

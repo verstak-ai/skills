@@ -19,7 +19,7 @@ Installing this plugin also installs Verstak on the machine where the BB server 
 - `~/.claude/agents` — subagent roles;
 - `~/.agents/skills` — skills, with links to them in `~/.gemini/config/skills`, `~/.cursor/skills` and `~/.codeium/windsurf/skills` where those programs are installed.
 
-The plugin itself writes only to its own BB data directory. Files of yours in those places are left alone and named. Once you sign in, Verstak's orchestrator is on by default: it can start agents on this machine when your own roles are called. Turn it off with `verstak orchestra off`; the plugin setting `orchestra` (off) makes an installation started by `bb verstak setup` refuse it from the start.
+The plugin itself writes only to its own BB data directory. Files of yours in those places are left alone and named. Once you sign in, Verstak's orchestrator is on by default: it can start agents on this machine when your own roles are called. These agents work carefully and may stop for your confirmation; to let them work without it, type `verstak orchestra auto on` at your own terminal (`auto off` takes it back). Turn it off with `verstak orchestra off`; the plugin setting `orchestra` (off) makes an installation started by `bb verstak setup` refuse it from the start.
 
 - `bb verstak setup --plan` shows what would be put where and writes nothing; `bb verstak setup` installs, repeats or finishes an installation; `bb verstak status` shows what stands.
 - The installed Verstak updates itself; the plugin never updates it and does not bring it back after you remove it.

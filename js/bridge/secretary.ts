@@ -40,7 +40,7 @@ export async function runSecretaryCall(msg: JsonRpcMessage): Promise<JsonRpcMess
   // A delegated session's word on the personal graph never leaves the bridge (#13173, #13174).
   const tier = clientContext.actor_tier;
   if (tier !== "root" && (await isMindRealm(realm)))
-    return oracleErr(msg.id, words(MIND_FENCE).refuseCollab(COLLAB_TOOL_NAME, tier));
+    return oracleErr(msg.id, words(MIND_FENCE).refuseMediator(COLLAB_TOOL_NAME, tier));
 
   const reply = await callUpstreamMediator(
     COLLAB_TOOL_NAME,

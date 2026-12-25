@@ -10,8 +10,8 @@ export interface MindFenceWords {
   refuseOracleWrite: (tier: DelegatedTier) => string;
   guardOracle: (toolName: string, tier: DelegatedTier) => string;
   refuseCompanionPromptWrite: (toolName: string) => string;
-  /** The Secretary's call is free text: the bridge cannot tell a read from a write, so all is closed. */
-  refuseCollab: (toolName: string, tier: DelegatedTier) => string;
+  /** A mediator's call is free text: the bridge cannot tell a read from a write, so all is closed. */
+  refuseMediator: (toolName: string, tier: DelegatedTier) => string;
 }
 
 const enTier = (tier: DelegatedTier): string =>
@@ -27,7 +27,7 @@ export const MIND_FENCE: Readonly<Record<Lang, MindFenceWords>> = {
       `ORACLE GUARD (mind): delegated session (${enTier(tier)}) has read-only access to personal mind; write tool ${toolName} on mind is mechanically closed.`,
     refuseCompanionPromptWrite: (toolName) =>
       `Refused (Companion prompt protection): Companion instructions (attrs.slice="companion") in personal mind can only be set directly by the human (at /me/companion or via /prompt in Telegram); writing or editing via ${toolName} is mechanically closed for agents and mediators.`,
-    refuseCollab: (toolName, tier) =>
-      `Refused (personal memory fence): for a delegated session (${enTier(tier)}) ${toolName} on the personal mind graph is closed whole, reads included: the bridge cannot tell a request in words from a write. Nothing was sent or written. Ask your caller for what you need from the personal cases.`,
+    refuseMediator: (toolName, tier) =>
+      `Refused (personal memory fence): for a delegated session (${enTier(tier)}) ${toolName} on the personal mind graph is closed whole, reads included: the bridge cannot tell a request in words from a write. Nothing was sent or written. Ask your caller for what you need from there.`,
   },
 };

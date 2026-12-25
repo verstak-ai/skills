@@ -13,6 +13,9 @@ export interface Settled {
   at: string;
   auto?: boolean;
   gone?: boolean;
+  /** The harnesses without a careful mode once added to the bridge's card by the person's
+   * permission (orchestra-widen.ts): erased by the person, they are not added again. */
+  widened?: string[];
 }
 export interface OrchestraMemory {
   /** The adapters settled on this machine: the launcher described and since when; auto — the

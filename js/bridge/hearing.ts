@@ -30,6 +30,7 @@ import {
   type HoldRecord,
   holdRecordsNamed,
   keyOf,
+  ownRecord,
   readHoldRecord,
   sessionOfBridge,
 } from "./holdrecord.ts";
@@ -121,7 +122,11 @@ function keysNamed(realm: string, name: string): string[] {
  * (resume.ts), and the plugin names it before the first tool call (opencode/keep.ts).
  */
 export const unsignedHere = (rec: HoldRecord, cwd: string): boolean =>
-  !rec.session && !rec.left && rec.client === harnessName() && sameDir(rec.cwd, cwd);
+  !rec.session &&
+  !rec.left &&
+  rec.client === harnessName() &&
+  sameDir(rec.cwd, cwd) &&
+  (!rec.conversation || ownRecord(rec));
 
 /**
  * Who holds the seat's live local socket: this bridge, a former bridge of this session (its

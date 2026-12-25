@@ -3,15 +3,23 @@
 // another session is theirs — stand beside on `name.N`. "Held" is read positively: a live
 // local socket not held by this bridge, or the board listening and no own record of this session.
 import { type Kin, SEPARATE, type SeparateWords } from "../delivery/index.ts";
-import { sameDir } from "../shared/canon.ts";
 import { words } from "../shared/lang.ts";
 import { type AskedHearing } from "./call.ts";
-import { harnessName } from "./client.ts";
+import { returnedKey } from "./conversation.ts";
 import { localHolder, unsignedHere } from "./hearing.ts";
 import { holdsStanding, isParked, ledKey, localSocketPathOf, wasEvicted } from "./hold.ts";
-import { keyOf, readHoldRecord, seatBaseOf, sessionOfBridge } from "./holdrecord.ts";
+import {
+  conversationSeat,
+  type HoldRecord,
+  keyOf,
+  ownRecord,
+  readHoldRecord,
+  seatBaseOf,
+  sessionOfBridge,
+} from "./holdrecord.ts";
 import { heardOnReturn } from "./leave.ts";
 import { NAME_MAX } from "./names.ts";
+import { sameRealm } from "./realms.ts";
 import { resumeFromDisk } from "./resume.ts";
 import { localSocketAlive } from "./sweep.ts";
 
@@ -46,9 +54,8 @@ export async function ownByRecord(
   const rec = readHoldRecord(key);
   const me = sessionOfBridge();
   if (!rec) return false;
-  const mine = me
-    ? rec.session === me || unsignedHere(rec, cwd)
-    : !rec.session && rec.client === harnessName() && sameDir(rec.cwd, cwd);
+  // unsignedHere for a harness naming no session too; a record signed by a conversation is only its.
+  const mine = ownRecord(rec) || ((!me || !rec.session) && unsignedHere(rec, cwd));
   return mine && !(await localSocketAlive(localSocketPathOf(key)));
 }
 
@@ -88,10 +95,22 @@ async function holderOf(
   return h === "other" && !(await ownByRecord(realm, karta, name, cwd)) ? "board" : "free";
 }
 
-/** A fresh, unreleased record of another named session (graph @nks/nks-dev, nodes #6706, #6702). */
+/** A fresh, unreleased record of another named session or conversation (graph @nks/nks-dev, nodes
+ * #6706, #6702, #14878). */
 export function theirsByRecord(key: string): boolean {
   const rec = readHoldRecord(key);
-  return !!rec?.session && !rec.left && rec.session !== sessionOfBridge();
+  return !!rec && !rec.left && !!(rec.session || rec.conversation) && !ownRecord(rec);
+}
+
+/** The name this conversation's seat of the role already bears: it stays whatever model or process
+ * now runs the conversation (graph @nks/nks-dev, node #14878); null — it has none, or this very
+ * process took a seat already: another name from it is its own move, by take. */
+export function nameKept(realm: string, karta: string): string | null {
+  const led = ledKey();
+  if (led && led !== returnedKey()) return null;
+  const fits = (r: HoldRecord): boolean =>
+    !r.provisional && String(r.karta) === karta && sameRealm(r.realm, realm);
+  return conversationSeat(fits)?.name ?? null;
 }
 
 /** kin — who holds base when the choice is a seat beside (#6976). */

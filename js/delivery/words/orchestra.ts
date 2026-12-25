@@ -100,6 +100,8 @@ export interface OrchestraWords {
   dshContinueSeat: (room: string, words: number, narrowMode?: NarrowBriefMode) => string;
   /** The brief continuing a bb thread whose background work the runtime's unloading cut (#14753). */
   bbContinueCut: (room: string, narrowMode?: NarrowBriefMode) => string;
+  /** child — a case the run itself opened under the call's case (#14776); n — the record's number in it. */
+  childContinue: (room: string, child: string, n: number, narrowMode?: NarrowBriefMode) => string;
   dshContinue: (room: string, n: number, narrowMode?: NarrowBriefMode) => string;
   /** Dry run: rows — the per-invitation lines joined by newlines (may be empty). */
   plan: (rows: string) => string;
@@ -160,9 +162,10 @@ const HEADLESS_CONTINUITY_EN =
 export const ORCHESTRA: Readonly<Record<Lang, OrchestraWords>> = {
   en: {
     usage: () =>
-      "usage: orchestra <on|off|status|step [--dry-run]|demands> [--realm <graph>]… [--auth-dir <dir>] [--lang en]\n" +
+      "usage: orchestra <on|off|status|step [--dry-run] [--only UUID/invite]|demands> [--realm <graph>]… [--auth-dir <dir>] [--lang en]\n--only requires exactly one --realm, a case UUID and a positive invite number.\n" +
       "       orchestra on --launcher <name> [--adapter bb|orca|bridge] [--harness <name>] [--model <id>]… [--limit N] [--host <machine>] — describes the launcher in mind unless one lies there\n" +
-      "       orchestra on --notify <karta|@handle/graph#karta> — the role told once per change of an incomplete tact\n",
+      "       orchestra on --notify <karta|@handle/graph#karta> — the role told once per change of an incomplete tact\n" +
+      "       orchestra auto <on|off> — raised agents work without confirmations, or carefully; on is typed by the person at a terminal\n",
     noDaemon: () =>
       "the machine daemon is not running — the orchestrator lives by the daemon and its local entrance; raise a bridge (any harness session raises the daemon) and retry",
     doorSilent: () =>
@@ -259,6 +262,10 @@ export const ORCHESTRA: Readonly<Record<Lang, OrchestraWords>> = {
       withCardRule(
         `Call continuation: bb unloaded this thread's runtime while your subagents or background commands ran — their work was cut and no result will come by itself. Take your same seat, check what they finished and bring your share in case ${room} to its outcome; wait for long work inside the turn.${mode ? " Stay in " + mode + " mode." : ""}`,
       ),
+    childContinue: (room, child, n, mode) =>
+      withCardRule(
+        `Call continuation: entry [${n}] landed in case ${child}, which you opened under case ${room}. Take your same seat, read it and what is new in that case, accept the outcome or answer it, and bring your share in case ${room} on.${mode ? " Stay in " + mode + " mode." : ""}`,
+      ),
     dshContinue: (room, n, narrowMode) =>
       withCardRule(
         narrowMode === "oracle_collab"
@@ -313,7 +320,7 @@ export const ORCHESTRA: Readonly<Record<Lang, OrchestraWords>> = {
       }; to switch off: ${off}`,
     statusLaunchers: (names) => `launchers of this machine: ${names}`,
     statusLeftOut: (harnesses) =>
-      `not in the default launcher: ${harnesses} — no careful permission mode can be set for them here; describe them in a launcher's card yourself if you need them`,
+      `not in the default launcher: ${harnesses} — no careful permission mode can be set for them here, only the permission to work without confirmations raises them; Orca also needs a launcher's card of its own`,
     defaultNotice: (off) =>
       `Tell the person: the orchestrator is on by default on this machine — agents can raise other agents here by calling a role. To switch it off: ${off}`,
   },

@@ -19,10 +19,11 @@ export const READ_ACTIONS: Record<string, Set<string>> = {
   ]),
 };
 
-export const declaresAction = (schema: unknown): boolean => {
-  const props = (schema as { properties?: unknown } | null)?.properties;
-  return !!props && typeof props === "object" && Object.hasOwn(props, "action");
+export const declares = (schema: unknown, argument: string): boolean => {
+  const props = (schema as { properties?: unknown } | null | undefined)?.properties;
+  return !!props && typeof props === "object" && Object.hasOwn(props, argument);
 };
+export const declaresAction = (schema: unknown): boolean => declares(schema, "action");
 
 export const readsOnly = (name: string, args: Record<string, unknown>, asks: boolean): boolean => {
   const action = String(args.action ?? "");

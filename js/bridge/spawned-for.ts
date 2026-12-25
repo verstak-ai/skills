@@ -10,7 +10,7 @@ import {
   type SpawnedFor,
   spawnJson,
 } from "../shared/spawned-for.ts";
-import { bbThread } from "./bbrun.ts";
+import { ownThread } from "./bbrun.ts";
 import { CFG } from "./config.ts";
 import { LIVE, readRuns } from "./orchestra-runs.ts";
 import { sameTreePath } from "./orchestra-tree-path.ts";
@@ -31,7 +31,7 @@ const targetOf = (a: { realm?: unknown; karta?: unknown }): string =>
 
 function matchLiveBbRun(a: Record<string, unknown>) {
   if (CFG.satellite) return undefined;
-  const thr = bbThread();
+  const thr = ownThread();
   const cwd = typeof a.cwd === "string" && a.cwd ? a.cwd : sessionCwd();
   if (!thr && !cwd) return undefined;
   let runs: ReturnType<typeof readRuns>;

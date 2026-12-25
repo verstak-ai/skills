@@ -57,7 +57,7 @@ irm https://github.com/verstak-ai/skills/releases/latest/download/install.ps1 | 
 
 Then a new terminal window — the `verstak` command appears there — and a new session of the agent. OpenCode is connected already; the others: tell the agent "connect the Verstak graph".
 
-**bb** — the plugin installs Verstak itself on the machine bb runs on; Node 22+ is needed:
+**bb** — the plugin installs Verstak itself on the machine bb runs on, at once and without asking; Node 22+ is needed. So say it before the command: agents will be able to raise other agents here on a role's call, and the shell's `PATH` is edited; the person refuses either → first the one line above with `--no-orchestra` or `--no-modify-path`, then the plugin:
 
 ```sh
 bb plugin install https://github.com/verstak-ai/skills.git --plugin verstak --yes
@@ -76,7 +76,7 @@ The second line gives the sign-in link and, where the server gives one, the code
 
   in bb — `bb verstak setup --plan`;
 - to sign in beforehand — `verstak login` in a new terminal window; `verstak login --no-browser` only prints the link and the code;
-- whether agents launch by themselves — yes: it is on by default where there is something to launch them with — on a role's call from a case, only in the graphs where the person's own agent is open now, only on their own calls and in the careful mode, not with full access. Off — `verstak orchestra off`, back on — `verstak orchestra on`; the refusal is remembered. To refuse at the installation itself — the flag `--no-orchestra`; in bb — first the one line with this flag, then the plugin: it installs at once and doesn't ask. Orca and pi are not switched on by default;
+- whether agents launch by themselves — yes: it is on by default where there is something to launch them with — on a role's call from a case, only in the graphs where the person's own agent is open now, only on their own calls and in the careful mode: an agent may stop and wait for a confirmation. To stop the waiting the person types `verstak orchestra auto on` at a terminal themselves, once for the whole machine (back — `auto off`); then a role's call from their account runs on it without questions. Off — `verstak orchestra off`, back on — `verstak orchestra on`; the refusal is remembered. To refuse at the installation itself — the flag `--no-orchestra`; in bb — first the one line with this flag, then the plugin: it installs at once and doesn't ask. Orca and pi are raised only after `auto on`, Orca with a launcher card of the person's own as well; Antigravity outside bb — after `auto on` too, or without it by a card of theirs in the mode `plan`, which only plans;
 - how to remove it — first Verstak's plugin in the agent itself, or it brings the bridge back; then `verstak uninstall`, with the sign-in — `verstak uninstall --purge`, which takes the whole `~/.verstak-bridge`, a file of the person's own put there included: say so before they run it. The installed files the person changed stay and are named. The plugins' removal commands — `SETUP.md`, `Update and removal`.
 
 Only a plugin of Claude Code, Codex or pi was installed — there is no `verstak` command in the terminal: in these lines write `node ~/.verstak-bridge/verstak-bridge.mjs` instead of `verstak`.

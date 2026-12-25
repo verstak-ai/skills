@@ -1,4 +1,4 @@
-// `orchestra <on|off|status|step [--dry-run]|demands>`: the machine daemon's orchestration door
+// `orchestra <on|off|auto on|auto off|status|step [--dry-run]|demands>`: the machine daemon's orchestration door
 // daemon through its local door (graph @nks/nks-dev, nodes #7513, #7514, #8202). The daemon
 // owns the flag and persists it next to the grant; without a daemon every op is refused with
 // its cause. `on` needs the machine's consent — the daemon's own environment admits the
@@ -10,7 +10,7 @@
 import { parseArgs } from "../bridge/config.ts";
 import { isOrchestraOp, orchestraAsk, type OrchestraOp } from "../bridge/orchestra-door.ts";
 import { parseOnly } from "../bridge/orchestra-only.ts";
-import { envName, ORCHESTRA, type OrchestraWords } from "../delivery/index.ts";
+import { envName, ORCHESTRA, ORCHESTRA_AUTO, type OrchestraWords } from "../delivery/index.ts";
 import { setLang, words } from "../shared/lang.ts";
 import { defaultAuthDir } from "../shared/standings.ts";
 
@@ -54,6 +54,8 @@ export async function runOrchestra(argv: string[]): Promise<void> {
   const dry = args.indexOf("--dry-run");
   if (dry >= 0) args.splice(dry, 1);
   const named = args.find((a) => !a.startsWith("--"));
+  // `auto on|off`: whether the raised agents ask for confirmations (bridge/orchestra-auto-switch.ts).
+  const to = named === "auto" ? args.splice(args.indexOf("auto") + 1, 1)[0] : undefined;
   const fail = (text: string): void => {
     process.stderr.write(`${text}\n`);
     process.exitCode = 1;
@@ -70,6 +72,7 @@ export async function runOrchestra(argv: string[]): Promise<void> {
     !named ||
     named === "plan" ||
     !isOrchestraOp(named) ||
+    (named === "auto" && ((to !== "on" && to !== "off") || realms.length > 0)) ||
     (dry >= 0 && named !== "step") ||
     ((describes || loose || notify !== undefined) && named !== "on") ||
     (loose && !describes) ||
@@ -97,7 +100,7 @@ export async function runOrchestra(argv: string[]): Promise<void> {
   // and gives none (bridge/orchestra-flag.ts).
   const terminal = !!process.stdin.isTTY && !!process.stdout.isTTY;
   const consent =
-    (op === "on" && terminal) ||
+    ((op === "on" || op === "auto") && terminal) ||
     (op === "step" && !!onlyCount && (terminal || process.env[envName("ORCHESTRA")] === "1"));
   const extra = {
     ...(onlyCount ? { only } : {}),
@@ -114,8 +117,10 @@ export async function runOrchestra(argv: string[]): Promise<void> {
         }
       : {}),
     ...(consent ? { consent } : {}),
+    ...(to ? { auto: to === "on" } : {}),
     ...(notify !== undefined ? { notify } : {}),
   };
+  if (to === "on" && terminal) process.stdout.write(`${words(ORCHESTRA_AUTO).price()}\n`);
   const answer = await orchestraAsk(authDir, op, realms, wait, extra);
   if (answer.demands) {
     process.stdout.write(`${JSON.stringify(answer.demands)}\n`);

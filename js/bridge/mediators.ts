@@ -1,4 +1,5 @@
 // Unified dispatcher for downstream narrow mediators (graph @nks/nks-dev: #12953, #12979).
+import { withPulse } from "./childrenpulse.ts";
 import { withHiddenToolsNote } from "./mediator-hidden.ts";
 import {
   MediatorNotEstablished,
@@ -20,10 +21,16 @@ export const runMediatorCall = async (msg: JsonRpcMessage): Promise<JsonRpcMessa
   stampMediatorKey(msg);
   try {
     if (isSecretaryCall(msg))
-      return await withWaiting(msg, settled("secretary", await runSecretaryCall(msg)));
+      return withPulse(
+        msg,
+        await withWaiting(msg, settled("secretary", await runSecretaryCall(msg))),
+      );
     const raw = (msg.params?.arguments ?? {}) as Record<string, unknown>;
     const hints = extractInternalClientHints(raw.client_context);
-    return await withStart(msg, settled("oracle", await runOracleCall(msg)), hints.cwd);
+    return withPulse(
+      msg,
+      await withStart(msg, settled("oracle", await runOracleCall(msg)), hints.cwd),
+    );
   } catch (e) {
     if (e instanceof MediatorNotEstablished) return notEstablishedReply(msg.id, e);
     throw e;

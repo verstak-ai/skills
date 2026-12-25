@@ -2,8 +2,7 @@
 // bridge takes its seat by the hold record instead of rotating it with connect.
 // Doors: by name (stand.ts calls resumeFromDisk); by key or session directory (the
 // plugin's `resume` request, which may name the harness session); the plugin's `check` request is the hearing watchdog.
-// A bridge leading another seat never takes a foreign record: holdStanding of another
-// key would kill the led one.
+// A bridge leading another seat never takes a foreign record: it would kill the led one.
 import { envName, LOGGERS, method } from "../delivery/index.ts";
 import { envOf, scoped, sessionCwd } from "../shared/scope.ts";
 import { besideBack, registerRecord } from "./besideback.ts";
@@ -35,6 +34,7 @@ import {
   noteHarnessSession,
   noteSeatBase,
   noteStoodAt,
+  ownRecord,
   readHoldRecord,
   restoreHoldRecord,
   sessionOfBridge,
@@ -49,6 +49,7 @@ import { MAIN_SEAT } from "./registergate.ts";
 import { recordsFor, type ResumeSelector } from "./resumepick.ts";
 import { resumeWords } from "./resumewords.ts";
 import { seatProof } from "./seatproof.ts";
+import { neighbourHolds } from "./sessionlive.ts";
 import { skillCatchupNotice } from "./skillcatchup.ts";
 import { anotherLaunch } from "./spawned-for.ts";
 import { publishStatus } from "./status.ts";
@@ -70,8 +71,7 @@ export function takeLapsed(): boolean {
 /** The record's busy line — back if the same session said it; otherwise erased (#6017). */
 async function busyBack(rec: HoldRecord): Promise<string> {
   if (!rec.status) return "";
-  const me = sessionOfBridge();
-  if (!me || rec.session !== me) {
+  if (!ownRecord(rec)) {
     rememberStatus(""); // the former holder's line is not ours: drop it from the record
     return resumeWords.busyForeign();
   }
@@ -271,7 +271,8 @@ export async function resumeBy(
     // same session means the seat is the session's, taken the stand-tool way without take
     // (#6702). Directory as in stand: the named one, else the session's, not the record's.
     const holder = await localHolder(key, sel.cwd ?? sessionCwd());
-    if (holder === "session" && takeOwn && !CFG.satellite && T.takeOwn) {
+    const former = holder === "session" && !neighbourHolds(key);
+    if (former && takeOwn && !CFG.satellite && T.takeOwn) {
       const said = await T.takeOwn(rec, sel.cwd);
       const stop = stoppedOutcome(before, key);
       if (stop) return stop;
@@ -296,10 +297,9 @@ export async function resumeBy(
       elsewhere.push(key);
       continue;
     }
-    // Own proven before the return: this session stood on the record, or the bridge leads
-    // the seat and no other named session stood on it.
-    const me = sel.session ?? sessionOfBridge();
-    const proven = (!!me && rec.session === me) || (key === led && !rec.session);
+    // Own proven before the return: this session or its conversation stood on the record, or the
+    // bridge leads the seat and no other named session stood on it.
+    const proven = ownRecord(rec) || (key === led && !rec.session);
     // The handover spool waits until the seats beside are back with this one (#7602).
     const { back, registered } = await withSpoolHeld(async () => {
       const b = await resumeFromDisk(rec.realm, rec.karta, rec.name);

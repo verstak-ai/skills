@@ -90,7 +90,9 @@ export const OC_CONTINUE: OcContinue = { probe: serverState, raise: raiseTermina
  */
 export async function continueOpenCode(
   r: Run,
-  wake: number,
+  /** The waking entry of the call's own case; null — a word of a child case woke it (#14776), and
+   * the call's cursor stands: the child's numbering is not the call's. */
+  wake: number | null,
   pass: ReturnPass,
   oc: OcContinue = OC_CONTINUE,
 ): Promise<string> {
@@ -127,7 +129,7 @@ export async function continueOpenCode(
   ] as const)
     delete r[k];
   r.at = new Date().toISOString();
-  r.dormant = r.dormant && { ...r.dormant, cursor: wake };
+  if (r.dormant && wake !== null) r.dormant = { ...r.dormant, cursor: wake };
   r.state = r.standing_id ? "raised" : "launched";
   return "continued";
 }

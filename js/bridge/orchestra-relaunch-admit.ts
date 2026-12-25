@@ -3,6 +3,7 @@ import { realpathSync } from "node:fs";
 
 import { execRuntime } from "./exec-launch.ts";
 import { execHost } from "./exec-preflight.ts";
+import { autoPermitted } from "./orchestra-auto.ts";
 import { bbGate, type BbSeen } from "./orchestra-bb-gate.ts";
 import { dshCheckout } from "./orchestra-dsh-gate.ts";
 import type { Launcher } from "./orchestra-launcher-types.ts";
@@ -31,7 +32,7 @@ export async function admit(
 > {
   const r = runs[key];
   // Its first launch never began: a new agent by the consent as it is now (#14646).
-  const may = passNew({ ...r }, g.ls, g.scope);
+  const may = passNew({ ...r }, g.ls, g.scope, () => autoPermitted(authDir));
   if ("code" in may) return may;
   const { pass } = may;
   const roleWhy = await g.role({ ...r });

@@ -62,7 +62,8 @@ Get-Item "$env:APPDATA\Claude", "$HOME\.cursor", "$HOME\.codeium\windsurf", "$HO
 A directory without its program is the trace of an old installation, not a client; a windowed
 program may be installed with no command in `PATH`. In doubt, ask the person. Note which agent
 you run as, too: its session is the first to restart. You are inside **bb** if the environment has
-`BB_THREAD_ID` or `bb status` answers; then the clients are bb itself and every provider of its
+`BB_THREAD_ID` or `bb status --json` names a `thread` that isn't null (on a machine with bb it answers
+outside bb too); then the clients are bb itself and every provider of its
 threads, not only the provider of yours.
 
 **See what already stands** at each one found:
@@ -171,7 +172,8 @@ Windows, PowerShell:
 `--no-modify-path` leaves your shell's files alone; `--no-orchestra` refuses the orchestrator from the
 start. What the line lays — "What the line lays" below. Then a **new terminal window** and `verstak
 login` (a link in the browser and, where the server gives one, a code for a phone; it waits until
-you are in).
+you are in). `PATH` left alone and the window doesn't find `verstak` → the same by the full path:
+`node ~/.verstak-bridge/verstak-bridge.mjs login`; so with every `verstak …` command below.
 
 ### The skill, client by client
 
@@ -251,7 +253,7 @@ Files of yours in those places are left alone and named. A repeat of the line wr
 what already stands (`verstak install` is the same, by the bridge already home). The command
 `verstak` is for you, in a new terminal window: `verstak` alone says in short what works and
 what to do next; `verstak login`, `verstak status`, `verstak doctor`, `verstak update`,
-`verstak skills <install|status|remove>`, `verstak orchestra <on|off|status|step>`,
+`verstak skills <install|status|remove>`, `verstak orchestra <on|off|auto on|auto off|status|step>`,
 `verstak install [--plan]`, `verstak uninstall [--purge]`; `verstak <command> --help` for one
 command. Agents, hooks and MCP configs call the bridge by its full path, never `verstak`. With
 only a harness plugin installed there is no `verstak` command: write
@@ -723,13 +725,28 @@ into your personal memory one card, `<adapter>-<machine name>`: the harness's ow
 three agents at once, and the careful permission mode each harness knows — under bb the
 mode with confirmations where the harness has it (Claude Code and Codex, `auto`), else
 accept-edits (OpenCode, Antigravity); launched directly — Claude Code with edits accepted and the rest asked, Codex and dsh writing
-inside the workspace only. A harness that carries no careful mode is not offered by default
-(Orca's OpenCode, pi, Antigravity outside bb): describe those yourself. Such consent holds
+inside the workspace only. Such an agent may stop and wait for you. Such consent holds
 only in the graphs where your own root agent is open now, and only on calls of your own
 account; the seat's answer tells your agent of it once.
 
 - To turn it off: `verstak orchestra off` — the refusal is remembered and survives an update
   and a new installation. Back on: `verstak orchestra on`.
+- To let raised agents work **without confirmations**: `verstak orchestra auto on`, typed by you at
+  a terminal — one step for the whole machine, every launcher and harness; back —
+  `verstak orchestra auto off`. At an installation run from a terminal, the flag `--auto`; with no terminal,
+  `VERSTAK_ORCHESTRA_AUTO=1` in the environment of the daemon's autostart. The price: a call of a
+  role from your account runs on your machine without questions. An agent's shell is refused and
+  nothing is written: an agent hands you the command and never gets round the refusal. In force from
+  the next launch. A launcher's card only narrows the mode: a `permission_mode` wider than permitted
+  has no effect, and `status` names it. A careful value in the card the bridge wrote itself
+  (`"auto":true`) is not taken as your choice: to narrow under `auto on`, use a card of your own. A
+  machine where you had switched the orchestrator on yourself and agents already ran without
+  confirmations gets the permission once, as inherited.
+- What `auto on` alone raises: Orca's OpenCode, pi and Antigravity outside bb have no careful mode
+  to set from here, and without it a call to them is refused as `needs_orchestra_auto_on` (one
+  exception: Antigravity by a card of yours with `"mode":"plan"`, which only plans). After
+  it the bridge adds pi and Antigravity to its own card itself; Orca also needs a card of yours.
+  `verstak orchestra status` names what is left out on this machine.
 - To refuse at the installation itself: the flag `--no-orchestra` of the line of step 1; with bb,
   that line first and the plugin after it (step 2, "Inside BB"). The bb plugin has already installed
   (it does so by itself, within a minute of `bb plugin install`) — `verstak orchestra off`; its

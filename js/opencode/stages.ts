@@ -1,11 +1,12 @@
 // The rules of a stage before its first call in OpenCode (graph @nks/nks-dev, nodes #14597, #14600):
-// the plugin asks the session's own bridge about a call of a shell, an edit or a subagent. A stop is
-// a throw from "execute.before" — its text is what the model reads; an edit's rules ride its answer.
-// The bridge's own tools are told by the bridge. No bridge or no answer — the call goes.
+// the plugin asks the bridge that speaks for the session (rulesbridge.ts) about a call of a shell, an
+// edit or a subagent. A stop is a throw from "execute.before" — its text is what the model reads; an
+// edit's rules ride its answer. The bridge's own tools are told by the bridge. No bridge or no answer — the call goes.
 import { method } from "../delivery/index.ts";
-import type { Bridge } from "../shared/bridge-client.ts";
+import { BRIDGE_STAGES } from "../shared/stagecan.ts";
 import { stagesOfCall } from "../shared/stagejudge.ts";
 import type { Context } from "./plugin.ts";
+import type { RulesDoor } from "./rulesbridge.ts";
 
 const ASK_MS = 5_000;
 type Part = { type?: string; text?: string };
@@ -13,21 +14,22 @@ type Part = { type?: string; text?: string };
 export async function setupStages(
   ctx: Context,
   opts: {
-    bridgeOf: (session: string) => Bridge | null;
+    door: RulesDoor;
     directoryOf: (session: string) => string | null | Promise<string | null>;
   },
 ): Promise<void> {
   const ask = async (session: string, phase: "before" | "after", tool: string, input: unknown) => {
     const args = (input ?? {}) as Record<string, unknown>;
-    const bridge = opts.bridgeOf(session);
-    const told = stagesOfCall(tool, args, null);
+    const told = stagesOfCall(tool, args, null).filter((s) => !BRIDGE_STAGES.includes(s));
     // After a call only an edit is told.
-    if (!bridge || !told.length || (phase === "after" && told[0] !== "edit")) return null;
+    if (!told.length || (phase === "after" && told[0] !== "edit")) return null;
+    const by = await opts.door(session);
+    if (!by) return null;
     const cwd = typeof args.workdir === "string" ? args.workdir : await opts.directoryOf(session);
-    const got = (await bridge
+    const got = (await by.bridge
       .request(
         method("stage"),
-        { tool, input: { command: args.command }, cwd, phase },
+        { tool, input: { command: args.command }, cwd, phase, child: by.child },
         { timeoutMs: ASK_MS },
       )
       .catch(() => null)) as { text?: unknown; halt?: unknown } | null;

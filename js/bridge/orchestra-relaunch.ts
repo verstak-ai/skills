@@ -113,6 +113,9 @@ async function relaunch(
   if ("own" in got) {
     if ("code" in made) return unlaunched(authDir, runs, key, made.code);
     r.at = new Date().toISOString();
+    r.permission = got.pass.permission;
+    // The admission has just found the tree by the row on disk; the launch looks at it again.
+    writeRuns(authDir, runs);
     const spec = got.own.harnesses[r.harness].bb;
     if (isBb && spec) {
       const narrow = runBriefMode(r, authDir);

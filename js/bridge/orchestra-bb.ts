@@ -20,7 +20,8 @@ export interface BbSpec {
   harness: BbHarness;
   bin?: string;
   provider: string;
-  permission_mode: BbPermissionMode;
+  /** What the description names; the launch is told what the machine permits (orchestra-modes.ts). */
+  permission_mode?: BbPermissionMode;
   reasoning_level?: string;
   visibility?: BbVisibility;
   section?: string;
@@ -50,6 +51,11 @@ const STRIP_ENV = new Set([
 ]);
 /** A thread the CLI no longer knows; a tell to it is not retried, the wake ends. */
 export const BB_GONE_RE = /not found|thread_not_found/i;
+/** The connection to the bb server was not made (graph @nks/nks-dev, node #14888): the word never
+ * left, the thread is not refused — a wake that bb itself never saw. */
+export const BB_UNREACHABLE_RE = /\b(ECONNREFUSED|ENOTFOUND|EHOSTUNREACH|ENETUNREACH)\b/;
+/** The connection broke with no answer: like a timeout, it proves nothing about the word. */
+export const BB_LOST_RE = /cannot connect to bb server|fetch failed/i;
 export const BB_ARCHIVED_OR_GONE_RE = /not found|thread_not_found|already archived/i;
 const str = (v: unknown): v is string => typeof v === "string" && v.trim() !== "";
 const hostFolded = (r: string): string => {
@@ -81,10 +87,9 @@ export function parseBb(
   const provider =
     x.provider === undefined ? BB_PROVIDER[name] : str(x.provider) ? x.provider.trim() : "";
   if (!provider) return null;
-  const mode = x.permission_mode === undefined ? "full" : x.permission_mode;
   const allowed = BB_MODES[provider] ?? ["accept-edits", "auto", "full"];
-  if (mode !== "accept-edits" && mode !== "auto" && mode !== "full") return null;
-  if (!allowed.includes(mode)) return null;
+  const mode = allowed.find((m) => m === x.permission_mode);
+  if (x.permission_mode !== undefined && !mode) return null;
   const vis = x.visibility;
   if (vis !== undefined && vis !== "visible" && vis !== "hidden") return null;
   if (x.reasoning_level !== undefined && !str(x.reasoning_level)) return null;
@@ -93,7 +98,7 @@ export function parseBb(
     harness: name,
     ...(bin ? { bin } : {}),
     provider,
-    permission_mode: mode,
+    ...(mode ? { permission_mode: mode } : {}),
     ...(str(x.reasoning_level) ? { reasoning_level: x.reasoning_level.trim() } : {}),
     ...(vis ? { visibility: vis } : {}),
     ...(str(x.section) ? { section: x.section.trim() } : {}),
@@ -238,8 +243,9 @@ export async function bbProjects(bin: string): Promise<BbProjects | string> {
   };
 }
 
+/** The mode is always named: without it bb takes the one its project remembers. */
 export const bbSpawnArgv = (
-  spec: BbSpec,
+  spec: BbSpec & Required<Pick<BbSpec, "permission_mode">>,
   project: string,
   worktree: string,
   model: string,

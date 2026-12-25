@@ -30,10 +30,13 @@ const STEP_NEEDS: Partial<Record<StepCode, Needs>> = {
   "skills.foreign": "person",
   "skills.failed": "retry",
   "orchestra.failed": "person",
+  "auto.refused": "person",
+  "auto.failed": "person",
 };
+/** Told to the person, and nothing of the installation is left undone. */
+const WHOLE: readonly StepCode[] = ["path.written", "auto.refused"];
 /** The step left something undone, and the whole is partial. */
-export const incomplete = (code: StepCode): boolean =>
-  !!STEP_NEEDS[code] && code !== "path.written";
+export const incomplete = (code: StepCode): boolean => !!STEP_NEEDS[code] && !WHOLE.includes(code);
 
 export const iw = (): InstallWords => words(INSTALL);
 

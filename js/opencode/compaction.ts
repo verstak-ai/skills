@@ -20,7 +20,7 @@ export interface CompactionDoors {
   /** Stopped by the owner or an ended lead: no word (halts.ts, #7505). */
   closed(session: string): boolean;
   /** The human's rules read by the session's bridge (mindslice.ts); no bridge — null. */
-  slice(session: string): Promise<string> | null;
+  slice(session: string): Promise<string | null> | null;
   /** The session's live capability profile ("raw" or comma-separated groups), if known. */
   capsOf?: (session: string) => string | undefined;
   say: Say;
@@ -33,7 +33,7 @@ interface Req {
 
 interface Generation {
   /** undefined after a rejected read: the next context must read again. */
-  rules: Promise<string> | null | undefined;
+  rules: Promise<string | null> | null | undefined;
 }
 
 export function createCompaction(doors: CompactionDoors) {
@@ -41,8 +41,8 @@ export function createCompaction(doors: CompactionDoors) {
   // Session → the human's rules being read since its compaction began (#9817): ready by the next request.
   const pending = new Map<string, Generation>();
   const seated = (s: string): Place | null => (doors.closed(s) ? null : doors.placeOf(s));
-  const read = (s: string): Promise<string> | null => {
-    let rules: Promise<string> | null;
+  const read = (s: string): Promise<string | null> | null => {
+    let rules: Promise<string | null> | null;
     try {
       rules = doors.slice(s);
     } catch (e) {

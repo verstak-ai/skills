@@ -3,10 +3,18 @@
 // word when a holding bridge dies against the plugin's will (#5140). Everything it needs
 // comes by doors: the bridge's path, the host's version, and the halves' moves.
 /* eslint-disable @typescript-eslint/no-explicit-any -- channel frames come without a schema */
-import { envName, LOGGERS, OPENCODE, PLUGIN, SPAWNED_FOR_ENV } from "../delivery/index.ts";
+import {
+  envName,
+  LOGGERS,
+  OPENCODE,
+  PLUGIN,
+  SHARED_SERVER_ENV,
+  SPAWNED_FOR_ENV,
+} from "../delivery/index.ts";
 import { Bridge } from "../shared/bridge-client.ts";
 import { words } from "../shared/lang.ts";
 import { answerHalt, type CutOutcome } from "./cuts.ts";
+import { sharedServer } from "./shared-server.ts";
 import type { Slot } from "./slot.ts";
 
 export interface SpawnDoors {
@@ -40,6 +48,8 @@ export interface SpawnDoors {
 export function createSpawnSlot(d: SpawnDoors): (args?: string[]) => Slot {
   const P = words(PLUGIN);
   const W = words(OPENCODE);
+  // The thread in a shared server's environment is not its sessions' (shared-server.ts, #14886).
+  const shared = sharedServer();
   return function spawn(args: string[] = []): Slot {
     const slot: Slot = {
       bridge: null as unknown as Bridge,
@@ -99,6 +109,7 @@ export function createSpawnSlot(d: SpawnDoors): (args?: string[]) => Slot {
     const env: Record<string, string | undefined> = {
       ...d.hostEnv,
       [SPAWNED_FOR_ENV]: undefined,
+      [SHARED_SERVER_ENV]: shared ? "1" : undefined, // an inherited name is erased
     };
     if (args.includes("--satellite"))
       for (const k of [envName("BRIDGE_CAPABILITIES"), envName("DEV_ORACLE")]) env[k] = undefined;

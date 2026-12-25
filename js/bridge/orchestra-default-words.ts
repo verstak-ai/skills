@@ -4,6 +4,7 @@
 import { ORCHESTRA } from "../delivery/index.ts";
 import { words } from "../shared/lang.ts";
 import { CFG } from "./config.ts";
+import { modeLine } from "./orchestra-auto-words.ts";
 import { offCommand, onByDefault } from "./orchestra-default.ts";
 import { LAUNCHER_DEFAULTS } from "./orchestra-defaults.ts";
 import { envAdmitted, readOrchestraFlag } from "./orchestra-flag.ts";
@@ -30,7 +31,11 @@ export function defaultStatus(authDir: string): string[] {
     ([, s]) => !s.gone,
   );
   const out = [
-    ...new Set(settled.filter(([, s]) => s.auto).flatMap(([adapter]) => leftOut(adapter))),
+    ...new Set(
+      settled
+        .filter(([, s]) => s.auto)
+        .flatMap(([adapter, s]) => leftOut(adapter).filter((h) => !s.widened?.includes(h))),
+    ),
   ];
   const word = flag.consent?.by;
   const by = envAdmitted() && word !== "terminal" ? "variable" : word;
@@ -53,5 +58,5 @@ export function defaultNotice(key: string | null): string | null {
     log(`the orchestrator's default is not told, its mark is not kept: ${(e as Error).message}`);
     return null;
   }
-  return words(ORCHESTRA).defaultNotice(offCommand(authDir));
+  return `${words(ORCHESTRA).defaultNotice(offCommand(authDir))}\n${modeLine(authDir)}`;
 }

@@ -5,6 +5,7 @@ import { launchExec } from "./exec-launch.ts";
 import { launchBb } from "./orchestra-bb-proc.ts";
 import { launchBridged } from "./orchestra-headless-run.ts";
 import type { Launcher } from "./orchestra-launchers.ts";
+import { AUTO_WITHDRAWN } from "./orchestra-modes.ts";
 import { launchArgv, orcaLaunch } from "./orchestra-orca.ts";
 import { bindTerminal } from "./orchestra-orca-bind.ts";
 import { orcaSeesTree } from "./orchestra-orca-seen.ts";
@@ -76,7 +77,7 @@ export async function launchAdmitted(
         writeRuns(authDir, runs);
       }
     }
-    if (outcome === OUTSIDE_DEFAULT)
+    if (outcome === OUTSIDE_DEFAULT || outcome === AUTO_WITHDRAWN)
       return unlaunched(authDir, runs, key, outcome, undefined, false);
     if (!run.exec) {
       run.state = "ambiguity";

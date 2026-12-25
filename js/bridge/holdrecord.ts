@@ -9,6 +9,7 @@ import { currentScope, envOf, scoped } from "../shared/scope.ts";
 import { HARNESS_SESSION_ENV } from "../shared/seam.ts";
 import { baseFilePathOf, HOLD_RECORD_MAX_AGE_MS, holdFilePathOf } from "../shared/standings.ts";
 import { CFG } from "./config.ts";
+import { sameConversation, type Talk, talkOver } from "./conversation.ts";
 import { writeOwned } from "./doorfiles.ts";
 import { log } from "./streams.ts";
 
@@ -19,7 +20,7 @@ export function keyOf(realm: string, karta: string | number, name: string): stri
   return `${name || "_"}--${karta}--${realm}`.replace(/[^A-Za-z0-9._-]+/g, "_").slice(0, 120);
 }
 
-export interface HoldRecord {
+export interface HoldRecord extends Talk {
   realm: string;
   karta: string | number;
   name: string;
@@ -100,6 +101,12 @@ export function noteHarnessSession(id: string | undefined): void {
 }
 export const sessionOfBridge = (): string | null =>
   H.session ?? (envOf(HARNESS_SESSION_ENV)?.trim() || null);
+
+/** The record is this bridge's own: its harness session stood there, or its conversation did (#14878). */
+export const ownRecord = (rec: HoldRecord): boolean => {
+  const me = sessionOfBridge();
+  return (!!me && rec.session === me) || sameConversation(rec, me);
+};
 const STARTED = Date.now().toString(36);
 /**
  * The harness session this bridge names to the platform for its seats: in the dispatcher's
@@ -185,6 +192,9 @@ export function writeHoldRecord(
       holdFilePathFor(key),
       JSON.stringify({
         ...rec,
+        conversation: undefined,
+        conversation_also: undefined,
+        ...talkOver(rec.conversation ? rec : was?.url === rec.url ? was : null, session ?? null),
         session: session ?? undefined,
         channel_session:
           rec.channel_session ?? (was?.url === rec.url ? was.channel_session : undefined),
@@ -256,6 +266,15 @@ export function formerKeysOf(key: string): string[] {
 /** Hold records under this name for any role; the caller judges the graph. */
 export const holdRecordsNamed = (name: string): HoldRecord[] =>
   holdRecordsWhere((r) => r.name === name);
+
+/** The seat of this bridge's conversation in the graph and role — the one it stood on last — or null. */
+export function conversationSeat(fits: (r: HoldRecord) => boolean = () => true): HoldRecord | null {
+  const me = sessionOfBridge();
+  const [last] = holdRecordsWhere((r) => !r.left && sameConversation(r, me) && fits(r))
+    .filter((r) => readHoldRecord(keyOf(r.realm, r.karta, r.name)))
+    .sort((a, b) => eraOf(b) - eraOf(a));
+  return last ?? null;
+}
 
 /** Hold records on disk (any age) that pass the test. */
 export function holdRecordsWhere(keep: (r: HoldRecord) => boolean): HoldRecord[] {

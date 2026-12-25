@@ -17,8 +17,8 @@ import { holderGeneration } from "./holdstate.ts";
 import { isOrchestraLaunch } from "./orchestra-launch.ts";
 import { canonRealm, sameRealm } from "./realms.ts";
 import { automaticSeat } from "./seatorigin.ts";
+import { forgetStages } from "./stagecount.ts";
 import { startLines } from "./stagestart.ts";
-import { forgetStages } from "./stageword.ts";
 import { state } from "./transport.ts";
 import { readLatest, staleNotice } from "./update.ts";
 

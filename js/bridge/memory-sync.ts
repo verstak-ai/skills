@@ -38,8 +38,7 @@ import {
 import { type ActorTier, actorTier } from "./mind-fence.ts";
 import { runOracleCall } from "./oracle.ts";
 import { oracleSessionKey } from "./oracle-context.ts";
-import { extractJsonObject } from "./oracle-decision.ts";
-import { completeWithTier } from "./oracle-router.ts";
+import { completeDecision } from "./oracle-router.ts";
 import { ORACLE_TOOL_NAME } from "./oracle-tool.ts";
 import { resolveOwnMindAddress } from "./ownmind.ts";
 import { registerMove, seatOfPlace } from "./ratelimit.ts";
@@ -246,6 +245,17 @@ export function memoryTarget(
   return project || null;
 }
 
+function extractJsonObject(raw: string): Record<string, unknown> | null {
+  const start = raw.indexOf("{");
+  const end = raw.lastIndexOf("}");
+  if (start < 0 || end <= start) return null;
+  try {
+    return JSON.parse(raw.slice(start, end + 1)) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+}
+
 async function flushMemoryCandidate(
   authDir: string,
   req: MemorySyncRequest,
@@ -261,8 +271,7 @@ async function flushMemoryCandidate(
   if (!claimUnseenFingerprints(authDir, dialogue.fingerprint, extraFingerprints)) return false;
 
   const sessionKey = oracleSessionKey(req.cwd);
-  const cls = await completeWithTier(
-    "decision",
+  const cls = await completeDecision(
     [
       { role: "system", content: words(ORACLE_PROMPTS).memoryHookFilter(trigger) },
       { role: "user", content: dialogue.snippet },

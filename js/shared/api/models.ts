@@ -32,22 +32,10 @@ export interface ChatMessage {
   name?: string;
 }
 
-/** One function tool definition passed to POST /models/v1/chat/completions. */
-export interface ChatToolDef {
-  type: "function";
-  function: {
-    name: string;
-    description: string;
-    parameters: Record<string, unknown>;
-  };
-}
-
 /** Request payload for POST /models/v1/chat/completions (#1772, #13254). */
 export interface ChatRequest {
   model: string;
   messages: ChatMessage[];
-  tools?: ChatToolDef[];
-  tool_choice?: "auto" | "none";
   temperature?: number;
   max_tokens?: number;
   reasoning?: { enabled: boolean };

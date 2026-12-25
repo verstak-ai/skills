@@ -82,6 +82,12 @@ function entries(path: string): Entry[] | null {
     });
 }
 
+/** The frames waiting in the seat's spool, as they came. */
+export function spooledFrames(path: string): Frame[] {
+  const frames = (entries(path) ?? []).map((e) => parseFrame(e.frame ?? ""));
+  return frames.filter((f): f is Frame => f !== null);
+}
+
 /** A frame older than the live limit gets stale; its time, else the handover's start. */
 function aged(raw: string, at: number): [string, Frame | null] {
   const frame = parseFrame(raw);

@@ -4,14 +4,15 @@
 import { AGENT_RECORDS } from "../delivery/index.ts";
 import { words } from "../shared/lang.ts";
 import { CFG } from "./config.ts";
-import { type Asked, S, wordOf } from "./stageword.ts";
+import { countOf } from "./stagecount.ts";
+import { type Asked, wordOf } from "./stageword.ts";
 
 /** A cold start reads every record of the folder, the graph and the human. */
 const START_MS = 10_000;
 
 export async function startLines(o: Omit<Asked, "stage"> = {}): Promise<string[]> {
   const W = words(AGENT_RECORDS);
-  const before = S.started;
+  const before = countOf(o.child).started;
   const got = await wordOf({ waitMs: START_MS, ...o, stage: "start" });
   return [
     ...(got.word ? [got.word.text] : before && !got.unread ? [W.repeated()] : []),

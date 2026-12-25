@@ -18,11 +18,18 @@ const LOST_MS = Number(process.env[envName("BB_LOST_MS")]) || 30_000;
 /** An unloaded session may still be listed so long: taken for a live one, it would lose the word. */
 const LEAVING_MS = 5_000;
 
+/** The session runs in the run's thread or holds its seat: under a shared OpenCode server it names
+ * no thread of its own (graph @nks/nks-dev, node #14886). */
+function holdsRun(h: SeatHolder, r: Run): boolean {
+  const seats = [r.standing_id, ...(r.dormant?.seats ?? [])];
+  return h.thread === r.bb?.thread || !!h.ids?.some((id) => id !== null && seats.includes(id));
+}
+
 /** Whether the idle thread's session still works; what was seen stays on the row. */
 export function worksBeside(r: Run, holders?: () => SeatHolder[], now = Date.now()): boolean {
   const b = r.bb;
   if (!b?.thread) return false;
-  const here = (holders?.() ?? []).filter((h) => h.thread === b.thread);
+  const here = (holders?.() ?? []).filter((h) => holdsRun(h, r));
   if (here.some((h) => h.works) || bbHasSatellite(r, holders)) {
     b.background = true;
     delete b.quiet_at;
@@ -57,5 +64,18 @@ export function seatLives(r: Run, now = Date.now()): boolean {
     return seatHoldersNow()().some((h) => h.ids?.includes(r.standing_id ?? null));
   } catch {
     return false; // no daemon named its sessions: the wake goes
+  }
+}
+
+/** A live session of this daemon holds the run's seat or runs under its thread (graph
+ * @nks/nks-dev, node #14888): a bb restart cut the run's turn and its runtime may still work in
+ * the run's worktree — a tree under such a hand is not removed, only after the session is gone.
+ * An ended row carries no `dormant` (seatLives needs one), so this looks at the row as it is. */
+export function seatHeldLive(r: Run, holders?: () => SeatHolder[]): boolean {
+  if (!r.bb?.thread) return false;
+  try {
+    return (holders ?? seatHoldersNow())().some((h) => holdsRun(h, r));
+  } catch {
+    return false; // no daemon named its sessions: no holder is known
   }
 }
