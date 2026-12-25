@@ -8,6 +8,12 @@ point into the maintainer's graph — see AGENTS.md conventions. Drift is theref
 structural: when a canon landmark changes, projected sections do NOT update
 themselves. This map is the maintainer's re-projection checklist.
 
+For the mediated route, check the decision and its evidence in the named method,
+then check the detailed operations in `references/direct-<method>.md` where present.
+Section names below for those operations refer to the preserved procedure.
+The former door sections are in `references/direct.md`. The current door starts
+with **oracle**, **collab** and **work** even in a mixed catalogue.
+
 **Ritual:** after any push that changes a methodology canon landmark, walk its row:
 re-project each listed section from the landmark's current body, run `make check`,
 review the diff. The same audit-classify-act discipline, applied to the delivery.

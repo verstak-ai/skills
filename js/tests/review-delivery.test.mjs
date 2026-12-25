@@ -148,19 +148,48 @@ test("the dsh graph_collab start tail loads the Start and the collab method", ()
   assert.match(DSH.en.startListen(undefined), /follow its Start\./);
   assert.match(
     DSH.en.startListen("oracle_collab"),
-    /follow only the methods oracle, work, and collab/,
+    /start with the methods oracle, work, and collab/,
   );
 });
 
 test("the verifier and reviewer roles name the ways of checking before acceptance", () => {
-  // The repository slice of the former wave (holonslice) gave way to the stage records (graph
-  // @nks/nks-dev, nodes #14574, #14597): the role bodies carry the stage-verify mark themselves.
-  const body = (name) => ROLES.find((r) => r.name === name)?.body.en ?? "";
-  assert.match(body("verifier"), /ways of checking live in the graph.*`stage="verify"`/);
-  assert.match(
-    body("reviewer"),
-    /ways of checking \(kriyas marked `slice:agents` with `stage="verify"`/,
-  );
-  for (const name of ["verifier", "reviewer"])
-    assert.doesNotMatch(body(name), /`slice:reality` kriyas \(`transitive=false`, a bounded class/);
+  for (const name of ["verifier", "reviewer"]) {
+    const body = ROLES.find((r) => r.name === name).body.en;
+    assert.match(body, /ways of checking.*ask `verstak_oracle`.*carrier, falsifier and ceiling/);
+    assert.match(body, /REALITY\.md/);
+  }
+});
+
+// The mixed catalogue still teaches mediation (graph @nks/nks-dev, node #15084).
+test("role files use the mediators even when other tools are present", () => {
+  for (const role of ROLES) {
+    const body = role.body.en;
+    assert.doesNotMatch(
+      role.description.en + "\n" + body,
+      /\bverstak_(?!(?:oracle|collab|stand)\b)\w+|\b(?:raw|holons?|kriyas?)\b|cases\.md/i,
+      role.name,
+    );
+    assert.match(body, /verstak_oracle/, role.name);
+    assert.deepEqual(
+      body.split("\n").filter((line) => line.includes("direct.md")),
+      ["If a mediator is missing or fails, read `references/direct.md`."],
+      role.name,
+    );
+    if (["reader", "recaller"].includes(role.name)) {
+      assert.match(body, /take no seat/, role.name);
+      assert.doesNotMatch(body, /verstak_stand\(|verstak_collab/, role.name);
+      continue;
+    }
+    assert.equal(body.match(/verstak_stand\(/g)?.length, 1, role.name);
+    assert.match(body, /already seated/, role.name);
+    assert.match(body, /satellite_of=/, role.name);
+    if (role.name === "oracle-architect") {
+      assert.deepEqual(role.tail, ["--capabilities", "oracle"]);
+      assert.doesNotMatch(body, /verstak_collab/);
+    } else {
+      assert.match(body, /verstak_collab/, role.name);
+      assert.match(body, /take card/, role.name);
+      assert.match(body, /leave/, role.name);
+    }
+  }
 });

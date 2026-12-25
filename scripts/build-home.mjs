@@ -46,6 +46,20 @@ const READ_THE_GRAPH =
   'open the node with `verstak_look`, walk the arrow the question needs, and run `verstak_orient(focus=<node>, lens=…)` there for a pattern; answer from what they show — "I don\'t see it", never "there is none"';
 
 const SKILLS = {
+  "direct-architect": { source: "references", description: "Fallback procedure for architect when a mediator fails." },
+  "direct-design": { source: "references", description: "Fallback procedure for design when a mediator fails." },
+  "direct-integrity": { source: "references", description: "Fallback procedure for integrity when a mediator fails." },
+  "direct-assembly": { source: "references", description: "Fallback procedure for assembly when a mediator fails." },
+  "direct-inquiry": { source: "references", description: "Fallback procedure for inquiry when a mediator fails." },
+  "direct-weaving": { source: "references", description: "Fallback procedure for weaving when a mediator fails." },
+  "direct-reconcile": { source: "references", description: "Fallback procedure for reconcile when a mediator fails." },
+  "direct-foreman": { source: "references", description: "Fallback procedure for foreman when a mediator fails." },
+  "direct-autonomous": { source: "references", description: "Fallback procedure for autonomous when a mediator fails." },
+  "direct-rules": { source: "references", description: "Fallback procedure for rules when a mediator fails." },
+  "direct-feedback": { source: "references", description: "Fallback procedure for feedback when a mediator fails." },
+  "direct-reality-audit": { source: "references", description: "Fallback procedure for reality-audit when a mediator fails." },
+  "direct-verifier": { source: "references", description: "Fallback procedure for verifier when a mediator fails." },
+
   assistant: {
     slash: true,
     description:
@@ -72,6 +86,11 @@ const SKILLS = {
   minding: {
     description:
       "The user's memory in the graph — personal mind addressed as realm mind, without a handle or stored pointer, recalled and written by reflex, not ritual. A NEW TASK: show the user's own way of doing that kind first; a way dictated in steps is recorded as steps. WRITE when a durable fact about the user surfaces and serves no single project: their own machines, expiries, people, opinions, their own way of working (on a development topic too), methods of their own; never harness-local memory. A project's servers, pipeline, dated duties and rules belong to that project's graph. RECALL when the user's own field is in play: 'do you remember', 'what do you know about me', 'what do I have', 'what's on my plate', 'where is it deployed', or a task needs such a fact — then weigh what it changes now: apply, adapt, don't apply, or ask one deciding question. 'remember this' → write; 'set up my memory' → bootstrap. Needs the verstak_* tools.",
+  },
+  "direct-minding": {
+    source: "references",
+    description:
+      "Fallback for personal memory when a mediator fails.",
     rewrites: [
       [
         "so they come at the start without a search — the bridge gives them with the rules at the session's start, after a compaction and at a subagent's launch; a root session talking with the user, given a block saying personal memory isn't ready, provides it itself (the door, `Start`) — the same block brings",
@@ -150,7 +169,26 @@ const SKILLS = {
   verstak: {
     source: "door",
     description:
-      "The Verstak method's door: the five ways the method fails, session start, cross-cutting norms (what goes into the graph and what into a case, case laws, one-off tasks, waiting on an answer, the ledger, communication), the routes from a request to its method, the forks where agents go wrong, and the moments that call a method unasked. Load when a skill points to verstak and one of its sections, when a request fits no other skill, or when it is unclear which method a task needs. Needs the verstak_* tools.",
+      "Start Verstak, choose a method and work through the oracle and case secretary.",
+    rewrites: [
+      [
+        "→ **product-roadmap**",
+        "→ product-roadmap, a plugin-only method this catalogue does not carry",
+      ],
+      [
+        "# Verstak — the door\n",
+        `# Verstak — the door\n\n> **In the conversation home.** The runtime gives you your seat: where a skill takes one (\`verstak_stand\`, \`register\`, a satellite), there is nothing to take — speak from the seat you have. Here there is no repository, shell or file access: the bridge's \`prepare\`, code-work, establish-mcp's install and update, onboarding's harness branch and the Survey's repository checks describe what the user's own harness does — say so and offer the step there; never claim to run it.\n`,
+      ],
+      [
+        "A **bold method name** is `methods/<name>.md` — read it, don't recall it.",
+        "A **bold method name** is a skill of this catalogue — load it, don't recall it.",
+      ],
+    ],
+  },
+  "direct": {
+    source: "references",
+    description:
+      "Fallback when a mediator fails. Restore the affected part of the task.",
     rewrites: [
       [
         "→ **product-roadmap**",
@@ -172,11 +210,11 @@ const SKILLS = {
   },
   architect: {
     description:
-      "The system architect's post: the system's form across holons — contracts, schemes, lifecycles, reuse, integrity, architectural review, disputed questions of structure, decisions prepared for the owner. Triggers: 'architect', 'hold integrity', 'design it across holons', 'prep a decision', 'architectural review'; a change or tension crossing a holon boundary. Not for writing code. Needs the verstak_* tools.",
+      "Design across teams, settle shared contracts and check the whole.",
   },
   assembly: {
     description:
-      "Assemble the graph: see the pattern over the field of inquiry and activity, name the transformations (bianhua) the system goes through and draw their map; check a transformation's telos. Triggers: 'assemble the graph', 'reassemble', 'what is really going on here', 'agenda', 'big picture', 'I'm drowning', 'is this transformation reached?', 'close the transformation'; many free vimarshas, a wall of top-level kriyas. Needs the verstak_* tools.",
+      "Assess whether the parts together achieve the intended result.",
   },
   autonomous: {
     description:
@@ -189,7 +227,7 @@ const SKILLS = {
   collab: {
     slash: true,
     description:
-      "Only for sessions where verstak_collab replaces raw verstak_case and verstak_channel (do not load in ordinary sessions): cases, choice cards, peer assignments, answer acceptance, and cleanup through the case secretary without background channel noise. Triggers: 'through the case secretary', 'via verstak_collab', 'case via collab', 'card via verstak_collab', verstak_collab, case secretary.",
+      "Default for every session: cases, choice cards, peer assignments, answer acceptance, and cleanup through the case secretary without background channel noise. Triggers: 'through the case secretary', 'via verstak_collab', 'case via collab', 'card via verstak_collab', verstak_collab, case secretary.",
   },
   collaborate: {
     description:
@@ -197,7 +235,7 @@ const SKILLS = {
   },
   design: {
     description:
-      "Design a system as a graph when a structural choice is open — competing paths, ownership, a boundary, a dependency direction — and record decisions when made. Triggers: 'design this', 'let's think it through', 'architecture', 'plan the system', 'what are the risks', 'we decided', 'persist this design'. Not for implementing a settled spec. Needs the verstak_* tools.",
+      "Compare alternative designs and test failure paths through the oracle.",
   },
   entry: {
     description:
@@ -225,11 +263,22 @@ const SKILLS = {
   },
   inquiry: {
     description:
-      "The life of a vimarsha and the field of inquiry: anchor, resolve, end by axis, accept as is, supersede, crystallize, attach to a transformation. Triggers: 'go through the vimarshas', 'what's open', 'close this question', 'keep this question', 'park this question', 'resolve the question', 'triage the questions'; an answer, merge or decision lands on a question; many hanging vimarshas; a session ends. Not posing a question (writing). Needs the verstak_* tools.",
+      "Explore open questions, test answers and distinguish settlement from withdrawal.",
   },
   intake: {
     description:
-      "Let external text into the graph as a claim, never as a fact: an issue, docs, a README, a post, a news item, someone else's analysis, a transcript — mapped to node types, with provenance, deduplicated, anchored and checked; text headed for a case or another agent is checked against the graph first. Triggers: 'ingest this', 'seed the graph from these issues', 'add this issue', 'record this post', 'distribute this review across the cases'. Needs the verstak_* tools.",
+      "Bring outside testimony into the project with its source and limits.",
+    rewrites: [
+      [
+        "`product-roadmap` composes this method",
+        "the plugin's product-roadmap method, not in this catalogue, composes this method",
+      ],
+    ],
+  },
+  "direct-intake": {
+    source: "references",
+    description:
+      "Fallback for intake when a mediator fails.",
     rewrites: [
       [
         "`product-roadmap` composes this method",
@@ -239,7 +288,7 @@ const SKILLS = {
   },
   integrity: {
     description:
-      "The wavefront of a change or a transformation: what it touches across holons. Triggers: 'integrate X with Y', 'integration spec', 'integration scope', 'cold review', 'who is affected', 'what breaks', 'check the transformation for integrity', 'is this backed by the graph', 'claim audit'; a change touching more than one thing or an integration surface. Needs the verstak_* tools.",
+      "Trace affected neighbours in both directions before changing a contract.",
   },
   lead: {
     description:
@@ -251,16 +300,16 @@ const SKILLS = {
   },
   rules: {
     description:
-      "Record a rule for agents so that it reaches them at its moment of work: the bridge gives what is marked for agents at the session's start or before the first call of a stage. Triggers: a correction of how agents work, 'here it must be so', 'always do so', 'never do that', 'remember a rule of the project', 'a rule for agents', add a rule for agents; a trap of the repository or a new way of checking is found. Composes writing. Needs the verstak_* tools.",
+      "Record a rule for agents so that it reaches them at its moment of work: the bridge gives what is marked for agents at the session's start or before the first call of a stage. Triggers: a correction of how agents work, 'here it must be so', 'always do so', 'never do that', 'remember a rule of the project', 'a rule for agents', add a rule for agents; a trap of the repository or a new way of checking is found. Consult the oracle. Needs the verstak_* tools.",
   },
   verifier: {
     description:
-      "Check work someone else made by the ways of checking the graph holds: find them in the folder's holon and the holons above, choose those of the claim's class, run them on their carrier, one verdict per claim. Triggers: 'check what was made', 'accept the work by the project's ways', 'what verifies this', 'run the check', verify the change; at the start of the verifier subagent. Composes reality-audit. Needs the verstak_* tools.",
+      "Check work someone else made by the ways of checking the graph holds: find them in the project and its enclosing areas, choose those of the claim's class, run them on their carrier, one verdict per claim. Triggers: 'check what was made', 'accept the work by the project's ways', 'what verifies this', 'run the check', verify the change; at the start of the verifier subagent. Composes reality-audit. Needs the verstak_* tools.",
   },
   oracle: {
     slash: true,
     description:
-      "Only for sessions where verstak_oracle replaces raw graph read and write tools (do not load in ordinary sessions with verstak_orient and verstak_add_*): graph knowledge, personal memory, and reality-verification rules via three-part what / why / provenance inquiries, reality safety net, and escalation to oracle-architect. Triggers: 'through the oracle', 'via verstak_oracle', 'orient via verstak_oracle', 'record via the oracle', 'reality rule via the oracle', verstak_oracle, graph oracle.",
+      "Default for every session: graph knowledge, personal memory, and reality-verification rules via three-part what / why / provenance inquiries, reality safety net, and escalation to oracle-architect. Triggers: 'through the oracle', 'via verstak_oracle', 'orient via verstak_oracle', 'record via the oracle', 'reality rule via the oracle', verstak_oracle, graph oracle.",
   },
   reconcile: {
     description:
@@ -268,12 +317,12 @@ const SKILLS = {
   },
   weaving: {
     description:
-      "Complete an existing graph whose structure stands but whose meaning is incomplete: close lifecycles, sense on arrows, split kriyas with two actors, re-link after a phenomenon is distinguished. Triggers: 'weave', 'stitch', 'close the lifecycle', 'fix the tensions', 'links aren't drawn', 'where does this come from'; leaked, relay-gap or orphan tensions piling up; a stage done or decided and the graph behind. Needs the verstak_* tools.",
+      "Trace a missing handoff and repair the record through the oracle.",
   },
   work: {
     slash: true,
     description:
-      "Only for sessions where verstak_oracle replaces raw graph tools (do not load in ordinary sessions): the main agent's full task and watch loop — start, post-compaction recovery, isolated worktree, red-before-code, subagents, terminal reality ladder, five-step post-merge closure, and watch tacts through the oracle and case secretary. Triggers: 'work loop via the oracle', 'watch via verstak_oracle', 'code in narrow mode', narrow work loop, mediated watch.",
+      "Default for every session: the main agent's full task and watch loop — start, post-compaction recovery, isolated worktree, red-before-code, subagents, terminal reality ladder, five-step post-merge closure, and watch tacts through the oracle and case secretary. Triggers: 'work loop via the oracle', 'watch via verstak_oracle', 'code through the oracle', work loop, mediated watch.",
   },
   writing: {
     description:

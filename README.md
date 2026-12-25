@@ -1,8 +1,10 @@
 # verstak-ai/skills
 
 One agent-facing **verstak** skill for structured inquiry over a directed graph.
-The door selects methods for reading, writing, designing and weaving through the
-`verstak_*` MCP tools, then verifying behavioral claims at their canonical boundary.
+Start with `verstak_oracle` for knowledge and `verstak_collab` for cases, even when
+the catalogue also lists other tools. Reuse the seat returned by the bridge or
+take one through `verstak_stand` before writing. If a mediator fails, follow
+[`direct.md`](skills/verstak/references/direct.md) for the affected part.
 
 ## Skills
 
@@ -34,14 +36,14 @@ The door selects methods for reading, writing, designing and weaving through the
 | `lead` | Lead a case: set work by references, accept by a run, hand over, close with evidence. |
 | `minding` | Recall and record user facts in their personal graph. |
 | `onboarding` | Lead a person with no working graph to working on their own, one step at a time; attach a working folder by `.verstak.yaml`. |
-| `oracle` | Query and record graph knowledge, personal memory and reality rules through three-part `verstak_oracle` calls in narrow mode. |
+| `oracle` | Query and record graph knowledge, personal memory and reality rules through three-part `verstak_oracle` calls by default. |
 | `product-roadmap` | Derive product directions from verified ground and GitHub issues. |
 | `reality-audit` | Exercise acceptance falsifiers against the canonical deliverable. |
 | `reconcile` | Compare code and graph in both directions. |
 | `rules` | Record a rule for agents so that it reaches them at its stage of work; a repository trap, a new way of checking. |
 | `verifier` | Check work someone else made by the ways of checking the graph holds; one verdict per claim. |
 | `weaving` | Complete an existing graph's semantics. |
-| `work` | Run the main agent's narrow-mode task, verification, post-merge closure and watch loop over `verstak_oracle` and `verstak_collab`. |
+| `work` | Run the main agent's task, verification, post-merge closure and watch loop over `verstak_oracle` and `verstak_collab`. |
 | `writing` | Write typed nodes, modes and meaningful edges. |
 
 ## Install

@@ -208,6 +208,23 @@ for (const name of skillNames.sort()) validateSkill(name);
 //     product-roadmap, and the references and templates they point to;
 //     check-bundles holds the sync.
 const HOME_SKILLS = [
+  "direct",
+  "direct-architect",
+  "direct-design",
+  "direct-integrity",
+  "direct-assembly",
+  "direct-inquiry",
+  "direct-weaving",
+  "direct-reconcile",
+  "direct-foreman",
+  "direct-autonomous",
+  "direct-rules",
+  "direct-feedback",
+  "direct-intake",
+  "direct-reality-audit",
+  "direct-verifier",
+  "direct-minding",
+
   "architect",
   "assembly",
   "assistant",

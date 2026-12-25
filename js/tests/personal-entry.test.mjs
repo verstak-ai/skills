@@ -9,15 +9,24 @@ import { REPO } from "./built.mjs";
 
 const root = process.env.VERSTAK_MINDING_ROOT || REPO;
 const files = {
-  mind: "skills/verstak/methods/minding.md",
+  ordinary: "skills/verstak/methods/minding.md",
+  mind: "skills/verstak/references/direct-minding.md",
   reference: "skills/verstak/references/minding-personal-realm.md",
   onboarding: "skills/verstak/methods/onboarding.md",
-  home: "home/minding/SKILL.md",
+  ordinaryHome: "home/minding/SKILL.md",
+  home: "home/direct-minding/SKILL.md",
 };
 const texts = Object.fromEntries(
   Object.entries(files).map(([key, path]) => [key, readFileSync(join(root, path), "utf8")]),
 );
 const cases = [
+  [
+    "confirm ownership before access",
+    "ordinary",
+    "belongs to this account before reading or writing it",
+  ],
+  ["no saved pointer", "ordinaryHome", "Never store a pointer"],
+  ["refusal leaves ownership unknown", "ordinary", "an ambiguous reply leave ownership unknown"],
   ["the address is always mind", "mind", "**The personal graph's address is always `mind`**"],
   [
     "no handle, no built or stored address",

@@ -285,7 +285,7 @@ test("the quota word: one line when repeated, the billing doors once; hidden too
   );
   assert.match(
     O.directToolsUnlockedNote(),
-    /load the `verstak` skill and go on yourself.*tell the human to restart the session/,
+    /load the `verstak` skill and read references\/direct\.md.*tell the human to restart the session/,
   );
 });
 
