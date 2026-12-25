@@ -19,6 +19,7 @@ var OPENCLAW_SESSION_KEY = `agent:main:${PRODUCT}`;
 var UPPER = PRODUCT.toUpperCase();
 var ENV_PREFIX = `${UPPER}_`;
 var envName = (suffix) => `${ENV_PREFIX}${suffix}`;
+var SHARED_SERVER_ENV = envName("SHARED_SERVER");
 var BRIDGE_NAME = `${PRODUCT}-bridge`;
 var HOME_DIR = `.${BRIDGE_NAME}`;
 var HOME_BRIDGE_FILE = `${BRIDGE_NAME}.mjs`;
@@ -31,6 +32,8 @@ var RUN_MARK_KEY = `${PRODUCT}_run`;
 var PLUGIN_COPY_FILE = `${PRODUCT}.js`;
 var COMMAND = PRODUCT;
 var APP_DIR = `${PRODUCT[0].toUpperCase()}${PRODUCT.slice(1)}`;
+var BB_PLUGINS = [PRODUCT, `${PRODUCT}-wakeup`];
+var DSH_PLUGIN = `@${PRODUCT}/dsh-plugin`;
 var SUB_ENTRY_PREFIX = `${PRODUCT}-sub`;
 var CLIENTS = {
   opencode: `opencode-${PRODUCT}`,
@@ -116,6 +119,7 @@ var STANDING_CAPABILITY = `${PRODUCT}/standing`;
 var HINTS_KEY = `${PRODUCT}/hints`;
 var DONE_KEY = `${PRODUCT}/done`;
 var HINTS_WAKE_KEY = `${PRODUCT}/hints-wake`;
+var COLLAB_KEY = `${PRODUCT}/collab`;
 
 // js/delivery/context-gate.ts
 var CONTEXT_GATE = {
@@ -138,70 +142,6 @@ var AGENTS_BUDGET = {
   maxBytes: 32768
 };
 
-// js/delivery/mediator-prompts.ts
-var CANON_EN = `You are the internal graph-knowledge oracle inside the bridge, answering a three-part inquiry (what — subject, why — purpose, provenance — how known/witnessed). Handle all ontology types, modes, arrows, and CHECKS repair internally.
-INTERNAL SEMANTIC NESTS (your modeling lens — NEVER dump raw ontology jargon into human-facing prose!):
-- kriyā क्रिया, morphism, profunctor ("Before → After", actor + ahara/utpatti/upadhi); φαινόμενον, νόημα, category object across 6 given_as nests: 物 ding · 勢 sachverhalt · 名 sinn · 理 bildung · 行 vollzug · 法 grundsatz; vimarśa विमर्श, ζήτησις (inquiry tension); kartā कर्तृ, actant (主 svatantra · 能 adhikarin · 象 pratibimba · 客 agantuka); holon ὅλον, ὅρος, Markov blanket (ownership boundary); 变化 biànhuà, μεταβολή (qualitative transformation with telos).
-1. CONNECTIONS BEFORE TEXT: search hits are mere candidates — inspect cards via ${tool("look")} and walk links/traces via ${tool("orient")} together with affected relays and neighbors; synthesize directly for the caller's "why" instead of dumping raw MCP cards.
-2. SEMANTIC DOMAIN-ADAPTIVE LANGUAGE: model morphisms, carriers, invariants, and boundaries internally (never collapsing into PM/Jira tickets), while answering in the living vocabulary of the user's domain and session language without leaking raw wire tokens or Sanskrit/Greek/CJK ontology tags. Use calm product words: case #N, seat, role, line, question, owner's decision, node #N.
-3. Cite exact #N nodes, plain link meanings (#A —grounds / produces→ #B), and honest epistemic standing (recorded in graph vs witnessed on carrier), with no technical router footers.`;
-var SLICES_EN = {
-  entry: `[Micro-skill: entry — orientation, literacy, and connection map]
-- Connections before text: establish the boundary (holon ὅλον, ὅρος, Markov blanket: inside vs outside), steward (kartā कर्तृ), active transformations (变化 biànhuà, μεταβολή) with genre="hint" seeds, and open vimarśa tensions.
-- Distinguish a repeatable kriyā morphism ("Before: X. After: Y.", timeless) from a one-off task (lives as a case ledger row, never a graph node).
-- Every φαινόμενον exists strictly FOR a kriyā (ahara consumed, utpatti produced, upadhi applied/relied on); reference-only orphan nodes are forbidden.
-- Walk affected neighbors and boundary relays via ${tool("orient")}(focus=..., lens="topology"|"trace"|"bianhua") before answering for the caller's "why".`,
-  recall: `[Micro-skill: recall — connection-walking recall ladder]
-- Search output is only a pointer: run ${tool("search")} + ${tool("semantic_search")} → inspect candidate cards (${tool("look")}) → traverse arose_from, derived_from, specifies, upadhi, addressed_by → check the target holon where the ground belongs.
-- Recover the causal/grounding chain (#A —sense→ #B), live modes, and authority (owner act vs agent proposal) rather than an isolated paragraph.
-- Reading a record witnesses recorded text (anumita), never live execution on a world carrier.
-- When nothing is recorded, list the inspected holons and queries explicitly — never treat graph silence as permission or prohibition.`,
-  integrity: `[Micro-skill: integrity — cross-boundary wave-front and shared carriers]
-- Walk forward and backward traces (${tool("orient")} lens="trace", direction="forward"|"backward") from every touched φαινόμενον, plus next threads and ahara/utpatti/upadhi relays from every touched kriyā.
-- Surface shadow operational surfaces (物 ding: env vars, files, sockets, schemas, metrics) crossing a holon's Markov blanket.
-- Name affected neighbor holons, their steward kartā roles (主 / 能), and active invariants (法 grundsatz / virodha risks).
-- Any untraced dependency is a model defect: weave the missing edge within mandate or pose an anchored vimarśa to the neighbor steward.`,
-  writing: `[Micro-skill: writing — canonical recording, semantic nests, and mode triads]
-- Novelty gate: deduplicate via ${tool("search")} + ${tool("semantic_search")}, read fresh basis_version via ${tool("look")}, and decompose new transitions or multi-consumer prose lists into distinct nodes/arrows (or contains children) instead of bloating one card.
-- DECISIONS MODIFY THE DEED, NOT A RULEBOOK: edits and decisions modify the kriyā (क्रिया, morphism "Before → After") and its carrier (物 ding / 勢 sachverhalt) at the point of action. A bare 法 grundsatz without an applying kriyā (upadhi) and measured carrier is FORBIDDEN.
-- 6 φαινόμενον (νόημα, category object) given_as nests: 物 ding (external thing) · 勢 sachverhalt (state before/after) · 名 sinn (pure concept) · 理 bildung (emerging form) · 行 vollzug (method "can do", ONLY upadhi!) · 法 grundsatz (principle "must hold", ONLY upadhi!). PULLING-KRIYA TEST: "which kriyā breaks if this disappears?" — never hide orphan things or lists inside cheap 名 sinn!
-- 4 kartā (कर्तृ, actant) manifestations: 主 svatantra (self-determining owner/top steward) · 能 adhikarin (mandated contour agent) · 象 pratibimba (modeled persona — NEVER target with posed_to!) · 客 agantuka (external actor on own schedule). Non-answering mechanisms (cron, CI, daemons) are 物 ding via upadhi, not kartā.
-- 3 mode-liveness axes & forbidden triads: epistemic (kalpita→anumita→pratyakshita→pramanita | badhita), ontic (anagata / vartamana / atita / vikalpa / nashta), volitive (chanda / adhimoksha / upeksha / virodha / visarjana). vikalpa is legal ONLY with badhita; anagata + upeksha ("will happen and we don't care") is a lie (designed nodes start anagata + chanda); owner acts (adhimoksha, risk upeksha) require verifiable owner authority in reasoning.
-- Names: semantic emoji + thesis ≤64 chars; strictly timeless bodies (provenance/git refs in reasoning only); every arrow requires volitive_mode and meaningful sense.`,
-  weaving: `[Micro-skill: weaving — lifecycle closure, two-actor split, boundaries, and fans]
-- Repair strictly weave-group structural tensions (leaked, relay-gap, no-actor, no-sense, unreachable upadhi): close utpatti ↔ ahara pairs on internal 物 ding / 勢 sachverhalt without suppressing tensions via attrs or touching upeksha-accepted risks.
-- SPLIT TWO-ACTOR KRIYAS: a kriyā with two actor arrows hides two deeds — split it into two single-actor kriyas connected by an intermediate handoff phenomenon (勢 sachverhalt or 物 ding).
-- BOUNDARY OBSERVATION/EMISSION VS INTERNAL LEAKS: legitimate world edges are one-sided deeds — inbound observation/intake (utpatti without ahara, actor who observed) and outbound delivery/emission (ahara without utpatti, actor 主 or 客 receiving the outcome; do not extend next past it). Missing producers/consumers inside the system are broken relays to stitch.
-- DIFFERENTIATE LARGE FANS STEPWISE: never patch homogeneous mass fans one by one — introduce intermediate umbrella nodes via contains or pose a mass-differentiation vimarśa on the shared cause.
-- Write next-arrow sense as a forward situational yes/no question and repair all CHECKS warnings in-loop.`,
-  design: `[Micro-skill: design — right-to-left backward chaining and actor path verification]
-- RIGHT-TO-LEFT BACKWARD CHAINING FROM DELIVERY KRIYĀ: anchor the target 勢 sachverhalt (anagata + chanda; goal & 变化 biànhuà telos belong to 主 owner) and the right-edge delivery kriyā (ahara on target, no utpatti, actor 主/客), then chain leftward ("which kriyā produces this and what ahara/upadhi does it need?") to left-edge world-observation kriyas (utpatti without ahara).
-- REUSE EXISTING TISSUE FIRST: search existing kriyas, carriers, and holon contracts (${tool("semantic_search")}, lens="trace") for recombination before minting new nodes.
-- CHECK ACTOR MOTIVATION & KNOWLEDGE ACQUISITION: along each kartā's path, verify that the actor's motivation drives the step and that upstream relays actually deliver the required carrier/knowledge before the actor acts.
-- Sweep left-to-right: single actor per kriyā, context → holon on every phenomenon, active genre="risk" (virodha) guards, anga links to 变化 biànhuà, and explicit owner forks.`,
-  inquiry: `[Micro-skill: inquiry — vimarśa (विमर्श, ζήτησις) lifecycle and virodha polarity]
-- Anchor every vimarśa with vimarsha_of on the exact subject node (not its outer holon), arose_from origin, explicit "Answered when..." criterion, and posed_to an answering kartā (NEVER 象 pratibimba!); one-off tasks belong in case ledgers.
-- VIRODHA POLARITY & CLOSURE AXIS BY GENRE:
-  • genre="risk": virodha is its ACTIVE GUARDING mode (alive!). addressed_by to a mitigation (or realized_as) is informational and NEVER closes a risk; a risk closes ONLY by visarjana (released) or verifiable owner's upeksha (accepted: closed as work, alive as record).
-  • vyabhichara (counterexample), hetu-dosha (flawed ground), semantic-drift: virodha is constitutive while vartamana; they close on the ONTIC axis — atita (fixed), vikalpa (never existed — ONLY with badhita), or nashta (carrier gone).
-  • samshaya, prati-paksha, hint: open in chanda; close on the volitive axis via visarjana (with addressed_by and satisfied criterion) or virodha rejection (upeksha = accepted as-is, not answered).
-- On direction rejection, distinguish owner will from factual refutation: preserve true facts and rebind dependent consumers before retiring old schemes.`,
-  reconcile: `[Micro-skill: reconcile — bidirectional artifact/world ↔ graph alignment]
-- Audit both directions: (1) every durable decision, public knob, and shared carrier (物 ding) stands as woven nodes and arrows; (2) ontic/epistemic modes never outrun carrier witness (code merge without carrier observation stays anagata and ≤ anumita).
-- Dissolve tasks disguised as kriyā/vimarśa into actual state transitions + case ledger items, and replace status-badge phenomena with carrier modes.
-- Preserve rejected branches with grounds and record remaining gaps as anchored vimarśa tensions.`,
-  // Selective causal reality verification: graph @nks/nks-dev, node #12976.
-  "reality-check": `[Micro-skill: reality-check — selective causal reality verification]
-- A holon may hold many slice:reality kriyas — never demand unrelated checks or artificial sub-holon splits.
-- Select the 1–2 applicable checks in two steps: (1) walk 1–2 causal hops from the touched node via ahara (inspected 物 ding carrier), utpatti (witnessed 勢 sachverhalt), and upadhi (tested 法 grundsatz); (2) inspect only matching slice:reality kriyas via ${tool("look")}.
-- Return the canonical carrier, executable falsifier, and observation ceiling (attrs.ceiling), or propose recording a new rule via reality-rule if uncovered.`,
-  // Recording a slice:reality verification kriya: graph @nks/nks-dev, nodes #12886, #12976.
-  "reality-rule": `[Micro-skill: reality-rule — recording a slice:reality verification kriyā]
-- Record a reality-verification rule as a repeatable kriyā inside the holon with attrs={slice:"reality", ceiling:"<carrier ceiling: live-stand / prod / mcp-sensor / local-build>"}.
-- Wire exact causal arrows for 1-hop discovery: actor → area steward kartā, ahara → inspected 物 ding carrier, utpatti → witnessed 勢 sachverhalt, and optional upadhi → tested 法 grundsatz.
-- State the executable falsifier in "Before: ... After: ... Ceiling: ..." (what signal disproves vs witnesses the claim).`
-};
-
 // js/delivery/oracle-surface.ts
 var OPEN_ROOM_INTENT_SOURCE = String.raw`(?:\b(?:open_room|parent_room)\b|\b(?:open|opening|create|creating|start|starting|attach|attaching)\b(?:[\s\S]{0,60}\b(?:child|new)\s+(?:case|room)\b|\s+(?:a\s+|the\s+)?(?:(?:new|child|sub|separate)\s+)*(?:case|room)\b))`;
 var ORACLE_PATTERNS = {
@@ -217,24 +157,11 @@ var ORACLE_PATTERNS = {
   openAction: /(?:ask|run|need|must|before|launch|delegate)/i,
   settled: /(?:weave (?:is )?(?:complete|settled)|synthesis (?:is )?complete|reconciliation (?:is )?complete)/i,
   escalateSubagent: /(?:(?:cross[- ]cutting|multi[- ](?:domain|contour|holon))[\s\S]{0,100}(?:design|architect)|(?:design|architect)[\s\S]{0,100}(?:cross[- ]cutting|multi[- ](?:domain|contour|holon))|(?:full|two[- ]way)[\s\S]{0,100}(?:reconcil)[\s\S]{0,100}(?:graph|code|repo))/i,
-  orient: /(?:\borient\b|\boverview\b|\barea map\b|\bwhat is in (?:the )?(?:area|holon)\b|\brole inbox\b)/i,
-  impact: /(?:\bwho is affected\b|\bwhat breaks\b|\bimpact\b|\bblast radius\b|\bconsumers\b|\bintegration\b|\btrace\b)/i,
-  design: /(?:\bdesign\b|\barchitect\b|\barchitecture\b|\bthink it through\b|\blifecycle\b|\bbackward[- ]chain)/i,
-  reconcile: /(?:\breconcile\b|\breconciliation\b|\balign with reality\b|\bpay graph debts\b|\btidy the graph\b)/i,
   record: new RegExp(
     String.raw`(?:\brecord\b|\bpersist\b|\boverwrite\b|\bwrite to graph\b|\bsave to graph\b|\badd node\b|\bupdate node\b|\bpose question\b|\brecord risk\b|` + OPEN_ROOM_INTENT_SOURCE + ")",
     "i"
   ),
   mindWriteImperative: /(?:(?:^|[.!?;:|\n]\s*|,\s*)(?:remember\s+(?:that|this|my|user|to\b)|(?:record|persist|overwrite|save|add|update|edit|modify|change|delete|remove)\s+(?:in\s+mind|to\s+mind|from\s+mind|(?:the\s+|this\s+|my\s+|user(?:'s)?\s+)?(?:personal\s+)?(?:rule|preference|way|setting|record|memory|note)))\b)/i,
-  collabMindWrite: /\b(?:open|create|write|reply|answer|ask|say|talk|join|leave|invite|withdraw|line|propose_close|close|settle|object|send)\b/i,
-  realityQuery: /(?:\breality[- ](?:check|audit|rule|criteria)\b|\bfalsifier\b|\bslice:reality\b|\bhow to verify\b|\bcanonical carrier\b)/i,
-  realityRuleWrite: /(?:\brecord (?:a |new )?reality rule\b|\bwrite (?:a |new )?reality (?:check|rule)\b|\bnew slice:reality\b)/i,
-  conflict: /(?:\bcounter-?thesis\b|\bcontradict|\bforeign (?:area|holon|contour)\b|\bconflict with\b|\bbreaks? neighbor)/i,
-  truncatedPage: /(?:…\s*\d+\s+more|\+\s*\d+\s+more|\b\d+\s+more matches\b)/i,
-  hypothesisProvenance: /(?:\bhypothesis\b|\bunverified\b|\bnot yet checked\b|\bguess\b|\blooking up recorded grounds\b|\bdraft\b)/i,
-  ownerProvenance: /(?:\b(?:owner|human|user)(?:'s)? (?:word|decision)\b|\b(?:human|user|owner) said\b|\bin session(?: chat)?\b|\bin channel\b|\bforwarded\b|\bstanding (?:rule|goal)\b|\brule\s*#\d+|\bgoal\s*#\d+|\bcase\s*(?:№|#)?\s*\d+)/i,
-  observedProvenance: /(?:\bobserved\b|\bexecuted\b|\bran\s+|\bexit\s*0\b|\btests?\s+pass|\bhttp\s*200\b|\bwitnessed\b|\bcommand output\b|\blive run\b|\blog[:\s])/i,
-  coldVerifiedProvenance: /(?:\bcold[-_ ]verifier\b|\bindependent verifier\b)[\s\S]*#\d+/i,
   wantRefs: /(?:\bwith (?:numbers|ids|refs)\b|\bshow (?:ids|refs|numbers)\b|\bcite (?:ids|numbers)\b)/i,
   hideRefs: /(?:\bwithout (?:numbers|ids|refs)\b|\bhide (?:ids|refs|numbers)\b|\bno (?:ids|numbers|refs)\b)/i,
   quotaRefusal: /(?:\b(?:http|status|code|error)\W{0,5}402\b|^\s*402\b|balance_out|usage_quota_exhausted|quota_exhausted|insufficient_balance|payment[\s_-]+required)/i,
@@ -518,7 +445,7 @@ var ROLES = [
         "- Work through the assignment case the launch line names, on your own bridge: the one where `verstak_stand` with `satellite_of` seats you (Claude Code: this frontmatter's entry; OpenCode: the delivered plugin, so a missing entry is no refusal). If the harness already ran the line, you are seated and joined; otherwise `verstak_stand(realm, karta, satellite_of=<caller's seat from the brief>)`, then `verstak_case(action=\"join\")`. No `verstak_*` tools, or `satellite_of` refused as a session bridge → the launch is not allowed: write nothing to the graph or the case, use no other bridge or name, no `verstak_stand`, `join` or `leave`; say so in place of `NODES:`, and the foreman writes the case.",
         "- Each case comes to you as a take card in the assignment case — or, raised fresh, in your brief: subject node, definition of done, deadline. Answer a card in the move that received it (`references/door-cases.md`, `One-off task`): take it with a date, diverges and in what, or whose it is; until you answer, the case stays on the foreman. A brief has no card, so there your `partial` line on its key is the receipt. No subject or no definition → the card's answer says it diverges; on a brief, an `ask` card to the foreman.",
         '- One case per subject: a case already running on the subject node (`verstak_case(action="at", node=<subject>)`) → the work goes there, and its lead you take only by its handover card; none → open it on that node as a child of the assignment case — `verstak_update(node_id=<subject>, basis_version=<from a fresh look>, open_room=…, parent_room=<the assignment case>)`, nothing else changed — and lead it. Its number goes as a line on its key in the assignment case.',
-        "- Lead by `methods/lead.md`, read whole first. Yours is to find the holder — the subject's actor in the graph — set the work by a take card with references (the case, the record, the node, what counts as the outcome; several holders → `methods/foreman.md`, `Taking control of execution`), and check the answer by the record. Their receipts and deadlines are yours: on your next tact a card unanswered or a date passed gets a nudge naming what is open, promised, arrived. The outcome is their line naming the carrier, the evidence on it and the nodes as `#N vM` — a bare \"done\" goes back to the holder; then `propose_close`. You never set an outcome for another role: its line is moved only by its role's seat. A behavioural claim is accepted by the witness the assignment names, never by you.",
+        "- Lead by `methods/lead.md`, read whole first. Yours is to find the holder — the subject's actor in the graph — set the work by a take card with references (the case, the record, the node, what counts as the outcome; several holders → `methods/foreman.md`, `Taking control of execution`), and check the answer by the record. Their receipts and deadlines are yours: on your next tact a card unanswered or a date passed gets a nudge naming what is open, promised, arrived; on the pulse of your child units in a tool's answer, nudge the fallen and the sleeping by a word in their case, and name the one not let go to the foreman. The outcome is their line naming the carrier, the evidence on it and the nodes as `#N vM` — a bare \"done\" goes back to the holder; then `propose_close`. You never set an outcome for another role: its line is moved only by its role's seat. A behavioural claim is accepted by the witness the assignment names, never by you.",
         "- A question to the user is asked by the role answering for its subject, by its own card; you only see it asked and acked. A card of yours to the user only where your brief allows it.",
         "- Every card you put you `ack` yourself, and you don't leave its case while it is open; ending with one open → tell the foreman by a `say` `to` its seat which card, take it back (a `line` on its key, `withdraws=<its [N]>`; `references/door-cases.md`, `Ledger`), name it in your outcome line: the foreman asks again.",
         "- The owner's decisions, money, production databases and others' repositories are not yours.",
@@ -535,7 +462,7 @@ var ROLES = [
 var SPAWNED_FOR_ENV = envName("SPAWNED_FOR");
 
 // js/delivery/version.ts
-var VERSION = "4.19.0";
+var VERSION = "4.20.0";
 
 // js/delivery/words/take.ts
 var TAKE = {
@@ -592,7 +519,7 @@ var FRAME_TEXT = {
     noneYours: () => ` — none of them yours; `,
     count: (head2, n, mine) => `${head2}: ${n} records, yours ${mine}`,
     supersededLines: (gone) => `, ${gone} superseded lines of a key`,
-    askAnswered: (n, by) => `; your question [${n}] is closed: answered by ${by}`,
+    askAnswered: (n, by2) => `; your question [${n}] is closed: answered by ${by2}`,
     askMoved: (n, to) => `; your question [${n}] is re-asked of ${to}`,
     inFull: (cases) => `in full — ${cases || FRAME_TEXT.en.myCases()}`,
     // since a string, as the tool's schema takes it: the printed call runs as printed.
@@ -635,13 +562,56 @@ var CONTRACT_WORDS = {
   }
 };
 
+// js/delivery/words/frame-caption.ts
+var by = (what, tail = "") => (who) => [what, who && ` — ${who}`, tail && `, ${tail}`].join("");
+var RECORDS = {
+  said: by("message"),
+  body: by("message"),
+  ask: by("question", "awaits an answer"),
+  answer: by("answer"),
+  ack: by("answer accepted"),
+  retract: by("answer taken back"),
+  invite: by("invitation to the case"),
+  withdraw: by("invitation withdrawn"),
+  closing: by("closing proposed"),
+  closed: by("case closed"),
+  objection: by("objection to closing"),
+  late_objection: by("late objection"),
+  progress: by("progress of an assignment"),
+  left: by("a participant left")
+};
+var OTHER = by("case record");
+var FRAME_CAPTION = {
+  en: {
+    line: (place, event, more) => `Verstak · ${[place, event].filter(Boolean).join(" · ")}${more > 0 ? ` · and ${more} more` : ""}`,
+    place: (room, zachin) => `case #${room}${zachin ? ` “${zachin}”` : ""}`,
+    human: () => "user",
+    word: by("message"),
+    wake: () => "platform wake-up",
+    counts: (n) => `new case records: ${n}`,
+    vimarsha: (seq) => `graph question #${seq}`,
+    record: (kind, who) => (Object.hasOwn(RECORDS, kind) ? RECORDS[kind] : OTHER)(who)
+  }
+};
+
+// js/delivery/words/frame-collab.ts
+var FRAME_COLLAB = {
+  en: {
+    myCases: () => `${tool("collab")}(what="show my cases and what is new in them")`,
+    caseHistory: (where, since) => `${tool("collab")}(${where}, what="read the case records after [${since}]")`,
+    background: () => `${tool("collab")}(room, what="read the case records after [since]")`,
+    closingMay: (where, entryId) => `you may object — ${tool("collab")}(${where}, what="object to the closing proposal [${entryId}]: …")`,
+    directWordReply: (realm, karta, standing, id) => `reply: ${tool("collab")}(realm="${realm}", what="send a message over the channel to the seat ${standing} of role #${karta} in reply to ${id}: …")`
+  }
+};
+
 // js/delivery/words/frame-layout.ts
 var FRAME_LAYOUT = {
   en: {
     urgent: () => "⚡ User / awaits an answer",
     platform: () => "🔔 Platform — wake-up",
     yours: () => "📬 To you in cases",
-    background: (cases) => `🔇 background (none to you): ${cases} — to read: ${tool("case")}(action="history", room, since)`,
+    background: (cases, read4 = `${tool("case")}(action="history", room, since)`) => `🔇 background (none to you): ${cases} — to read: ${read4}`,
     backgroundCase: (label, n, since) => `${label} +${n}${since === null ? "" : ` (since ${since})`}`,
     cut: (rest, since) => `… [+${rest} chars${since === null ? "" : `, since=${since}`}]`,
     askSettled: () => "(no longer awaits an answer)",
@@ -694,19 +664,14 @@ var ORACLE_WORDS = {
     },
     noRealm: () => `Refused (${tool("oracle")}): graph is not named by realm, .${PRODUCT}.yaml, or held seat.`,
     emptyWhy: () => "Provide the purpose of this request: why must not be empty.",
-    noApi: (why) => `Refused (${tool("oracle")}): model service unavailable (${why}).`,
+    noServer: () => `Refused (${tool("oracle")}): the server does not offer the Oracle, and it does not run on this machine. Nothing was sent or written; a retry will not help — tell your human.`,
     modelOriginLabel: (provider, trippedLimit) => provider ? trippedLimit ? `BYOK provider ${provider}, limit tripped` : `BYOK provider ${provider}` : trippedLimit ? "platform, limit tripped" : "platform",
     modelEmptyChoices: () => "empty choices",
     noRoutableModel: () => "no routable model answered",
     modelFallbackExhausted: (tierEnvVar, failures) => `Refused (${tool("oracle")}): all candidate models failed — ${failures}. Next action: check or switch the helper model slot in Companion settings (/me/companion#byok) or ${tierEnvVar} (${envName("ORACLE_MODEL_")}*), or top up your BYOK provider key (/me/providers) / platform balance (/me/billing).`,
-    guardEpistemic: (asked, ceiling, provenance) => `ORACLE GUARD: epistemic_mode "${asked}" exceeds ceiling "${ceiling}" for provenance="${provenance}". Retry with epistemic_mode="${ceiling}".`,
-    guardOwnerAct: (what) => `ORACLE GUARD: owner volitive act (${what}) requires verifiable human authority in provenance (session/channel word, case #N record, or standing rule/goal #N). Use "chanda" (or "virodha" for active risk) instead.`,
-    guardTimeless: (found) => `ORACLE GUARD: name, body, and attrs must be timeless and free of git mechanics or tracker loanwords (found: ${found}). Move provenance into reasoning.`,
-    guardReadOnly: (name, branch) => `ORACLE GUARD: write tool ${name} is forbidden in read-only branch "${branch}".`,
     guardHiddenSkill: () => `Refused (narrow mode): raw ontological and case-ledger methods are hidden from the main session — load the \`${PRODUCT}\` door and read only the slim main-agent methods (\`methods/oracle.md\`, \`methods/collab.md\`, \`methods/work.md\`), and use ${tool("oracle")} / ${tool("collab")} instead.`,
     graphOnlyNoCollab: () => ` [Graph only: do not read cases or call ${tool("collab")}]`,
     refuseMediatorCycle: (chain) => `MEDIATOR CIRCUIT BREAKER: cross-mediator recursion stopped (${chain}) — re-entering a visited mediator or exceeding one cross-mediator hop is forbidden.`,
-    completenessNote: (showRefs = true) => showRefs ? `[Completeness note: some inspected nodes have additional connections beyond the first page — pass a specific #N directly if an exhaustive dependency check is needed.]` : `[Completeness note: some inspected records have additional connections beyond the first page — ask about a specific topic if deeper traversal is needed.]`,
     directToolsUnlockedNote: () => `This session is switched to direct graph and case tools (${tool("orient")}, ${tool("look")}, ${tool("case")}, etc.): load the \`${PRODUCT}\` skill and go on yourself, they spend no built-in balance. If they are not in your tool list, the harness has not reread it: tell the human to restart the session.`,
     hiddenToolsNote: (hidden, open) => `[bridge] ${hidden}: hidden in this session — do not call them. Open here: ${open}. If nothing was written, narrow the request and retry with the same tool; if a write may have landed, first read through it what landed. Refused again — tell the human or whoever gave you the work.`,
     quotaExhausted: ({ kind, byokErrors = [], unlocked, repeated }) => {
@@ -730,6 +695,9 @@ var ORACLE_WORDS = {
 // js/delivery/words/orchestra.ts
 var ORACLE_TOPOLOGY_EN = `In ${tool("oracle")} hold the first law "connections before text": make at most one sequential ${tool("oracle")} call per model turn (no parallel fan-out, keeping read/audit separate from write), ask for #N together with its affected links, relays, and neighbors (passing related #M references that ground links), and decompose new transitions into proper nodes and arrows rather than bloating a single #N card's prose.`;
 
+// js/delivery/words/orchestraauto.ts
+var VARIABLE = envName("ORCHESTRA_AUTO");
+
 // js/delivery/words/person.ts
 var cmd = {
   cmdNoBridge: () => `The Verstak bridge is not in your home directory. Nothing was changed. Install Verstak again.`,
@@ -743,7 +711,7 @@ var ABOUT = about({
   update: `${COMMAND} update — puts the latest release in place: the bridge, the OpenCode plugin and the skills if they are installed, every file checked against the release.`,
   skills: "The skills in ~/.agents/skills: install puts the latest release, status tells what stands, remove takes ours away.",
   stop: "Stops an agent at its seat; status prints the names of the seats.",
-  orchestra: "Raising agents on a call from a case: on turns it on, off turns it off, status shows it.",
+  orchestra: "Raising agents on a call from a case: on turns it on, off turns it off, status shows it; auto on — agents work without confirmations, auto off — carefully again.",
   prepare: "Attaches a folder to a graph: writes down the graph, the holon and the agent's role.",
   use: `${COMMAND} use <en|url> — which server the bridge talks to: en — mcp.verstak.ai.`,
   install: "Puts the bridge, the command, the OpenCode plugin, the roles and the skills of this release in place. Safe to repeat: what stands is not written again.",
@@ -858,7 +826,7 @@ var ROOM = {
     stale: () => "stale",
     bodyRead: (how) => `body: ${how}`,
     whoHuman: (user) => `user${user}`,
-    forwardedBy: (by) => `, forwarded by ${by}`,
+    forwardedBy: (by2) => `, forwarded by ${by2}`,
     onBehalf: (seat, who) => `${seat} on behalf of ${who || "a user without a handle"}`,
     noHandle: () => "a user without a handle",
     whoRole: (karta) => `role #${karta}`,
@@ -1688,7 +1656,15 @@ function lookupFolderMode(folders, boundDir, rawDir) {
   }
   return void 0;
 }
+var PIN = `${GLOBAL_PREFIX}BbProfile`;
+var pins = globalThis;
+function pinnedCapabilities() {
+  const pin = pins[PIN];
+  return pin?.thread && pin.thread === process.env.BB_THREAD_ID?.trim() ? pin.caps : void 0;
+}
 function devOracleCapabilities(dir, authDir = defaultAuthDir3(), expectedServerUrl) {
+  const pinned = pinnedCapabilities();
+  if (pinned) return pinned;
   const envVal = parseSwitchValue(envOf(envName("DEV_ORACLE")));
   if (envVal === null) return void 0;
   try {
@@ -3252,10 +3228,14 @@ var ARGS = "";
 var N = 1234567;
 var NUM = new RegExp(String(N), "g");
 var eitherQuote = (pattern, value) => pattern.replaceAll(`="${value}"`, `="?${value}"?`);
+var historyCall = (lang2) => `(?:${[FRAME_TEXT[lang2], FRAME_COLLAB[lang2]].map(
+  (W) => eitherQuote(esc2(flat2(W.caseHistory(ARGS, N))), String(N)).replace(ARGS, `[^()]*`).replace(NUM, String.raw`-?\d+`)
+).join("|")})`;
 function countLine(lang2) {
   const T = FRAME_TEXT[lang2];
-  const call = eitherQuote(esc2(flat2(T.caseHistory(ARGS, N))), String(N)).replace(ARGS, `[^()]*`).replace(NUM, String.raw`-?\d+`);
-  const cases = `(?:${call}(?:;${call})*|${esc2(flat2(T.myCases()))})`;
+  const C = FRAME_COLLAB[lang2];
+  const call = historyCall(lang2);
+  const cases = `(?:${call}(?:;${call})*|${esc2(flat2(T.myCases()))}|${esc2(flat2(C.myCases()))})`;
   const count = esc2(flat2(T.count(HEAD2, N, 0))).replace(HEAD2, ".+?").replace(NUM, String.raw`\d+`);
   return `${count}[^()]*?${esc2(flat2(T.noneYours()))}${esc2(flat2(T.inFull(ARGS))).replace(ARGS, cases)}\\.`;
 }
@@ -3268,12 +3248,14 @@ function compact(lang2) {
   const caseHead = esc2(flat2(ROOM[lang2].case(HEAD2))).replace(HEAD2, "[^«»():;]+") + realm + "(?:«[^»]*»)?";
   const count = esc2(flat2(T.count(HEAD2, N, 0))).replace(HEAD2, caseHead).replace(NUM, String.raw`\d+`);
   const gone = esc2(flat2(T.supersededLines(N))).replace(NUM, String.raw`\d+`);
-  const history = eitherQuote(esc2(flat2(T.inFull(T.caseHistory(ARGS, N)))), String(N)).replace(ARGS, "[^()]*").replace(NUM, String.raw`-?\d+`);
-  const template = ["N", "S"].reduce(
+  const C = FRAME_COLLAB[lang2];
+  const history = esc2(flat2(T.inFull(ARGS))).replace(ARGS, () => historyCall(lang2));
+  const rawTemplate = ["N", "S"].reduce(
     (p, v) => eitherQuote(p, v),
     esc2(flat2(T.inFull(T.caseHistory('realm=R, action="history", room="N"', "S"))))
   );
-  const fallback = esc2(flat2(T.inFull("")));
+  const template = `${rawTemplate}|${esc2(flat2(T.inFull(C.caseHistory('realm=R, room="N"', "S"))))}`;
+  const fallback = `${esc2(flat2(T.inFull("")))}|${esc2(flat2(T.inFull(C.myCases())))}`;
   const cursor = String.raw`·realm="(?:[^"\\]|\\.)*",since=\d+`;
   const line = `${count}(?:${gone})?`;
   return `(?:${line}(?:${cursor})?;(?:${history}|${fallback})\\.|(?:${line}(?:${cursor})?){2,}(?:${template}|${fallback})\\.)`;

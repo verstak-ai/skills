@@ -1,5 +1,19 @@
 # Changelog
 
+## [4.20.0](https://github.com/verstak-ai/skills/compare/v4.19.0...v4.20.0) (2026-12-25)
+
+
+### Features
+
+* a lead sees its stalled child agents, raised agents run without confirmations by one step of the person, and an agent's seat belongs to its conversation ([#527](https://github.com/verstak-ai/skills/issues/527)) ([287cd2f](https://github.com/verstak-ai/skills/commit/287cd2f7f276a867a91bd57c6483958dc456c805))
+* doctor sums up every client of the machine, and a frame in a BB thread shows as one caption line ([#525](https://github.com/verstak-ai/skills/issues/525)) ([ae320ef](https://github.com/verstak-ai/skills/commit/ae320effef4f1c26ee821a4d03f509d9367b8616))
+
+
+### Bug Fixes
+
+* SETUP.md sets up every harness of the machine, not one ([#523](https://github.com/verstak-ai/skills/issues/523)) ([2310a76](https://github.com/verstak-ai/skills/commit/2310a76dc9c8f379e4f69c60346a690293f16b1e))
+* the case secretary's shield is said as conditional, and unscreened frames have a rule ([#526](https://github.com/verstak-ai/skills/issues/526)) ([0f78c22](https://github.com/verstak-ai/skills/commit/0f78c222d3089bfafde0c5dd9fa4125e203cb03c))
+
 ## [4.19.0](https://github.com/verstak-ai/skills/compare/v4.18.0...v4.19.0) (2026-12-24)
 
 

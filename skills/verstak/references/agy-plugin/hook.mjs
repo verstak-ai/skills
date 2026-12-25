@@ -61,6 +61,7 @@ var OPENCLAW_SESSION_KEY = `agent:main:${PRODUCT}`;
 var UPPER = PRODUCT.toUpperCase();
 var ENV_PREFIX = `${UPPER}_`;
 var envName = (suffix) => `${ENV_PREFIX}${suffix}`;
+var SHARED_SERVER_ENV = envName("SHARED_SERVER");
 var BRIDGE_NAME = `${PRODUCT}-bridge`;
 var HOME_DIR = `.${BRIDGE_NAME}`;
 var HOME_BRIDGE_FILE = `${BRIDGE_NAME}.mjs`;
@@ -71,6 +72,8 @@ var PI_EXTENSION_FILE = `${PRODUCT}.js`;
 var RUN_MARK_KEY = `${PRODUCT}_run`;
 var PLUGIN_COPY_FILE = `${PRODUCT}.js`;
 var APP_DIR = `${PRODUCT[0].toUpperCase()}${PRODUCT.slice(1)}`;
+var BB_PLUGINS = [PRODUCT, `${PRODUCT}-wakeup`];
+var DSH_PLUGIN = `@${PRODUCT}/dsh-plugin`;
 var SUB_ENTRY_PREFIX = `${PRODUCT}-sub`;
 var CLIENTS = {
   opencode: `opencode-${PRODUCT}`,
@@ -159,6 +162,7 @@ var STANDING_CAPABILITY = `${PRODUCT}/standing`;
 var HINTS_KEY = `${PRODUCT}/hints`;
 var DONE_KEY = `${PRODUCT}/done`;
 var HINTS_WAKE_KEY = `${PRODUCT}/hints-wake`;
+var COLLAB_KEY = `${PRODUCT}/collab`;
 
 // js/delivery/words/compaction.ts
 var AGY_TAIL = `In Antigravity the summary points to transcript.jsonl — recover decision grounds, plans and work history from the graph (entry's Recalling, ${tool("look")}, ${tool("history")}) and the cases (${tool("case")}), not from transcript.jsonl.`;
@@ -1500,7 +1504,7 @@ function sendHook(socketPath, cwd, build, req, timeoutMs) {
 }
 
 // js/delivery/version.ts
-var VERSION = "4.19.0";
+var VERSION = "4.20.0";
 
 // js/cli/agy-hook.ts
 var SOCKET_TIMEOUT_MS = Number(process.env[envName("AGY_HOOK_TIMEOUT_MS")]) || 300;
