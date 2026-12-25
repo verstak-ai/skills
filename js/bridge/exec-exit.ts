@@ -7,6 +7,7 @@ import { execExited } from "./exec-client-exit.ts";
 import { execBound, importAttempt } from "./exec-launch.ts";
 import { bindExecRaised } from "./exec-raised.ts";
 import { archiveEndedBb, observeBb } from "./orchestra-bb-proc.ts";
+import { readCaseHistory, readCaseStatus } from "./orchestra-case-read.ts";
 import { goDormant } from "./orchestra-dsh-dormant.ts";
 import { confirmStop, endDshUnseated, observeDsh } from "./orchestra-dsh-proc.ts";
 import { cleanBbExit, cleanDshExit, ownStopExpired } from "./orchestra-exit-settle.ts";
@@ -57,14 +58,17 @@ export async function observeExec(
     // An order on a headless run's own seat that nobody carried out: the daemon's force stop.
     if (await stopUnserved(r, holders)) writeRuns(authDir, runs);
     if (!(r.exec || r.tree) || !LIVE.includes(r.state)) continue;
-    if (r.exec) importAttempt(r, authDir);
-    if (r.exec?.session && !execBound(r, authDir)) {
-      r.state = "ambiguity";
-      r.why = "exec_receipt_binding_unverified";
-      writeRuns(authDir, runs);
-      continue;
+    if (r.exec) {
+      const beforeExec = JSON.stringify(r.exec);
+      importAttempt(r, authDir);
+      if (r.exec.session && !execBound(r, authDir)) {
+        r.state = "ambiguity";
+        r.why = "exec_receipt_binding_unverified";
+        writeRuns(authDir, runs);
+        continue;
+      }
+      if (JSON.stringify(r.exec) !== beforeExec) writeRuns(authDir, runs);
     }
-    writeRuns(authDir, runs);
     const identity = runIdentity(r);
     const seen = JSON.stringify(r.bb);
     const exited =
@@ -139,9 +143,64 @@ const ownProcess = (r: Run): boolean =>
 
 function endBbUnseated(r: Run, live: boolean): boolean {
   if (!live || !r.bb?.exit || r.standing_id) return false;
+  if (!r.wakes && !r.dormant) r.bb_unseated = true;
   r.state = "ended";
   r.why = r.bb.final === "completed" ? "bb_ended_unseated" : `bb_failed_${r.bb.final ?? "exit"}`;
   return true;
+}
+
+/**
+ * Before ending an unseated BB run on a clean turn exit (`final=completed`), verify the case has
+ * no active joined seat or accepted assignment after `r.invite` (#14982): an unlinked global MCP
+ * stand (e.g. Codex) may have joined and taken work in the case, and archiving its thread or
+ * deleting `.worktrees/orchestra-*` would destroy a live agent. Fail-closed on unread case.
+ */
+export async function guardUnseatedBbCleanExit(
+  base: string,
+  token: string,
+  r: Run,
+): Promise<"proceed" | "unread" | "active"> {
+  if (
+    !r.bb?.exit ||
+    r.standing_id ||
+    r.bb.archived ||
+    (r.bb.final !== "completed" && r.bb.final !== "error" && r.bb.final !== "provider_429")
+  )
+    return "proceed";
+  try {
+    if ((await readCaseStatus(base, token, r.room)) !== "open") return "proceed";
+    const { entries } = await readCaseHistory(base, token, r.room, Math.max(0, r.invite - 1));
+    const invitedRole = entries.find((e) => e.n === r.invite)?.to_karta_node_id ?? null;
+    const after = entries.filter((e) => e.n > r.invite);
+    const joinedAt = new Map<string, number>();
+    const leftAt = new Map<string, number>();
+    const lastProgress = new Map<string, string | null>();
+    for (const e of after) {
+      const seat = e.author_standing_id;
+      if (e.kind === "joined" && seat && (!invitedRole || e.author_karta_node_id === invitedRole))
+        joinedAt.set(seat, Math.max(joinedAt.get(seat) ?? 0, e.n));
+      if (e.kind === "left" && e.reason === "leave" && seat)
+        leftAt.set(seat, Math.max(leftAt.get(seat) ?? 0, e.n));
+      if (
+        e.kind === "progress" &&
+        e.key &&
+        seat &&
+        (!invitedRole || e.author_karta_node_id === invitedRole)
+      )
+        lastProgress.set(e.key, e.verdict ?? null);
+    }
+    const stillIn = [...joinedAt.entries()].some(([seat, n]) => (leftAt.get(seat) ?? 0) < n);
+    const openPartial = [...lastProgress.values()].some((v) => v === "partial");
+    if (stillIn || openPartial) {
+      r.state = "ambiguity";
+      r.why = "bb_unseated_case_active";
+      return "active";
+    }
+    return "proceed";
+  } catch {
+    r.why = "bb_unseated_case_unread";
+    return "unread";
+  }
 }
 
 async function finishExits(
@@ -152,11 +211,23 @@ async function finishExits(
 ): Promise<void> {
   const runs = readRuns(authDir);
   for (const [key, r] of Object.entries(runs)) {
+    if (
+      LIVE.includes(r.state) &&
+      r.bb?.exit &&
+      !r.standing_id &&
+      (r.bb.final === "completed" || r.bb.final === "error" || r.bb.final === "provider_429")
+    ) {
+      const guarded = await guardUnseatedBbCleanExit(base, token, r);
+      if (guarded !== "proceed") {
+        writeRuns(authDir, runs);
+        continue;
+      }
+    }
     if (endDshUnseated(r, LIVE.includes(r.state)) || endBbUnseated(r, LIVE.includes(r.state))) {
       // A clean exit with the case still open sleeps instead of ending (#10995); the row's
       // recorded end proof stays on it for the sleep's own end.
       await goDormant(base, token, r, boundary);
-      if (r.state === "ended") await archiveEndedBb(runs);
+      if (r.state === "ended" || r.state === "refused") await archiveEndedBb(runs);
       writeRuns(authDir, runs);
       await cleanupEndedTrees(authDir, runs);
       continue;

@@ -37,61 +37,98 @@ const SEEN_FILE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 export function sweepStale(authDir: string, mine: string): void {
   const dir = standingsDirOf(authDir);
   if (!existsSync(dir)) return;
+  let entries: string[];
+  try {
+    entries = readdirSync(dir);
+  } catch {
+    return;
+  }
+  const entrySet = new Set(entries);
+  const now = Date.now();
   // A server seat's memory is `<key hash>.<origin hash>.seen`, a seatless standing's `<key hash>.seen`.
   const mineHash = basename(seenFilePathOf(authDir, mine), ".seen");
-  for (const f of readdirSync(dir).filter((x) => x.endsWith(".seen"))) {
+  const hasKey = (keyHash: string): boolean => entrySet.has(`${keyHash}.key`);
+  const hasHold = (keyHash: string): boolean => entrySet.has(`${keyHash}.hold`);
+  const dropIfOlder = (f: string, maxAgeMs: number): void => {
     const p = join(dir, f);
-    const [keyHash, serverHash] = f.split(".");
-    if (keyHash === mineHash || existsSync(join(dir, `${keyHash}.key`))) continue;
     try {
-      // Without a server the memory lives with the bridge: no key, no bridge.
-      if (serverHash === "seen" || Date.now() - statSync(p).mtimeMs > SEEN_FILE_MAX_AGE_MS)
-        unlinkSync(p);
+      if (now - statSync(p).mtimeMs > maxAgeMs) unlinkSync(p);
     } catch {}
+  };
+  for (const f of entries) {
+    if (f.endsWith(".seen")) {
+      const [keyHash, serverHash] = f.split(".");
+      if (keyHash === mineHash || hasKey(keyHash)) continue;
+      const p = join(dir, f);
+      try {
+        // Without a server the memory lives with the bridge: no key, no bridge.
+        if (serverHash === "seen" || now - statSync(p).mtimeMs > SEEN_FILE_MAX_AGE_MS) {
+          unlinkSync(p);
+          entrySet.delete(f);
+        }
+      } catch {}
+    } else if (
+      f.endsWith(".seen.graph-retirements.json") ||
+      f.endsWith(".context-gate.json") ||
+      f.endsWith(".confirmed")
+    ) {
+      // Pending retirements and context-gate marks share the seven-day unheld-seat lifetime (#9904, #15067).
+      const keyHash = f.split(".")[0];
+      if (keyHash === mineHash || hasKey(keyHash)) continue;
+      dropIfOlder(f, SEEN_FILE_MAX_AGE_MS);
+    } else if (f.endsWith(".base")) {
+      // Seat base files outlive a hold record for re-stands, but not unheld past seven days (#15067).
+      const keyHash = basename(f, ".base");
+      if (keyHash === mineHash || hasKey(keyHash) || hasHold(keyHash)) continue;
+      dropIfOlder(f, SEEN_FILE_MAX_AGE_MS);
+    } else if (f.endsWith(".hints")) {
+      // Hints files belong to a held seat's generation; orphan ones expire with hold records (#15067).
+      const keyHash = f.split(".")[0];
+      if (keyHash === mineHash || hasKey(keyHash) || hasHold(keyHash)) continue;
+      dropIfOlder(f, HOLD_RECORD_MAX_AGE_MS);
+    } else if (f.endsWith(".hold")) {
+      // Hold records past the seat's idle limit are dead at the platform. A record whose key
+      // lies beside is held: its age counts from its socket's departure (holdkeep.ts, #6649);
+      // a dead key there is removed by the probe below.
+      if (hasKey(basename(f, ".hold"))) continue;
+      try {
+        const rec = JSON.parse(readFileSync(join(dir, f), "utf8")) as { at?: number };
+        if (typeof rec.at !== "number" || now - rec.at > HOLD_RECORD_MAX_AGE_MS)
+          unlinkSync(join(dir, f));
+      } catch {
+        try {
+          unlinkSync(join(dir, f));
+        } catch {}
+      }
+    } else if (f.endsWith(".spool")) {
+      // A handover spool nobody replayed lives no longer than a hold record (#6586).
+      dropIfOlder(f, HOLD_RECORD_MAX_AGE_MS);
+    }
   }
-  // A seat's asks memory (.asks, askdisk.ts) lives with its .seen.
-  for (const f of readdirSync(dir).filter((x) => x.endsWith(".asks"))) {
+  // A seat's asks memory (.asks, askdisk.ts) lives with its .seen (checked after .seen removal).
+  for (const f of entries) {
+    if (!f.endsWith(".asks")) continue;
     const keyHash = f.split(".")[0];
-    if (keyHash === mineHash || existsSync(join(dir, `${keyHash}.key`))) continue;
-    if (existsSync(join(dir, `${basename(f, ".asks")}.seen`))) continue;
+    if (keyHash === mineHash || hasKey(keyHash)) continue;
+    if (entrySet.has(`${basename(f, ".asks")}.seen`)) continue;
     try {
       unlinkSync(join(dir, f));
     } catch {}
   }
-  // Pending retirements can precede the first .seen receipt. They share its seven-day
-  // unheld-seat lifetime, not an "absent .seen" orphan rule (graph #9904).
-  for (const f of readdirSync(dir).filter((x) => x.endsWith(".seen.graph-retirements.json"))) {
-    const keyHash = f.split(".")[0];
-    if (keyHash === mineHash || existsSync(join(dir, `${keyHash}.key`))) continue;
-    try {
-      if (Date.now() - statSync(join(dir, f)).mtimeMs > SEEN_FILE_MAX_AGE_MS)
-        unlinkSync(join(dir, f));
-    } catch {}
-  }
-  // Hold records past the seat's idle limit are dead at the platform. A record whose key
-  // lies beside is held: its age counts from its socket's departure (holdkeep.ts, #6649);
-  // a dead key there is removed by the probe below.
-  for (const f of readdirSync(dir).filter((x) => x.endsWith(".hold"))) {
-    if (existsSync(join(dir, `${basename(f, ".hold")}.key`))) continue;
-    try {
-      const rec = JSON.parse(readFileSync(join(dir, f), "utf8")) as { at?: number };
-      if (typeof rec.at !== "number" || Date.now() - rec.at > HOLD_RECORD_MAX_AGE_MS)
-        unlinkSync(join(dir, f));
-    } catch {
+  // Root authDir GC: stale opencode marker files past 7 days (#15067).
+  const OPENCODE_MARKER_RE = /^opencode-(?:ended|stopped|lost|stopped-input)\..+\.json$/;
+  try {
+    for (const f of readdirSync(authDir)) {
+      if (!OPENCODE_MARKER_RE.test(f)) continue;
+      const p = join(authDir, f);
       try {
-        unlinkSync(join(dir, f));
+        if (now - statSync(p).mtimeMs > SEEN_FILE_MAX_AGE_MS) unlinkSync(p);
       } catch {}
     }
-  }
-  // A handover spool nobody replayed lives no longer than a hold record (#6586).
-  for (const f of readdirSync(dir).filter((x) => x.endsWith(".spool"))) {
-    try {
-      if (Date.now() - statSync(join(dir, f)).mtimeMs > HOLD_RECORD_MAX_AGE_MS)
-        unlinkSync(join(dir, f));
-    } catch {}
-  }
+  } catch {}
   if (process.platform === "win32") return;
-  for (const f of readdirSync(dir).filter((x) => x.endsWith(".key"))) {
+  for (const f of entries) {
+    if (!f.endsWith(".key")) continue;
     const keyFile = join(dir, f);
     let key: string;
     try {

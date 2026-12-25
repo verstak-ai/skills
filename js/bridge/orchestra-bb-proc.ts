@@ -12,8 +12,8 @@ import {
   bbRun,
   type BbSpec,
 } from "./orchestra-bb.ts";
-import { paceWake, worksBeside } from "./orchestra-bb-idle.ts";
-import { bbInterrupted } from "./orchestra-bb-interrupt.ts";
+import { paceWake, seatHeldLive, worksBeside } from "./orchestra-bb-idle.ts";
+import { bbErrorKind } from "./orchestra-bb-interrupt.ts";
 import { spawnThread } from "./orchestra-bb-spawn.ts";
 import { bbTitle } from "./orchestra-bb-title.ts";
 import { bearBy } from "./orchestra-birth.ts";
@@ -22,9 +22,19 @@ import { freshLife } from "./orchestra-own-slept.ts";
 import type { LaunchPass, ReturnPass } from "./orchestra-pass.ts";
 import { homeLine, homeOf } from "./orchestra-raise-gates.ts";
 import type { SeatHolder } from "./orchestra-reap-held.ts";
+import { refuseRun } from "./orchestra-relaunch-refuse.ts";
 import { readRuns, type Run, runIdentity, writeRuns } from "./orchestra-runs.ts";
 import { rememberRuns } from "./orchestra-runs-delta.ts";
 import { unlaunched } from "./orchestra-unlaunched.ts";
+
+function providerRefused(body: string): boolean {
+  try {
+    const reply = JSON.parse(body) as { ok?: boolean; error?: { code?: string }; thread?: unknown };
+    return reply.ok === false && !reply.thread && reply.error?.code === "unauthenticated";
+  } catch {
+    return false;
+  }
+}
 
 const STARTUP_GRACE_MS = 15_000;
 
@@ -75,7 +85,11 @@ export async function launchBb(
   const home = !!homeOf(own, run.realm, run.karta);
   const pair = { invite: run.invite, room: run.room, ...(home ? { karta: run.karta } : {}) };
   const w = words(ORCHESTRA);
-  const brief = `${w.dshBrief(run.realm, run.karta, run.room, narrow)} ${w.bbParentBrief()}`;
+  const standHint =
+    run.harness !== "opencode"
+      ? ` ${w.bbStandBrief(run.worktree, JSON.stringify({ invite: run.invite, room: run.room }))}`
+      : "";
+  const brief = `${w.dshBrief(run.realm, run.karta, run.room, narrow)}${standHint} ${w.bbParentBrief()}`;
   const prompt =
     run.harness === "opencode"
       ? `${SPAWN_LINE} ${JSON.stringify(pair)}\n${brief}`
@@ -141,6 +155,17 @@ export async function launchBb(
     writeRuns(authDir, targetRuns);
     syncCaller();
     return target.why;
+  }
+  if (
+    sameLaunch &&
+    typeof res.code === "number" &&
+    !target.bb?.thread &&
+    !Object.keys(target.seat_claims ?? {}).length &&
+    [res.out, res.err].some(providerRefused)
+  ) {
+    const why = await refuseRun(authDir, targetRuns, key, "bb_provider_unauthenticated");
+    syncCaller();
+    return why;
   }
   // No thread for certain: the CLI did not start, bb was not reached, or bb refused the request.
   const sure =
@@ -232,7 +257,7 @@ export async function observeBb(
   holders?: () => SeatHolder[],
 ): Promise<boolean> {
   const b = r.bb;
-  if (!b?.thread || b.exit) return false;
+  if (!b?.thread) return false;
   const bin = bbBin(b.bin);
   if (!bin) return false;
   const finish = (final: string, exit: string): boolean => {
@@ -243,10 +268,13 @@ export async function observeBb(
     return true;
   };
   if (r.state === "stopping" || r.foreign_stop) {
+    if (b.exit && b.archived) return false;
     if (!(await stopRuntime(bin, b.thread))) return false;
-    if (await archiveThread(bin, b.thread)) b.archived = new Date(now).toISOString();
-    return finish("stopped", "stopped");
+    if (!b.archived && (await archiveThread(bin, b.thread)))
+      b.archived = new Date(now).toISOString();
+    return b.exit ? false : finish("stopped", "stopped");
   }
+  if (b.exit) return false;
   const shown = await bbRun(bin, ["thread", "show", b.thread, "--json"], undefined, 10_000);
   if (shown.code !== 0) {
     if (BB_GONE_RE.test(`${shown.err}\n${shown.out}`)) return finish("deleted", "deleted");
@@ -274,7 +302,7 @@ export async function observeBb(
     // own host daemon cuts the turn like this, and the agent's session may live on. The journal
     // decides; not read — nothing is decided this pass.
     const told = Date.parse(b.dispatched_at);
-    const cut = await bbInterrupted(bin, b.thread, told);
+    const { interrupted: cut, providerError } = await bbErrorKind(bin, b.thread, told);
     if (cut === null) return false;
     // The thread still wears the former life's error: the told word has its time to open a turn.
     if (cut === "former" && now - told < STARTUP_GRACE_MS) return false;
@@ -285,7 +313,7 @@ export async function observeBb(
       return true;
     }
     if (!(await stopRuntime(bin, b.thread))) return false;
-    return finish("error", "1");
+    return finish(providerError ?? "error", "1");
   }
   if (t.status !== "idle") return false;
   const dispatchedMs = Date.parse(b.dispatched_at);
@@ -327,15 +355,23 @@ export async function archiveEndedBb(
   let moved = false;
   for (const r of Object.values(runs)) {
     const b = r.bb;
-    if ((r.state !== "ended" && r.state !== "no_seat") || !b?.thread || b.archived) continue;
+    const archivable =
+      r.state === "ended" ||
+      r.state === "no_seat" ||
+      r.state === "refused" ||
+      ((r.state === "stopping" || !!r.foreign_stop) && !!b?.exit);
+    if (!archivable || !b?.thread || b.archived) continue;
+    if (seatHeldLive(r)) continue;
     const bin = bbBin(b.bin);
     if (!bin) continue;
     if (!b.stopped && !(await stopRuntime(bin, b.thread))) continue;
     const at = new Date(now).toISOString();
     b.stopped ??= at;
     b.exit ??= "0";
-    r.closed ??= "client_exited";
-    if (r.tree) r.tree.exit ??= at;
+    if (r.state === "ended" || r.state === "no_seat") {
+      r.closed ??= "client_exited";
+      if (r.tree) r.tree.exit ??= at;
+    }
     if (await archiveThread(bin, b.thread)) {
       b.archived = at;
       moved = true;

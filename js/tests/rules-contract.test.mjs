@@ -13,9 +13,17 @@ import { REPO } from "./built.mjs";
 
 const read = (...p) => readFileSync(join(REPO, ...p), "utf8");
 const METHODS = "skills/verstak/methods";
-const rules = read(METHODS, "rules.md");
-const verifier = read(METHODS, "verifier.md");
-const door = read("skills/verstak/SKILL.md");
+const rules = read("skills/verstak/references/direct-rules.md");
+const verifier = read("skills/verstak/references/direct-verifier.md");
+const door = read("skills/verstak/references/direct.md");
+test("mediated methods route the whole stage list and independent acceptance", () => {
+  const ordinary = read("skills/verstak/SKILL.md");
+  assert.match(ordinary, /lasting instructions \*\*rules\*\*/);
+  assert.match(ordinary, /independent acceptance by \*\*verifier\*\*/);
+  const stages = [...read(METHODS, "rules.md").matchAll(/^\| `(\w+)` \|/gm)].map((m) => m[1]);
+  assert.deepEqual(stages, [...STAGES]);
+  assert.match(read(METHODS, "verifier.md"), /verstak_oracle/);
+});
 const readme = read("README.md");
 
 test("the stages rules.md teaches are the bridge's closed list, in its order, with verify on a kriya only", () => {

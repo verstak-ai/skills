@@ -3,7 +3,7 @@ import { CONTEXT_DOOR, CONTEXT_GATE, method, tool } from "../delivery/index.ts";
 import { words } from "../shared/lang.ts";
 import { scoped } from "../shared/scope.ts";
 import { readsOnly } from "../shared/toolreads.ts";
-import { hasOracle } from "./capabilities.ts";
+import { hasOracle, isNarrowOracle } from "./capabilities.ts";
 import {
   beginRecovery,
   currentRecovery as current,
@@ -86,7 +86,7 @@ const answer = (msg: JsonRpcMessage, text: string, isError = false): JsonRpcMess
 const refusalReason = (): string => {
   const fault = recoveryFault();
   if (fault) return words(CONTEXT_GATE).storage(fault);
-  return hasOracle() ? words(CONTEXT_GATE).narrowRefused : words(CONTEXT_GATE).refused;
+  return isNarrowOracle() ? words(CONTEXT_GATE).narrowRefused : words(CONTEXT_GATE).refused;
 };
 
 export function localContextRestored(msg: JsonRpcMessage): Promise<JsonRpcMessage> | null {

@@ -31,6 +31,9 @@ export function setSessionOutput(s: Stream): void {
   out.stream = s;
 }
 
+/** Whether this session has an active MCP notification stream (e.g. OpenCode/pi plugin, #15067). */
+export const hasSessionOutput = (): boolean => canWrite(out.stream);
+
 // A process without stderr (the machine daemon) logs to its journal; a daemon session
 // logs into its own scope.
 let processLog: ((line: string) => void) | null = null;

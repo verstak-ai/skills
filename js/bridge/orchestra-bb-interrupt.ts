@@ -29,25 +29,44 @@ const reasonOf = (e: LogEvent): string => {
  * last word told to the thread) is the former life's: it says nothing of this one. null — the
  * journal was not read: nothing is decided this pass.
  */
-export async function bbInterrupted(
+const RATE_LIMIT_RE = /\b429\b|rate.?limit|limit exhausted|quota/i;
+
+function providerErrorFrom(events: LogEvent[], fromIndex: number): string | undefined {
+  for (let i = Math.max(0, fromIndex); i < events.length; i++) {
+    const e = events[i];
+    if (e?.type !== "provider/error") continue;
+    try {
+      if (RATE_LIMIT_RE.test(JSON.stringify(e.data ?? ""))) return "provider_429";
+    } catch {
+      /* ignore unserializable data */
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Inspects a BB thread's error status: whether it was cut by bb's host restart (`interrupted`),
+ * or a provider error such as 429 rate-limit (`providerError`, #15067).
+ */
+export async function bbErrorKind(
   bin: string,
   thread: string,
   since: number,
-): Promise<boolean | "former" | null> {
+): Promise<{ interrupted: boolean | "former" | null; providerError?: string }> {
   const res = await bbRun(
     bin,
     ["thread", "log", thread, "--json", "--all"],
     undefined,
     BB_LOG_TIMEOUT_MS,
   );
-  if (res.code !== 0) return null;
+  if (res.code !== 0) return { interrupted: null };
   let events: LogEvent[];
   try {
     const parsed = JSON.parse(res.out) as unknown;
-    if (!Array.isArray(parsed)) return null;
+    if (!Array.isArray(parsed)) return { interrupted: null };
     events = parsed;
   } catch {
-    return null;
+    return { interrupted: null };
   }
   let started = -1;
   for (let i = 0; i < events.length; i++) if (events[i]?.type === "turn/started") started = i;
@@ -58,10 +77,18 @@ export async function bbInterrupted(
       reasonOf(events[i]) === "host-daemon-restarted"
     )
       cut = i;
-  if (cut < 0) return false;
+  if (cut < 0) return { interrupted: false, providerError: providerErrorFrom(events, started + 1) };
   const at = new Date(events[cut].createdAt as string | number).getTime();
-  if (at < since) return "former";
+  if (at < since) return { interrupted: "former" };
   for (let i = cut + 1; i < events.length; i++)
-    if (reasonOf(events[i]) === "path_not_found") return false;
-  return true;
+    if (reasonOf(events[i]) === "path_not_found") return { interrupted: false };
+  return { interrupted: true };
+}
+
+export async function bbInterrupted(
+  bin: string,
+  thread: string,
+  since: number,
+): Promise<boolean | "former" | null> {
+  return (await bbErrorKind(bin, thread, since)).interrupted;
 }

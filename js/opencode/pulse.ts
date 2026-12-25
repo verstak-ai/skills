@@ -10,8 +10,11 @@
 // a turn heard before the seat is not lost; a word the bridge refused goes again.
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { type Bridge } from "../shared/bridge-client.ts";
+import { pauseModel, RATE_LIMIT, recoveredModel } from "../shared/provider-limit.ts";
 import { type TurnWord, type WordLine, wordLine } from "../shared/pulseword.ts";
 import { createBackgroundWork } from "./background.ts";
+import { authDir } from "./bridge-io.ts";
+import { createDelayedWakes } from "./delayed-wakes.ts";
 import { createInboxBook } from "./inbox.ts";
 
 type State = "idle" | "busy" | "interrupted" | "failed";
@@ -38,6 +41,7 @@ const ACTS = new Set<unknown>([
 ]);
 
 export interface PulseFeed {
+  delay: ReturnType<typeof createDelayedWakes>["delay"];
   onEvent: (ev: any) => void;
   /** The channel laid a frame into the session: read when OpenCode takes its inbox item, steer or queue. */
   prompted: (session: string, inbox: string | null) => void;
@@ -62,6 +66,8 @@ export function createPulseFeed(opts: {
   parents?: ReadonlyMap<string, string>;
 }): PulseFeed {
   const lines = new Map<string, WordLine>();
+  const models = new Map<string, string>();
+  const delayed = createDelayedWakes((session) => lines.get(session)?.word().limited_until ?? 0);
   const beside = createBackgroundWork(opts.parents ?? new Map());
   const inboxes = createInboxBook(opts.overflow);
   let stopped = false;
@@ -81,6 +87,7 @@ export function createPulseFeed(opts: {
   };
 
   return {
+    delay: delayed.delay,
     onEvent(ev: any): void {
       for (const root of beside.onEvent(ev)) {
         const background = beside.of(root);
@@ -89,6 +96,32 @@ export function createPulseFeed(opts: {
       const session: unknown = ev?.data?.sessionID;
       if (typeof session !== "string") return;
       const type: unknown = ev?.type;
+      if (type === "session.execution.started") models.delete(session);
+      if (type === "session.step.started") {
+        const m = ev.data.model;
+        if (typeof m?.providerID === "string" && typeof m.id === "string" && m.providerID && m.id)
+          models.set(session, m.providerID + "/" + m.id);
+        else models.delete(session);
+      }
+      if (type === "session.execution.failed") {
+        const error = ev.data.error;
+        if (
+          error?.type === RATE_LIMIT ||
+          (error?.status === 429 &&
+            typeof error.type === "string" &&
+            error.type.startsWith("provider."))
+        ) {
+          const limited_until = pauseModel(authDir(), models.get(session) ?? "");
+          return tell(session, { state: "failed", turn_at: at(), limited_until });
+        }
+      }
+      const deadline =
+        type === "session.execution.succeeded" && lines.get(session)?.word().limited_until;
+      if (type === "session.execution.succeeded" && deadline) {
+        recoveredModel(authDir(), models.get(session) ?? "", deadline);
+        tell(session, { state: "idle", turn_at: at(), limited_until: undefined });
+        return delayed.resume(session);
+      }
       if (ACTS.has(type)) return tell(session, { act_at: at() });
       const end = ENDS.get(type);
       if (end) return ended(session, end);
@@ -124,12 +157,15 @@ export function createPulseFeed(opts: {
       lines.get(session)?.again();
     },
     forget(session): void {
+      models.delete(session);
+      delayed.forget(session);
       lines.get(session)?.drop();
       lines.delete(session);
       inboxes.forget(session);
     },
     stop(): void {
       stopped = true;
+      delayed.stop();
       for (const line of lines.values()) line.drop();
       lines.clear();
       inboxes.clear();

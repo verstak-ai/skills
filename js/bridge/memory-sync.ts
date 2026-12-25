@@ -38,6 +38,7 @@ import {
 import { type ActorTier, actorTier } from "./mind-fence.ts";
 import { runOracleCall } from "./oracle.ts";
 import { oracleSessionKey } from "./oracle-context.ts";
+import { latestDevPersonMark } from "./oracle-engine.ts";
 import { completeDecision } from "./oracle-router.ts";
 import { ORACLE_TOOL_NAME } from "./oracle-tool.ts";
 import { resolveOwnMindAddress } from "./ownmind.ts";
@@ -45,7 +46,6 @@ import { registerMove, seatOfPlace } from "./ratelimit.ts";
 import { registerByCall } from "./registergate.ts";
 import type { BridgeSession } from "./session.ts";
 import { letGo, post, state } from "./transport.ts";
-import { latestPersonMark } from "./turn-person.ts";
 
 async function ensureMemoryMcpSession(): Promise<void> {
   if (state.sessionId) return;
@@ -370,7 +370,7 @@ export async function executeMemorySync(req: MemorySyncRequest): Promise<boolean
       req.cwd,
       dialogue,
       req.sessionId,
-      (openedAfter) => latestPersonMark(authDir, req.sessionId, openedAfter),
+      (openedAfter) => latestDevPersonMark(authDir, req.sessionId, openedAfter),
     );
     if (staleUnanswered) {
       return await flushMemoryCandidate(authDir, req, staleUnanswered, "user_word");

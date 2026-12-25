@@ -72,6 +72,7 @@ export {
   LAYOUT_HEAD,
   LOGGERS,
   method,
+  ORCHESTRA_HEADER,
   SERVER_LOCALE,
   serverProtocol,
   SPAWN_LINE,
@@ -162,7 +163,7 @@ export {
   type OracleToolWords,
 } from "./words/oracle.ts";
 export { type NarrowBriefMode, ORCHESTRA, type OrchestraWords } from "./words/orchestra.ts";
-export { ORCHESTRA_AUTO, type OrchestraAutoWords } from "./words/orchestraauto.ts";
+export { ORCHESTRA_AUTO, type OrchestraAutoWords } from "./words/orchestra-auto.ts";
 export { OWNER, type OwnerWords } from "./words/owner.ts";
 export { PERSON, type PersonWords } from "./words/person.ts";
 export { PI, type PiWords } from "./words/pi.ts";

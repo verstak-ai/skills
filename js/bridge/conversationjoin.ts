@@ -7,14 +7,16 @@
 import { ID_PREFIX, method } from "../delivery/index.ts";
 import { inSessionScope, runIn, type Scope, scoped } from "../shared/scope.ts";
 import { CFG } from "./config.ts";
+import { notify } from "./doorout.ts";
 import { seatRealm } from "./hearing.ts";
 import { ledKey } from "./hold.ts";
-import { conversationSeat, keyOf } from "./holdrecord.ts";
+import { conversationSeat, type HoldRecord, keyOf } from "./holdrecord.ts";
 import { normKarta, normName } from "./names.ts";
 import { registerMove, seatOfPlace } from "./ratelimit.ts";
 import { sameRealm } from "./realms.ts";
 import { registerByCall } from "./registergate.ts";
 import { resumeWords } from "./resumewords.ts";
+import { heldProof } from "./seatproof.ts";
 import { neighbourHolds, neighboursWhere } from "./sessionlive.ts";
 import { launchBasis } from "./spawned-for.ts";
 import { standAnswer } from "./standanswer.ts";
@@ -25,6 +27,39 @@ import type { JsonRpcMessage } from "./types.ts";
 
 /** The seat this session joined without holding it. */
 const J = scoped(() => ({ key: null as string | null }));
+
+/** Register this session beside a live conversation holder and notify the thin bridge (#14972). */
+export async function joinRecord(
+  rec: Pick<HoldRecord, "realm" | "karta" | "name">,
+  basis?: ReturnType<typeof launchBasis>,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const karta = String(rec.karta);
+  const key = keyOf(rec.realm, karta, rec.name);
+  // No seat fields: they are the holder's to say, and the server replaces them whole.
+  const place = { realm: rec.realm, karta, name: rec.name };
+  const r = await registerByCall(registerMove("returns"), seatOfPlace(place, true), {
+    ...place,
+    ...(basis ? { spawned_for: basis } : {}),
+  });
+  if (r.isError) return { ok: false, error: refusedWord("register", r, rec.realm) };
+  J.key = key;
+  notify("info", heldProof(key, place));
+  log(`${key}: joined, not taken — another live process of the conversation holds it`);
+  return { ok: true };
+}
+
+/** On thin-resume replay after a daemon change, join a live conversation holder instead of losing the seat (#14972). */
+export async function joinNeighbourOnReplay(
+  rec: Pick<HoldRecord, "realm" | "karta" | "name">,
+  key: string,
+): Promise<
+  { resumed: true; key: string; pending: 0; word: string; own: true } | { error: string }
+> {
+  const joined = await joinRecord(rec);
+  return joined.ok
+    ? { resumed: true, key, pending: 0, word: resumeWords.joined(rec.name), own: true }
+    : { error: joined.error };
+}
 
 /** The stand of a neighbour; null — it is none, the stand goes its ordinary way. */
 export async function joinSeat(msg: JsonRpcMessage): Promise<JsonRpcMessage | null> {
@@ -45,17 +80,9 @@ export async function joinSeat(msg: JsonRpcMessage): Promise<JsonRpcMessage | nu
   if (!rec || (normName(a.name) && normName(a.name) !== rec.name)) return null;
   const key = keyOf(rec.realm, rec.karta, rec.name);
   if (!neighbourHolds(key)) return null;
-  // No seat fields: they are the holder's to say, and the server replaces them whole.
   const basis = launchBasis(a);
-  const place = { realm: rec.realm, karta, name: rec.name };
-  const r = await registerByCall(registerMove("returns"), seatOfPlace(place, true), {
-    ...place,
-    ...(basis ? { spawned_for: basis } : {}),
-  });
-  if (r.isError)
-    return standAnswer(msg, [refusedWord("register", r, realm)], realm, basis, true, false);
-  J.key = key;
-  log(`${key}: joined, not taken — another live process of the conversation holds it`);
+  const joined = await joinRecord({ realm: rec.realm, karta, name: rec.name }, basis);
+  if (!joined.ok) return standAnswer(msg, [joined.error], realm, basis, true, false);
   const head = sw().head(rec.name, karta, realm, "register");
   return standAnswer(msg, [head, resumeWords.joined(rec.name)], realm, basis, false, false);
 }

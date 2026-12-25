@@ -22,16 +22,31 @@ import { H } from "../bridge/holdstate.ts";
 import { state } from "../bridge/transport.ts";
 import { BRIDGE_SKILL, envName, PRODUCT, tool } from "../delivery/index.ts";
 import { devOracleCapabilities, setDevOracleMode } from "../shared/dev-oracle.ts";
-import { touchesHiddenSkill } from "../shared/mediator-lifecycle.ts";
+import {
+  isMediatorCaps,
+  narrowBriefMode,
+  touchesHiddenSkill,
+} from "../shared/mediator-lifecycle.ts";
 import { BUILT_BRIDGE, BUILT_ONBOARD_HOOK, BUILT_RITUALS_HOOK, REPO } from "./built.mjs";
 
 const BRIDGE = process.env.VERSTAK_BRIDGE_PATH || BUILT_BRIDGE;
 
-test("single-door skill fence (BRIDGE_SKILL === PRODUCT): allows verstak door and slim methods, blocks raw methods and allows door references across tools", (t) => {
+test("a mixed catalogue starts mediated while explicit single-mediator profiles keep their own route", () => {
+  assert.equal(isMediatorCaps("graph,case,settings,oracle,collab"), true);
+  assert.equal(narrowBriefMode("oracle,case"), "oracle_case");
+  assert.equal(narrowBriefMode("graph,collab"), "graph_collab");
+  assert.equal(narrowBriefMode("graph,case"), undefined);
+});
+
+test("single-door skill fence (BRIDGE_SKILL === PRODUCT): allows the door and mediated methods, blocks raw methods and allows door references across tools", (t) => {
   assert.equal(BRIDGE_SKILL, PRODUCT);
   const workspace = mkdtempSync(join(tmpdir(), "verstak-fence-ws-"));
   t.after(() => rmSync(workspace, { recursive: true, force: true }));
 
+  const mediated =
+    "architect design integrity assembly inquiry weaving reconcile foreman autonomous rules feedback intake reality-audit verifier minding".split(
+      " ",
+    );
   for (const allowedSkill of [
     "verstak",
     "verstak:verstak",
@@ -39,6 +54,7 @@ test("single-door skill fence (BRIDGE_SKILL === PRODUCT): allows verstak door an
     "collab",
     "work",
     "impeccable",
+    ...mediated,
   ]) {
     assert.equal(
       touchesHiddenSkill("Skill", { skill: allowedSkill }, false, workspace),
@@ -52,14 +68,7 @@ test("single-door skill fence (BRIDGE_SKILL === PRODUCT): allows verstak door an
     );
   }
 
-  for (const blockedSkill of [
-    "writing",
-    "collaborate",
-    "autonomous",
-    "weaving",
-    "minding",
-    "feedback",
-  ]) {
+  for (const blockedSkill of ["writing", "collaborate"]) {
     assert.equal(
       touchesHiddenSkill("Skill", { skill: blockedSkill }, false, workspace),
       true,
@@ -78,7 +87,7 @@ test("single-door skill fence (BRIDGE_SKILL === PRODUCT): allows verstak door an
     "/opt/plugin/skills/verstak/methods/oracle.md",
     "/opt/plugin/skills/verstak/methods/collab.md",
     "/opt/plugin/skills/verstak/methods/work.md",
-    "/opt/plugin/skills/verstak/methods/reality-audit.md",
+    ...mediated.map((name) => `/opt/plugin/skills/verstak/methods/${name}.md`),
     "/opt/plugin/skills/verstak/methods/establish-mcp.md",
     "/opt/plugin/skills/verstak/methods/onboarding.md",
     "/opt/plugin/skills/verstak/methods/help.md",
@@ -99,7 +108,6 @@ test("single-door skill fence (BRIDGE_SKILL === PRODUCT): allows verstak door an
   const blockedPaths = [
     "/opt/plugin/skills/verstak/methods/writing.md",
     "/opt/plugin/skills/verstak/methods/collaborate.md",
-    "/opt/plugin/skills/verstak/methods/autonomous.md",
     "/opt/plugin/skills/another/references/door-cases.md",
   ];
   for (const p of blockedPaths) {
@@ -369,7 +377,11 @@ test("dev-oracle modes (collab, command, 1, off) and narrow context-gate recover
   assert.ok(!confirmed?.result?.isError);
   assert.equal(contextCall(oracleMsg), null);
 
-  // 3. Spawned built bridge under --capabilities oracle,collab narrows tools/list and delegates verstak_oracle:
+  // The same server supplies a cached mixed catalogue and an explicit restricted profile.
+  for (const restricted of [false, true]) await probeCatalogue(t, repo, authDir, restricted);
+});
+
+async function probeCatalogue(t, repo, authDir, restricted) {
   const receivedOracle = [];
   const initHeaders = [];
   const srv = createServer(async (req, res) => {
@@ -464,8 +476,7 @@ test("dev-oracle modes (collab, command, 1, off) and narrow context-gate recover
       "--no-browser",
       "--auth-dir",
       authDir,
-      "--capabilities",
-      "oracle,collab",
+      ...(restricted ? ["--capabilities", "oracle,collab"] : []),
     ],
     {
       cwd: repo,
@@ -519,16 +530,26 @@ test("dev-oracle modes (collab, command, 1, off) and narrow context-gate recover
   });
   const listed = await call("tools/list", {});
   const names = listed.result.tools.map((x) => x.name).sort();
-  assert.deepEqual(names, ["verstak_collab", "verstak_oracle", "verstak_stand"]);
+  if (!restricted) {
+    for (const name of [
+      "verstak_oracle",
+      "verstak_collab",
+      "verstak_stand",
+      "verstak_case",
+      "verstak_orient",
+    ])
+      assert.ok(names.includes(name), `default catalogue lacks ${name}`);
+  } else {
+    assert.deepEqual(names, ["verstak_collab", "verstak_oracle", "verstak_stand"]);
 
-  const deniedRaw = await call("tools/call", {
-    name: "verstak_orient",
-    arguments: { realm: "@nks/nks-dev" },
-  });
-  assert.equal(deniedRaw.result?.isError, true);
-  assert.match(deniedRaw.result.content[0].text, /verstak_oracle/);
-  assert.match(deniedRaw.result.content[0].text, /verstak_collab/);
-
+    const deniedRaw = await call("tools/call", {
+      name: "verstak_orient",
+      arguments: { realm: "@nks/nks-dev" },
+    });
+    assert.equal(deniedRaw.result?.isError, true);
+    assert.match(deniedRaw.result.content[0].text, /verstak_oracle/);
+    assert.match(deniedRaw.result.content[0].text, /verstak_collab/);
+  }
   const okOracle = await call("tools/call", {
     name: "verstak_oracle",
     arguments: { what: "Area overview", why: "Start task", provenance: "session start" },
@@ -536,11 +557,11 @@ test("dev-oracle modes (collab, command, 1, off) and narrow context-gate recover
   assert.ok(!okOracle.result?.isError);
   assert.equal(receivedOracle.length, 1);
   assert.equal(receivedOracle[0].client_context?.graph, "@nks/nks-dev");
-  assert.equal(initHeaders[0]?.caps, "graph,case,oracle,collab");
+  if (restricted) assert.equal(initHeaders[0]?.caps, "graph,case,oracle,collab");
   // The pinned core opens an independent, unfiltered stand-slice session for
   // mediator context; only the harness session advertises its capabilities.
   assert.ok(
     initHeaders.slice(1).every((h) => h.client === "stand-slice" && h.caps === null),
     `unexpected extra initialize headers: ${JSON.stringify(initHeaders)}`,
   );
-});
+}

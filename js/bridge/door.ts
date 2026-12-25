@@ -9,7 +9,7 @@ import { DOOR } from "../delivery/index.ts";
 import { type Frame } from "../shared/channel.ts";
 import { foldedGraph, isGraphInbox } from "../shared/graph-inbox.ts";
 import { words } from "../shared/lang.ts";
-import { bindScope } from "../shared/scope.ts";
+import { bindScope, currentScope } from "../shared/scope.ts";
 import {
   deliveryKeys,
   foldedTacts,
@@ -30,6 +30,7 @@ import {
 import { frameId } from "../shared/wake.ts";
 import { Backlog } from "./backlog.ts";
 import { CFG } from "./config.ts";
+import { registerDoor, unregisterDoor } from "./door-wake.ts";
 import { closeServerKeeping, stampOf, unlinkOwned, writeOwned } from "./doorfiles.ts";
 import { HintAsks } from "./doorhints.ts";
 import { marksOf } from "./fanout.ts";
@@ -255,6 +256,9 @@ export class Door {
       });
   }
 
+  /** Connected local clients past the initial attach gate (#15067). */
+  readyClients = (): number => [...this.clients].filter((c) => !this.attaching.has(c)).length;
+
   broadcast(ev: ChannelEvent): void {
     const out = stampHints(ev); // a wake: the hints still open (hints.ts), stamped once
     for (const tap of this.taps) {
@@ -330,6 +334,7 @@ export class Door {
       }
     }
     sweepStale(authDir, key);
+    registerDoor(this, currentScope());
     this.stamps = { key: writeOwned(keyFilePathOf(authDir, key), key + "\n"), sock: null };
     if (process.platform !== "win32") {
       try {
@@ -441,15 +446,12 @@ export class Door {
     return this.backlog.drop() + this.roomBatch.drop() + blocked;
   }
 
-  /**
-   * Close the door: clients, server, key and socket files. Idempotent. A seat's
-   * delivered memory stays: a new bridge gets the same queue again (#5831); sweep.ts
-   * removes old files by age.
-   */
+  /** Close the door: clients, server, key and socket files. Idempotent (#5831). */
   close(): void {
     // An undelivered batch goes out now rather than being lost silently; then the door is closed.
     this.flushBatches();
     this.closed = true;
+    unregisterDoor(this);
     this.stale.drop();
     for (const c of this.clients) {
       try {

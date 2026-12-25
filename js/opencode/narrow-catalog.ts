@@ -36,7 +36,7 @@ export function narrowLanding(list: readonly unknown[]): boolean {
 
 /**
  * Derive a root bridge's live capability profile from its own raw `tools/list` (before satellite
- * merge): `"raw"` when classic or 402-unlocked direct tools are exposed, else the narrowed set.
+ * merge): `"raw"` only when no mediators are listed, else the actual groups.
  */
 export function profileFromListed(list: readonly unknown[]): string {
   const names = new Set(list.map(nameOf));
@@ -46,7 +46,6 @@ export function profileFromListed(list: readonly unknown[]): string {
   const hasCase = CASE_TOOLS.some((n) => names.has(n));
   const hasSettings = SETTINGS_TOOLS.some((n) => names.has(n));
   if (!hasOracle && !hasCollab) return "raw";
-  if (hasOracle && hasGraph && hasCase) return "raw";
   const caps: string[] = [];
   if (hasOracle) caps.push("oracle");
   if (hasCollab) caps.push("collab");

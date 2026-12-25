@@ -230,7 +230,7 @@ export async function setupTools(
     () => state.serverSeen,
   );
   const state = {
-    listed: readCache() ?? ([] as any[]),
+    listed: readCache(homeOf(ctx)?.directory ?? process.cwd()) ?? ([] as any[]),
     source: W.fromCache(),
     askedAt: 0, // when the catalog's list was asked (bridge-io.ts applyList)
     serverSeen: false,
@@ -428,7 +428,6 @@ export async function setupTools(
     say,
     missed: () => (missed = true),
   });
-  if (lost) void keeper.resumeLost(lost.entries, lost.wordFor); // each one — about its own seats
   // The launch line with a case (launch.ts): the same call as execute, with its busy count.
   const launcher = createLauncher<Slot>({
     rootOf,
@@ -446,8 +445,9 @@ export async function setupTools(
     keeper.forget(session);
     seats.forget(session, word, event);
   }
-  // No cached list: the first prompt would get no graph tools without the server's (firstlist.ts).
+  // Await a cold list before resuming seats, so the plugin can install its archive guard.
   if (cold) await waitListed(firstListed, () => login.pending || missed);
+  if (lost) void keeper.resumeLost(lost.entries, lost.wordFor);
   return {
     launch: launcher.launch,
     ...seats.half,

@@ -5,7 +5,7 @@
 import { classifyOrigin, type Frame } from "../shared/channel.ts";
 import { collabMark } from "../shared/frame-door.ts";
 import { cardFrame } from "../shared/open-cards.ts";
-import { collabOnly } from "./narrow.ts";
+import { collabOnly } from "./capabilities.ts";
 import { state } from "./transport.ts";
 
 /**

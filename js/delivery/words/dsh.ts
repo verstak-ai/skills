@@ -22,7 +22,7 @@ export interface DshWords {
   /** A frame or a word did not reach the live session. */
   notDelivered: (why: string) => string;
   /** The new session's start tail (dsh/start.ts): the plugin hears the seat; the skill is loaded
-   * by the skill tool — its Start, or in narrowMode only the slim oracle/work/collab methods; the
+   * by the skill tool — its Start, or in narrowMode the oracle/work/collab methods; the
    * task is a share in the case to its line's outcome. */
   startListen: (narrowMode?: NarrowBriefMode) => string;
   /** The continued session's start tail: the seat went with the last process; a word left to the
@@ -43,9 +43,9 @@ const TASK =
 
 const enLoadSkills = (narrowMode?: NarrowBriefMode): string =>
   narrowMode === "oracle_collab"
-    ? `Narrow mode: load the ${PRODUCT} skill with the skill tool and follow only the methods oracle, work, and collab (\`methods/oracle.md\`, \`methods/work.md\`, \`methods/collab.md\`).`
+    ? `Load the ${PRODUCT} skill with the skill tool and start with the methods oracle, work, and collab (\`methods/oracle.md\`, \`methods/work.md\`, \`methods/collab.md\`).`
     : narrowMode === "oracle_case"
-      ? `Narrow mode: load the ${PRODUCT} skill with the skill tool and follow only the methods oracle and work (\`methods/oracle.md\`, \`methods/work.md\`).`
+      ? `Load the ${PRODUCT} skill with the skill tool and start with the methods oracle and work (\`methods/oracle.md\`, \`methods/work.md\`).`
       : narrowMode === "graph_collab"
         ? `Load the ${PRODUCT} skill with the skill tool and follow its Start and the method collab (\`methods/collab.md\`).`
         : `Load the ${PRODUCT} skill with the skill tool and follow its Start.`;

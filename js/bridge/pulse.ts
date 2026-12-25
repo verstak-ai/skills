@@ -18,10 +18,10 @@ import { noteHarnessWork } from "./harnessworks.ts";
 import { sessionOfBridge } from "./holdrecord.ts";
 import { H, whenPulsed } from "./holdstate.ts";
 import { onDispatcher } from "./muxhold.ts";
-import { oracleEnginePath } from "./oracle-engine-load.ts";
+import { oracleEnginePath, recordDevTurnEnd } from "./oracle-engine.ts";
 import { pendingFrames } from "./pending.ts";
+import { providerPulse } from "./provider-failure.ts";
 import { log } from "./streams.ts";
-import { recordTurnEnd } from "./turn-person.ts";
 import { type JsonRpcMessage } from "./types.ts";
 import { lastAgentWork, onAgentWork } from "./work.ts";
 
@@ -148,8 +148,8 @@ export function runPulse(msg: JsonRpcMessage): JsonRpcMessage {
   });
   const p = (msg.params ?? {}) as Record<string, unknown>;
   const ended = iso(p.turn_at);
-  // The turn's end closes the window of the human's word for the local engine (turn-person.ts).
-  if (ended && oracleEnginePath()) recordTurnEnd(CFG.authDir, sessionOfBridge(), ended);
+  // The turn's end closes the window of the human's word for the local dev engine (turn-person.ts).
+  if (ended && oracleEnginePath()) recordDevTurnEnd(CFG.authDir, sessionOfBridge(), ended);
   if (!HOSTED_CLIENTS.has(harnessName())) return answer({ taken: false, pulse: null });
   const said = { ...P.said };
   if (typeof p.state === "string" && STATES.has(p.state)) said.state = p.state;
@@ -158,6 +158,7 @@ export function runPulse(msg: JsonRpcMessage): JsonRpcMessage {
     if (v && (!said[k] || v > said[k])) said[k] = v;
   }
   P.said = said;
+  providerPulse(p);
   noteHarnessWork(said.state, p.background);
   try {
     consider();

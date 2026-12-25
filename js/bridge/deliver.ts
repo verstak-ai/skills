@@ -58,13 +58,11 @@ import * as oracleCancel from "./oracle-engine-cancel.ts";
 import { localHalted } from "./orderhalt.ts";
 import { ownerRefusal } from "./owner.ts";
 import { isPersonSaidCall, runPersonSaid } from "./person-said.ts";
-import { settleMark } from "./personmark.ts";
 import { noteLocaleEcho, withPlaceFields } from "./placefields.ts";
 import { awaitPreinitialize, preinitializeWaiting } from "./preinitialize.ts";
 import { isPulseCall, runPulse } from "./pulse.ts";
 import { observeRealityReply, refuseRealityWrite } from "./reality-gate.ts";
 import { localRealm, localRealmList } from "./realmask.ts";
-import { refusalOf } from "./refusal.ts";
 import { rawRegister } from "./registerlock.ts";
 import { isRead } from "./repeat.ts";
 import { noteReply } from "./replynotes.ts";
@@ -72,6 +70,7 @@ import { isCheckCall, isResumeCall } from "./resume.ts";
 import { throughGate } from "./returngate.ts";
 import { localEnd } from "./runend.ts";
 import { satelliteChannelRefusal } from "./satellite.ts";
+import { retrySeatFields } from "./seat-reply.ts";
 import { deferredReturn, localSeatless } from "./seatlessgate.ts";
 import { withCallOrigin } from "./seatorigin.ts";
 import { localServiceSlice } from "./serviceslice.ts";
@@ -328,10 +327,7 @@ async function deliverOne(
           : throughGate(CFG.serverUrl, send, "open"));
       const held = heldReply as JsonRpcMessage | null;
       const sentArgs = takes ? msg.params?.arguments : undefined;
-      const ok = !!held && !held.error && !held.result?.isError;
-      // The human mark never blocks a raw register (personmark.ts): refused by it — once more without it.
-      if (held && sentArgs && settleMark(sentArgs, ok, refusalOf(held)?.rule, replyText(held))) {
-        log("register refused by its person_said_at — registering again once without it");
+      if (held && sentArgs && retrySeatFields(sentArgs, held, replyText(held))) {
         endTaking?.();
         continue;
       }

@@ -290,7 +290,10 @@ test("orchestra: the raised agent's prompt carries our mark and fits the submitt
   const realm = "@verstak-owner/a-graph-slug";
   const brief = ORCHESTRA.en.brief(realm, 12345, room, 999);
   assert.ok(
-    brief.includes(`${tool("case")}(action="join", realm="${realm}", room="${room}")`),
+    brief.includes(realm) &&
+      brief.includes(room) &&
+      brief.includes(tool("collab")) &&
+      !brief.includes(tool("case")),
     brief,
   );
   const prompt = `${SPAWN_LINE} ${JSON.stringify({ invite: 999, room, karta: 12345 })} ${brief}`;
@@ -305,7 +308,10 @@ test("orchestra: the dsh agent's brief opens with our launch line and joins the 
   const room = "1035d984-7313-4699-9090-2baa2ae7cb49";
   const brief = ORCHESTRA.en.dshBrief("r5", 8498, room);
   assert.ok(brief.startsWith(`verstak r5 #8498 case ${room}`), brief);
-  assert.ok(brief.includes(`${tool("case")}(action="join", realm="r5", room="${room}")`), brief);
+  assert.ok(
+    brief.includes(`join through ${tool("collab")}`) && !brief.includes(tool("case")),
+    brief,
+  );
 });
 
 // A clone of a repository Orca does not know runs in the daemon's background and is said in

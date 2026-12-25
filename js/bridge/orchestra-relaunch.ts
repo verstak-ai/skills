@@ -9,6 +9,7 @@
 // row in ambiguity at the bound, as a spawn timeout does.
 import { ORCHESTRA } from "../delivery/index.ts";
 import { words } from "../shared/lang.ts";
+import { limitedUntil, RATE_LIMIT } from "../shared/provider-limit.ts";
 import { bbReady } from "./orchestra-bb.ts";
 import type { BbSeen } from "./orchestra-bb-gate.ts";
 import { launchBb } from "./orchestra-bb-proc.ts";
@@ -23,10 +24,7 @@ import { refuseRun } from "./orchestra-relaunch-refuse.ts";
 import { runBriefMode } from "./orchestra-run-mode.ts";
 import { type Run, writeRuns } from "./orchestra-runs.ts";
 import type { Take } from "./orchestra-take.ts";
-import { LAUNCH_TRIES, unlaunched } from "./orchestra-unlaunched.ts";
-
-/** No launch past this from the take: the api hands an unseated take out anew after 10 min. */
-const TAKE_MS = 8 * 60_000;
+import { LAUNCH_TRIES, TAKE_MS, unlaunched } from "./orchestra-unlaunched.ts";
 
 /** What a fresh raise is judged by, handed to the repeat (orchestra-lead.ts). */
 export interface RelaunchGates {
@@ -112,6 +110,7 @@ async function relaunch(
   );
   if ("own" in got) {
     if ("code" in made) return unlaunched(authDir, runs, key, made.code);
+    if (limitedUntil(authDir, r.harness, r.model)) return refuseRun(authDir, runs, key, RATE_LIMIT);
     r.at = new Date().toISOString();
     r.permission = got.pass.permission;
     // The admission has just found the tree by the row on disk; the launch looks at it again.

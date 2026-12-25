@@ -123,59 +123,9 @@ export function chatCompletionOf(v: unknown): ChatCompletion | null {
   };
 }
 
-/** One primary + backup model pair for a helper slot (#13161, #13164). */
-export interface CompanionModelSlot {
-  model?: string | null;
-  backup_model?: string | null;
-}
-
-export const COMPANION_SLOT_NAMES = [
-  "companion",
-  "summary",
-  "subagent",
-  "classifier",
-  "oracle_read",
-  "oracle",
-  "secretary",
-] as const;
-
-export type CompanionSlotName = (typeof COMPANION_SLOT_NAMES)[number];
-
-/** Non-secret companion preferences from GET /models/v1/me/companion (#10101, #13161, #13449). */
+/** Non-secret companion preferences from GET /models/v1/me/companion (#10101, #13171, #14980). */
 export interface CompanionProfile {
   flow_mode?: "mediated" | "classic";
-  model?: string | null;
-  slots?: Partial<Record<CompanionSlotName, CompanionModelSlot>>;
-  defaults?: Partial<Record<CompanionSlotName, CompanionModelSlot>>;
-}
-
-const nullableStr = (v: unknown): string | null | undefined =>
-  v === null ? null : typeof v === "string" && v.trim() ? v.trim() : undefined;
-
-function slotOf(v: unknown): CompanionModelSlot | undefined {
-  const x = rowOf(v);
-  if (!x) return undefined;
-  const model = nullableStr(x.model);
-  const backup = nullableStr(x.backup_model);
-  if (model === undefined && backup === undefined) return undefined;
-  return {
-    ...(model !== undefined ? { model } : {}),
-    ...(backup !== undefined ? { backup_model: backup } : {}),
-  };
-}
-
-/** An empty map stays a map: absent slots mean a former server, whose root model stands in (#14604). */
-function slotMapOf(
-  raw: unknown,
-): Partial<Record<CompanionSlotName, CompanionModelSlot>> | undefined {
-  const map = rowOf(raw);
-  if (!map) return undefined;
-  const parsed: Partial<Record<CompanionSlotName, CompanionModelSlot>> = {};
-  for (const key of COMPANION_SLOT_NAMES) {
-    const s = slotOf(map[key]);
-    if (s) parsed[key] = s;
-  }
-  return parsed;
 }
 
 export function companionProfileOf(v: unknown): CompanionProfile | null {
@@ -183,15 +133,7 @@ export function companionProfileOf(v: unknown): CompanionProfile | null {
   if (!x || Array.isArray(x.choices)) return null;
   const inner = rowOf(x.companion) ?? rowOf(x.data) ?? x;
   const fm = str(inner.flow_mode);
-  const rootModel = nullableStr(inner.model);
-  const slots = slotMapOf(inner.slots);
-  const defaults = slotMapOf(inner.defaults);
-  return {
-    ...(fm === "mediated" || fm === "classic" ? { flow_mode: fm } : {}),
-    ...(rootModel !== undefined ? { model: rootModel } : {}),
-    ...(slots ? { slots } : {}),
-    ...(defaults ? { defaults } : {}),
-  };
+  return fm === "mediated" || fm === "classic" ? { flow_mode: fm } : {};
 }
 /** GET /models/v1/me/companion — read the caller's companion flow_mode preference. */
 export function myCompanion(base: string, init: Init): Promise<Answer<CompanionProfile | null>> {

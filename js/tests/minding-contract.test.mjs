@@ -14,17 +14,33 @@ import { REPO } from "./built.mjs";
 const ROOT = process.env.VERSTAK_MINDING_ROOT || REPO;
 
 const FILES = {
-  minding: "skills/verstak/methods/minding.md",
+  ordinary: "skills/verstak/methods/minding.md",
+  ordinaryHome: "home/minding/SKILL.md",
+  ordinaryDoor: "skills/verstak/SKILL.md",
+  minding: "skills/verstak/references/direct-minding.md",
   reference: "skills/verstak/references/minding-personal-realm.md",
-  door: "skills/verstak/SKILL.md",
+  door: "skills/verstak/references/direct.md",
   start: "skills/verstak/references/door-start.md",
   phrasebook: "skills/verstak/references/door-phrasebook.md",
   repoSetup: "skills/verstak/references/door-repo-setup.md",
-  home: "home/minding/SKILL.md",
+  home: "home/direct-minding/SKILL.md",
 };
 
 // Each distinction, by a short phrase at its file.
 const PRESENT = {
+  ordinaryDoor: ["Before asking the user, search their mind", "Keep personal material private"],
+  ordinary: [
+    "belongs to this account",
+    "A delegate never changes it",
+    "A bounded miss proves no absence",
+    "Authority before freshness",
+    "Would someone learn the private record from the act itself?",
+    "One success holds only under the conditions tried",
+  ],
+  ordinaryHome: [
+    "apply, adapt, don't apply, or ask one deciding question",
+    "A bounded miss proves no absence",
+  ],
   minding: [
     // the one exception to Privacy, the owner's word (graph @nks/nks-dev, #9818; case #3619 [97])
     "a rule of the `agents` or `ways` slice may be cited in a case when it describes that very case",
@@ -154,7 +170,7 @@ const PRESENT = {
   ],
   home: [
     'so they are read at the start: one `verstak_search(realm="mind", q="", attrs_filter="slice:agents,ways", limit=100)`',
-    "apply, adapt, don't apply, or ask one deciding question",
+    "apply, adapt, don't apply, one question",
     "## §1a Relate — what the hit changes now",
     "it is retired by its carrying axis, as for any replaced node",
     "A lesson's kind follows what the yield is",

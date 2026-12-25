@@ -1,8 +1,5 @@
-// The session's tool groups, named by the client on initialize (graph @nks/nks-dev, nodes #12111,
-// #12113, #12951): a satellite seat opens with graph and case only; a root session names none — all
-// groups. Under `--capabilities` (e.g. `oracle` or `oracle,case`), the bridge opens upstream with
-// `graph,case` (unless `settings` is also included) so the server accepts standing headers and the
-// server's oracle signs its writes with the seat, while narrowing the downstream harness tool list.
+// Both routes must survive a client's first tools/list cache (#15084, graph @nks/nks-dev).
+// A satellite never requests settings. Graph and case also carry the bridge's own seat calls.
 import { tool } from "../delivery/index.ts";
 import { scoped } from "../shared/scope.ts";
 import { CFG } from "./config.ts";
@@ -11,7 +8,8 @@ import { log } from "./streams.ts";
 import { type CapabilityGroup, type JsonRpcMessage } from "./types.ts";
 
 export const CAPABILITIES_HEADER = "x-capabilities";
-export const SATELLITE_CAPABILITIES = "graph,case";
+export const SATELLITE_CAPABILITIES = "graph,case,collab,oracle";
+const mixed = (): boolean => !CFG.capabilities && !CFG.tools;
 
 const directFallback = scoped(() => ({ unlocked: false }));
 
@@ -62,28 +60,30 @@ export const hasSettings = (): boolean =>
 
 /** Whether this session exposes the local graph oracle tool downstream. */
 export const hasOracle = (): boolean =>
-  Boolean(CFG.capabilities?.has("oracle") || CFG.tools?.has(tool("oracle")));
+  mixed() || Boolean(CFG.capabilities?.has("oracle") || CFG.tools?.has(tool("oracle")));
+
+/** Frame hints name the secretary only when direct coordination is hidden (#15084). */
+export function collabOnly(): boolean {
+  const shows = (name: string) =>
+    downstreamCapabilityAllows(name) && (CFG.tools?.has(name) ?? true);
+  return shows(tool("collab")) && !(shows(tool("case")) && shows(tool("channel")));
+}
 
 /** A narrow oracle session (#13150): the oracle is shown, the raw graph read tool is hidden. */
 export const isNarrowOracle = (): boolean =>
-  hasOracle() && !downstreamCapabilityAllows(tool("look"));
+  hasOracle() &&
+  (!downstreamCapabilityAllows(tool("look")) ||
+    (CFG.tools !== null && !CFG.tools.has(tool("look"))));
 
 /** Whether this session exposes the local agent-secretary tool downstream. */
 export const hasSecretary = (): boolean =>
-  Boolean(CFG.capabilities?.has("secretary") || CFG.tools?.has(tool("collab")));
+  mixed() || Boolean(CFG.capabilities?.has("secretary") || CFG.tools?.has(tool("collab")));
 
-/** Upstream X-Capabilities header: null means all groups; mediator sessions ask for server oracle/collab first (#12111, #12990). */
-export function upstreamCapabilities(includeMediators = true): string | null {
-  if (CFG.satellite && !CFG.capabilities) return SATELLITE_CAPABILITIES;
-  if (!CFG.capabilities) return null;
-  const wantMediators = includeMediators && (hasOracle() || hasSecretary());
-  if (!wantMediators)
-    return !CFG.satellite && (CFG.capabilities.has("settings") || CFG.capabilities.has("graph"))
-      ? "graph,case,settings"
-      : SATELLITE_CAPABILITIES;
+/** Keep the transport groups distinct from the harness filter. */
+export function upstreamCapabilities(): string {
+  if (CFG.satellite && mixed()) return SATELLITE_CAPABILITIES;
   const groups = ["graph", "case"];
-  if (!CFG.satellite && (CFG.capabilities.has("settings") || CFG.capabilities.has("graph")))
-    groups.push("settings");
+  if (hasSettings()) groups.push("settings");
   if (hasOracle()) groups.push("oracle");
   if (hasSecretary()) groups.push("collab");
   return groups.join(",");
@@ -106,7 +106,7 @@ export function downstreamCapabilityAllows(name: string): boolean {
     return true;
   }
   const caps = CFG.capabilities;
-  if (!caps) return true;
+  if (!caps) return !CFG.satellite || !SETTINGS_TOOLS.has(name);
   if (CASE_TOOLS.has(name)) return caps.has("case");
   if (SETTINGS_TOOLS.has(name))
     return (
@@ -131,35 +131,20 @@ export async function withCapabilities(
   heard: Heard,
   once: PostOnce,
 ): Promise<void> {
-  const upstream = msg?.method === "initialize" ? upstreamCapabilities(true) : null;
+  const upstream = msg?.method === "initialize" ? upstreamCapabilities() : null;
   if (!upstream) return once(msg, heard, null);
   const sat = CFG.satellite;
-  const fallback = hasOracle() || hasSecretary() ? upstreamCapabilities(false) : undefined;
-  let rpcRefused: JsonRpcMessage | null = null;
   const named = (m: JsonRpcMessage): void => {
     if (m.id !== msg.id || !m.error) return heard(m);
-    if (fallback !== undefined) {
-      rpcRefused = m;
-      return;
-    }
     const message = refusedWord(upstream, String(m.error.message ?? JSON.stringify(m.error)), sat);
     log(message);
     heard({ ...m, error: { ...m.error, message } });
   };
   try {
     await once(msg, named, upstream);
-    if (rpcRefused && fallback !== undefined) {
-      log(`server has no ${upstream} capability yet — falling back to ${fallback ?? "default"}`);
-      await once(msg, heard, fallback);
-    }
   } catch (e) {
     if (!(e instanceof UpstreamError) || e.kind !== "http" || e.outcome !== UpstreamError.NOT_SENT)
       throw e;
-    if (fallback !== undefined) {
-      log(`server has no ${upstream} capability yet — falling back to ${fallback ?? "default"}`);
-      await once(msg, heard, fallback);
-      return;
-    }
     const message = refusedWord(upstream, e.message, sat);
     log(message);
     throw new UpstreamError(message, e.kind, e.presented, e.outcome, false);

@@ -65,15 +65,27 @@ export async function runOracleCall(
   const args = { what, provenance, realm, show_refs: showRefs, client_context: clientContext };
   checkOracleCancellation(msg.id);
   if (enginePath)
-    return localOracleReply(enginePath, { ...args, why: baseWhy, context: ctx }, msg.id, {
-      trigger,
-      effectiveAuthDir,
-      ledgerSid,
-      combinedInquiry,
-      mindTarget: mind.mindTarget,
-      turn: opts.turn,
-      signal: opts.signal,
-    });
+    return localOracleReply(
+      enginePath,
+      {
+        ...args,
+        why: baseWhy,
+        ...(typeof raw.idempotency_key === "string" && raw.idempotency_key.trim()
+          ? { idempotency_key: raw.idempotency_key.trim() }
+          : {}),
+        context: ctx,
+      },
+      msg.id,
+      {
+        trigger,
+        effectiveAuthDir,
+        ledgerSid,
+        combinedInquiry,
+        mindTarget: mind.mindTarget,
+        turn: opts.turn,
+        signal: opts.signal,
+      },
+    );
   const noCollab =
     trigger === "tool" &&
     !clientContext.mediator_chain?.length &&

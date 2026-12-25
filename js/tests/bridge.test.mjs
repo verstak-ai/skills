@@ -377,7 +377,7 @@ const CACHED = [
   ],
 ];
 
-test("a login-wait tool list from an old bridge's cache loses only a whole shipped moment line on a write tool", async (t) => {
+test("a login-wait tool list from the mixed profile's cache loses only a whole shipped moment line on a write tool", async (t) => {
   await withFake(t, { tools: SERVER_TOOLS }, async ({ fake, dir, spawnBridge }) => {
     const u = new URL(fake.mcpUrl);
     const h = createHash("sha256")
@@ -389,7 +389,7 @@ test("a login-wait tool list from an old bridge's cache loses only a whole shipp
       { name: "verstak_channel", description: "The role's live channel." },
     ];
     writeFileSync(
-      join(dir, `${u.hostname}_${h}.json.server-answers`),
+      join(dir, `${u.hostname}_${h}.json.server-answers.graph-case-settings-oracle-collab`),
       JSON.stringify({
         init: {
           protocolVersion: "2025-06-18",

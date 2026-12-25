@@ -55,7 +55,12 @@ if (existsSync(HOOK)) copyFileSync(HOOK, join(root, "hooks", "rituals.mjs"));
 /** The hook's whole answer: the parsed JSON it printed, or null for none. */
 export function claudeRaw(dir, input) {
   const command = ritesOf(input.hook_event_name)[0]?.hooks[0].command ?? "true";
-  const env = { ...process.env, CLAUDE_PLUGIN_ROOT: root, [envName("BRIDGE_NO_UPDATE")]: "1" };
+  const env = {
+    ...process.env,
+    CLAUDE_PLUGIN_ROOT: root,
+    [envName("BRIDGE_AUTH_DIR")]: join(scratch, "auth"),
+    [envName("BRIDGE_NO_UPDATE")]: "1",
+  };
   const r = spawnSync(command, {
     shell: true,
     cwd: dir,

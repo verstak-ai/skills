@@ -3,7 +3,6 @@ import { CHILDREN, ORCHESTRA } from "../delivery/index.ts";
 import { words } from "../shared/lang.ts";
 import { modeStatus } from "./orchestra-auto-words.ts";
 import { pulsesNow } from "./orchestra-children.ts";
-import { stepCommand } from "./orchestra-default.ts";
 import { defaultStatus } from "./orchestra-default-words.ts";
 import type { OrchestraAnswer } from "./orchestra-door.ts";
 import { dshFailure } from "./orchestra-dsh-proc.ts";
@@ -27,7 +26,7 @@ export function orchestraStatus(authDir: string, discovered: string[]): Orchestr
   const led = [...(tact.cards ?? []), ...(tact.lead ? [tact.lead] : [])];
   if (led.length) lines.push(w.lead(led.join("; ")));
   if (tact.read && (tact.cards?.length || tact.hanging))
-    lines.push(w.leadRead(tact.read, Math.ceil(REREAD_MS / 60_000), stepCommand(authDir)));
+    lines.push(w.leadRead(tact.read, Math.ceil(REREAD_MS / 60_000)));
   for (const r of Object.values(readRuns(authDir))) {
     if (r.state === "dormant") {
       lines.push(w.leadRow(r.realm, r.room, r.invite, w.dormant(String(r.dormant?.cursor ?? ""))));

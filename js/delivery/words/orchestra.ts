@@ -80,11 +80,12 @@ export interface OrchestraWords {
   /** A launcher description in mind is unfit — nothing is raised by it; nodes — the refusal's mind nodes as "#76, #79". */
   leadDescription: (what: string, code: string, nodes?: string) => string;
   /** The hour the descriptions were last read under the status rows of cards and hanging calls: they are of that
-   * hour; a repair reaches a hanging call with a delay of up to minutes, step — at once. */
-  leadRead: (at: string, minutes: number, step: string) => string;
+   * hour; a repair reaches a hanging call with a delay of up to minutes. */
+  leadRead: (at: string, minutes: number) => string;
   /** The account's orders did not read — a stop on demand goes unseen this tact. */
   leadOrdersUnread: (why: string) => string;
   /** The raised agent's brief, after the spawned_for line. */
+  bbStandBrief: (cwd: string, spawnedFor: string) => string;
   brief: (
     realm: string,
     karta: number,
@@ -228,12 +229,14 @@ export const ORCHESTRA: Readonly<Record<Lang, OrchestraWords>> = {
       `the launcher descriptions in mind did not read (${why}) — nothing is raised`,
     leadDescription: (what, code, nodes) =>
       `the launcher description ${what} in mind: ${code}${nodes ? ` (${nodes})` : ""} — nothing is raised by it`,
-    leadRead: (at, minutes, step) =>
-      `the launcher descriptions were last read ${at}, the rows of cards and hanging calls are of that hour; a card or the machine mended — "${step}" reads and judges at once; the bridge itself returns to a hanging call within ${minutes} min, to a card with no call at its next reading`,
+    leadRead: (at, minutes) =>
+      `Launcher descriptions last read at ${at}. The bridge rechecks a pending call within ${minutes} min and other cards at the next reading.`,
     leadOrdersUnread: (why) =>
       `the account's orders did not read (${why}) — the next tact sees a stop on demand of a raised seat`,
     // Short: a long line reaches the terminal as a paste that is never sent (graph
     // @nks/nks-dev, nodes #9966, #13185).
+    bbStandBrief: (cwd, spawnedFor) =>
+      `When calling ${tool("stand")}, pass cwd=${JSON.stringify(cwd)} and spawned_for=${spawnedFor}.`,
     brief: (realm, _karta, room, _invite, narrowMode) =>
       narrowMode === "oracle_collab"
         ? `Methods oracle,work,collab: ${tool("stand")}, then ${tool("collab")} in ${room}.`
@@ -241,16 +244,16 @@ export const ORCHESTRA: Readonly<Record<Lang, OrchestraWords>> = {
           ? `Methods oracle,work: ${tool("stand")}, then join ${room} via ${tool("case")}.`
           : narrowMode === "graph_collab"
             ? `Method collab: ${tool("stand")}, then ${tool("collab")} in ${room}.`
-            : `First: ${tool("case")}(action="join", realm="${realm}", room="${room}").`,
+            : `Follow Start in ${realm}, then join case ${room} through ${tool("collab")}.`,
     dshBrief: (realm, karta, room, narrowMode) =>
       withCardRule(
         narrowMode === "oracle_collab"
-          ? `verstak ${realm} #${karta} case ${room}. Narrow mode: immediately load the ${PRODUCT} skill and follow only the methods oracle, work, and collab (\`methods/oracle.md\`, \`methods/work.md\`, \`methods/collab.md\`). If the harness plugin already took your seat at startup (the system prompt already names the taken seat), do not call ${tool("stand")} again for seating; otherwise call ${tool("stand")}(realm="${realm}", karta="#${karta}") once and never pass empty placeholders like spawned_for={invite:0,room:""}. Enter case ${room} in two separate ${tool("collab")} calls: (1) first call — enter (join) case ${room} and read the ledger summary and your open assignment card with its named subject theme/key (do not answer the card in the same call and do not call the oracle); (2) after confirming your seat is listed in the case members (if the first call timed out before join, join first), in a second ${tool("collab")} call accept (take) the assignment on its actual named subject theme/key from the ledger summary, restating the accepted scope and verification in your own words (never pass a numeric message ID [N] as a key string, do not repeat join, do not re-read full case history, and do not add a duplicate partial line). ${ORACLE_TOPOLOGY_EN} ${HEADLESS_CONTINUITY_EN}`
+          ? `verstak ${realm} #${karta} case ${room}. Immediately load the ${PRODUCT} skill and start with the methods oracle, work, and collab (\`methods/oracle.md\`, \`methods/work.md\`, \`methods/collab.md\`). If the harness plugin already took your seat at startup (the system prompt already names the taken seat), do not call ${tool("stand")} again for seating; otherwise call ${tool("stand")}(realm="${realm}", karta="#${karta}") once and never pass empty placeholders like spawned_for={invite:0,room:""}. Enter case ${room} in two separate ${tool("collab")} calls: (1) first call — enter (join) case ${room} and read the ledger summary and your open assignment card with its named subject theme/key (do not answer the card in the same call and do not call the oracle); (2) after confirming your seat is listed in the case members (if the first call timed out before join, join first), in a second ${tool("collab")} call accept (take) the assignment on its actual named subject theme/key from the ledger summary, restating the accepted scope and verification in your own words (never pass a numeric message ID [N] as a key string, do not repeat join, do not re-read full case history, and do not add a duplicate partial line). ${ORACLE_TOPOLOGY_EN} ${HEADLESS_CONTINUITY_EN}`
           : narrowMode === "oracle_case"
-            ? `verstak ${realm} #${karta} case ${room}. Narrow mode: immediately load the ${PRODUCT} skill and follow only the methods oracle and work (\`methods/oracle.md\`, \`methods/work.md\`). If the harness plugin already took your seat at startup (the system prompt already names the taken seat), do not call ${tool("stand")} again for seating; otherwise call ${tool("stand")}(realm="${realm}", karta="#${karta}") once (never pass empty placeholders like spawned_for={invite:0,room:""}), and join via ${tool("case")}(action="join", realm="${realm}", room="${room}"). ${ORACLE_TOPOLOGY_EN} ${HEADLESS_CONTINUITY_EN}`
+            ? `verstak ${realm} #${karta} case ${room}. Immediately load the ${PRODUCT} skill and start with the methods oracle and work (\`methods/oracle.md\`, \`methods/work.md\`). If the harness plugin already took your seat at startup (the system prompt already names the taken seat), do not call ${tool("stand")} again for seating; otherwise call ${tool("stand")}(realm="${realm}", karta="#${karta}") once (never pass empty placeholders like spawned_for={invite:0,room:""}), and join via ${tool("case")}(action="join", realm="${realm}", room="${room}"). ${ORACLE_TOPOLOGY_EN} ${HEADLESS_CONTINUITY_EN}`
             : narrowMode === "graph_collab"
               ? `verstak ${realm} #${karta} case ${room}. First take your seat by the door's Start (${tool("stand")}), follow the method collab (\`methods/collab.md\`), and enter case ${room} via ${tool("collab")}. ${HEADLESS_CONTINUITY_EN}`
-              : `verstak ${realm} #${karta} case ${room}. First your seat by the door's Start, then ${tool("case")}(action="join", realm="${realm}", room="${room}").`,
+              : `verstak ${realm} #${karta} case ${room}. Follow Start and join through ${tool("collab")}.`,
       ),
     bbParentBrief: () =>
       "The parent thread in BB only places this thread in its list: reports and questions go through your Verstak case, never through `bb thread tell`.",

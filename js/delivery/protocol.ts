@@ -5,6 +5,9 @@ import { TOOL_PREFIX } from "./config.ts";
 import type { Lang } from "./lang.ts";
 import { BRIDGE_NAME, PRODUCT } from "./product.ts";
 
+/** Identifies the orchestrator on a tact request. */
+export const ORCHESTRA_HEADER = `X-${PRODUCT[0].toUpperCase()}${PRODUCT.slice(1)}-Orchestra`;
+
 /** Tool prefix of the delivery's server: the build's `verstak_`, or the machine's config.json. */
 export { TOOL_PREFIX };
 /** A server tool name: `tool("stand")` is `verstak_stand` under the build prefix. */

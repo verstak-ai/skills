@@ -10,6 +10,8 @@ import { readHeld } from "./orchestra-held-share.ts";
 import type { SeatHolder } from "./orchestra-reap-held.ts";
 import type { Run } from "./orchestra-run-types.ts";
 import { LIVE } from "./orchestra-runs.ts";
+import { unresolvedLaunch } from "./orchestra-unclear.ts";
+import { TAKE_MS } from "./orchestra-unlaunched.ts";
 
 /** One unit that needs its lead's hand; `id` — its run's key or its thread. */
 export type Unit = PulseUnit & { id: string };
@@ -63,6 +65,20 @@ async function runUnit(
   holders: readonly SeatHolder[],
   now: number,
 ): Promise<Unit | null> {
+  if (!r.standing_id && (unresolvedLaunch(r) || (r.relaunch && r.state === "preparing"))) {
+    const taken = r.relaunch?.taken ?? r.at;
+    const deadline = Date.parse(taken) + TAKE_MS;
+    const retry = r.state === "preparing" && deadline > now;
+    return {
+      id: key,
+      kind: retry ? "retry" : "unclear",
+      room: r.room,
+      invite: r.invite,
+      since: taken,
+      reason: r.why ?? "launch_unclear",
+      ...(retry ? { until: new Date(deadline).toISOString() } : {}),
+    };
+  }
   const down = fell(r, now) && !followed(r, runs);
   if (!down && r.state !== "dormant") return null;
   if (!down && inHand(r, holders)) return null;

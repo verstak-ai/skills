@@ -11,7 +11,7 @@ Shapes of the delivery's hooks as a repository's `.claude/settings.json` would h
 Each hook's `command` echoes an envelope; mind the nesting `event → array → {"hooks":[{"type":"command","command":…}]}`:
 ```json
 { "hooks": { "SessionStart": [ { "hooks": [ { "type": "command",
-  "command": "echo '{\"hookSpecificOutput\":{\"hookEventName\":\"SessionStart\",\"additionalContext\":\"Load the verstak skill (/verstak) and run its Start section before anything else. Binding (.verstak.yaml): graph <Graph>, holon #<Focus holon>, role #<Agent role>.\"}}'" } ] } ] } }
+  "command": "echo '{\"hookSpecificOutput\":{\"hookEventName\":\"SessionStart\",\"additionalContext\":\"Load the verstak skill (/verstak) and run its Start section before anything else. Binding (.verstak.yaml): graph <Graph>, area #<Focus holon>, role #<Agent role>.\"}}'" } ] } ] } }
 ```
 The delivery's start word is this `additionalContext`, the slots filled from the binding `.verstak.yaml`: `<Graph>` with its `graph` (the rN), `<Focus holon>` and `<Agent role>` with its `holon` and `agent_role`, digits only; no angle brackets or quotes remain. No person's role is in the hook: the agent asks the human who launched the session. The first sentence asks for the skill by name so `verstak` loads every session. Written by hand (an older delivery), the entry is this sample byte for byte with the same fills. No apostrophes (single-quoted `echo`).
 

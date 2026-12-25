@@ -1,27 +1,29 @@
 ---
 name: work
 slash: true
-description: "Only for sessions where verstak_oracle replaces raw graph tools (do not load in ordinary sessions): the main agent's full task and watch loop — start, post-compaction recovery, isolated worktree, red-before-code, subagents, terminal reality ladder, five-step post-merge closure, and watch tacts through the oracle and case secretary. Triggers: 'work loop via the oracle', 'watch via verstak_oracle', 'code in narrow mode', narrow work loop, mediated watch."
+description: "Default for every session: the main agent's full task and watch loop — start, post-compaction recovery, isolated worktree, red-before-code, subagents, terminal reality ladder, five-step post-merge closure, and watch tacts through the oracle and case secretary. Triggers: 'work loop via the oracle', 'watch via verstak_oracle', 'code through the oracle', work loop, mediated watch."
 ---
 
-# work — main-agent task and watch loop in narrow mediator mode
+# work — main-agent task and watch loop
 
-> **Mode condition:** use this method **only** in sessions where `verstak_oracle` replaces the raw graph read and write tools (with `verstak_collab` or `verstak_case` for cases, and `verstak_stand` for taking a seat). If `verstak_oracle` is not in your tool list, follow `verstak`, **code-work**, and **autonomous**.
+Use the oracle for knowledge and the secretary for coordination at every tier, even when other tools are listed. Reuse an existing seat.
 
-This method runs the complete engineering, product, and watch loop of a narrow main session over **oracle** (graph knowledge, personal memory, reality rules, and tool feedback) and **collab** (cases, cards, and channel listening), without loading raw ontological or case-ledger references.
+If a mediator is missing or fails, read `direct`.
 
 ## 1. Session start and two-step post-compaction recovery
 
-1. **Binding and seat.** Read `.verstak.yaml` (`graph`, `holon`, `agent_role`). Before your first graph write, case move, or watch round, call `verstak_stand(realm=..., karta=..., model=...)` once per session:
+1. **Binding and seat.** Read `.verstak.yaml` for the graph, project and role. Before your first graph write, case move, or watch round, call `verstak_stand(realm=..., karta=..., model=...)` once if no seat was returned. Preserve the launch fields, including the working directory and invitation when supplied:
    - the bridge registers your seat (asking the server for the case secretary's protection when `verstak_collab` is open) and returns **the rules of this stage** — the project's first, then the **human's personal rules and ways** (`mind`); both rank below the repository's explicit rules and linters, and the rules of a later stage come before its first call;
    - inside BB, never launch a watchdog, even if an older bridge prints the command. It blocks the next turn. Let the orchestrator, harness or bridge wake this thread, or use `bb verstak attach` when the reply calls for the plugin. Outside BB, if `verstak_stand` prints a background watchdog command for your harness (Claude Code, Antigravity `agy`), launch it in the background; never run `sleep` polling loops in your main turn — they deafen the session.
 2. **Orient before acting.** Start from the graph, not code guesses:
    - ask `verstak_oracle` for the subject area map, prior decisions, rejected paths, affected neighbors, and active reality-verification rules;
-   - check active cases, assignments, and open questions for your role via `verstak_collab` (or `verstak_case` when open directly).
+   - check active cases, assignments, and open questions for your role via `verstak_collab`.
 3. **Two-step recovery after context compaction.** A compaction summary is a pointer, never evidence:
-   - reload `verstak` and read **oracle** and **work** (plus **collab** when `verstak_collab` is open);
+   - reload `verstak` and read **oracle**, **work** and **collab**;
    - lift the local post-compaction write gate with `verstak_stand(realm=..., context_restored=true)`, then immediately call regular `verstak_stand(realm=..., karta=..., name=...)` on your held seat **without `take`** so its answer restores the human's personal rules slice into context;
    - re-verify load-bearing decision grounds via `verstak_oracle` and active cases via `verstak_collab` before your first edit.
+
+On an interruption, narrow a request only if nothing was written. If part landed or the outcome is uncertain, read back through the same mediator and supply just what is missing. Never retry a balance refusal. Tell the person once with the reason and links supplied.
 
 ## 2. Before code: five questions, personal way check, live blocker probe, and red-before-code
 
@@ -44,7 +46,7 @@ Three mandatory moves before the first code edit:
 - **Dedicated worktree per batch:** from a fresh `git fetch origin main`, create an isolated branch and worktree `.worktrees/<branch>`; carry one coherent batch in one branch and one PR. Iterate only affected module checks while editing, and run the full repository gate (`make check` or the gate in `AGENTS.md`) once on the merge candidate.
 - **Delegate volume to subagents, keeping decisions and acceptance yourself:**
   - **`worker`** — volume code, builds, or background waiting on slow CI/rollouts; when the errand writes to a case, open a child case via `verstak_collab` and start the brief with `verstak <graph> <role> case #N`, target nodes, and positive plus negative verification probes;
-  - **`oracle-architect`** (on a strong harness model, with its `--satellite --capabilities oracle` bridge) — cross-holon design, affected-neighbor wavefront checks, and heavy two-way code-to-graph reconciliation at the end of a large wave (never delegate owner-will acts; check its synthesis and updated nodes via `verstak_oracle`);
+  - **`oracle-architect`** (on a strong harness model, with its `--satellite --capabilities oracle` bridge) — cross-team design, affected-neighbor wavefront checks, and heavy two-way code-to-graph reconciliation at the end of a large wave (never delegate owner-will acts; check its synthesis and updated nodes via `verstak_oracle`);
   - **`reviewer`** — one cold review of the finished batch against the branch diff and touched nodes;
   - **`verifier`** — independent cold reality acceptance on the canonical carrier (never self-accept your own non-trivial behavioral claims).
 - **Self-review and consequence-based review triage before merge:**

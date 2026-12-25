@@ -85,7 +85,7 @@ export function handleAgyHook(
         const reqCaps = (req as SeamAgyHookRequest).capabilities;
         const liveCaps =
           reqCaps === undefined && !CFG.satellite && !CFG.tools && !CFG.pinnedCapabilities
-            ? (devOracleCapabilities(sessionCwd(), CFG.authDir, CFG.serverUrl) ?? "raw")
+            ? devOracleCapabilities(sessionCwd(), CFG.authDir, CFG.serverUrl)
             : undefined;
         const effectiveRaw = reqCaps ?? liveCaps;
         const capSet = effectiveRaw && effectiveRaw !== "raw" ? parseCapSet(effectiveRaw) : null;
@@ -107,7 +107,9 @@ export function handleAgyHook(
                 seatName: place?.name,
                 hasSecretary: useSecretary,
                 hasOracle: true,
-              }),
+              }) +
+                " " +
+                words(COMPACTION).agyTail(),
             ],
           };
         }

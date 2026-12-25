@@ -73,7 +73,7 @@ import { resumeFromDisk, takeLapsed } from "./resume.ts";
 import { resumeWords } from "./resumewords.ts";
 import { SATELLITE_TTL_S, satelliteGate, satelliteListenWord, ttlRefused } from "./satellite.ts";
 import { baseOf, nameKept, type Resumed, seatFor, theirsByRecord } from "./separate.ts";
-import { launchBasis, rememberBasis } from "./spawned-for.ts";
+import { launchBasis, rememberBasis, runWorktreeForBasis } from "./spawned-for.ts";
 import { standAgainWord } from "./standagain.ts";
 import { standAnswer } from "./standanswer.ts";
 import { isDirectory } from "./standcwd.ts";
@@ -126,12 +126,10 @@ async function standOnce(msg: JsonRpcMessage): Promise<JsonRpcMessage> {
   }
   const model = typeof a.model === "string" && a.model.trim() ? a.model : undefined;
   rememberStandModel(model);
-  const cwd = typeof a.cwd === "string" && a.cwd.trim() ? a.cwd.trim() : sessionCwd();
-  // A bad cwd would address another seat — a refusal aloud, as for an explicit name (#5068).
-  if (cwd !== sessionCwd() && !isDirectory(cwd)) {
-    lines.push(sw().badCwd(cwd, !isAbsolute(cwd)));
-    return done(true);
-  }
+  const askedCwd = typeof a.cwd === "string" && a.cwd.trim() ? a.cwd.trim() : undefined;
+  const cwd = askedCwd ?? (runWorktreeForBasis(basis, isDirectory) || sessionCwd());
+  if (askedCwd && !isDirectory(askedCwd))
+    return (lines.push(sw().badCwd(askedCwd, !isAbsolute(askedCwd))), done(true));
   const nameNotes: string[] = takeReturnFailed(); // the thread's own return that did not come off
   // An explicit name is taken as is or refused aloud: a silently shortened one addresses ANOTHER
   // seat (#5068). A derived name is cut to the server's limit with a note after the header.

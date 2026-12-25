@@ -5,6 +5,7 @@ import { BRIEF_MAX, launchAdmitted, launchPrompt } from "./orchestra-launch-admi
 import type { Launcher } from "./orchestra-launchers.ts";
 import type { LaunchPass } from "./orchestra-pass.ts";
 import { coverRefusal, homeOf } from "./orchestra-raise-gates.ts";
+import { refuseRun } from "./orchestra-relaunch-refuse.ts";
 import { runBriefMode } from "./orchestra-run-mode.ts";
 import { type Run, writeRuns } from "./orchestra-runs.ts";
 import { type Take } from "./orchestra-take.ts";
@@ -82,20 +83,11 @@ export async function startRun(
   }
   if (treeWhy) {
     if (!run.tree) delete runs[key];
-    else {
-      run.state = "ambiguity";
-      run.why = treeWhy;
-      writeRuns(authDir, runs);
-    }
+    else return refuseRun(authDir, runs, key, treeWhy);
     return treeWhy;
   }
   const uncovered = await coverRefusal(run.worktree, run.realm, run.karta, canon, home);
-  if (uncovered) {
-    run.state = "ambiguity";
-    run.why = uncovered;
-    writeRuns(authDir, runs);
-    return run.why;
-  }
+  if (uncovered) return refuseRun(authDir, runs, key, uncovered);
   if (gone?.gone) {
     const by = bb
       ? { provider: bb.provider, project: bbProject ?? "", ...(bb.bin ? { bin: bb.bin } : {}) }

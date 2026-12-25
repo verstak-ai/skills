@@ -172,7 +172,23 @@ export const accountOfLaunchers = (ls: Launchers): Account => ({
  * taken call whose repeat was refused is told even past the boundary: the take is ours. */
 export function untold(r: Run, led: readonly string[]): string | null {
   const why = r.end?.why ?? r.why;
-  if (r.state !== "refused" || r.case_refused || !why || !refusable(why)) return null;
+  if (r.case_refused || !why || !refusable(why)) return null;
+  // BB accepted spawn but the first turn ended before registration (#14522).
+  // Do not replay old ends after upgrade, or cancel a take while a thread may still start.
+  if (
+    r.state !== "refused" &&
+    !(
+      r.state === "ended" &&
+      r.bb_unseated &&
+      r.bb?.exit &&
+      !r.standing_id &&
+      !r.foreign_stop &&
+      !r.dormant &&
+      !Object.keys(r.seat_claims ?? {}).length &&
+      (why.startsWith("bb_failed_") || why === "bb_ended_unseated")
+    )
+  )
+    return null;
   return led.includes(r.realm) || r.relaunch ? why : null;
 }
 

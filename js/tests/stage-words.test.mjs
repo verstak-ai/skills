@@ -78,13 +78,14 @@ test("the words carry our tools, our home and our binding, never another deliver
   assert.match(W.unread("", true), /^Verstak · rules not read: the human's own graph — /);
 });
 
-test("the verifier and reviewer roles name the stage-verify mark and the verifier skill", () => {
+test("the roles ask for verification rules without teaching their storage format", () => {
   const body = (name) => ROLES.find((r) => r.name === name)?.body.en ?? "";
-  assert.match(body("verifier"), /load the \*\*verifier\*\* skill/);
-  assert.match(body("verifier"), /`slice="agents"`, `stage="verify"`/);
-  assert.match(body("verifier"), /the former mark is `slice:reality`/);
+  assert.match(body("verifier"), /methods\/verifier\.md/);
   assert.match(body("verifier"), /no way in the graph/);
-  assert.match(body("reviewer"), /`slice:agents` with `stage="verify"`/);
+  for (const name of ["verifier", "reviewer"]) {
+    assert.match(body(name), /ways of checking/);
+    assert.doesNotMatch(body(name), /slice:reality|slice:agents|stage="verify"/);
+  }
 });
 
 test("the guard and the migration name the ways of checking by the new mark", () => {

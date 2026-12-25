@@ -1,4 +1,6 @@
-// Bundle v1 entry (graph @nks/nks-dev: #13312, #13345, #13357, #13469, #13470, #13536, #13537).
+// Dev-only thin delegation to a local oracle-engine module (graph @nks/nks-dev: #13312, #14980).
+// Replaced with ./oracle-engine-release.ts in release builds by js/build.mjs — never ships.
+// Models and slots live solely in nks-agents; the bridge carries no ModelPort.
 import { randomUUID } from "node:crypto";
 
 import { envName, method, sanitizeMediatorProse } from "../delivery/index.ts";
@@ -12,11 +14,10 @@ import {
   type OracleTrigger,
   saveOracleTurn,
 } from "./oracle-context.ts";
-import type { TraceEvent } from "./oracle-engine-api.d.mts";
+import type { RunControl, RunRequest, TraceEvent } from "./oracle-engine-api.d.mts";
 import { withOracleCancellation } from "./oracle-engine-cancel.ts";
 import { engineGraphTransport } from "./oracle-engine-graph.ts";
 import { buildCallerStanding, loadOracleBundle, oracleEnginePath } from "./oracle-engine-load.ts";
-import { engineModelPort } from "./oracle-engine-model.ts";
 import {
   assertSuccessResult,
   buildEngineTelemetry,
@@ -28,14 +29,20 @@ import {
   writtenNodesOf,
 } from "./oracle-engine-result.ts";
 import { engineSurfaceStructured } from "./oracle-engine-surface.ts";
-import { QuotaExhaustedError } from "./oracle-router.ts";
+import { oracleApiBases, QuotaExhaustedError, resolveBearer } from "./oracle-router.ts";
 import { extractRefs, recordOracleTrace } from "./oracle-schemas.ts";
-import { livePersonAttested, turnPersonAttested } from "./turn-person.ts";
+import {
+  latestPersonMark as latestDevPersonMark,
+  livePersonAttested,
+  recordPersonMark as recordDevPersonMark,
+  recordTurnEnd as recordDevTurnEnd,
+  turnPersonAttested,
+} from "./turn-person.ts";
 import { type JsonRpcMessage } from "./types.ts";
 
 const BUDGET = { maxGraphReads: 32, maxModelCalls: 24, maxOutputTokens: 24576 };
 
-export { oracleEnginePath };
+export { latestDevPersonMark, oracleEnginePath, recordDevPersonMark, recordDevTurnEnd };
 
 export function localOracleReply(
   ...[path, input, id, opts]: Parameters<typeof localOracleReplyInner>
@@ -56,6 +63,7 @@ async function localOracleReplyInner(
     provenance: string;
     realm: string;
     show_refs: boolean;
+    idempotency_key?: string;
     client_context: OracleClientContext;
     context: OracleSessionContext;
   },
@@ -73,50 +81,61 @@ async function localOracleReplyInner(
 ): Promise<JsonRpcMessage> {
   const started = Date.now();
   try {
-    const bundle = await loadOracleBundle(path, input.context.dir);
+    const loaded = await loadOracleBundle(path, input.context.dir);
     opts.signal?.throwIfAborted();
-    const graph = bundle.createGraphPort(
-      engineGraphTransport({
-        allowWrite: !opts.mindTarget,
-        actorTier: input.client_context.actor_tier,
-      }),
-      { rawDataVersion: "v1" },
-    );
-    const engine = bundle.createOracleEngine({
-      graph,
-      model: engineModelPort(input.context.sessionKey, opts.trigger),
-      skills: bundle.ORACLE_ENGINE_MICRO_SKILLS,
-      prompts: bundle.TACT_PROMPT_CATALOG,
+    const graphTransport = engineGraphTransport({
+      allowWrite: !opts.mindTarget,
+      actorTier: input.client_context.actor_tier,
     });
+    const auth = {
+      apiBases: oracleApiBases,
+      resolveBearer,
+      sessionKey: input.context.sessionKey,
+      trigger: opts.trigger,
+    };
     const confirmedMind =
       input.client_context.actor_tier === "root" &&
       (await isMindRealm(input.realm, { failClosedShort: false }));
     const { provenance } = input;
     const trace: TraceEvent[] = [];
-    const result = await engine.run(
-      {
-        runId: randomUUID(),
-        realm: input.realm,
-        what: input.what,
-        why: input.why,
-        provenance,
-        language: lang(),
-        showRefs: input.show_refs,
-        callerStanding: buildCallerStanding(input, {
-          allowWrite: !opts.mindTarget,
-          isMind: confirmedMind,
-          personAttested: opts.turn
-            ? turnPersonAttested(opts.effectiveAuthDir, opts.ledgerSid, opts.turn)
-            : opts.trigger === "tool" &&
-              livePersonAttested(opts.effectiveAuthDir, input.context.dir, opts.ledgerSid),
-        }),
-      },
-      {
-        signal: opts.signal ?? new AbortController().signal,
-        budget: { ...BUDGET },
-        onTrace: (event) => trace.push(event),
-      },
-    );
+    const request: RunRequest = {
+      runId: randomUUID(),
+      realm: input.realm,
+      what: input.what,
+      why: input.why,
+      provenance,
+      language: lang(),
+      showRefs: input.show_refs,
+      ...(input.idempotency_key ? { idempotencyKey: input.idempotency_key } : {}),
+      callerStanding: buildCallerStanding(input, {
+        allowWrite: !opts.mindTarget,
+        isMind: confirmedMind,
+        personAttested: opts.turn
+          ? turnPersonAttested(opts.effectiveAuthDir, opts.ledgerSid, opts.turn)
+          : opts.trigger === "tool" &&
+            livePersonAttested(opts.effectiveAuthDir, input.context.dir, opts.ledgerSid),
+      }),
+    };
+    const control: RunControl = {
+      signal: opts.signal ?? new AbortController().signal,
+      budget: { ...BUDGET },
+      onTrace: (event) => trace.push(event),
+    };
+    const result =
+      loaded.mode === "runner"
+        ? await loaded.runLocalOracle(
+            request,
+            { graphTransport, auth, clientContext: input.client_context },
+            control,
+          )
+        : await loaded.bundle
+            .createOracleEngine({
+              graph: loaded.bundle.createGraphPort(graphTransport, { rawDataVersion: "v1" }),
+              model: loaded.bundle.createModelPort(auth),
+              skills: loaded.bundle.ORACLE_ENGINE_MICRO_SKILLS,
+              prompts: loaded.bundle.TACT_PROMPT_CATALOG,
+            })
+            .run(request, control);
     if (!isRoutingReceipt(result.routing)) throw new Error("missing RoutingReceipt in result");
     const errText = engineFailureText(result, trace);
     if (errText !== null) {
@@ -178,6 +197,13 @@ async function localOracleReplyInner(
   } catch (e) {
     if (e instanceof QuotaExhaustedError)
       return quotaExhaustedReply(id, "oracle", undefined, e.byokErrors);
+    if (e && typeof e === "object" && "status" in e && (e as { status?: unknown }).status === 402) {
+      const byok =
+        "byokErrors" in e && Array.isArray((e as { byokErrors?: unknown }).byokErrors)
+          ? ((e as { byokErrors: unknown[] }).byokErrors.map(String) as readonly string[])
+          : undefined;
+      return quotaExhaustedReply(id, "oracle", undefined, byok);
+    }
     const text = sanitizeMediatorProse(
       `${envName("ORACLE_ENGINE_PATH")}=${path}: ${String(e)}`,
       input.show_refs,

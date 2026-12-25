@@ -146,3 +146,22 @@ export function openChildren(
   const q = new URLSearchParams({ parent, status: "open", limit: "200" });
   return read(`${areaRoot(base, "cases")}/rooms?${q}`, "GET", init, childCasesOf);
 }
+
+/** A seated standing's idempotent `said` entry in a case (#15067). */
+export interface CaseSayBody {
+  kind: "said";
+  standing_secret: string;
+  from_standing_id: string;
+  client_id: string;
+  body: string;
+}
+
+/** POST /cases/v1/rooms/{id}/entries — seated `said` attested by the seat's channel secret. */
+export function caseSay(
+  base: string,
+  id: string,
+  body: CaseSayBody,
+  init: Init,
+): Promise<Answer<TakeAnswer>> {
+  return ask(`${room(base, id)}/entries`, "POST", init, body);
+}

@@ -46,7 +46,10 @@ export function refuseCall(base: string, token: string): Post {
         return { fate: "told", entryId };
       }
       log(`${at}: the refusal ${reason} not served (${res.status} ${text.slice(0, 160)})`);
-      return { fate: "answered" };
+      return {
+        fate:
+          res.status >= 500 || res.status === 429 || res.status === 408 ? "unreached" : "answered",
+      };
     } catch (e) {
       log(`${at}: the refusal ${reason} did not reach the api (${(e as Error).message})`);
       return { fate: "unreached" };

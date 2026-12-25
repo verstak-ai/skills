@@ -8,7 +8,6 @@ import { SERVICE_ID } from "../shared/serviceid.ts";
 import { ownThread } from "./bbrun.ts";
 import { CFG } from "./config.ts";
 import { pulseOf, type Unit } from "./orchestra-children.ts";
-import { statusCommand } from "./orchestra-default.ts";
 import { standingAddresses } from "./places.ts";
 import type { JsonRpcMessage } from "./types.ts";
 
@@ -19,13 +18,7 @@ export function pulseText(units: readonly Unit[]): string {
   const w = words(CHILDREN);
   const rows = units.slice(0, SHOWN).map((u) => `- ${w.unit(u)}`);
   const more = units.length - rows.length;
-  return [
-    w.head(),
-    ...rows,
-    ...(more > 0 ? [w.more(more)] : []),
-    w.hand(),
-    w.whole(statusCommand(CFG.authDir)),
-  ].join("\n");
+  return [w.head(), ...rows, ...(more > 0 ? [w.more(more)] : []), w.hand()].join("\n");
 }
 
 /** The reply with the pulse behind it when it changed since this session was last told. */
@@ -36,7 +29,7 @@ export function withPulse(msg: JsonRpcMessage, reply: JsonRpcMessage): JsonRpcMe
   if (!Array.isArray(content)) return reply;
   const units = pulseOf({ thread: ownThread(), addresses: standingAddresses() });
   const now = units
-    .map((u) => `${u.kind} ${u.id}`)
+    .map((u) => `${u.kind} ${u.id} ${u.reason ?? ""}`)
     .sort()
     .join("\n");
   if (now === S.told) return reply;

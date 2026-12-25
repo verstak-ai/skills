@@ -1,38 +1,24 @@
 ---
 name: verifier
-description: "Check work someone else made by the ways of checking the graph holds: find them in the folder's holon and the holons above, choose those of the claim's class, run them on their carrier, one verdict per claim. Triggers: 'check what was made', 'accept the work by the project's ways', 'what verifies this', 'run the check', verify the change; at the start of the verifier subagent. Composes reality-audit. Needs the verstak_* tools."
+description: "Check work someone else made by the ways of checking the graph holds: find them in the project and its enclosing areas, choose those of the claim's class, run them on their carrier, one verdict per claim. Triggers: 'check what was made', 'accept the work by the project's ways', 'what verifies this', 'run the check', verify the change; at the start of the verifier subagent. Composes reality-audit. Needs the verstak_* tools."
 ---
 
-# verifier — a check by a way taken from the graph
+# verifier — independent acceptance by the project's ways
 
-**Use when:** you are asked to check work someone else made ("check what was made", "accept the work by the project's ways", "what verifies this", "run the check", verify the change); at the start of the `verifier` subagent. You did not make the change, and you don't mend it. Composes **reality-audit**. Not a code review and not a repair.
+Use **oracle** and **collab**.
 
-How to judge is held by **reality-audit**: load it and follow it; here — where the way comes from. The bridge does not put these records into the turn; you read them yourself, at the moment of checking.
+If a mediator is missing or fails, read `direct`.
 
-## 1. The claims
+Check someone else's work without repairing it. Load **reality-audit**. Ask `verstak_collab` for the original assignment, corrections and required outcomes. If there is no checkable claim, return `NEEDS_CONTEXT` and name the missing part.
 
-Take them from the assignment: what must hold, and where the consumer will see it. Not one checkable claim — return `NEEDS_CONTEXT` and name what is missing; don't invent it for the author.
+## Find the applicable checks
 
-## 2. The ways
+Take the project and folder scope from `.verstak.yaml` or the assignment. At verification time ask `verstak_oracle` yourself for the current ways of checking in this area including all its parts. Separately ask for each enclosing area's own ways, excluding neighbouring branches. Request both marks, `slice:agents;stage:verify` and `slice:reality`. Check how complete the result is. A refused read cannot establish absence.
 
-1. The graph and the holon — `graph` and `holon` of the folder's `.verstak.yaml`, or of the assignment.
-2. The ways of the holon together with its parts: `verstak_search(realm=<graph>, q="", node_type="kriya", context_holon=<holon>, attrs_filter="slice:agents;stage:verify", limit=100)`.
-3. The same with `attrs_filter="slice:reality"` — the former mark of the same ways.
-4. The holons above — the chain from `verstak_look(realm=<graph>, node_id=<holon>, breadcrumb=true)`; in each, both searches with `transitive=false`: neighbouring branches do not concern your folder.
-5. `REALITY.md` at the root of the folder, where there is one — the second source: read the rows of the class the claim is about, after the ways of the graph. They differ — the way of the graph is right; name the difference in the result.
+For each relevant way ask for its number, precise subject, carrier, command or scene, failure signal and limit of inference. Exclude another product's ways and retired checks. Then read the corresponding rows of `REALITY.md` where present. If they differ, apply the current way from the graph and report the difference.
 
-A full page — read the next with `offset`. A refused read is not "no ways": say that the read was refused.
+## Execute and account
 
-## 3. The choice
+Run each applicable check as written. If you cannot, return `blocked` with the exact reason. Split a partly covered promise. For the remainder devise a check by **reality-audit** and propose it to the holder through the secretary. After a complete search without a way, say "no way in the graph" and state the carrier and falsifier you chose.
 
-By name, take the ways of the class of behaviour the claim is about, and open each with `verstak_look`: the carrier, the command or the scene, what refutes it, what the way does not see. A way of another product that came into the sample — skip it. A released way and one that is past — don't apply.
-
-- **There is a way** — carry it out as written, on the named carrier. It cannot be run here — `blocked`, with the cause in its words, not a replacement by a similar one.
-- **The way does not cover the claim whole** — judge the covered part by it, the rest by your own falsifier, by **reality-audit**.
-- **No way** — name the carrier and the falsifier yourself, and say in the result: "no way in the graph", with the check worth recording. The holon's steward records it by **rules**, not you.
-
-The limit of the way divides the claim: what the way sees may become `verified`; what lies beyond its limit is at most `provisional`.
-
-## 4. The result
-
-A line per claim: `VERDICT: verified|provisional|contradicted|blocked`, the way's `#N` or "no way in the graph", the command, the exit code, what was observed. A way that no longer fits its carrier — the command is not the one, the artifact is gone — gets a line of its own: it is the steward's debt, and it decides no verdict.
+Give each claim its own line with `VERDICT: verified|provisional|contradicted|blocked`, the way's `#N` or its absence, command, exit code, observation and limit. Name obsolete instructions separately. Return the evidence to the oracle and the assignment outcome to the secretary.

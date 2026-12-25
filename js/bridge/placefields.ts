@@ -4,6 +4,8 @@
 // what a stop order for the seat does (stop: {effect, ack}).
 // attrs are replaced whole by the server, so the bridge always sends its full set:
 // a partial write would erase its own build marker.
+import { hostname } from "node:os";
+
 import { BRIDGE_NAME, SERVER_LOCALE } from "../delivery/index.ts";
 import { lang } from "../shared/lang.ts";
 import { scoped } from "../shared/scope.ts";
@@ -15,6 +17,8 @@ import { CFG } from "./config.ts";
 import { seatField } from "./fields.ts";
 import { H } from "./holdstate.ts";
 import { normKarta, normName } from "./names.ts";
+import { autoPermitted } from "./orchestra-auto.ts";
+import { orchestraAdmitted, readOrchestraFlag } from "./orchestra-flag.ts";
 import { confirmsHalts } from "./orderhalt.ts";
 import { markFor, trackedFor } from "./personmark.ts";
 import { extraIn } from "./places.ts";
@@ -117,6 +121,16 @@ function stopAttrs(
 /** The seat move the fields ride on: connect and mint open a channel, register adds a seat. */
 export type SeatMove = "connect" | "mint" | "register";
 
+/** Machine orchestrator state carried on seat connect/register (graph @nks/nks-dev, #14921). */
+function orchestraAttrs(): { on: boolean; auto: boolean; host: string } {
+  const authDir = CFG.authDir;
+  return {
+    on: orchestraAdmitted(authDir) && readOrchestraFlag(authDir)?.on === true,
+    auto: autoPermitted(authDir),
+    host: hostname().trim(),
+  };
+}
+
 /** Seat fields for connect and register: always the full set. */
 export function placeFields(
   place: Place = {},
@@ -160,6 +174,8 @@ export function placeFields(
       ...(usage ? { usage } : {}),
       // The bridge's own word, over the agent's: no effect known — the key dropped (undefined).
       stop: stopAttrs(place, move) ?? undefined,
+      // Machine orchestrator state, over any agent-supplied value (#14921).
+      orchestra: orchestraAttrs(),
     },
   };
 }
