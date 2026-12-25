@@ -113,6 +113,7 @@ async function setup(ctx: Context): Promise<() => Promise<void>> {
         turns.laid(s, inbox, text);
       },
       (p) => admit(p),
+      pulse.delay,
     );
     ch = c0;
     // A stale call that asks nothing of the session wakes no turn (quiet-calls.ts).

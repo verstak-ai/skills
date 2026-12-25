@@ -66,13 +66,13 @@ export function freshBearer(): string | null {
 function refreshCapabilities(emit: (m: JsonRpcMessage) => void, patChanged: boolean): boolean {
   if (CFG.satellite || CFG.tools || CFG.pinnedCapabilities) return false;
   const prevDownstream = capKey(CFG.capabilities);
-  const prevUpstream = upstreamCapabilities(true);
+  const prevUpstream = upstreamCapabilities();
   const devCaps = devOracleCapabilities(sessionCwd(), CFG.authDir, CFG.serverUrl);
   const nextCaps = devCaps ? parseCapabilities(devCaps) : null;
   const nextDownstream = capKey(nextCaps);
   if (prevDownstream === nextDownstream) return false;
   CFG.capabilities = nextCaps;
-  const nextUpstream = upstreamCapabilities(true);
+  const nextUpstream = upstreamCapabilities();
   if (prevUpstream !== nextUpstream || patChanged) {
     releaseReplacedSession(
       patChanged

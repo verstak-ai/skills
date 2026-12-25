@@ -21,10 +21,11 @@ import {
   HINTS_WAKE_KEY,
   HOME_DIR,
   OPENCODE,
+  tool,
 } from "../delivery/index.ts";
 import { type Bridge, resultToContent } from "../shared/bridge-client.ts";
 import { OPENCODE_CLIENT } from "../shared/clients.ts";
-import { pinnedCapabilities } from "../shared/dev-oracle.ts";
+import { devOracleCapabilities, pinnedCapabilities } from "../shared/dev-oracle.ts";
 import { FIELDS_CAPABILITIES } from "../shared/fields.ts";
 import { COMPACT_COUNTS } from "../shared/frame-format.ts";
 import { homeBridgePath } from "../shared/home.ts";
@@ -112,23 +113,27 @@ export const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeou
  */
 export const listReplaces = (at: number, held: number): boolean => at >= held;
 
-/** The cached catalog and when its list was asked; an earlier build's bare list — asked at 0. */
+/** The cached catalog and when its list was asked; ignore pre-mixed catalogs (#15084). */
 function readCacheFile(): { askedAt: number; tools: any[] } | null {
   try {
     const v = JSON.parse(readFileSync(cachePath(), "utf8"));
-    if (Array.isArray(v)) return { askedAt: 0, tools: v };
+    if (v?.catalogVersion !== 2) return null;
     return Array.isArray(v?.tools) ? { askedAt: Number(v.asked_at) || 0, tools: v.tools } : null;
   } catch {
     return null;
   }
 }
 
-export function readCache(): any[] | null {
+export function readCache(dir = process.cwd()): any[] | null {
   // The file is the whole machine's: a launch narrowed alone (#14720) neither starts from its
   // neighbours' catalog nor leaves them its own.
   if (pinnedCapabilities()) return null;
   const list = readCacheFile()?.tools;
-  return list?.length ? list : null;
+  if (!list?.length) return null;
+  const caps = process.env[envName("BRIDGE_CAPABILITIES")] || devOracleCapabilities(dir, authDir());
+  if (caps && caps !== "graph,case,settings,oracle,collab") return null;
+  const names = new Set(list.map((t) => t?.name));
+  return ["look", "case", "oracle", "collab"].every((n) => names.has(tool(n))) ? list : null;
 }
 
 /**
@@ -142,7 +147,9 @@ export function writeCache(tools: any[], askedAt: number): void {
     if (!listReplaces(askedAt, readCacheFile()?.askedAt ?? 0)) return;
     mkdirSync(join(cachePath(), ".."), { recursive: true, mode: 0o700 });
     const tmp = `${cachePath()}.${process.pid}.tmp`;
-    writeFileSync(tmp, JSON.stringify({ asked_at: askedAt, tools }), { mode: 0o600 });
+    writeFileSync(tmp, JSON.stringify({ catalogVersion: 2, asked_at: askedAt, tools }), {
+      mode: 0o600,
+    });
     renameSync(tmp, cachePath());
   } catch {
     /* the cache is a convenience, not an obligation */

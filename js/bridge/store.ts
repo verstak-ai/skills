@@ -11,7 +11,7 @@ import {
 import { join } from "node:path";
 
 import { BUILD } from "./build.ts";
-import { hasSettings, upstreamCapabilities } from "./capabilities.ts";
+import { upstreamCapabilities } from "./capabilities.ts";
 import { CFG } from "./config.ts";
 import { foldInto } from "./journal-fold.ts";
 import { type DownRecord, type GrantState, type Store, type Tokens } from "./types.ts";
@@ -84,8 +84,8 @@ export interface ServerCache {
 // grant) must not find the answers cache instead.
 // One cache per capability set (#12111, #13212): a satellite's or narrow mediator's answers stay isolated.
 export function serverCachePath(): string {
-  const caps = upstreamCapabilities(true);
-  const suffix = caps ? `.${caps.replace(/,/g, "-")}` : hasSettings() ? "" : ".graph-case";
+  const caps = upstreamCapabilities();
+  const suffix = `.${caps.replace(/,/g, "-")}`;
   return storePath() + ".server-answers" + suffix;
 }
 

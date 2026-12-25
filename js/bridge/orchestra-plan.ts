@@ -7,6 +7,7 @@
 // needed: it is the look before switching on. The caller reads Orca's version and schema.
 import { ORCHESTRA, type OrchestraWords } from "../delivery/index.ts";
 import { words } from "../shared/lang.ts";
+import { limitedUntil, RATE_LIMIT } from "../shared/provider-limit.ts";
 import { autoPermitted } from "./orchestra-auto.ts";
 import { inheritsAuto } from "./orchestra-auto-inherit.ts";
 import { bbBin } from "./orchestra-bb.ts";
@@ -163,6 +164,10 @@ async function planResolved(
     const may = passNew(resolved.row, ls, scope, permitted);
     if ("code" in may) {
       refuse(may.code);
+      continue;
+    }
+    if (limitedUntil(authDir, resolved.row.harness, resolved.row.model)) {
+      refuse(RATE_LIMIT);
       continue;
     }
     if (resolved.choice) say(resolved.choice);

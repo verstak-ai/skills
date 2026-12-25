@@ -79,9 +79,16 @@ export async function launchAdmitted(
     }
     if (outcome === OUTSIDE_DEFAULT || outcome === AUTO_WITHDRAWN)
       return unlaunched(authDir, runs, key, outcome, undefined, false);
-    if (!run.exec) {
-      run.state = "ambiguity";
+    if (!run.exec || run.state === "refused") {
+      // Failed preflight cannot certify ownership of the tree for removal.
+      run.state = "refused";
       run.why = outcome;
+      writeRuns(authDir, runs);
+      return outcome;
+    }
+    if (run.state === "ambiguity") {
+      run.launch_unclear = true;
+      run.why ??= outcome;
       writeRuns(authDir, runs);
     }
     return outcome;

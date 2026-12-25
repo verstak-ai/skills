@@ -1,6 +1,7 @@
 // Raising half of the tact (#7517, #9968–#9970): unchanged shared gates before either adapter.
 import { ORCHESTRA, type OrchestraWords } from "../delivery/index.ts";
 import { words } from "../shared/lang.ts";
+import { limitedUntil, RATE_LIMIT } from "../shared/provider-limit.ts";
 import { execRuntime } from "./exec-launch.ts";
 import { execHost } from "./exec-preflight.ts";
 import { autoPermitted } from "./orchestra-auto.ts";
@@ -70,7 +71,13 @@ export async function raiseRows(
   /** A refusal before the take named in the call's case (#12929): the tact line's code. */
   refuse?: (source: Row, code: string) => Promise<string>,
   /** Told of each call this machine did not raise and why (orchestra-judged.ts). */
-  judged?: (source: Row, code: string, silent: boolean, hint?: string) => void,
+  judged?: (
+    source: Row,
+    code: string,
+    silent: boolean,
+    hint?: string,
+    limitedModel?: string,
+  ) => void,
 ): Promise<string[]> {
   const said: string[] = [];
   let ready: string | null | undefined;
@@ -85,10 +92,10 @@ export async function raiseRows(
       room = String(source.room),
       invite = Number(source.invite);
     const key = runKey(realm, room, invite);
-    const no = async (code: string, hint = ""): Promise<void> => {
+    const no = async (code: string, hint = "", limitedModel?: string): Promise<void> => {
       const why = refuse ? await refuse(source, code) : code;
       said.push(w().leadRow(realm, room, invite, hint ? `${why} — ${hint}` : why));
-      judged?.(source, code, false, hint);
+      judged?.(source, code, false, hint, limitedModel);
     };
     if (turn === "share") {
       said.push(shareRow(source));
@@ -144,6 +151,11 @@ export async function raiseRows(
       // A chosen description this machine cannot raise carefully: the person has to hear of it.
       if (may.code === NEEDS_AUTO) await no(may.code, modeLine(authDir));
       else await notOurs(may.code);
+      continue;
+    }
+    const until = limitedUntil(authDir, resolved.row.harness, resolved.row.model);
+    if (until) {
+      await no(RATE_LIMIT, new Date(until).toISOString(), String(resolved.row.model));
       continue;
     }
     if (resolved.choice) said.push(w().leadRow(realm, room, invite, resolved.choice));

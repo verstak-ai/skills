@@ -9,8 +9,9 @@ import { words } from "../shared/lang.ts";
 import { downstreamCapabilityAllows, hasOracle, hasSecretary } from "./capabilities.ts";
 import { CFG } from "./config.ts";
 import { harnessAsksFields } from "./fields.ts";
+import { oracleEnginePath } from "./oracle-engine-load.ts";
 import { ORACLE_TOOL_NAME, oracleTool } from "./oracle-tool.ts";
-import { SECRETARY_TOOL_NAME, secretaryTool } from "./secretary-tool.ts";
+import { SECRETARY_TOOL_NAME } from "./secretary-tool.ts";
 import { STAND_TOOL_NAME } from "./standtool.ts";
 import { state } from "./transport.ts";
 import { type JsonRpcMessage } from "./types.ts";
@@ -55,13 +56,6 @@ export function visibleCapabilitySummary(): string {
   if (hasCap("graph")) shown.push(`${tool("orient")}, …`);
   return shown.sort().join(", ");
 }
-
-const shows = (name: string): boolean =>
-  downstreamCapabilityAllows(name) && (toolSet()?.has(name) ?? true);
-
-/** The session shows the secretary, and a tool a frame's hints name — cases or channel — is hidden. */
-export const collabOnly = (): boolean =>
-  shows(SECRETARY_TOOL_NAME) && !(shows(tool("case")) && shows(tool("channel")));
 
 /** Refusal aloud for a call outside `--capabilities` or `--tools`. */
 export function outsideSetRefusal(msg: JsonRpcMessage): JsonRpcMessage | null {
@@ -144,11 +138,8 @@ export function narrowToolList(reply: JsonRpcMessage): JsonRpcMessage {
   const set = toolSet();
   const fields = harnessAsksFields();
   const base = [...(tools as Tool[])];
-  if (hasOracle() && !base.some((t) => t?.name === ORACLE_TOOL_NAME)) {
+  if (oracleEnginePath() && hasOracle() && !base.some((t) => t?.name === ORACLE_TOOL_NAME)) {
     base.push(oracleTool());
-  }
-  if (hasSecretary() && !base.some((t) => t?.name === SECRETARY_TOOL_NAME)) {
-    base.push(secretaryTool());
   }
   const shown = base
     .filter((t) => {

@@ -1,16 +1,14 @@
 // Inference client over /models/v1 for the memory hook's filter (memory-sync.ts, #12994), and the
-// bases, token and quota error it shares with the developer's engine (oracle-engine-model.ts).
-// No mediator call runs a model here (graph @nks/nks-dev, nodes #1772, #4096, #14859).
+// bases, token and quota error shared across the bridge. No mediator call and no slot/backup model
+// resolution run here — models and slots live in nks-agents (graph @nks/nks-dev: #1772, #4096, #14859, #14980).
 import { envName, ORACLE_WORDS } from "../delivery/index.ts";
 import { apiBase } from "../shared/api/door.ts";
 import {
   type ChatCompletion,
   chatCompletionOf,
   type ChatMessage,
-  type CompanionProfile,
   completeChat,
   listModels,
-  myCompanion,
 } from "../shared/api/models.ts";
 import { words } from "../shared/lang.ts";
 import { envOf } from "../shared/scope.ts";
@@ -18,7 +16,6 @@ import { patShaOf } from "../shared/seam.ts";
 import { ensureAuth } from "./auth.ts";
 import { BUILD } from "./build.ts";
 import { CFG } from "./config.ts";
-import { classifierPairFor, extractErrorDetail } from "./oracle-slots.ts";
 import { apisOf } from "./realmapi.ts";
 import { bearer } from "./transport.ts";
 
@@ -69,10 +66,8 @@ interface DeadChatModelEntry {
 }
 
 const catalogCache = new Map<string, { at: number; ids: Set<string> }>();
-const companionCache = new Map<string, { at: number; profile: CompanionProfile | null }>();
 const deadChatModels = new Map<string, DeadChatModelEntry>();
 const CATALOG_TTL_MS = 5 * 60_000;
-const COMPANION_TTL_MS = 60_000;
 const DEAD_HTTP_STATUSES = new Set([400, 401, 403, 404, 410]);
 const LIMIT_REFUSAL_RE =
   /weekly\/monthly limit exhausted|limit exhausted|insufficient_quota|subscription_expired|quota_exceeded|rate_limit/i;
@@ -82,8 +77,44 @@ const tokenCacheKey = (token: string): string => patShaOf(token) ?? "anon";
 
 export function resetOracleRouterCaches(): void {
   catalogCache.clear();
-  companionCache.clear();
   deadChatModels.clear();
+}
+
+function extractErrorDetail(rawText: string): string {
+  const trimmed = rawText.trim();
+  if (!trimmed) return "empty response";
+  try {
+    const parsed = JSON.parse(trimmed) as Record<string, unknown>;
+    const err = parsed?.error;
+    if (typeof err === "string" && err.trim()) return err.trim().slice(0, 220);
+    if (err && typeof err === "object") {
+      const obj = err as Record<string, unknown>;
+      const msg = typeof obj.message === "string" ? obj.message.trim() : "";
+      const code =
+        typeof obj.code === "string"
+          ? obj.code.trim()
+          : typeof obj.type === "string"
+            ? obj.type.trim()
+            : "";
+      if (msg && code && !msg.toLowerCase().includes(code.toLowerCase()))
+        return `${code}: ${msg}`.slice(0, 220);
+      if (msg || code) return (msg || code).slice(0, 220);
+    }
+    if (Array.isArray(parsed?.errors) && parsed.errors[0] && typeof parsed.errors[0] === "object") {
+      const first = parsed.errors[0] as Record<string, unknown>;
+      const msg = typeof first.message === "string" ? first.message.trim() : "";
+      const rule = typeof first.rule === "string" ? first.rule.trim() : "";
+      if (msg && rule && !msg.toLowerCase().includes(rule.toLowerCase()))
+        return `${rule}: ${msg}`.slice(0, 220);
+      if (msg || rule) return (msg || rule).slice(0, 220);
+    }
+    if (typeof parsed?.message === "string" && parsed.message.trim()) {
+      return parsed.message.trim().slice(0, 220);
+    }
+  } catch {
+    /* plain text body */
+  }
+  return trimmed.replace(/\s+/g, " ").slice(0, 220);
 }
 
 function modelOriginLabel(model: string, trippedLimit: boolean): string {
@@ -137,55 +168,19 @@ async function catalogFor(base: string, token: string): Promise<Set<string> | nu
   return ids;
 }
 
-async function companionFor(
-  base: string,
-  token: string,
-): Promise<{ profile: CompanionProfile | null }> {
-  const cacheKey = `${base}::${tokenCacheKey(token)}`;
-  const cached = companionCache.get(cacheKey);
-  if (cached && Date.now() - cached.at < COMPANION_TTL_MS) {
-    return { profile: cached.profile };
-  }
-  const res = await myCompanion(base, {
-    headers: {
-      authorization: `Bearer ${token}`,
-      "user-agent": `${CFG.clientName}/${BUILD}`,
-    },
-    signal: AbortSignal.timeout(4_000),
-  }).catch(() => null);
-  if (!res?.ok) {
-    return { profile: null };
-  }
-  const profile = await res.json().catch(() => null);
-  companionCache.set(cacheKey, { at: Date.now(), profile });
-  return { profile };
-}
-
-// Never scrape unselected `@provider/*` personal BYOK models from `/models/v1/models` (#13164 v14):
-// personal models enter the queue only when explicitly pinned (`*_ORACLE_MODEL_DECISION`) or
-// chosen in the caller's `/models/v1/me/companion` slot.
+// Never scrape unselected `@provider/*` personal BYOK models from `/models/v1/models` (#13164, #14980):
+// slot/backup resolution lives only in nks-agents; the bridge memory filter uses an explicit pin
+// (`*_ORACLE_MODEL_DECISION`) or platform fast-flash models.
 function platformFallbacks(available: Set<string> | null): string[] {
   if (!available?.size) return DEFAULT_FAST_FLASH.slice(0, 3);
   const matched = DEFAULT_FAST_FLASH.filter((id) => available.has(id));
   return matched.length ? matched : DEFAULT_FAST_FLASH.slice(0, 2);
 }
 
-export function decisionCandidates(
-  available: Set<string> | null,
-  slot?: { primary: string | null; backup: string | null },
-): string[] {
+export function decisionCandidates(available: Set<string> | null): string[] {
   const pinned = envOf(envName(PINNED_ENV))?.trim();
   const ordered = platformFallbacks(available);
-  const head: string[] = [];
-  if (pinned) head.push(pinned);
-  if (slot?.primary) head.push(slot.primary);
-  else if (slot?.backup && ordered.length > 0 && !isPersonalByokModel(ordered[0])) {
-    // When primary is "site default" (null) and backup is set (#13164 v11), try the primary
-    // platform default first and place the chosen backup immediately behind it so a 402 steps straight to backup.
-    head.push(ordered[0]);
-  }
-  if (slot?.backup) head.push(slot.backup);
-  return [...new Set([...head, ...ordered])];
+  return pinned ? [...new Set([pinned, ...ordered])] : ordered;
 }
 
 export interface DecisionResult {
@@ -213,11 +208,8 @@ export async function completeDecision(
   let sawPlatform402 = false;
 
   for (const base of bases) {
-    const [available, companion] = await Promise.all([
-      catalogFor(base, token),
-      companionFor(base, token),
-    ]);
-    const allCandidates = decisionCandidates(available, classifierPairFor(companion.profile));
+    const available = await catalogFor(base, token);
+    const allCandidates = decisionCandidates(available);
     const skippedErrors: string[] = [];
     const skippedByokErrors: string[] = [];
     const liveCandidates: string[] = [];

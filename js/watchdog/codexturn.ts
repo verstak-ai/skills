@@ -10,10 +10,10 @@ export const HELLO_WAIT_MS = 2000;
 /** The first version whose turn/start was observed to take toolOutput. */
 const SINCE = [0, 180];
 
-/** By the initialize answer: `userAgent` starts with the client's name and the daemon's version. */
+/** The daemon's version follows the first slash in the client name, before any parentheses. */
 export function takesToolOutput(answer: { result?: { userAgent?: unknown } } | null): boolean {
   const agent = answer?.result?.userAgent;
-  const v = typeof agent === "string" ? /^[^/\s]+\/(\d+)\.(\d+)\./.exec(agent) : null;
+  const v = typeof agent === "string" ? /^[^/()\r\n]+\/(\d+)\.(\d+)\./.exec(agent) : null;
   if (!v) return false;
   const [major, minor] = [Number(v[1]), Number(v[2])];
   return major > SINCE[0] || (major === SINCE[0] && minor >= SINCE[1]);

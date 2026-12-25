@@ -5,6 +5,8 @@
 // frames wait in the spool and enter the turn by the harness's own door when its session returns to
 // the seat. The row on disk carries the park over a daemon's change; an archived thread ends it.
 import { envName, LISTEN } from "../delivery/index.ts";
+import { apiBase } from "../shared/api/door.ts";
+import { seatHolds } from "../shared/api/places.ts";
 import { words } from "../shared/lang.ts";
 import { bindScope, envOf, newScope, runIn, sessionCwd } from "../shared/scope.ts";
 import { isSessionEnvKey } from "../shared/seam.ts";
@@ -27,6 +29,7 @@ import { noteHarnessSession, readHoldRecord } from "./holdrecord.ts";
 import { BB_RUN_TIMEOUT_MS, bbRun } from "./orchestra-bb.ts";
 import { spooledFrames } from "./spool.ts";
 import { log } from "./streams.ts";
+import { usableTokens } from "./tokens.ts";
 import type { Config } from "./types.ts";
 
 /** A told thread brings its session back within this; then a word still waiting is told again. */
@@ -35,6 +38,33 @@ const RETRY_MS = 30_000;
 /** How often bb is asked whether the thread is still there; the first time — sooner. */
 const LOOK_MS = Number(process.env[envName("BB_LOOK_MS")]) || 10 * 60_000;
 const FIRST_LOOK_MS = Math.min(LOOK_MS, 30_000);
+/** TTL for a parked person-thread seat with 0 cases, 0 open lines, 0 open asks (#15067, #14881). */
+const PARK_EMPTY_TTL_MS = (() => {
+  const raw = process.env[envName("PARK_EMPTY_TTL_MS")];
+  if (raw !== undefined && raw.trim() !== "") {
+    const n = Number(raw);
+    if (Number.isFinite(n) && n >= 0) return n;
+  }
+  return 30 * 60_000;
+})();
+
+async function seatEmpty(row: ThreadRow): Promise<boolean> {
+  const token = usableTokens()?.access_token;
+  const base = apiBase(row.url);
+  if (!token || !base) return false;
+  try {
+    const res = await seatHolds(base, row.standing, {
+      headers: { authorization: `Bearer ${token}`, "x-nks-realm": row.seat.realm },
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!res.ok) return false;
+    const body = await res.json();
+    if (body === null) return false;
+    return body === "gone" || (body.cases === 0 && body.lines === 0 && body.asked === 0);
+  } catch {
+    return false;
+  }
+}
 
 const live = new Set<string>();
 let left: () => void = () => {};
@@ -89,12 +119,24 @@ function personOf(row: ThreadRow): Person {
   }
   async function look(): Promise<void> {
     const bin = bbCli();
-    if (!park()) return;
+    const p = park();
+    if (!p) return;
     if (bin) {
       const args = ["thread", "show", row.thread, "--json"];
       const r = await bbRun(bin, args, undefined, BB_RUN_TIMEOUT_MS, bbChildEnv());
       if (!park()) return;
       if (r.code === 0 ? archived(r.out) : threadGone(`${r.err}\n${r.out}`)) return end();
+    }
+    if (PARK_EMPTY_TTL_MS > 0 && p.words === 0 && Date.now() - p.since >= PARK_EMPTY_TTL_MS) {
+      if (await seatEmpty(row)) {
+        // Re-verify the exact park instance; if a word arrived in flight, keep the look timer alive (#15067).
+        if (park() !== p) return;
+        if (p.words === 0) {
+          log(`parked seat ${row.key}: empty past TTL (${PARK_EMPTY_TTL_MS}ms) — ending park`);
+          return void endPark(row.standing);
+        }
+      }
+      if (park() !== p) return;
     }
     touchPark(row.standing);
     watch = setTimeout(() => void look(), LOOK_MS);

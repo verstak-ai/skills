@@ -46,7 +46,7 @@ async function runPiHook(req: SeamLifecycleHookRequest): Promise<Partial<SeamHoo
   };
   // In experimental narrow mediator mode (`oracle` / `collab`), evaluate locally so an older
   // running machine daemon cannot inject the legacy full-steward startup ritual (#12974).
-  if (isNarrowMediatorCaps(full.capabilities)) {
+  if (full.capabilities?.split(",").includes("oracle")) {
     return evaluateLifecycleHook(full, { authDir });
   }
   const daemonReply = await sendHook(seamSocketPath(authDir), dir, HOOK_BUILD, full, TIMEOUT_MS);
@@ -68,7 +68,8 @@ function liveCapsFromListed(
   const hasRawCase = set.has(tool("case"));
   const hasOracle = set.has(tool("oracle"));
   const hasCollab = set.has(tool("collab"));
-  if (hasRawGraph && hasRawCase) return null;
+  if (hasRawGraph && hasRawCase)
+    return hasOracle ? (hasCollab ? "graph,case,oracle,collab" : "graph,case,oracle") : null;
   if (hasRawGraph && hasCollab && !hasRawCase) return "graph,collab";
   if (hasOracle && hasCollab && !hasRawGraph && !hasRawCase) return "oracle,collab";
   if (hasOracle && !hasRawGraph) return "oracle";

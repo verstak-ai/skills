@@ -8,6 +8,8 @@ import { method } from "../delivery/index.ts";
 import { type Bridge } from "./bridge-client.ts";
 
 export interface TurnWord {
+  /** Local to OpenCode and the bridge. Never sent to the channel. */
+  limited_until?: number | undefined;
   state?: string;
   turn_at?: string;
   read_at?: string;

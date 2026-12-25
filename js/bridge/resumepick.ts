@@ -114,7 +114,7 @@ export function recordsFor(sel: ResumeSelector): {
     bySession = byCwd.filter(kept).sort((a, b) => eraOf(b) - eraOf(a));
   }
   return {
-    own: [...keyed, ...bySession],
+    own: keyed.length ? keyed : bySession,
     sameDir,
     legacy,
     left,

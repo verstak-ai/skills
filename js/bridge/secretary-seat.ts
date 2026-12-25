@@ -1,5 +1,5 @@
 // Server-screened seat lifecycle under the agent-secretary (#12998, #12999 v3):
-// when the session runs with the secretary capability (`collab`), `register` asks the server
+// when the session runs with the secretary for coordination, `register` asks the server
 // (`secretary: "auto"`) to bind the seat to the user's house secretary seat (`standings.secretary_id`).
 // An older server that refuses the `secretary` field triggers one retry without it. Screening is
 // the server's alone: a screened seat gets personal pushes and direct human words, an unscreened
@@ -18,6 +18,7 @@ const REGISTER_HELLO_GRACE_MS = 3_000;
 
 const S = scoped(() => ({
   refused: false,
+  acceptedWithoutEcho: new Set<string>(),
   screenedBySeat: new Map<string, { id: string | null; registerAt?: number }>(),
 }));
 
@@ -27,21 +28,23 @@ const seatKey = (p: Seat | string): string =>
     : keyOf(String(p.realm ?? ""), normKarta(p.karta), String(p.name ?? ""));
 
 /**
- * The `secretary` field carried on `register` (#12999 v3): `"auto"` when narrow secretary mode is
+ * The `secretary` field carried on `register` (#12999 v3): `"auto"` when secretary mode is
  * active; `null` when leaving secretary mode on a seat previously confirmed screened so the server
  * clears `standings.secretary_id` instead of keeping the seat behind `:secretary`.
  */
 export function secretaryFor(place: Seat): { secretary?: "auto" | null } {
   if (CFG.satellite || S.refused) return {};
   if (hasSecretary()) return { secretary: "auto" };
-  if (isServerScreened(place)) return { secretary: null };
+  if (isServerScreened(place) || S.acceptedWithoutEcho.has(seatKey(place)))
+    return { secretary: null };
   return {};
 }
 
 /** True when the held seat's server-side secretary screening differs from the active profile. */
 export function needsSecretarySync(place?: Seat | null): boolean {
   if (!place || CFG.satellite || S.refused) return false;
-  return hasSecretary() !== isServerScreened(place);
+  // An accepted auto request needs no replay on a bound handshake, but is not proof of screening.
+  return hasSecretary() !== (isServerScreened(place) || S.acceptedWithoutEcho.has(seatKey(place)));
 }
 
 /** Record whether `place` is screened by a server secretary UUID (`hello` or `register` echo). */
@@ -51,6 +54,7 @@ export function noteServerSecretary(
   fromHello = false,
 ): void {
   const key = seatKey(place);
+  S.acceptedWithoutEcho.delete(key);
   if (typeof rawSecretary === "string" && rawSecretary.trim()) {
     S.screenedBySeat.set(key, {
       id: rawSecretary.trim(),
@@ -139,6 +143,7 @@ export function settleSecretary(
     const echoed = extractEchoedSecretary(args, structured, text);
     if (echoed !== undefined) noteServerSecretary(args, echoed);
     else if (args.secretary === null) noteServerSecretary(args, null);
+    else if (args.secretary === "auto") S.acceptedWithoutEcho.add(seatKey(args));
     return false;
   }
   if (!namesSecretaryRefusal(text, ...said)) return false;

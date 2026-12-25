@@ -2,9 +2,18 @@
 // nodes #14850, #14852, #14853). The mode's line is one on every surface; its command is the person's.
 import type { Lang } from "../lang.ts";
 import { envName } from "../product.ts";
+import type { NarrowBriefMode } from "./orchestra.ts";
 
 export interface OrchestraAutoWords {
   /** The careful mode; on — the command the person types themselves. */
+  unfinishedContinue: (
+    room: string,
+    key: string,
+    attempt: number,
+    mode?: NarrowBriefMode,
+  ) => string;
+  dueContinue: (room: string, key: string, mode?: NarrowBriefMode) => string;
+  stalledSignal: (key: string, attempts: number) => string;
   careful: (on: string) => string;
   /** by — whose word took the confirmations away; off — the command that returns them. */
   auto: (by: "terminal" | "variable" | "inherited" | "command", off: string) => string;
@@ -29,6 +38,12 @@ const VARIABLE = envName("ORCHESTRA_AUTO");
 
 export const ORCHESTRA_AUTO: Readonly<Record<Lang, OrchestraAutoWords>> = {
   en: {
+    unfinishedContinue: (room, key, attempt, mode) =>
+      `Resume case ${room}, unfinished work "${key}", attempt ${attempt}. Reuse your seat. Check what landed before continuing. Record the outcome or the specific wait on that key. Ask by card before yielding.${mode ? " Stay in " + mode + " mode." : ""}`,
+    dueContinue: (room, key, mode) =>
+      `Case ${room}: "${key}" is due. Resume your seat and check the current answer and work before acting. Record the outcome on that key and use a card for any decision.${mode ? " Stay in " + mode + " mode." : ""}`,
+    stalledSignal: (key, attempts) =>
+      `Work "${key}" still has no outcome after ${attempts} automatic retries. Lead: check the holder and decide whether to resume or reassign it.`,
     careful: (on) =>
       `Raised agents on this machine work carefully and may stop to wait for a person's confirmation. Only the person can let them work without confirmations, by typing at a terminal: ${on}`,
     auto: (by, off) =>

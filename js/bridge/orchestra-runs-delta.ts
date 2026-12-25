@@ -60,6 +60,29 @@ export const runIdentity = (r: Run): string =>
       : undefined,
   ]);
 
+/** Fast dirty check against the caller's read snapshot: false skips lock, read, and fsync (#15067). */
+export function runsDirty(authDir: string, runs: Runs): boolean {
+  const snapshot = snapshots.get(runs);
+  if (!snapshot || snapshot.authDir !== authDir) return true;
+  const base = snapshot.rows;
+  const baseKeys = Object.keys(base);
+  const runKeys = Object.keys(runs);
+  if (baseKeys.length !== runKeys.length) return true;
+  for (const key of runKeys) {
+    if (!Object.hasOwn(base, key)) return true;
+    const before = base[key];
+    const after = runs[key];
+    if (before === after) continue;
+    const fields = new Set([...Object.keys(before), ...Object.keys(after)]);
+    for (const field of fields) {
+      const k = field as keyof Run;
+      if (before[k] === after[k]) continue;
+      if (JSON.stringify(before[k]) !== JSON.stringify(after[k])) return true;
+    }
+  }
+  return false;
+}
+
 /** Plain, untracked records still mean explicit replacement; readRuns snapshots mean a delta. */
 export function mergeRuns(authDir: string, runs: Runs, latest: Runs): Runs {
   const snapshot = snapshots.get(runs);

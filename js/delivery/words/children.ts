@@ -3,7 +3,10 @@
 import type { Lang } from "../lang.ts";
 
 export interface PulseUnit {
-  kind: "fell" | "asleep" | "unreleased";
+  invite?: number;
+  reason?: string;
+  until?: string;
+  kind: "retry" | "unclear" | "fell" | "asleep" | "unreleased";
   thread?: string;
   title?: string;
   karta?: number;
@@ -37,6 +40,12 @@ export const CHILDREN: Readonly<Record<Lang, ChildrenWords>> = {
     unit: (u) => {
       const at = `since ${u.since}`;
       const work = u.room ? `, case ${u.room}, key "${u.key ?? ""}"` : "";
+      if (u.kind === "retry" || u.kind === "unclear") {
+        const launch = `case ${u.room}, invitation ${u.invite}: ${u.reason} (${at})`;
+        return u.kind === "retry"
+          ? `${launch}. Retry pending until ${u.until}. Do not duplicate the launch.`
+          : `${launch}. Launch uncertain. Check the seat and thread before calling again.`;
+      }
       if (u.kind === "fell")
         return `fell: ${name(u)}${work} — its turn ended in an error, its share is open, ${at}`;
       if (u.kind === "asleep")

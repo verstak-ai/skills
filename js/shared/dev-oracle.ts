@@ -127,7 +127,8 @@ export function devOracleCapabilities(
       bound?.data.experimental,
       folderVal,
       store.global,
-      serverMode === "mediated" ? "collab" : undefined,
+      // #15084: the account selects mediation, only a local profile can hide tools.
+      serverMode === "mediated" ? "graph,case,settings,oracle,collab" : undefined,
     ];
     for (const raw of sources) {
       const value = parseSwitchValue(raw);

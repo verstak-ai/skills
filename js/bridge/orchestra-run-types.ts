@@ -52,6 +52,15 @@ export interface Run {
     /** Words the parked seat took (dshpark.ts, #13573) not yet handed to a launched
      * continuation: a refused launch keeps them, and the next tact wakes on them again. */
     seat_words?: number;
+    /** Open partial line with no outgoing ask, open child case, or future due (#15067). */
+    unfinished?: { key: string; retries: number; escalated?: boolean };
+    /** Local due alarm timestamp (ISO) for a partial line waiting on due alone (#15067). */
+    due_at?: string;
+    due_key?: string;
+    /** Subsequent future due alarms queued behind `due_at` so delivering A promotes B (#15067). */
+    due_more?: { at: string; key: string }[];
+    /** Pending synthetic due/unfinished wake awaiting a raised OpenCode server's door (#15067). */
+    raised_auto?: boolean;
   };
   tree?: RunTree;
   exec?: {
@@ -202,6 +211,8 @@ export interface Run {
   why?: string;
   /** Launch may have started, even if a later observer replaces why. */
   launch_unclear?: boolean;
+  /** Observed by a bridge that reports BB exits before stand (#14522). */
+  bb_unseated?: boolean;
   /** The refusal code named in the call's case after the take (#12929): never named again. */
   case_refused?: string;
   /** The lasting end (#11556): its class, when it was first seen terminal, and `why` as it was

@@ -29,10 +29,26 @@ export const claimRefusal = (): string | null => S.refused;
 const targetOf = (a: { realm?: unknown; karta?: unknown }): string =>
   `${canonRealm(a.realm)}#${String(a.karta).replace(/^#/, "")}`;
 
+function realmMatchesRun(askRealm: unknown, runRealm: string): boolean {
+  if (askRealm === undefined || askRealm === null || String(askRealm).trim() === "") return true;
+  const cr = canonRealm(askRealm);
+  if (cr === "mind" && runRealm !== "mind") return false;
+  if (cr.startsWith("@") && cr !== runRealm) return false;
+  if (
+    !cr.startsWith("@") &&
+    !/^r\d+$/i.test(cr) &&
+    !sameRealm(askRealm, runRealm) &&
+    cr !== runRealm.split("/")[1]
+  )
+    return false;
+  return true;
+}
+
 function matchLiveBbRun(a: Record<string, unknown>) {
   if (CFG.satellite) return undefined;
   const thr = ownThread();
-  const cwd = typeof a.cwd === "string" && a.cwd ? a.cwd : sessionCwd();
+  const askedCwd = typeof a.cwd === "string" && a.cwd.trim() ? a.cwd.trim() : "";
+  const cwd = askedCwd || sessionCwd();
   if (!thr && !cwd) return undefined;
   let runs: ReturnType<typeof readRuns>;
   try {
@@ -46,21 +62,35 @@ function matchLiveBbRun(a: Record<string, unknown>) {
       LIVE.includes(r.state) &&
       ((thr && r.bb.thread === thr) || (cwd && sameTreePath(cwd, r.worktree))),
   );
-  if (candidates.length !== 1) return undefined;
-  const r = candidates[0];
-  if (a.realm !== undefined && a.realm !== null && String(a.realm).trim() !== "") {
-    const cr = canonRealm(a.realm);
-    if (cr === "mind" && r.realm !== "mind") return undefined;
-    if (cr.startsWith("@") && cr !== r.realm) return undefined;
-    if (
-      !cr.startsWith("@") &&
-      !/^r\d+$/i.test(cr) &&
-      !sameRealm(a.realm, r.realm) &&
-      cr !== r.realm.split("/")[1]
-    )
-      return undefined;
+  if (candidates.length === 1) {
+    const r = candidates[0];
+    return realmMatchesRun(a.realm, r.realm) ? r : undefined;
   }
-  return r;
+  return undefined;
+}
+
+/** Worktree path of the live BB run matching `basis`, when the caller omitted `cwd` (#14982). */
+export function runWorktreeForBasis(
+  basis: SpawnedFor | undefined,
+  dirCheck?: (p: string) => boolean,
+): string | undefined {
+  if (!basis || CFG.satellite) return undefined;
+  let runs: ReturnType<typeof readRuns>;
+  try {
+    runs = readRuns(CFG.authDir);
+  } catch {
+    return undefined;
+  }
+  const found = Object.values(runs).filter(
+    (r) =>
+      r.bb !== undefined &&
+      LIVE.includes(r.state) &&
+      sameSpawn({ invite: r.pair ?? r.invite, room: r.room }, basis) &&
+      typeof r.worktree === "string" &&
+      r.worktree.trim() !== "",
+  );
+  if (found.length !== 1) return undefined;
+  return !dirCheck || dirCheck(found[0].worktree) ? found[0].worktree : undefined;
 }
 
 /** For an auto-seat in a live bb thread (e.g. a `homes` checkout on Turn 2), return the run's assigned role. */

@@ -103,11 +103,14 @@ export function createRites(
       const warning = dir ? repoContractWarning(dir, ritualCover(dir)?.lang) : null;
       const c = await coverOf(session);
       const budgetWarn = c ? repoAgentsBudgetWarning(c.dir, c.cover.lang, c.cover.root) : null;
-      const devCaps = c ? resolveEffectiveCaps(undefined, c.dir, resolveAuthDir?.()) : undefined;
+      const devCaps = c
+        ? (resolveEffectiveCaps(undefined, c.dir, resolveAuthDir?.()) ??
+          "graph,case,settings,oracle,collab")
+        : undefined;
       if (session.trim()) latchSessionCapabilities(session, devCaps ?? "raw", resolveAuthDir?.());
       const capSet = parseCapSet(devCaps);
       const start = c?.cover.on.has("start")
-        ? isMediatorCaps(devCaps)
+        ? c.cover.holon && c.cover.role && isMediatorCaps(devCaps)
           ? wordsIn(ORACLE_WORDS, c.cover.lang).oracleStart({
               graph: c.cover.graph,
               holon: c.cover.holon,

@@ -10,6 +10,7 @@ import { listens, nameOf, readBoard, undelivered } from "./board.ts";
 import { boardRead } from "./boardread.ts";
 import { short } from "./call.ts";
 import { CFG } from "./config.ts";
+import { joinNeighbourOnReplay } from "./conversationjoin.ts";
 import { reclaimPark } from "./dshpark.ts";
 import { liveHearing, localHolder } from "./hearing.ts";
 import {
@@ -214,17 +215,12 @@ async function backToParked(key: string, how: string): Promise<ResumeOutcome> {
   };
 }
 
-/**
- * Return a seat by key or session directory: own record → socket at the same
- * address, register, busy line back. Held — said so; parked — back to it. A socket
- * held by a former bridge of this same session is taken the stand-tool way only with
- * `takeOwn` (a new bridge's return), not by the hearing watchdog of the bridge that lost
- * it: the session is already heard, and its two bridges would pull the seat every tick.
- */
+/** Return a seat by key or session directory: own record → socket, register, busy line back. */
 export async function resumeBy(
   sel: ResumeSelector,
   register = true,
   takeOwn = false,
+  joinNeighbour = false,
 ): Promise<ResumeOutcome> {
   // The move begins here, before any disk read or wait: a seat ended since then is not registered (#7439).
   const move = registerMove("returns", undefined, true); // a re-registration: the return gate
@@ -271,6 +267,12 @@ export async function resumeBy(
     // same session means the seat is the session's, taken the stand-tool way without take
     // (#6702). Directory as in stand: the named one, else the session's, not the record's.
     const holder = await localHolder(key, sel.cwd ?? sessionCwd());
+    if (holder && joinNeighbour && !CFG.satellite && register && neighbourHolds(key)) {
+      const joined = await joinNeighbourOnReplay(rec, key);
+      if ("resumed" in joined) return joined;
+      skipped.push(resumeWords.ownNotTaken(key, short(joined.error)));
+      continue;
+    }
     const former = holder === "session" && !neighbourHolds(key);
     if (former && takeOwn && !CFG.satellite && T.takeOwn) {
       const said = await T.takeOwn(rec, sel.cwd);
@@ -366,19 +368,11 @@ const reply = async (msg: JsonRpcMessage, result: unknown): Promise<JsonRpcMessa
   };
 };
 
+const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : undefined);
 const selectorOf = (msg: JsonRpcMessage): ResumeSelector => ({
-  key:
-    typeof msg.params?.key === "string" && msg.params.key.trim()
-      ? msg.params.key.trim()
-      : undefined,
-  cwd:
-    typeof msg.params?.cwd === "string" && msg.params.cwd.trim()
-      ? msg.params.cwd.trim()
-      : undefined,
-  session:
-    typeof msg.params?.session === "string" && msg.params.session.trim()
-      ? msg.params.session.trim()
-      : undefined,
+  key: str(msg.params?.key),
+  cwd: str(msg.params?.cwd),
+  session: str(msg.params?.session),
 });
 
 /** The plugin request's selector; the named session is this bridge's, its hold records carry it. */
@@ -401,7 +395,7 @@ export async function runResume(msg: JsonRpcMessage): Promise<JsonRpcMessage> {
   const sel = selectorFrom(msg);
   if (!sel.key && !sel.cwd) return reply(msg, { resumed: false, word: resumeWords.noKeyNoCwd() });
   const replay = typeof msg.id === "string" && msg.id.startsWith(THIN_RESUME_ID);
-  const r = await resumeBy(sel, true, !replay);
+  const r = await resumeBy(sel, true, !replay, replay);
   if (r.resumed) afterResume(r.key); // a satellite after a pause takes the run's cases (suspend.ts)
   return reply(msg, r);
 }

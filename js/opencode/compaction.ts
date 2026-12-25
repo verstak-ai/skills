@@ -8,7 +8,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- SDK events without a schema */
 import { COMPACTION, ORACLE_WORDS } from "../delivery/index.ts";
 import { words } from "../shared/lang.ts";
-import { isNarrowMediatorCaps, parseCapSet } from "../shared/mediator-lifecycle.ts";
+import { parseCapSet } from "../shared/mediator-lifecycle.ts";
 import type { Place } from "./satellite.ts";
 import type { Say } from "./tools.ts";
 
@@ -60,9 +60,9 @@ export function createCompaction(doors: CompactionDoors) {
       const p = seated(s);
       if (!p) return; // a session without a seat keeps no mark
       const caps = doors.capsOf?.(s);
-      const narrow = caps && caps !== "raw" && isNarrowMediatorCaps(caps);
-      const capSet = narrow ? parseCapSet(caps) : null;
-      const keepText = narrow
+      const capSet = parseCapSet(caps);
+      const mediated = capSet.has("oracle");
+      const keepText = mediated
         ? W().keepNarrow(
             p.karta,
             p.name,
@@ -105,9 +105,9 @@ export function createCompaction(doors: CompactionDoors) {
       const p = doors.placeOf(s);
       if (!p) return;
       const caps = doors.capsOf?.(s);
-      const narrow = caps && caps !== "raw" && isNarrowMediatorCaps(caps);
-      const capSet = narrow ? parseCapSet(caps) : null;
-      const backText = narrow
+      const capSet = parseCapSet(caps);
+      const mediated = capSet.has("oracle");
+      const backText = mediated
         ? words(ORACLE_WORDS).oracleCompact({
             graph: p.realm,
             role: p.karta,

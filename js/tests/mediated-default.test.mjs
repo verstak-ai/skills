@@ -4,7 +4,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { COMPACTION } from "../delivery/words/compaction.ts";
 import { ORACLE_WORDS } from "../delivery/words/oracle.ts";
+import { RITUAL_START } from "../delivery/words/ritualstart.ts";
 import { REPO } from "./built.mjs";
 
 const read = (file) => readFileSync(join(REPO, file), "utf8");
@@ -53,4 +55,20 @@ test("the ordinary route stays mediated in both catalogues and has one reachable
       assert.ok(read(`home/direct-${name}/SKILL.md`).includes("verstak_"));
     }
   }
+});
+
+test("the binding survives startup and the Antigravity tail preserves mediated recovery", () => {
+  const start = RITUAL_START.en.start({ graph: "r5", holon: "12", role: "34" });
+  assert.match(start, /r5.*#12.*#34/);
+  const compact =
+    ORACLE_WORDS.en.oracleCompact({
+      graph: "r5",
+      role: "34",
+      seatName: "held",
+      hasSecretary: true,
+    }) + COMPACTION.en.agyTail();
+  assert.match(compact, /context_restored=true.*name="held".*without take/);
+  assert.match(compact, /verstak_oracle.*verstak_collab.*transcript\.jsonl/);
+  assert.doesNotMatch(compact, forbidden);
+  assert.doesNotMatch(start, forbidden);
 });

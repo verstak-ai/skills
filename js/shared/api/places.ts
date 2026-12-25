@@ -98,7 +98,13 @@ export function seatHoldsOf(v: unknown, id: string): SeatHolds | "gone" | null {
   const row = items.map(rowOf).find((x) => x?.id === id || x?.standing_id === id);
   if (!row) return items.length ? null : "gone";
   const h = rowOf(row.holds) ?? row;
-  if (typeof h.cases !== "number" || !Array.isArray(h.open_lines) || !Array.isArray(h.asked_of))
+  if (
+    typeof h.cases !== "number" ||
+    !Number.isInteger(h.cases) ||
+    h.cases < 0 ||
+    !Array.isArray(h.open_lines) ||
+    !Array.isArray(h.asked_of)
+  )
     return null;
   return { cases: h.cases, lines: h.open_lines.length, asked: h.asked_of.length };
 }

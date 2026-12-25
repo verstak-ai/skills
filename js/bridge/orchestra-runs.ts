@@ -5,6 +5,7 @@
 import { randomUUID } from "node:crypto";
 import {
   closeSync,
+  existsSync,
   fsyncSync,
   mkdirSync,
   openSync,
@@ -18,7 +19,7 @@ import { seamRunDir } from "../shared/seam-entrance.ts";
 import { processEnd } from "./orchestra-process-end.ts";
 import { markEnds } from "./orchestra-run-end.ts";
 import type { Run, RunState } from "./orchestra-run-types.ts";
-import { mergeRuns, rememberRuns, runIdentity } from "./orchestra-runs-delta.ts";
+import { mergeRuns, rememberRuns, runIdentity, runsDirty } from "./orchestra-runs-delta.ts";
 import { commitStaged, locked, stagedPath } from "./orchestra-runs-lock.ts";
 
 export type { Run, RunState } from "./orchestra-run-types.ts";
@@ -139,14 +140,71 @@ export function recordRunClosed(authDir: string, key: string, expected: Run, by?
   });
 }
 
+/** Terminal rows past this age with no live BB thread, live tree, or pending revoke are compacted (#15067). */
+export const RUN_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
+const PRUNE_INTERVAL_MS = 5 * 60_000;
+const lastPruned = new Map<string, number>();
+
+export function pruneTerminalRuns(runs: Record<string, Run>, now = Date.now()): boolean {
+  const candidates = new Set<string>();
+  for (const [key, r] of Object.entries(runs)) {
+    if (r.state !== "ended" && r.state !== "refused" && r.state !== "no_seat") continue;
+    if (r.own_revoke === "due") continue;
+    if (r.bb?.thread && !r.bb.archived) continue;
+    if (r.tree && r.tree.state !== "removed" && existsSync(r.tree.path)) continue;
+    const at = Date.parse(r.end?.at ?? r.at);
+    if (!Number.isFinite(at) || now - at < RUN_RETENTION_MS) continue;
+    candidates.add(key);
+  }
+  if (!candidates.size) return false;
+  // Never prune the newest ended row of a (realm, room, karta) group while an older row in the
+  // same group survives — otherwise deleting a newer foreign_stop could resurrect an older
+  // admitted run for inheritCall (#12741, #15067).
+  const survivingGroups = new Set<string>();
+  const groupKey = (r: Run): string => `${r.realm}|${r.room.toLowerCase()}|${r.karta}`;
+  for (const [key, r] of Object.entries(runs))
+    if (!candidates.has(key)) survivingGroups.add(groupKey(r));
+  const newestEndedByGroup = new Map<string, { key: string; at: number }>();
+  for (const [key, r] of Object.entries(runs)) {
+    if (r.state !== "ended") continue;
+    const g = groupKey(r);
+    const at = Date.parse(r.at) || 0;
+    const cur = newestEndedByGroup.get(g);
+    if (!cur || at > cur.at) newestEndedByGroup.set(g, { key, at });
+  }
+  let pruned = false;
+  for (const key of candidates) {
+    const r = runs[key];
+    const g = groupKey(r);
+    if (survivingGroups.has(g) && newestEndedByGroup.get(g)?.key === key) continue;
+    delete runs[key];
+    pruned = true;
+  }
+  return pruned;
+}
+
 export function writeRuns(authDir: string, runs: Record<string, Run>): void {
   markEnds(runs);
+  const now = Date.now();
+  const duePrune = now - (lastPruned.get(authDir) ?? 0) >= PRUNE_INTERVAL_MS;
+  const dirty = runsDirty(authDir, runs);
+  if (!dirty && !duePrune) return;
+  if (!dirty && duePrune) {
+    lastPruned.set(authDir, now);
+    if (!pruneTerminalRuns({ ...runs }, now)) return;
+  }
+  let didWrite = false;
   locked(file(authDir), (owned) => {
     const f = readFile(authDir);
     syncClosed(runs, f.runs);
-    writeFile(authDir, { runs: mergeRuns(authDir, runs, f.runs), clones: f.clones }, owned);
+    const merged = mergeRuns(authDir, runs, f.runs);
+    const pruned = duePrune && pruneTerminalRuns(merged, now);
+    if (duePrune) lastPruned.set(authDir, now);
+    if (!dirty && !pruned) return;
+    didWrite = true;
+    writeFile(authDir, { runs: merged, clones: f.clones }, owned);
   });
-  rememberRuns(authDir, runs, true);
+  if (didWrite) rememberRuns(authDir, runs, true);
 }
 
 export const readClones = (authDir: string): Record<string, CloneRow> => readFile(authDir).clones;

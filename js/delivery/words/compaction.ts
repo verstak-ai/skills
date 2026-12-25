@@ -20,7 +20,8 @@ export interface CompactionWords {
   agyTail: () => string;
 }
 
-const AGY_TAIL = `In Antigravity the summary points to transcript.jsonl — recover decision grounds, plans and work history from the graph (entry's Recalling, ${tool("look")}, ${tool("history")}) and the cases (${tool("case")}), not from transcript.jsonl.`;
+const AGY_TAIL =
+  "In Antigravity, transcript.jsonl is a lead only. Recover decision grounds and work history through the methods in Start.";
 
 const role = (karta: string, none: string): string => {
   const seq = karta.replace(/^#/, "");

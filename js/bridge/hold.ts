@@ -1,8 +1,6 @@
 // The bridge holds the standing's socket (graph @nks/nks-dev, nodes #4233, #4234, #4235).
-// The socket address, shown once in the channel connect|mint answer, is held with the
-// channel discipline of ../shared/channel.ts until the MCP session ends. Two doors lead
-// out, neither carries the secret: the local socket in the grant dir (#4230, door.ts) for
-// the watchdog, and MCP notifications/message under LOGGERS.channel for pi.
+// The connect address stays in the bridge. Neither the local door (#4230, door.ts)
+// nor MCP notifications/message under LOGGERS.channel carry the secret.
 // One socket per channel, places of several graphs on it (#5838, places.ts).
 // The busy text is written by the doer beside the socket (#4231) and published by the bridge.
 import { statusUrl as deriveStatusUrl } from "../shared/api/channel.ts";
@@ -48,6 +46,7 @@ import {
   rememberExtraStatus,
   repointExtras,
 } from "./places.ts";
+import { noteProviderInvite } from "./provider-failure.ts";
 import { otherRealm, sameRealm } from "./realms.ts";
 import { batchForWatchdogs, noteRoomKind } from "./roomstack.ts";
 import { heldProof } from "./seatproof.ts";
@@ -350,16 +349,15 @@ export function resumeStanding(): boolean {
 function deliverTo(d: Door, raw: string, frame: Frame | null, full: Frame | null): void {
   const seenPath = d.seenPath;
   const id = full?.type === "message" && typeof full.id === "string" ? full.id : "";
-  if (giveOut(d, full, () => deliverTo(d, raw, frame, full), [raw])) return; // stop heard, seat gone, gate closed (ordergate.ts)
+  const resume = () => deliverTo(d, raw, frame, full);
+  if (giveOut(d, full, resume, [raw])) return; // stop heard, seat gone, gate closed (ordergate.ts)
   if (!d.approveGraph(raw, full) || redundantCopy(full, d)) return; // a graph event offered or given (fanout.ts)
   if (unknownType(full) || countedBefore(full, d)) return; // addressing marked; a record counted before goes to no one
   // A repeat of a delivered frame (same id, re-sent after the place returned) is broadcast to no one; clients mark delivered frames themselves, in the file.
   const again = isDelivered(id ? [id] : [], d.seen, seenPath);
-  // A stale frame (accepted while unheard, e.g. the predecessor's mail after revoke, or a
-  // service repeat after a session rebuild) costs no turn but is not lost: one batch per lane;
-  // a stale copy of a delivered frame is skipped. In pi and OpenCode the batch notification is
-  // the delivery, so every frame of the lane is marked seen, else the platform re-sends and
-  // wakes again after reconnect (#5831). A direct word and a life check skip it and go live.
+  if (!again && full?.type === "message" && noteProviderInvite(full, resume)) return;
+  // Stale frames go once per lane. Pi and OpenCode mark delivery at notification (#5831).
+  // Direct words and life checks go live.
   const live = isDirectWord(full) || isLifeCheck(full) || isGraphInbox(full);
   if (full?.type === "message" && full.stale === true && !live)
     return again

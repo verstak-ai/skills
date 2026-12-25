@@ -128,7 +128,7 @@ export const ORACLE_WORDS: Readonly<Record<Lang, OracleToolWords>> = {
     modelFallbackExhausted: (tierEnvVar, failures) =>
       `Refused (${tool("oracle")}): all candidate models failed — ${failures}. Next action: check or switch the helper model slot in Companion settings (/me/companion#byok) or ${tierEnvVar} (${envName("ORACLE_MODEL_")}*), or top up your BYOK provider key (/me/providers) / platform balance (/me/billing).`,
     guardHiddenSkill: () =>
-      `This method is unavailable in this session. Load the Verstak skill and follow its Start.`,
+      `This method is unavailable in this session. Load the Verstak skill and use ${tool("oracle")} for knowledge.`,
     graphOnlyNoCollab: () => ` [Graph only: do not read cases or call ${tool("collab")}]`,
     refuseMediatorCycle: (chain) =>
       `MEDIATOR CIRCUIT BREAKER: cross-mediator recursion stopped (${chain}) — re-entering a visited mediator or exceeding one cross-mediator hop is forbidden.`,

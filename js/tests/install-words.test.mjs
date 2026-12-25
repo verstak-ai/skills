@@ -9,13 +9,14 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { COMMAND, envName, HOME_BRIDGE_FILE, HOME_DIR } from "../delivery/product.ts";
+import { CHILDREN } from "../delivery/words/children.ts";
 import { CLI } from "../delivery/words/cli.ts";
 import { HARNESS } from "../delivery/words/doctorharness.ts";
 import { INSTALL } from "../delivery/words/install.ts";
 import { LOGIN } from "../delivery/words/login.ts";
 import { ORACLE_WORDS } from "../delivery/words/oracle.ts";
 import { ORCHESTRA } from "../delivery/words/orchestra.ts";
-import { ORCHESTRA_AUTO } from "../delivery/words/orchestraauto.ts";
+import { ORCHESTRA_AUTO } from "../delivery/words/orchestra-auto.ts";
 import { PERSON } from "../delivery/words/person.ts";
 import { SKILL_CATCHUP } from "../delivery/words/skillcatchup.ts";
 import { SKILLS } from "../delivery/words/skills.ts";
@@ -210,7 +211,7 @@ test("the orchestrator's default: status says by whose word it is on and how to 
   assert.match(O.registered("bb", "12", "h"), /written in mind \(#12\) with default values: h/);
   assert.equal(O.registered("bb", "", "h"), "launcher bb written in mind with default values: h");
   assert.match(O.registerFailed("", "why"), /launcher of this machine not written in mind/);
-  assert.match(O.leadRead("10:00", 5, "verstak orchestra step"), /within 5 min/);
+  assert.match(O.leadRead("10:00", 5), /within 5 min/);
 });
 
 test("the raised agents' mode: only the person takes confirmations away, the way back is named", () => {
@@ -333,4 +334,26 @@ test("uninstall --purge warns that the bridge's whole directory goes, a file of 
     JSON.stringify(readFileSync(join(REPO, "SETUP.md"), "utf8")),
     /a file of your own put there/,
   );
+});
+
+test("launch and recovery preserve the invitation and distinguish retry from an uncertain launch", () => {
+  const hint = ORCHESTRA.en.bbStandBrief("/work dir", '{"invite":42,"room":"abc"}');
+  assert.match(hint, /cwd="\/work dir"/);
+  assert.match(hint, /spawned_for=\{"invite":42,"room":"abc"\}/);
+  const a = ORCHESTRA_AUTO.en;
+  assert.match(a.unfinishedContinue("abc", "build", 2), /abc.*build.*2/);
+  assert.match(a.dueContinue("abc", "deadline"), /abc.*deadline/);
+  assert.match(a.stalledSignal("build", 3), /build.*3/);
+  for (const kind of ["retry", "unclear"]) {
+    const line = CHILDREN.en.unit({
+      kind,
+      room: "abc",
+      invite: 42,
+      since: "10:00",
+      reason: "offline",
+      until: "11:00",
+    });
+    assert.match(line, /abc.*42.*offline/);
+    assert.ok(line.includes("11:00") === (kind === "retry"));
+  }
 });

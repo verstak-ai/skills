@@ -12,9 +12,10 @@
 // Raising and extinguishing act on the reads before the cursors move — orchestra-lead.ts,
 // handed in as `act`.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { hostname } from "node:os";
 import { join } from "node:path";
 
-import { ORCHESTRA, type OrchestraWords } from "../delivery/index.ts";
+import { ORCHESTRA, ORCHESTRA_HEADER, type OrchestraWords } from "../delivery/index.ts";
 import { type Answer, type Init } from "../shared/api/door.ts";
 import { listRealms } from "../shared/api/graph.ts";
 import {
@@ -25,6 +26,8 @@ import {
 } from "../shared/api/orchestra.ts";
 import { words } from "../shared/lang.ts";
 import { seamRunDir } from "../shared/seam-entrance.ts";
+import { VERSION } from "../shared/version.ts";
+import { autoPermitted } from "./orchestra-auto.ts";
 import type { TactInvites } from "./orchestra-demands.ts";
 import type { OrchestraAnswer } from "./orchestra-door.ts";
 import { resolveBoundary, type TactFailure } from "./orchestra-scope.ts";
@@ -92,16 +95,28 @@ export function tactStateOf(authDir: string): TactState {
   return readTactState(authDir);
 }
 
+/** Tact liveness header for the server (graph @nks/nks-dev, #14921): ASCII ≤256 B, fail-open. */
+export function orchestraHeader(authDir: string, host = hostname(), version = VERSION): string {
+  const safeHost = host
+    .trim()
+    .replace(/[^\x21-\x7e]|;/g, "")
+    .slice(0, 128);
+  const auto = autoPermitted(authDir) ? "1" : "0";
+  return `host=${safeHost};auto=${auto};version=${version}`.slice(0, 256);
+}
+
 /** One read under the orchestrator identity: the door's answer as its module reads it. */
 export async function getJson<T>(
   token: string,
   door: (init: Init) => Promise<Answer<T>>,
   redirect?: "error",
+  orchestra?: string,
 ): Promise<T> {
   const res = await door({
     headers: {
       authorization: `Bearer ${token}`,
       [ORCHESTRA_SESSION_HEADER]: ORCHESTRA_SESSION_ID,
+      ...(orchestra ? { [ORCHESTRA_HEADER]: orchestra } : {}),
     },
     redirect,
     signal: AbortSignal.timeout(TIMEOUT_MS),
@@ -167,10 +182,21 @@ async function readRealm(
   token: string,
   realm: string,
   since: string | null,
+  orchestra?: string,
 ): Promise<TactRead> {
-  const inviteResponse = await getJson(token, (i) => realmInvites(base, realm, i), "error");
+  const inviteResponse = await getJson(
+    token,
+    (i) => realmInvites(base, realm, i),
+    "error",
+    orchestra,
+  );
   if (!inviteResponse) throw new Error("invites: not a list");
-  const raised = await getJson(token, (i) => realmRaised(base, realm, { limit: LIMIT, since }, i));
+  const raised = await getJson(
+    token,
+    (i) => realmRaised(base, realm, { limit: LIMIT, since }, i),
+    undefined,
+    orchestra,
+  );
   if (!raised) throw new Error("raised: not a list");
   return {
     realm,
@@ -213,6 +239,7 @@ export async function stepTact(
   const failed: TactFailure[] = [...scope.failed];
   const state = readTactState(authDir);
   const reads: TactRead[] = [];
+  const orchestra = dry ? undefined : orchestraHeader(authDir);
   for (const realm of scope.realms) {
     // The caller's refusal was already spoken: a tact that outlives its caller commits
     // nothing — between realms and again before the write, the cursors stay where they lay
@@ -220,7 +247,9 @@ export async function stepTact(
     if (gone?.gone) return { ok: false, said: w().stepGone() };
     try {
       if (!token) throw new Error("no_key");
-      reads.push(await readRealm(base, token, realm, state.realms[realm]?.cursor ?? null));
+      reads.push(
+        await readRealm(base, token, realm, state.realms[realm]?.cursor ?? null, orchestra),
+      );
     } catch (e) {
       failed.push({ realm, code: (e as Error).message });
     }
