@@ -743,7 +743,8 @@ account; the seat's answer tells your agent of it once.
   machine where you had switched the orchestrator on yourself and agents already ran without
   confirmations gets the permission once, as inherited.
 - What `auto on` alone raises: Orca's OpenCode, pi and Antigravity outside bb have no careful mode
-  to set from here, and without it a call to them is refused as `needs_orchestra_auto_on`. After
+  to set from here, and without it a call to them is refused as `needs_orchestra_auto_on` (one
+  exception: Antigravity by a card of yours with `"mode":"plan"`, which only plans). After
   it the bridge adds pi and Antigravity to its own card itself; Orca also needs a card of yours.
   `verstak orchestra status` names what is left out on this machine.
 - To refuse at the installation itself: the flag `--no-orchestra` of the line of step 1; with bb,
