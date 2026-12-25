@@ -72,6 +72,6 @@ Before saying "done", "works", or "verified", climb four rungs (full protocol: *
 
 ### Watch tacts under `verstak_collab`
 
-When standing watch on a live channel under `verstak_collab` (frames coming unscreened: **collab**, its opening):
+When standing watch on a live channel under `verstak_collab` (a seat the server doesn't screen gets no `steer` and no digest: triage the frames yourself, **collab**, its opening):
 - **Urgent signal (`steer` from the secretary, direct human word, blocking peer answer or divergence, CI or live failure)** switches immediately into a **work tact**: restate uptake via `verstak_collab`, mark intent via `verstak_oracle`, and drive to a verified outcome — a signaled turn never ends as a plan without action.
 - **Quiet duty tact (attention wake or non-urgent digest)** spends **at most one bounded quality step** on the first non-empty rung: (1) open answers or lines in your cases via `verstak_collab` → (2) graph lag behind code via `verstak_oracle` → (3) health of live carriers in your area → (4) recording a deferred tool counterexample. If all four are clean, re-arm channel listening and stay silent — never post "nothing changed" status noise.

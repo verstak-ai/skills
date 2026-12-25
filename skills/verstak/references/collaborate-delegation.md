@@ -50,7 +50,7 @@ disallowedTools: mcp__verstak-bridge, mcp__plugin_verstak_verstak, mcp__verstak
 
 An agent raised by the launcher's own command (`bb thread spawn` and the like), past a role invitation, is ended by no machine: whoever raised it ends it on acceptance, in one move, without asking the user again:
 
-1. Check for a remainder: the seat has no open cases, lines or questions (`verstak_channel(action="agents", realm)`), its working tree no unmerged edits. A remainder → finish or move it first, leave the seat.
+1. Check for a remainder: apart from the child case you are about to close, the seat has no open cases, lines or questions (`verstak_channel(action="agents", realm)`), its working tree no unmerged edits. A remainder → finish or move it first; until then the seat stays standing.
 2. Propose closing its child case (`propose_close`).
 3. Stop the seat: `verstak_channel(action="stop", realm, standing=<the id from agents>)`.
 4. Archive the thread by the launcher's own means (`bb thread archive <id>`).

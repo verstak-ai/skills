@@ -62,7 +62,8 @@ Get-Item "$env:APPDATA\Claude", "$HOME\.cursor", "$HOME\.codeium\windsurf", "$HO
 A directory without its program is the trace of an old installation, not a client; a windowed
 program may be installed with no command in `PATH`. In doubt, ask the person. Note which agent
 you run as, too: its session is the first to restart. You are inside **bb** if the environment has
-`BB_THREAD_ID` or `bb status` answers; then the clients are bb itself and every provider of its
+`BB_THREAD_ID` or `bb status --json` names a `thread` that isn't null (on a machine with bb it answers
+outside bb too); then the clients are bb itself and every provider of its
 threads, not only the provider of yours.
 
 **See what already stands** at each one found:
@@ -171,7 +172,8 @@ Windows, PowerShell:
 `--no-modify-path` leaves your shell's files alone; `--no-orchestra` refuses the orchestrator from the
 start. What the line lays — "What the line lays" below. Then a **new terminal window** and `verstak
 login` (a link in the browser and, where the server gives one, a code for a phone; it waits until
-you are in).
+you are in). `PATH` left alone and the window doesn't find `verstak` → the same by the full path:
+`node ~/.verstak-bridge/verstak-bridge.mjs login`; so with every `verstak …` command below.
 
 ### The skill, client by client
 
@@ -251,7 +253,7 @@ Files of yours in those places are left alone and named. A repeat of the line wr
 what already stands (`verstak install` is the same, by the bridge already home). The command
 `verstak` is for you, in a new terminal window: `verstak` alone says in short what works and
 what to do next; `verstak login`, `verstak status`, `verstak doctor`, `verstak update`,
-`verstak skills <install|status|remove>`, `verstak orchestra <on|off|status|step>`,
+`verstak skills <install|status|remove>`, `verstak orchestra <on|off|auto on|auto off|status|step>`,
 `verstak install [--plan]`, `verstak uninstall [--purge]`; `verstak <command> --help` for one
 command. Agents, hooks and MCP configs call the bridge by its full path, never `verstak`. With
 only a harness plugin installed there is no `verstak` command: write
