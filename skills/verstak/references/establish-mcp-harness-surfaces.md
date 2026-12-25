@@ -213,7 +213,7 @@ export default {
     // `.verstak.yaml`: fill <Graph> (its rN) and the two seqs (digits only); no angle brackets or quotes remain.
     const START =
       "Load the verstak skill (/verstak) and run its Start section before anything else. " +
-      "Binding (.verstak.yaml): graph <Graph>, holon #<Focus holon>, role #<Agent role>.";
+      "Binding (.verstak.yaml): graph <Graph>, area #<Focus holon>, role #<Agent role>.";
     const ac = new AbortController();
     (async () => {
       for await (const ev of await ctx.event.subscribe({ signal: ac.signal })) {
