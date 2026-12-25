@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.20.1](https://github.com/verstak-ai/skills/compare/v4.20.0...v4.20.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* launch roles strictly through protocol invitations and use verstak CLI from PATH ([#528](https://github.com/verstak-ai/skills/issues/528)) ([4e62b13](https://github.com/verstak-ai/skills/commit/4e62b13001d83719cfcdc1c5c8bd7a3c9d1e7a77))
+
 ## [4.20.0](https://github.com/verstak-ai/skills/compare/v4.19.0...v4.20.0) (2026-12-25)
 
 

@@ -478,7 +478,7 @@ var ROLES = [
 var SPAWNED_FOR_ENV = envName("SPAWNED_FOR");
 
 // js/delivery/version.ts
-var VERSION = "4.20.0";
+var VERSION = "4.20.1";
 
 // js/delivery/words/absorb.ts
 var ABSORB = {
