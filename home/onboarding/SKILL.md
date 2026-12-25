@@ -121,7 +121,7 @@ Say what a graph is for them: their place of work, shared with their agents, the
 
 **2 · The binding, the holon and the agent role — one bridge step.**
 ```
-node ~/.verstak-bridge/verstak-bridge.mjs prepare --dir "<folder>" --graph "<graph>" --ensure --mode <repo|stealth|registry> --json </dev/null
+verstak prepare --dir "<folder>" --graph "<graph>" --ensure --mode <repo|stealth|registry> --json </dev/null
 ```
 `--ensure` finds or creates exactly one holon for the repository or folder (a sub-holon with `attrs.subpath` for a subfolder; for a repository without `origin` a holon without `repository`, which the bridge fills on the first push once `origin` exists), finds or creates its one agent steward role, names both from `README.md`, `AGENTS.md` or a manifest, and writes `.verstak.yaml` (or the registry entry), leaving `AGENTS.md` alone. The bridge holds no key (the answer's `left` names the holon or role) → create them yourself by **writing** — `verstak_add_holon` (`contains` from the top-level holon of the area — unclear → ask — or top-level itself) with `attrs.repository`, `verstak_add_karta` (`manifested_as=adhikarin`, `steward` to the holon) — and pass `--holon <seq> --agent-role <seq>` to `prepare`. A holon the area got in the window or the bot, with no `repository` attr, is reused — it takes the attr — never doubled. From here the delivery speaks the start, push and merge, guards the memory directory and refuses the blocking question tool by the binding — no hook in the repository; the onboarding's early word while the binding names only the graph. Say what the holon is: the boundary of this folder's work in the graph, and where its agent will be found.
 

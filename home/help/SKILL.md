@@ -99,7 +99,7 @@ Say what happened, not what was hoped (`verstak`, `Report the receipt, not the h
 ## It doesn't work
 
 1. **Acknowledge** in one sentence — no excuses, no defence of the product.
-2. **Name what failed.** Find it before guessing: the step they took, what they expected, what they saw. Read what you can yourself — readiness's states, the refusal's words, in a harness, `node ~/.verstak-bridge/verstak-bridge.mjs doctor` when the tools are missing or silent (**establish-mcp**). Say what you found in their terms.
+2. **Name what failed.** Find it before guessing: the step they took, what they expected, what they saw. Read what you can yourself — readiness's states, the refusal's words, in a harness, `verstak doctor` when the tools are missing or silent (**establish-mcp**). Say what you found in their terms.
 3. **Work around it** with what you have: another path to the same result, the step done for them on their word, or the setting that blocked it. Done → what now exists, and one sentence on how to avoid or fix it alone.
 4. **Can't get past it** → say exactly what doesn't work and that you can't fix it from here; offer what can still be done now.
 

@@ -28,7 +28,7 @@ Reads `CLAUDE.md`, not `AGENTS.md` — so a repository with an `AGENTS.md` needs
 
 **Tool set per role.** Claude Code sends every tool schema whole on every request (a full server list costs tens of thousands of tokens). `--tools a,b,c`, last in `args` after `--satellite`, names the whole set, `verstak_stand` always included; a tool outside it is refused out loud, so add a needed tool rather than drop the flag. Every bridge hides `verstak_channel`'s `mint`, `connect`, `sessions`; `register` and `revoke` stay. **Use `--tools` only with a bridge that knows it**: an older one exits on it (`doctor`: "home bridge older than the --tools flag"). `doctor` keeps a `--tools` tail in the block it prints.
 
-**The entry needs a home bridge that knows `--satellite`**: an older one exits on the flag, leaving no graph tools. Update first (`node ~/.verstak-bridge/verstak-bridge.mjs update`). A flag, not an environment variable, so an old bridge fails loudly instead of silently taking the session's seat.
+**The entry needs a home bridge that knows `--satellite`**: an older one exits on the flag, leaving no graph tools. Update first (`verstak update`). A flag, not an environment variable, so an old bridge fails loudly instead of silently taking the session's seat.
 
 ### When a subagent's entry fails
 
@@ -36,7 +36,7 @@ The entry itself and its rules: `A subagent's entry and tool set` above; the rol
 
 - **Where the entry doesn't come up at all**: an agent of a plugin, an untrusted folder (the trust dialog not accepted), `--strict-mcp-config`, `--bare` or `--safe-mode`, remote mode, a corporate MCP config — the subagent has no graph tools there.
 
-**Bridge didn't come up: run `doctor` first.** A subagent reports no graph tools, or its run failed with an API 400 about `input_schema` → run `node ~/.verstak-bridge/verstak-bridge.mjs doctor` from the project directory and do the `TODO:` lines of its "subagents" section. It checks: a uniquely named own entry; the command runs on this OS; the bridge exists; `disallowedTools` strips the caller's bridges; the folder is trusted; the machine is logged in; a probe satellite answered; the API accepts the tools' schemas (a top-level `anyOf`/`oneOf`/`allOf` is named; the MCP server's operator fixes it). Repeat until no `TODO:` remains, then relaunch. Involve the user only where `doctor` says to (login, trust dialog, waiting for the server).
+**Bridge didn't come up: run `doctor` first.** A subagent reports no graph tools, or its run failed with an API 400 about `input_schema` → run `verstak doctor` from the project directory and do the `TODO:` lines of its "subagents" section. It checks: a uniquely named own entry; the command runs on this OS; the bridge exists; `disallowedTools` strips the caller's bridges; the folder is trusted; the machine is logged in; a probe satellite answered; the API accepts the tools' schemas (a top-level `anyOf`/`oneOf`/`allOf` is named; the MCP server's operator fixes it). Repeat until no `TODO:` remains, then relaunch. Involve the user only where `doctor` says to (login, trust dialog, waiting for the server).
 
 ## Antigravity (`agy`)
 
@@ -46,7 +46,7 @@ The entry itself and its rules: `A subagent's entry and tool set` above; the rol
 
 **Reads `AGENTS.md` natively; no pointer file.** It merges every `AGENTS.md` from the project root to the cwd over `~/.codex/AGENTS.md` (which does not configure agent behaviour). `AGENTS.override.md` beats `AGENTS.md` in its directory: for machine-local notes, never committed.
 
-**Codex hooks are machine-local, never in the repository**: `node "$HOME/.verstak-bridge/verstak-bridge.mjs" codex-hook --install` (under the sessions' `CODEX_HOME`) merges one `codex-hook` command into `SessionStart`, `PreToolUse`, `PostToolUse` and `Stop` of `$CODEX_HOME/hooks.json`, others' entries kept; it asks the daemon, by the folder's binding, for the start word, the memory guard and question refusal, and the push and merge words. The `project` hook source has an unobserved path; observe it before wiring there. Below is the shape, for reading and repairing hooks.
+**Codex hooks are machine-local, never in the repository**: `verstak codex-hook --install` (under the sessions' `CODEX_HOME`) merges one `codex-hook` command into `SessionStart`, `PreToolUse`, `PostToolUse` and `Stop` of `$CODEX_HOME/hooks.json`, others' entries kept; it asks the daemon, by the folder's binding, for the start word, the memory guard and question refusal, and the push and merge words. The `project` hook source has an unobserved path; observe it before wiring there. Below is the shape, for reading and repairing hooks.
 
 - **Find CODEX_HOME with `codex doctor`**; it is not always `~/.codex`.
 - **Hooks are declared in `hooks.json` there**, not in TOML: `config.toml`'s `[hooks.state."<path to hooks.json>:<event>:0:0"]` tables are bookkeeping. Shape: event → groups → commands:
