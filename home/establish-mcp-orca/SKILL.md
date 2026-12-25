@@ -9,25 +9,25 @@ description: "Reference for the establish-mcp skill: teaching your own Orca to r
 
 For the user, at their own terminal. Automatic raising is on by default already — through `bb`, and without it by launching Claude Code, Codex and dsh directly (`SETUP.md`, `BB and agents raised by themselves`); this order is for a launcher of their own and for Orca, which is not switched on by default. The bridge is `~/.verstak-bridge/verstak-bridge.mjs`; its daemon is already alive while any harness session with the bridge is open. It needs Orca with the repository's project set up, and the invitation's subject holon carrying the `repository` attribute (or the role's copy named in the description's `homes`, `minding-launcher`).
 
-1. See what lies: `node ~/.verstak-bridge/verstak-bridge.mjs orchestra status`.
+1. See what lies: `verstak orchestra status`.
 2. A dry tact — what would be raised now, launching nothing and not asking Orca:
 
    ```sh
-   node ~/.verstak-bridge/verstak-bridge.mjs orchestra step --dry-run --realm @owner/slug
+   verstak orchestra step --dry-run --realm @owner/slug
    ```
 
    Per invitation, "would launch: orca agent launch …" or "would refuse: code" (the codes — **establish-mcp**, `The bridge orchestrator`). The copy Orca would name is shown as a placeholder. The graph must lie inside the machine's boundary: named by an earlier `on`, or the graph of an agent alive on the machine now; otherwise the refusal `outside_boundary`.
 3. Switch on — one command; typed at a terminal, it is the machine's consent itself (no variable, no restart):
 
    ```sh
-   node ~/.verstak-bridge/verstak-bridge.mjs orchestra on --realm @owner/slug \
+   verstak orchestra on --realm @owner/slug \
      --launcher mac --model anthropic/claude-opus-5-5 --limit 2
    ```
 
-   Without `--adapter` the description is Orca's. For the local BB app add `--adapter bb --harness opencode` (or `agy`, `pi`, `claude`, `codex`); for the bridge's own process, `--adapter bridge --harness dsh` (or `pi`, `claude`, `codex`, `agy`). `--launcher` is the launcher's name, at most 64 characters (longer is refused): roles will call agents by it. No description of that name in mind → the command writes one under the holon of working with agents (the one where their rules for agents lie; not exactly one found → at mind's root, and the answer says so) (`--model` any number of times, `--limit` agents at once, 1 by default, `--host` the machine's name, without it any machine of the account answers); one there → taken as it lies, edited in mind. The command writes no permission mode: `… orchestra auto on|off` decides it, and `permission_mode` in the description only narrows it. Orca passes no mode to a launch (OpenCode goes by the machine's settings), so without `auto on` it raises nobody. Without `--launcher` — only the flag and the boundary.
-4. Check: `… orchestra status` — "on" and the boundary; the tact runs by itself once a minute, `… orchestra step` runs one now. A description mended or a machine repaired while an invitation already hangs with a refusal — the bridge comes back to it by itself within 10 minutes, `… orchestra step` at once; the hour of the last reading of the descriptions `status` prints under such lines.
-5. Stop one agent — `node ~/.verstak-bridge/verstak-bridge.mjs stop <seat> --realm @owner/slug`: the orchestrator sees the order, closes the Orca tab and frees the slot in `limit`.
-6. Switch off — `… orchestra off`: clears the flag and a terminal's consent (the consent of `VERSTAK_ORCHESTRA=1` lives while the variable is in the daemon's environment); raised agents live out their own path. The refusal is remembered: neither an update nor a new installation cancels it. The next switch-on is again from a terminal if a terminal gave the consent; with `VERSTAK_ORCHESTRA=1` in the daemon's environment it passes without one.
+   Without `--adapter` the description is Orca's. For the local BB app add `--adapter bb --harness opencode` (or `agy`, `pi`, `claude`, `codex`); for the bridge's own process, `--adapter bridge --harness dsh` (or `pi`, `claude`, `codex`, `agy`). `--launcher` is the launcher's name, at most 64 characters (longer is refused): roles will call agents by it. No description of that name in mind → the command writes one under the holon of working with agents (the one where their rules for agents lie; not exactly one found → at mind's root, and the answer says so) (`--model` any number of times, `--limit` agents at once, 1 by default, `--host` the machine's name, without it any machine of the account answers); one there → taken as it lies, edited in mind. The command writes no permission mode: `verstak orchestra auto on|off` decides it, and `permission_mode` in the description only narrows it. Orca passes no mode to a launch (OpenCode goes by the machine's settings), so without `auto on` it raises nobody. Without `--launcher` — only the flag and the boundary.
+4. Check: `verstak orchestra status` — "on" and the boundary; the tact runs by itself once a minute, `verstak orchestra step` runs one now. A description mended or a machine repaired while an invitation already hangs with a refusal — the bridge comes back to it by itself within 10 minutes, `verstak orchestra step` at once; the hour of the last reading of the descriptions `status` prints under such lines.
+5. Stop one agent — `verstak stop <seat> --realm @owner/slug`: the orchestrator sees the order, closes the Orca tab and frees the slot in `limit`.
+6. Switch off — `verstak orchestra off`: clears the flag and a terminal's consent (the consent of `VERSTAK_ORCHESTRA=1` lives while the variable is in the daemon's environment); raised agents live out their own path. The refusal is remembered: neither an update nor a new installation cancels it. The next switch-on is again from a terminal if a terminal gave the consent; with `VERSTAK_ORCHESTRA=1` in the daemon's environment it passes without one.
 
 ## The bound of the check
 
@@ -59,10 +59,10 @@ Equal project names do not tell repositories apart. An SSH host alias and the re
 ## 2. Read the demands, build the plan
 
 ```sh
-node BRIDGE orchestra demands --realm @owner/slug
+verstak orchestra demands --realm @owner/slug
 ```
 
-BRIDGE is the installed bridge's path (**establish-mcp**, `What lives on the machine`); the graph is the one explicitly chosen. It needs a successful exit and `complete=true` with no errors. Reading takes no invitation, carries out no stop and moves no cursor; `raised` is no stop order. An incomplete answer is never an empty queue.
+The graph is the one explicitly chosen. It needs a successful exit and `complete=true` with no errors. Reading takes no invitation, carries out no stop and moves no cursor; `raised` is no stop order. An incomplete answer is never an empty queue.
 
 For one chosen `start` row write down the graph, the role, `room` (the case's UUID), `invite` (the entry's number **within that case**), the project and checkout, and the model. The dry plan holds the `command` and an `argv` array, the brief and the whole `spawned_for` pair; it executes nothing.
 
@@ -90,6 +90,6 @@ The Orca command's success is only the harness's launch. A raise by invitation s
 
 ## 4. Stop exactly the test agent
 
-Send the regular stop order to the test seat's exact id: `verstak_channel(action="stop")` or `node BRIDGE stop <seat id> --realm @owner/slug`. Take the address from the observed seat, never derive it from the repository. Keep the `order_id` and check the order's outcome: a word sent is not a confirmed stop of the harness. Never replace the order with killing a PID, closing every terminal or taking off neighbouring seats.
+Send the regular stop order to the test seat's exact id: `verstak_channel(action="stop")` or `verstak stop <seat id> --realm @owner/slug`. Take the address from the observed seat, never derive it from the repository. Keep the `order_id` and check the order's outcome: a word sent is not a confirmed stop of the harness. Never replace the order with killing a PID, closing every terminal or taking off neighbouring seats.
 
 After the cycle name the exact Orca version, the invitation pair, the project and checkout, the register receipt, the join and the stop's outcome. A cold check repeats the named way on the kept carrier; only its result counts as a check of the launch. One successful launch does not attest automatic repetition, every harness, or a crossing between graphs.

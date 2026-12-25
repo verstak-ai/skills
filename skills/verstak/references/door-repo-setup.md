@@ -6,7 +6,7 @@ Runs **only on the person's direct word** ("set up / update `AGENTS.md`", "we're
 
 1. **Working with Verstak is kept apart from the team's engineering and style rules:**
    - the binding (`graph`, `holon`, `agent_role`) stays in `.verstak.yaml` only (or the folder's entry in `~/.verstak-bridge/folders.json`, for the quiet mode with no file in the folder) — no `verstak:` front-matter block and no contract stamp in `AGENTS.md`;
-   - the start, push and merge rituals, the refusal of the blocking question tool once the folder is attached, and the guard against writing into the harness's local memory are the delivery's, carried by the bridge's daemon — create no `.claude/settings.json` hooks and no `.opencode/plugins/verstak-rituals.js` (older copies are taken off by `node ~/.verstak-bridge/verstak-bridge.mjs prepare`).
+   - the start, push and merge rituals, the refusal of the blocking question tool once the folder is attached, and the guard against writing into the harness's local memory are the delivery's, carried by the bridge's daemon — create no `.claude/settings.json` hooks and no `.opencode/plugins/verstak-rituals.js` (older copies are taken off by `verstak prepare`).
 2. **No one else's style rules by default**: no file-length limits, no mandatory `README` per component, no `IoC/DI`, no foreign git workflow, no "strictest gate" the team didn't choose. Take each engineering norm by the order of its sources:
    - **the repository's own facts** (`Makefile`, `package.json`, `pyproject.toml`, `Cargo.toml`, linter configs, `.github/workflows/`, the real commit history);
    - **the person's preferences from mind**, where the project's owner confirms them as this repository's rule;

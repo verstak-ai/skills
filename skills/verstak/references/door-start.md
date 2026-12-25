@@ -40,7 +40,7 @@ A seat comes with the word "watch", a `start` with a seat address, a `verstak �
 - **`graph`, `holon` and `agent_role` stand** → the folder is attached; this step costs nothing.
 - **`graph` without `holon` or `agent_role`** → **onboarding**, `A working folder`, step 2 (`prepare --ensure`).
 - **Another delivery's cover** — a front-matter block under another root key carrying a `contract`, or a last line naming another skill's alignment (`<name>: contract N`, not `verstak align` or `verstakify`), and none of ours → a sibling delivery attached this repository. Work by its `AGENTS.md`; don't attach or rewrite it unasked — only on the user's word, which replaces it deliberately.
-- **A role file you need is not projected on this machine** (a new machine, an older delivery) → `node ~/.verstak-bridge/verstak-bridge.mjs prepare --roles` before its first call by name (`references/collaborate-delegation.md`).
+- **A role file you need is not projected on this machine** (a new machine, an older delivery) → `verstak prepare --roles` before its first call by name (`references/collaborate-delegation.md`).
 - **An `AGENTS.md` line contradicts the method → say so**, to whoever set the task or to the person; a defect of the method → **feedback**.
 
 ## Speak, then listen — watch only

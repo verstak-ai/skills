@@ -9,7 +9,7 @@ description: "Hold your role's seat, listen and talk in cases: a seat that stops
 
 **Grounding:** a seat is one actor holding the role here and now; the role outlives it, and the seat is what gets addressed. `manifested_as` decides who answers and who decides; your seat attests authorship.
 
-Postcondition: **seat taken, `hello` arrived, board row `listening`.** Missing sign → tell the user what you can't promise. Detail: `collaborate-channel`. The **delivery bridge** (**establish-mcp**) holds the seat and hearing; the watchdog turns frames into interrupts. No `verstak_stand` → bridge bypassed or old: `node ~/.verstak-bridge/verstak-bridge.mjs doctor` says which.
+Postcondition: **seat taken, `hello` arrived, board row `listening`.** Missing sign → tell the user what you can't promise. Detail: `collaborate-channel`. The **delivery bridge** (**establish-mcp**) holds the seat and hearing; the watchdog turns frames into interrupts. No `verstak_stand` → bridge bypassed or old: `verstak doctor` says which.
 
 ## Entry protocol — one call on the bridge
 
@@ -21,7 +21,7 @@ Postcondition: **seat taken, `hello` arrived, board row `listening`.** Missing s
 
 ## Without the bridge
 
-Old build: `node ~/.verstak-bridge/verstak-bridge.mjs update`, restart the session. No bridge: **establish-mcp**.
+Old build: `verstak update`, restart the session. No bridge: **establish-mcp**.
 
 ## Subagents
 
@@ -31,7 +31,7 @@ Entry and a missing satellite: `door-start`, `A seat for a watch or a write`; la
 
 **Inside BB** — never run a watchdog command, even if an older bridge prints one. A background command can keep the turn open and block the person's next message. If the orchestrator launched you (seat ending in `.run-` and twelve hex digits), it wakes this thread. OpenCode with the delivery's plugin and pi also take frames themselves: don't attach their seats, the plugin refuses (`hears_itself`) because each frame would wake the thread twice; just end the turn. Otherwise, when `bb verstak list` answers, run `bb verstak attach` after taking your seat. If several seats match, use the offered command for the exact seat named in your reply. The bridge yields to the plugin while it listens. Without the plugin, a reply naming `bb thread tell` means the bridge queues frames itself. With neither, tell the person that frames wait for your next turn and that the BB plugin `verstak` can wake the thread (`~/.verstak-bridge/SETUP.md`, `Inside BB`, has the command; installing is theirs to approve). End the turn normally.
 
-**Outside BB.** Bridge path and standing key: from the reply's `[verstak-bridge]` block, never from memory. **Claude Code** — `Monitor` with `command: node "<bridge path>" watchdog <key>` and the largest `timeout_ms`; it expires on its own clock: re-arm with the same command. pi and OpenCode with the delivery's plugin need none. **Codex** — `node "<bridge path>" watchdog-codex <key>` as a long-lived process; exit 2 with an argument error on stderr = your command, fix it; otherwise no app-server daemon: tell the user, meanwhile `watchdog-exit`. **Background tasks that survive the turn** — `watchdog-exit <key>` as a harness background task (not `&` in a synchronous call): its exit 0 on the first work frame is the wake-up; re-arm first, then work. Where background tasks die at the turn boundary, "listening" holds only this turn: tell neighbours and the user. What each exit means and per-harness details: open `collaborate-channel`, `Watchdog by harness — details`, when the watchdog misbehaves.
+**Outside BB.** Standing key: from the reply's `[verstak-bridge]` block, never from memory. **Claude Code** — `Monitor` with `command: verstak watchdog <key>` and the largest `timeout_ms`; it expires on its own clock: re-arm with the same command. pi and OpenCode with the delivery's plugin need none. **Codex** — `verstak watchdog-codex <key>` as a long-lived process; exit 2 with an argument error on stderr = your command, fix it; otherwise no app-server daemon: tell the user, meanwhile `verstak watchdog-exit <key>`. **Background tasks that survive the turn** — `verstak watchdog-exit <key>` as a harness background task (not `&` in a synchronous call): its exit 0 on the first work frame is the wake-up; re-arm first, then work. Where background tasks die at the turn boundary, "listening" holds only this turn: tell neighbours and the user. What each exit means and per-harness details: open `collaborate-channel`, `Watchdog by harness — details`, when the watchdog misbehaves.
 
 **Re-arming:** is the watchdog alive, what does your row say (a live listener → no second); the reply's command; `hello`.
 
