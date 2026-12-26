@@ -1,7 +1,7 @@
 // OpenCode's SessionStructuredError has no reset clock (#15091). A bounded pause,
 // shared across plugin processes and the launcher, never extended by a replayed pulse.
 import { createHash } from "node:crypto";
-import { mkdirSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, readdirSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { inviteMine, obj, str } from "./room-fields.ts";
@@ -9,8 +9,26 @@ import { seamRunDir } from "./seam-path.ts";
 
 export const RATE_LIMIT = "provider.rate-limit";
 export const LIMIT_MS = 5 * 60_000;
+const prefix = "opencode-limit-";
 const marker = (dir: string, model: string) =>
-  join(seamRunDir(dir), "opencode-limit-" + createHash("sha256").update(model).digest("hex"));
+  join(seamRunDir(dir), prefix + createHash("sha256").update(model).digest("hex"));
+
+/** A partial read cannot certify the absence of a pause (#15101). */
+export function modelPauses(dir: string, now: number) {
+  const root = seamRunDir(dir);
+  const paused = [];
+  for (const name of readdirSync(root)) {
+    if (!name.startsWith(prefix)) continue;
+    const modelHash = name.slice(prefix.length);
+    if (!/^[a-f0-9]{64}$/.test(modelHash)) continue;
+    const file = lstatSync(join(root, name));
+    const at = Math.floor(file.mtimeMs);
+    if (!file.isFile() || at > now) throw new Error("invalid_pause");
+    const validUntil = at + LIMIT_MS;
+    if (validUntil > now) paused.push({ harness: "opencode", modelHash, validUntil });
+  }
+  return paused;
+}
 
 export function pauseModel(dir: string, model: string): number {
   const now = Date.now();

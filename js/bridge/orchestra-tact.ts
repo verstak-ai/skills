@@ -15,7 +15,12 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import { join } from "node:path";
 
-import { ORCHESTRA, ORCHESTRA_HEADER, type OrchestraWords } from "../delivery/index.ts";
+import {
+  MODEL_HEALTH_HEADER,
+  ORCHESTRA,
+  ORCHESTRA_HEADER,
+  type OrchestraWords,
+} from "../delivery/index.ts";
 import { type Answer, type Init } from "../shared/api/door.ts";
 import { listRealms } from "../shared/api/graph.ts";
 import {
@@ -30,6 +35,7 @@ import { VERSION } from "../shared/version.ts";
 import { autoPermitted } from "./orchestra-auto.ts";
 import type { TactInvites } from "./orchestra-demands.ts";
 import type { OrchestraAnswer } from "./orchestra-door.ts";
+import { healthHeader, machineAdmitted } from "./orchestra-health.ts";
 import { resolveBoundary, type TactFailure } from "./orchestra-scope.ts";
 import { ORCHESTRA_SESSION_HEADER, ORCHESTRA_SESSION_ID } from "./orchestra-session.ts";
 import { canonIn, type RealmIndex, realmIndexOf } from "./realmindex.ts";
@@ -96,13 +102,12 @@ export function tactStateOf(authDir: string): TactState {
 }
 
 /** Tact liveness header for the server (graph @nks/nks-dev, #14921): ASCII ≤256 B, fail-open. */
-export function orchestraHeader(authDir: string, host = hostname(), version = VERSION): string {
+function orchestraHeader(auto: boolean, host = hostname(), version = VERSION): string {
   const safeHost = host
     .trim()
     .replace(/[^\x21-\x7e]|;/g, "")
     .slice(0, 128);
-  const auto = autoPermitted(authDir) ? "1" : "0";
-  return `host=${safeHost};auto=${auto};version=${version}`.slice(0, 256);
+  return `host=${safeHost};auto=${auto ? 1 : 0};version=${version}`.slice(0, 256);
 }
 
 /** One read under the orchestrator identity: the door's answer as its module reads it. */
@@ -111,12 +116,14 @@ export async function getJson<T>(
   door: (init: Init) => Promise<Answer<T>>,
   redirect?: "error",
   orchestra?: string,
+  health?: string,
 ): Promise<T> {
   const res = await door({
     headers: {
       authorization: `Bearer ${token}`,
       [ORCHESTRA_SESSION_HEADER]: ORCHESTRA_SESSION_ID,
       ...(orchestra ? { [ORCHESTRA_HEADER]: orchestra } : {}),
+      ...(health ? { [MODEL_HEALTH_HEADER]: health } : {}),
     },
     redirect,
     signal: AbortSignal.timeout(TIMEOUT_MS),
@@ -182,20 +189,24 @@ async function readRealm(
   token: string,
   realm: string,
   since: string | null,
-  orchestra?: string,
+  liveDir?: string,
+  health?: string,
 ): Promise<TactRead> {
+  // The provider probe and each queue read may outlive local consent.
+  const auto = !!liveDir && autoPermitted(liveDir);
   const inviteResponse = await getJson(
     token,
     (i) => realmInvites(base, realm, i),
     "error",
-    orchestra,
+    liveDir ? orchestraHeader(auto) : undefined,
+    auto && liveDir && health && machineAdmitted(liveDir) ? health : undefined,
   );
   if (!inviteResponse) throw new Error("invites: not a list");
   const raised = await getJson(
     token,
     (i) => realmRaised(base, realm, { limit: LIMIT, since }, i),
     undefined,
-    orchestra,
+    liveDir ? orchestraHeader(autoPermitted(liveDir)) : undefined,
   );
   if (!raised) throw new Error("raised: not a list");
   return {
@@ -239,7 +250,10 @@ export async function stepTact(
   const failed: TactFailure[] = [...scope.failed];
   const state = readTactState(authDir);
   const reads: TactRead[] = [];
-  const orchestra = dry ? undefined : orchestraHeader(authDir);
+  const auto = !dry && autoPermitted(authDir);
+  const liveDir = dry ? undefined : authDir;
+  const health =
+    token && scope.realms.length && !gone?.gone && auto ? await healthHeader(authDir) : undefined;
   for (const realm of scope.realms) {
     // The caller's refusal was already spoken: a tact that outlives its caller commits
     // nothing — between realms and again before the write, the cursors stay where they lay
@@ -248,7 +262,7 @@ export async function stepTact(
     try {
       if (!token) throw new Error("no_key");
       reads.push(
-        await readRealm(base, token, realm, state.realms[realm]?.cursor ?? null, orchestra),
+        await readRealm(base, token, realm, state.realms[realm]?.cursor ?? null, liveDir, health),
       );
     } catch (e) {
       failed.push({ realm, code: (e as Error).message });

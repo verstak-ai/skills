@@ -21,6 +21,7 @@ import { sameDir } from "../shared/canon.ts";
 import { canonFolder } from "../shared/folderreg.ts";
 import { words } from "../shared/lang.ts";
 import { isDelegatedHookPayload, spawnDetachedMemorySync } from "../shared/memory-hook-spawn.ts";
+import type { Adapter, Evidence } from "../shared/oracle-evidence.ts";
 import { runIn } from "../shared/scope.ts";
 import { authDirFromEnv } from "../shared/standings.ts";
 import { callTool } from "./call.ts";
@@ -39,6 +40,7 @@ import { type ActorTier, actorTier } from "./mind-fence.ts";
 import { runOracleCall } from "./oracle.ts";
 import { oracleSessionKey } from "./oracle-context.ts";
 import { latestDevPersonMark } from "./oracle-engine.ts";
+import { parseEvents } from "./oracle-events.ts";
 import { completeDecision } from "./oracle-router.ts";
 import { ORACLE_TOOL_NAME } from "./oracle-tool.ts";
 import { resolveOwnMindAddress } from "./ownmind.ts";
@@ -73,10 +75,13 @@ export interface MemorySyncRequest {
   userPrompt?: string;
   previousAssistantReply?: string;
   transcriptPath?: string;
+  adapter?: Adapter;
+  leaf?: string;
   delegated?: boolean;
 }
 
 export interface ExtractedMemoryDialogue {
+  evidence?: Evidence;
   fingerprint: string;
   snippet: string;
 }
@@ -148,7 +153,7 @@ function transcriptCalledOracleSinceLastUser(transcriptPath?: string): boolean {
 
 export function extractMemoryHookDialogue(req: MemorySyncRequest): ExtractedMemoryDialogue | null {
   if (isDelegatedHookPayload(req)) return null;
-  const { entries, failedToolIds } = readTranscriptWindow(req.transcriptPath);
+  const { raw, lastUserId, entries, failedToolIds } = readTranscriptWindow(req.transcriptPath);
 
   const dirKey = canonFolder(req.cwd);
 
@@ -231,7 +236,16 @@ export function extractMemoryHookDialogue(req: MemorySyncRequest): ExtractedMemo
     .update(`${dirKey}::session_end::${tail}`)
     .digest("hex")
     .slice(0, 24);
-  return { fingerprint, snippet: tail };
+  // Same immutable window as the dialogue. A saved watermark never borrows a later turn.
+  const evidence =
+    req.adapter && req.sessionId
+      ? parseEvents(req.adapter, req.sessionId, raw, req.leaf)
+      : undefined;
+  return {
+    fingerprint,
+    snippet: tail,
+    ...(evidence && evidence.turn === lastUserId ? { evidence } : {}),
+  };
 }
 
 /** The graph a recorded word goes to: confirmed own mind for personal items, else the bound project's. */
@@ -332,6 +346,7 @@ async function flushMemoryCandidate(
       {
         trigger,
         transcriptPath: req.transcriptPath,
+        evidence: "createdAt" in dialogue ? undefined : dialogue.evidence,
         cwd: req.cwd,
         authDir,
         turnFingerprint: dialogue.fingerprint,

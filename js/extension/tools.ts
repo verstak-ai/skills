@@ -233,14 +233,14 @@ export function setupBridge(
     function registerAll(list: any[]): void {
       if (profile) checkBbTools(list);
       for (const t of list) known.add(String(t.name));
-      for (const tool of list) {
-        const name = String(tool.name);
+      for (const listed of list) {
+        const name = String(listed.name);
         pi.registerTool({
           name,
           label: name,
-          description: String(tool.description ?? ""),
-          promptSnippet: snippet(String(tool.description ?? "")),
-          parameters: toParameters(tool.inputSchema) as any,
+          description: String(listed.description ?? ""),
+          promptSnippet: snippet(String(listed.description ?? "")),
+          parameters: toParameters(listed.inputSchema) as any,
           async execute(_toolCallId, params, signal, onUpdate, c) {
             const live = bridge;
             if (!live) throw new Error(W.notUp(name));
@@ -261,7 +261,13 @@ export function setupBridge(
             try {
               const result = await live.request(
                 "tools/call",
-                { name, arguments: withModel(name, params ?? {}, c, seats) },
+                {
+                  name,
+                  arguments: withModel(name, params ?? {}, c, seats),
+                  ...(name === tool("oracle")
+                    ? { _meta: { leaf: c?.sessionManager?.getLeafId?.() } }
+                    : {}),
+                },
                 { signal }, // no ceiling: the first call may go to the human's browser
               );
               // A tool's refusal is a throw — only it sets isError.

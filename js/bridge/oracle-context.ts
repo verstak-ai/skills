@@ -7,19 +7,18 @@ import {
   existsSync,
   mkdirSync,
   openSync,
-  readdirSync,
   readFileSync,
   readSync,
   renameSync,
   statSync,
   writeFileSync,
 } from "node:fs";
-import { homedir } from "node:os";
-import { basename, join } from "node:path";
+import { join } from "node:path";
 
 import { COVER, envName, tool } from "../delivery/index.ts";
 import { findBindingUpward, type FolderBindingData } from "../shared/binding.ts";
 import { resolveMindListedRealm } from "../shared/mindslice.ts";
+import type { Evidence } from "../shared/oracle-evidence.ts";
 import { envOf, sessionCwd, sessionParentPid } from "../shared/scope.ts";
 import { authDirFromEnv } from "../shared/standings.ts";
 import { CFG } from "./config.ts";
@@ -34,6 +33,7 @@ export type { ActorTier };
 export type OracleTrigger = "tool" | "user_word" | "session_end";
 
 export interface OracleCallOpts {
+  evidence?: Evidence;
   trigger?: OracleTrigger;
   transcriptPath?: string;
   cwd?: string;
@@ -66,8 +66,6 @@ export interface OracleSessionContext {
   role: string | null;
   seat: string | null;
   gitSummary: string;
-  transcriptTail: string;
-  transcriptSawExec: boolean;
 }
 
 export type MediatorKind = "oracle" | "collab";
@@ -78,7 +76,6 @@ export interface OracleClientContext {
   role?: string;
   seat?: string;
   git_status?: string;
-  transcript_tail?: string;
   saw_exec: boolean;
   session_id: string;
   trigger: OracleTrigger;
@@ -163,54 +160,6 @@ function readGitSummary(dir: string): string {
   } catch {
     return "";
   }
-}
-
-function discoverClaudeProjectTranscript(dir: string, sess?: string): string | null {
-  const slug = dir.replace(/[^a-zA-Z0-9]/g, "-");
-  const folder = join(homedir(), ".claude", "projects", slug);
-  try {
-    if (!existsSync(folder)) return null;
-    if (sess) {
-      const exact = join(folder, `${sess}.jsonl`);
-      if (existsSync(exact)) return exact;
-    }
-    let newestPath: string | null = null;
-    let newestMtime = -1;
-    for (const f of readdirSync(folder)) {
-      if (!f.endsWith(".jsonl") || f.startsWith("agent-")) continue;
-      const full = join(folder, f);
-      const st = statSync(full);
-      if (st.mtimeMs > newestMtime) {
-        newestMtime = st.mtimeMs;
-        newestPath = full;
-      }
-    }
-    return newestPath;
-  } catch {
-    return null;
-  }
-}
-
-function discoverTranscriptFile(explicitPath?: string, dir?: string): string | null {
-  const fromArg = explicitPath?.trim();
-  if (fromArg && existsSync(fromArg)) return fromArg;
-  const explicit = envOf(envName("HARNESS_TRANSCRIPT"))?.trim();
-  if (explicit && existsSync(explicit)) return explicit;
-  const sess = envOf(envName("HARNESS_SESSION"))?.trim();
-  if (sess) {
-    const piRoot = join(homedir(), ".pi", "agent", "sessions");
-    try {
-      for (const sub of readdirSync(piRoot, { withFileTypes: true })) {
-        if (!sub.isDirectory()) continue;
-        const folder = join(piRoot, sub.name);
-        const hit = readdirSync(folder).find((f) => f.includes(sess) && f.endsWith(".jsonl"));
-        if (hit) return join(folder, hit);
-      }
-    } catch {
-      /* session dir absent */
-    }
-  }
-  return dir ? discoverClaudeProjectTranscript(dir, sess) : null;
 }
 
 export function readTranscriptTailBytes(path: string, maxBytes = TAIL_BYTES): string {
@@ -298,49 +247,6 @@ export function extractVisibleSpokenEntry(line: string): {
   }
 }
 
-function summarizeMessageEntry(line: string): string | null {
-  const spoken = extractVisibleSpokenEntry(line);
-  if (spoken?.text) return `[${spoken.role}] ${spoken.text.slice(0, 380)}`;
-  try {
-    const row = JSON.parse(line) as {
-      role?: string;
-      content?: unknown;
-      message?: { role?: string; content?: unknown };
-    };
-    const msg = row.message ?? row;
-    if (String(msg.role ?? "") !== "assistant" || !Array.isArray(msg.content)) return null;
-    const calls = msg.content
-      .map((i) => i as { type?: string; name?: string; arguments?: unknown; input?: unknown })
-      .filter(
-        (c) =>
-          (c.type === "toolCall" || c.type === "tool_use") &&
-          typeof c.name === "string" &&
-          !isOracleToolName(c.name),
-      )
-      .map((c) => `call:${c.name}(${JSON.stringify(c.arguments ?? c.input ?? {}).slice(0, 90)})`);
-    return calls.length ? `[assistant] ${calls.join(" | ").slice(0, 400)}` : null;
-  } catch {
-    return null;
-  }
-}
-
-const EXEC_TOOL_RE =
-  /"name"\s*:\s*"(?:bash|sh|zsh|run_command|execute_command|terminal|shell|exec)"/i;
-
-function readHarnessTranscriptWindow(
-  explicitTranscript?: string,
-  dir?: string,
-): { tail: string; sawExec: boolean } {
-  const file = discoverTranscriptFile(explicitTranscript, dir);
-  const raw = file ? readTranscriptTailBytes(file) : "";
-  const lines = raw
-    .split(/\r?\n/)
-    .filter(Boolean)
-    .map(summarizeMessageEntry)
-    .filter((s): s is string => Boolean(s));
-  return { tail: lines.slice(-6).join("\n").slice(-2400), sawExec: EXEC_TOOL_RE.test(raw) };
-}
-
 export function sameOracleRealm(a: string, b: string): boolean {
   const ra = a.trim().toLowerCase();
   const rb = b.trim().toLowerCase();
@@ -361,11 +267,7 @@ export function sameOracleRealm(a: string, b: string): boolean {
   return false;
 }
 
-export function buildOracleContext(
-  argRealm?: unknown,
-  argCwd?: unknown,
-  explicitTranscript?: string,
-): OracleSessionContext {
+export function buildOracleContext(argRealm?: unknown, argCwd?: unknown): OracleSessionContext {
   const dir = typeof argCwd === "string" && argCwd.trim() ? argCwd.trim() : sessionCwd();
   const sessionKey = oracleSessionKey(dir);
   const bound = findBindingUpward(dir, COVER, CFG.authDir);
@@ -384,12 +286,7 @@ export function buildOracleContext(
     (standing?.karta != null ? String(standing.karta).replace(/^#/, "") : null) ??
     (matchesBinding ? (binding.agent_role ?? null) : null);
   const seat = standing?.name ? `${standing.realm} #${standing.karta} ${standing.name}` : null;
-  const tw = readHarnessTranscriptWindow(explicitTranscript, dir);
-  const claudeTranscript = !sessionOfBridge()
-    ? discoverClaudeProjectTranscript(dir, envOf(envName("HARNESS_SESSION"))?.trim())
-    : null;
-  const harnessSessionId =
-    sessionOfBridge() || (claudeTranscript ? basename(claudeTranscript, ".jsonl") : null);
+  const harnessSessionId = sessionOfBridge();
   return {
     sessionKey,
     harnessSessionId,
@@ -400,8 +297,6 @@ export function buildOracleContext(
     role,
     seat,
     gitSummary: readGitSummary(dir),
-    transcriptTail: tw.tail,
-    transcriptSawExec: tw.sawExec,
   };
 }
 
@@ -434,13 +329,6 @@ export function buildClientContext(
   // Never trust `trigger`, `turn_fingerprint`, `actor_tier`, or internal `cwd` from caller-supplied
   // `client_context`: only bridge-internal state and runners (`opts`) may set them (#12994, #13003, #13137, #13173).
   const incomingChain = parseMediatorChain(prev.mediator_chain);
-  const {
-    mediator_chain: _rawChain,
-    turn_fingerprint: _rawTurnFp,
-    actor_tier: _rawActorTier,
-    cwd: _rawCwd,
-    ...restPrev
-  } = prev;
   const effectiveAuthDir = opts?.authDir || CFG.authDir || authDirFromEnv();
   const rawPrevSid =
     typeof prev.session_id === "string" && prev.session_id.trim()
@@ -458,12 +346,11 @@ export function buildClientContext(
     ...(ctx.role ? { role: ctx.role } : {}),
     ...(ctx.seat ? { seat: ctx.seat } : {}),
     ...(ctx.gitSummary ? { git_status: ctx.gitSummary } : {}),
-    ...(ctx.transcriptTail ? { transcript_tail: ctx.transcriptTail } : {}),
-    ...restPrev,
+    // Only adapter evidence belongs on the wire (#15094).
     ...(incomingChain.length ? { mediator_chain: incomingChain } : {}),
     ...(turnFingerprint ? { turn_fingerprint: turnFingerprint } : {}),
-    saw_exec: typeof prev.saw_exec === "boolean" ? prev.saw_exec : ctx.transcriptSawExec,
-    session_id: prev.session_id || ctx.sessionKey,
+    saw_exec: false,
+    session_id: ledgerSid || ctx.sessionKey,
     trigger,
     actor_tier: actorTier(ctx.dir),
   };

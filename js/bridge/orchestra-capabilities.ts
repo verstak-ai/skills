@@ -26,11 +26,18 @@ export interface Look {
   bridged: (harness: string) => boolean;
 }
 
-async function availableProviders(bin: string): Promise<string[] | null> {
+async function availableProviders(bin: string, strict = false): Promise<string[] | null> {
   const res = await bbRun(bin, ["provider", "list", "--json"], undefined, 10_000);
   try {
     const list = JSON.parse(res.out) as { id?: unknown; available?: unknown }[];
     if (res.code !== 0 || !Array.isArray(list)) return null;
+    if (
+      strict &&
+      list.some(
+        (p) => typeof p?.id !== "string" || !p.id.trim() || typeof p.available !== "boolean",
+      )
+    )
+      return null;
     return list.filter((p) => p.available === true).map((p) => String(p.id));
   } catch {
     return null;
@@ -51,6 +58,23 @@ const MACHINE: Look = {
 };
 
 const offered = (adapter: Adapter): string[] => Object.keys(LAUNCHER_DEFAULTS.offers[adapter]);
+
+/** Local readiness includes explicit offers (pi too), independently of automatic registration.
+ * No call to a model or a remote Orca to fill a pulse (#15101). */
+export async function readyHarnesses() {
+  const bb = MACHINE.bb();
+  const providers = bb ? await availableProviders(bb, true) : null;
+  if (bb && !providers) throw new Error("bb_providers_unreadable");
+  const names = Object.keys(HARNESS_ADAPTER);
+  return [
+    ...names
+      .filter((h) => isBbHarness(h) && providers?.includes(BB_PROVIDER[h]))
+      .map((harness) => ({ adapter: "bb", harness })),
+    ...names
+      .filter((h) => HARNESS_ADAPTER[h] === "bridge" && MACHINE.bridged(h))
+      .map((harness) => ({ adapter: "bridge", harness })),
+  ];
+}
 
 /** The harnesses found here that the adapter raises only without confirmations: the table of the
  * defaults offers none of them (orchestra-defaults.ts). */

@@ -19,6 +19,7 @@ import { sessionOfBridge } from "./holdrecord.ts";
 import { H, whenPulsed } from "./holdstate.ts";
 import { onDispatcher } from "./muxhold.ts";
 import { oracleEnginePath, recordDevTurnEnd } from "./oracle-engine.ts";
+import { stagePluginEvidence } from "./oracle-source.ts";
 import { pendingFrames } from "./pending.ts";
 import { providerPulse } from "./provider-failure.ts";
 import { log } from "./streams.ts";
@@ -147,6 +148,7 @@ export function runPulse(msg: JsonRpcMessage): JsonRpcMessage {
     result,
   });
   const p = (msg.params ?? {}) as Record<string, unknown>;
+  if (p.oracle_events) return answer(stagePluginEvidence(msg.id, p.oracle_events));
   const ended = iso(p.turn_at);
   // The turn's end closes the window of the human's word for the local dev engine (turn-person.ts).
   if (ended && oracleEnginePath()) recordDevTurnEnd(CFG.authDir, sessionOfBridge(), ended);

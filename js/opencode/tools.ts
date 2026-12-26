@@ -25,7 +25,7 @@ import { takeLostMarker } from "./marker.ts";
 import { createModels } from "./models.ts";
 import { createMoves } from "./moves.ts";
 import { rootProfileRefusal, satelliteLister } from "./narrow-catalog.ts";
-import { applySessionDirToCall, listedCollabOnly, resolveOracleExecution } from "./oracle-guard.ts";
+import { listedCollabOnly, resolveOracleExecution, sessionCall } from "./oracle-guard.ts";
 import type { Context } from "./plugin.ts";
 import { type EndEvent, type PutDown } from "./putdown.ts";
 import { startReaper } from "./reaper.ts";
@@ -58,6 +58,7 @@ export async function setupTools(
   launchBasis: SpawnBasis = () => undefined,
   claiming: (session: string) => boolean = () => false,
   verifyClaim: (session: string, args: Record<string, unknown>, result: unknown) => void = () => {},
+  evidenceFor: (session: string) => unknown = () => undefined,
 ): Promise<ToolsHalf> {
   const W = words(OPENCODE);
   const P = words(PLUGIN);
@@ -382,7 +383,7 @@ export async function setupTools(
     const busy = name === STAND_TOOL && asSatellite(args, slot.satelliteOf, !!slot.place);
     if (name === STAND_TOOL) await models.name(args, sessionID, slot);
     // The bridge runs in OpenCode's cwd: stand and oracle take the session's directory (#5108, #13137).
-    await applySessionDirToCall(name, args, sessionID, slot, directoryOf);
+    const params = await sessionCall(name, args, sessionID, slot, directoryOf, evidenceFor);
     await rules.carry(slot, sessionID);
     seats.guard(sessionID, service);
     const epoch = seats.epoch(sessionID);
@@ -390,7 +391,7 @@ export async function setupTools(
     // the leave said in it waits for the turn's end. A service move is no agent's work (#6510).
     if (!service && slot.child && slot.satelliteOf && slot.session === sessionID)
       leads.dispatched(sessionID, name, args);
-    const result = await slot.bridge.request("tools/call", { name, arguments: args }, { service });
+    const result = await slot.bridge.request("tools/call", params, { service });
     relists.afterCall(slot); // a change kept pending while no root bridge stood
     // The launch's receipt refused is this call's result, never a throw out of the tool (#13942).
     try {
@@ -400,15 +401,8 @@ export async function setupTools(
     }
     if (slot.session === sessionID && holder.foreign(slot, slots))
       return holder.foreignAnswer(result, name);
-    const out = seats.answer(
-      slot,
-      name,
-      result,
-      service,
-      standsBy(name, args) && !busy,
-      sessionID,
-      epoch,
-    );
+    const signed = standsBy(name, args) && !busy;
+    const out = seats.answer(slot, name, result, service, signed, sessionID, epoch);
     if (standsBy(name, args)) runEnds.clear(sessionID); // stood again — writes go by its own bridge
     // A child stood by its own bridge is a lead; leaving by the outcome is its end (#6625).
     if (slot.child && slot.satelliteOf && slot.session === sessionID)

@@ -29,7 +29,7 @@ Hold five answers from `verstak_oracle` and the codebase before editing files:
 5. **Project direction:** which goal or transformation of the area this work advances.
 
 Three mandatory moves before the first code edit:
-- **Check the human's personal way:** if `verstak_stand` (or a `verstak_oracle(realm="mind", ...)` check) surfaced a step-by-step way for this kind of task, show the steps where only the human reads them — *"you usually do this as: 1, 2, 3 — shall I follow that?"* (repository rules outrank personal ways).
+- **Check the human's personal way:** if `verstak_stand` (or a `verstak_oracle(realm="mind", ...)` check) surfaced a step-by-step way for this kind of task, show the steps where only the human reads them — *"you usually do this as: 1, 2, 3 — shall I follow that?"* (repository rules outrank personal ways; full personal-memory practice, ownership split, privacy, and delegate provenance: `methods/oracle.md` §5).
 - **Probe any claimed blocker live:** never call work "blocked" from an older note without one live probe; if the blocker holds, place a wait on the responsible neighbor via `verstak_collab`.
 - **Mark transitions in the graph and see red before code:**
   - record planned transitions and surfaced risks via `verstak_oracle` before editing code so neighbors see work in flight (keep the one-off task itself in its case via `verstak_collab`, never as a task node);

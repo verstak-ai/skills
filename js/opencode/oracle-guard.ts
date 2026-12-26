@@ -1,4 +1,4 @@
-import { ORACLE_WORDS, tool as toolName } from "../delivery/index.ts";
+import { method, ORACLE_WORDS, tool as toolName } from "../delivery/index.ts";
 import { words } from "../shared/lang.ts";
 import { parseCapSet, resolveEffectiveCaps } from "../shared/mediator-lifecycle.ts";
 import { resolveSessionCapabilities } from "../shared/session-caps.ts";
@@ -91,4 +91,28 @@ export async function applySessionDirToCall(
       ...(dir ? { cwd: dir } : {}),
     };
   }
+}
+
+export async function sessionCall(
+  name: string,
+  args: Record<string, unknown>,
+  session: string,
+  slot: Slot,
+  directoryOf: (session: string) => Promise<string | null>,
+  evidenceFor: (session: string) => unknown,
+) {
+  await applySessionDirToCall(name, args, session, slot, directoryOf);
+  const events = name === toolName("oracle") ? evidenceFor(session) : undefined;
+  const staged =
+    events && slot.session === session
+      ? await slot.bridge
+          .request(method("pulse"), { oracle_events: events }, { service: true, timeoutMs: 1500 })
+          .catch(() => undefined)
+      : undefined;
+  const ref = (staged as { ref?: unknown } | undefined)?.ref;
+  return {
+    name,
+    arguments: args,
+    ...(typeof ref === "string" ? { _meta: { evidence_ref: ref } } : {}),
+  };
 }

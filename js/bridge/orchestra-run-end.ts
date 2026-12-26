@@ -14,6 +14,7 @@ export type EndCause =
   | "other";
 
 const TERMINAL = new Set<Run["state"]>(["ended", "no_seat", "refused"]);
+export const terminalState = (state: Run["state"]): boolean => TERMINAL.has(state);
 const NEED_DONE = new Set([
   "dormant_window",
   "dormant_case_closed",
@@ -53,7 +54,7 @@ export function endCause(r: Run): EndCause {
 /** Lay the end on every terminal row that has none yet; a laid end is never rewritten. */
 export function markEnds(runs: Record<string, Run>, now = Date.now()): void {
   for (const r of Object.values(runs))
-    if (TERMINAL.has(r.state) && !r.end)
+    if (terminalState(r.state) && !r.end)
       r.end = {
         cause: endCause(r),
         at: new Date(now).toISOString(),

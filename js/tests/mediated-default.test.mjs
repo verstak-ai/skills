@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { ROLES } from "../delivery/roles.ts";
 import { COMPACTION } from "../delivery/words/compaction.ts";
 import { ORACLE_WORDS } from "../delivery/words/oracle.ts";
 import { RITUAL_START } from "../delivery/words/ritualstart.ts";
@@ -71,4 +72,26 @@ test("the binding survives startup and the Antigravity tail preserves mediated r
   assert.match(compact, /verstak_oracle.*verstak_collab.*transcript\.jsonl/);
   assert.doesNotMatch(compact, forbidden);
   assert.doesNotMatch(start, forbidden);
+});
+
+// Owner's personal mind practice through the oracle for primary and delegated agents
+// (graph @nks/nks-dev, node #15098): exercise in oracle, pointer in work, brief boundary in roles,
+// and no leakage into direct.md.
+test("oracle, work, and role briefs teach delegated mind through verstak_oracle without leaking into direct.md", () => {
+  const oracle = read("skills/verstak/methods/oracle.md");
+  const work = read("skills/verstak/methods/work.md");
+  const direct = read("skills/verstak/references/direct.md");
+  assert.match(oracle, /primary session or delegate.*verstak_oracle\(realm="mind"/);
+  assert.match(oracle, /slice:companion/);
+  assert.match(oracle, /own provenance.*retelling never carries the owner's will/);
+  assert.match(work, /methods\/oracle\.md` §5/);
+  assert.doesNotMatch(direct, /slice:companion|retelling never carries the owner's will/);
+  for (const role of ROLES) {
+    assert.match(role.body.en, /realm="mind".*verstak_oracle.*methods\/oracle\.md/, role.name);
+    assert.doesNotMatch(
+      role.body.en,
+      /Personal memory is read-only|strictly read-only|zero write access to `mind`/i,
+      role.name,
+    );
+  }
 });

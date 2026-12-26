@@ -45,6 +45,8 @@ export function extractFailedToolResultIds(line: string): string[] {
 }
 
 export function readTranscriptWindow(transcriptPath?: string): {
+  raw: string;
+  lastUserId?: string;
   entries: SpokenEntry[];
   failedToolIds: Set<string>;
 } {
@@ -52,12 +54,17 @@ export function readTranscriptWindow(transcriptPath?: string): {
   const lines = raw.split(/\r?\n/).filter(Boolean);
   const failedToolIds = new Set<string>();
   const entries: SpokenEntry[] = [];
+  let lastUserId: string | undefined;
   for (const line of lines) {
     for (const id of extractFailedToolResultIds(line)) failedToolIds.add(id);
     const entry = extractVisibleSpokenEntry(line);
+    if (entry?.role === "user") {
+      const row = JSON.parse(line) as { uuid?: string; id?: string };
+      lastUserId = row.uuid ?? row.id;
+    }
     if (entry) entries.push(entry);
   }
-  return { entries, failedToolIds };
+  return { raw, lastUserId, entries, failedToolIds };
 }
 
 export function entriesCalledOracleSinceLastUser(

@@ -14,12 +14,15 @@ import {
 } from "../delivery/product.ts";
 import { SPAWN_LINE, tool } from "../delivery/protocol.ts";
 import { bridgeRuntime } from "./bridge-runtime.ts";
+import type { Adapter } from "./oracle-evidence.ts";
 import { envOf } from "./scope.ts";
 
 const defaultAuthDir = (): string =>
   envOf(envName("BRIDGE_AUTH_DIR"))?.trim() || join(homedir(), HOME_DIR);
 
 export interface DetachedMemorySyncPayload {
+  adapter?: Adapter;
+  leaf?: string;
   cwd: string;
   authDir?: string;
   serverUrl?: string;

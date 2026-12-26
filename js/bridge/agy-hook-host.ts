@@ -18,6 +18,7 @@ import { hasOracle, hasSecretary } from "./capabilities.ts";
 import { harnessName } from "./client.ts";
 import { CFG } from "./config.ts";
 import { currentHolderGen, H } from "./holdstate.ts";
+import { bindSource } from "./oracle-source.ts";
 import { confirmHookStop, hookStoppedRef, markHookHalts, takeHookStop } from "./orderhalt.ts";
 import { extraPlaces } from "./places.ts";
 import { armRestored } from "./restoredmark.ts";
@@ -73,6 +74,7 @@ export function handleAgyHook(
   if (!engine?.scope) return { bound: false };
   return runIn(engine.scope, () => {
     const newlyActive = markHookHalts();
+    bindSource("agy", req.conversation_id ?? "", (req as SeamAgyHookRequest).transcript_path);
     if (req.event === "PreInvocation") {
       const stop = takeHookStop();
       if (stop) return { bound: true, stop };

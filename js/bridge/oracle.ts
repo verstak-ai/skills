@@ -8,7 +8,8 @@ import { words } from "../shared/lang.ts";
 import { authDirFromEnv } from "../shared/standings.ts";
 import { hasSecretary } from "./capabilities.ts";
 import { CFG } from "./config.ts";
-import { handleUpstreamOracleReply } from "./mediator-quota.ts";
+import { handleUpstreamOracleReply, handleUpstreamQuotaReply } from "./mediator-quota.ts";
+import { isMindRealmSync } from "./mind-realm.ts";
 import {
   buildClientContext,
   buildOracleContext,
@@ -19,9 +20,10 @@ import {
 import { localOracleReply, oracleEnginePath } from "./oracle-engine.ts";
 import { checkOracleCancellation } from "./oracle-engine-cancel.ts";
 import { oracleErr } from "./oracle-error.ts";
-import { preflightDelegatedOracleMind } from "./oracle-guards.ts";
+import { confirmedDelegateTarget, preflightDelegatedOracleMind } from "./oracle-guards.ts";
 import { inquiryText } from "./oracle-pendulum.ts";
 import { callUpstreamMediator } from "./oracle-schemas.ts";
+import { evidenceFor } from "./oracle-source.ts";
 import { isOracleCall, ORACLE_TOOL_NAME } from "./oracle-tool.ts";
 import { type JsonRpcMessage } from "./types.ts";
 
@@ -41,7 +43,7 @@ export async function runOracleCall(
   const effectiveAuthDir = opts.authDir || CFG.authDir || authDirFromEnv();
   const combinedInquiry = inquiryText(what, why, provenance);
   const hints = extractInternalClientHints(raw.client_context);
-  const ctx = buildOracleContext(raw.realm, opts.cwd || hints.cwd, opts.transcriptPath);
+  const ctx = buildOracleContext(raw.realm, opts.cwd || hints.cwd);
   const { realm } = ctx;
   if (!realm) return oracleErr(msg.id, words(ORACLE_WORDS).noRealm());
   const showRefs = resolveShowRefs(raw.show_refs, realm, `${what} ${why}`);
@@ -57,12 +59,22 @@ export async function runOracleCall(
   const tier = clientContext.actor_tier;
   const enginePath = oracleEnginePath();
   const mind = await preflightDelegatedOracleMind(tier, realm, trigger, combinedInquiry);
-  // A delegated session's word on the personal graph never leaves the bridge (#13173, #13174).
-  if (!enginePath && mind.mindTarget && tier !== "root")
-    return oracleErr(msg.id, words(MIND_FENCE).refuseMediator(ORACLE_TOOL_NAME, tier));
-  if (mind.refusal) return oracleErr(msg.id, mind.refusal);
+  // Only the remote Oracle can submit a checked delta (#15098).
+  let target = realm;
+  if (!enginePath && mind.mindTarget && tier !== "root") {
+    const own = trigger === "tool" ? await confirmedDelegateTarget(realm) : null;
+    if (!own) return oracleErr(msg.id, words(MIND_FENCE).refuseMediator(ORACLE_TOOL_NAME, tier));
+    target = own;
+    clientContext.graph = own;
+  } else if (mind.refusal) return oracleErr(msg.id, mind.refusal);
   const baseWhy = why || what;
-  const args = { what, provenance, realm, show_refs: showRefs, client_context: clientContext };
+  const args = {
+    what,
+    provenance,
+    realm: target,
+    show_refs: showRefs,
+    client_context: clientContext,
+  };
   checkOracleCancellation(msg.id);
   if (enginePath)
     return localOracleReply(
@@ -86,7 +98,20 @@ export async function runOracleCall(
         signal: opts.signal,
       },
     );
+  const evidence = evidenceFor(opts, msg.params?._meta);
+  if (evidence)
+    Object.assign(clientContext, {
+      session_id: evidence.session,
+      turn_id: evidence.turn,
+      evidence_v1: evidence,
+      saw_exec: evidence.events.some(
+        (e) => e.kind === "exec" && (e.status === "failed" || e.status === "succeeded"),
+      ),
+    });
+  const personal = isMindRealmSync(target);
+  if (personal) delete clientContext.git_status;
   const noCollab =
+    !personal &&
     trigger === "tool" &&
     !clientContext.mediator_chain?.length &&
     hasSecretary() &&
@@ -102,6 +127,7 @@ export async function runOracleCall(
     raw.idempotency_key,
   );
   if (!reply) return oracleErr(msg.id, words(ORACLE_WORDS).noServer());
+  if (personal) return (await handleUpstreamQuotaReply(reply, msg.id, "oracle")) ?? reply;
   return handleUpstreamOracleReply(reply, msg.id, {
     trigger,
     authDir: effectiveAuthDir,
