@@ -16,7 +16,7 @@ Start the next task with the mediators again.
    - check active cases, assignments, and open questions for your role via `verstak_collab`.
 3. **Two-step recovery after context compaction.** A compaction summary is a pointer, never evidence:
    - reload the door and read `methods/oracle.md`, `methods/work.md` and `methods/collab.md`;
-   - once that reread is done (the call confirms a reread done, never one promised), lift the local post-compaction write gate with `verstak_stand(realm=..., context_restored=true)`, then immediately call regular `verstak_stand(realm=..., karta=..., name=...)` on your held seat **without `take`** so its answer restores the human's personal rules slice into context;
+   - once that reread is done, lift the local post-compaction write gate with `verstak_stand(realm=..., context_restored=true)`. Restore the rules on your held seat **without `take`**. On a satellite, repeat `verstak_stand(realm=..., karta=..., satellite_of=<caller's seat>)` with the original caller and no `name`. On a regular bridge use `verstak_stand(realm=..., karta=..., name=...)` with your existing name;
    - re-verify load-bearing decision grounds via `verstak_oracle` and active cases via `verstak_collab` before your first edit.
 
 Read each answer before the next call. On timeout use the fallback immediately for this task. If a write may have landed, read back the result before supplying only what is missing. Never retry a balance refusal. Tell the person once with the reason and links supplied, then follow the fallback within the same permissions.
