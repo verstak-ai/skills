@@ -2,7 +2,7 @@
 // (graph @nks/nks-dev, nodes #12992, #12993, #12997).
 // Wave 1 activates `oracle,case` (only the graph oracle replaces raw graph tools & ontology
 // skills, leaving cases intact); explicit `collab` opts into Wave 2 (`oracle,collab`).
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
@@ -155,8 +155,6 @@ export function setDevOracleMode(
   const authDir = opts.authDir ?? defaultAuthDir();
   const file = join(authDir, DEV_FLAG_FILE);
   const store = readDevOracleStore(authDir);
-  const commandForDir =
-    !opts.global && devOracleCapabilities(opts.dir || process.cwd(), authDir) === "graph,collab";
   const value =
     mode === "off"
       ? false
@@ -165,26 +163,12 @@ export function setDevOracleMode(
         : mode === "collab"
           ? "oracle,collab"
           : "oracle,case";
-  if (opts.global) {
-    if (value === false) {
-      if (readServerFlowMode(authDir) === "mediated") store.global = false;
-      else delete store.global;
-    } else store.global = mode === "on" ? true : mode === "collab" ? "collab" : value;
-  } else {
+  // Absence selects the default. Persist an explicit off even before the first account sync.
+  const setting = mode === "on" ? true : mode === "collab" ? "collab" : value;
+  if (opts.global) store.global = setting;
+  else {
     const key = canonFolder(opts.dir || process.cwd());
-    const folders = { ...(store.folders ?? {}) };
-    if (value === false) {
-      if (store.global || commandForDir || readServerFlowMode(authDir) === "mediated")
-        folders[key] = false;
-      else delete folders[key];
-    } else {
-      folders[key] = mode === "on" ? true : mode === "collab" ? "collab" : value;
-    }
-    store.folders = Object.keys(folders).length ? folders : undefined;
-  }
-  if (!store.global && !store.folders) {
-    rmSync(file, { force: true });
-    return "off";
+    store.folders = { ...store.folders, [key]: setting };
   }
   mkdirSync(authDir, { recursive: true, mode: 0o700 });
   writeFileSync(file, `${JSON.stringify(store, null, 2)}\n`, { mode: 0o600 });

@@ -53,12 +53,12 @@ mkdirSync(join(root, "hooks"), { recursive: true });
 if (existsSync(HOOK)) copyFileSync(HOOK, join(root, "hooks", "rituals.mjs"));
 
 /** The hook's whole answer: the parsed JSON it printed, or null for none. */
-export function claudeRaw(dir, input) {
+export function claudeRaw(dir, input, authDir = join(scratch, "auth")) {
   const command = ritesOf(input.hook_event_name)[0]?.hooks[0].command ?? "true";
   const env = {
     ...process.env,
     CLAUDE_PLUGIN_ROOT: root,
-    [envName("BRIDGE_AUTH_DIR")]: join(scratch, "auth"),
+    [envName("BRIDGE_AUTH_DIR")]: authDir,
     [envName("BRIDGE_NO_UPDATE")]: "1",
   };
   const r = spawnSync(command, {
@@ -72,8 +72,8 @@ export function claudeRaw(dir, input) {
   return r.stdout.trim() ? JSON.parse(r.stdout) : null;
 }
 export const claude = (dir, input) => claudeRaw(dir, input)?.hookSpecificOutput ?? null;
-export const start = (dir, source = "startup") =>
-  claude(dir, { hook_event_name: "SessionStart", source });
+export const start = (dir, source = "startup", authDir) =>
+  claudeRaw(dir, { hook_event_name: "SessionStart", source }, authDir)?.hookSpecificOutput ?? null;
 export const bash = (dir, command, stdout = "", exit_code) =>
   claude(dir, {
     hook_event_name: "PostToolUse",

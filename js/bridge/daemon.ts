@@ -4,7 +4,7 @@
 // (daemon-idle.ts); closes dead seats after window (runend.ts); drains active calls across all
 // sessions before handing over to a newer build; logs to <grant>/run/daemon.log(.1).
 import { spawn } from "node:child_process";
-import { appendFileSync, mkdirSync, readFileSync, statSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { type Server, type Socket } from "node:net";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -29,6 +29,7 @@ import { onThreadLeft, takeParkedThreads, threadsLeaving, threadsParked } from "
 import { forgetBridge, noteBridge } from "./bridge-births.ts";
 import { BUILD } from "./build.ts";
 import { parseArgs } from "./config.ts";
+import { homeCheck } from "./daemon-home.ts";
 import { idleWatch } from "./daemon-idle.ts";
 import { parkSnapshots } from "./dshpark.ts";
 import { installCrashWords, startEngine } from "./engine.ts";
@@ -217,23 +218,11 @@ export async function daemonMain(argv: string[]): Promise<void> {
     setTimeout(() => process.exit(0), 300);
   };
 
-  // Newer by version only: builds of one version differ by hash, which has no order.
+  // Thin clients cannot order builds of one version. Only a recorded release wins (#13266).
   const newer = (v: string | null): boolean => !!v && compareVersions(v, VERSION) > 0;
-  let homeSeen = "";
+  const inspectHome = homeCheck(handover);
   const checkHome = (): void => {
-    if (draining || updatesDisabled()) return;
-    const home = homeBridgePath();
-    let stamp: string;
-    try {
-      const st = statSync(home);
-      stamp = `${st.ino}:${st.size}:${st.mtimeMs}`;
-    } catch {
-      return;
-    }
-    if (stamp === homeSeen) return;
-    homeSeen = stamp;
-    const v = versionOfFile(home);
-    if (newer(v)) void handover(home, `the home copy is v${v}, this daemon v${VERSION}`);
+    if (!draining && !updatesDisabled()) inspectHome();
   };
 
   // A newer thin bridge: its session is accepted (else its call would wait), then all are
@@ -454,13 +443,16 @@ export async function daemonMain(argv: string[]): Promise<void> {
     await drainEngines(); // drain active calls before closing idle peers' seats (#13220)
     // A session whose bridge is alive is a holder change, not a leave; a dead bridge's seat is
     // released (#6485). A live bridge raises a new daemon and returns the seat by hold record.
-    const kept: Scope[] = [];
+    const kept = new Map<Scope, number>();
     for (const id of sessions.keys()) {
       if (!attached.has(id) && !ownPidAlive(bridgePids.get(id))) continue;
       const scope = engines.get(id)?.scope;
       if (!scope) continue;
-      runIn(scope, () => beginSessionHandover(`daemon ${sig}`));
-      kept.push(scope);
+      runIn(scope, () => {
+        beginSessionHandover(`daemon ${sig}`);
+        pauseForHandover(`daemon ${sig}`); // #15154: the satellite's bridge lives on
+      });
+      kept.set(scope, bridgePids.get(id) ?? 0);
     }
     await Promise.allSettled([...sessions.values()].map((s) => s.end(sig)));
     await Promise.allSettled([...answering]);
@@ -468,7 +460,10 @@ export async function daemonMain(argv: string[]): Promise<void> {
     door?.close();
     for (const so of sockets) so.destroy();
     await handoffsSettled();
-    await closeKept([...kept, ...dying.values()], `daemon ${sig}`);
+    await Promise.allSettled(
+      [...kept].map(([scope, pid]) => runIn(scope, () => endUnreturnedPause(pid, 0))),
+    );
+    await closeKept([...kept.keys(), ...dying.values()], `daemon ${sig}`);
     flushRefusals(authDir);
     process.exit(0);
   };

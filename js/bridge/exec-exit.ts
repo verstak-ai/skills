@@ -93,6 +93,14 @@ export async function observeExec(
     // A failed turn whose process stays (agy, #12907): ended past a grace.
     if (r.dsh && !r.tree?.exit && (await endHung(r, holders))) writeRuns(authDir, runs);
   }
+  // A terminal row already has its verdict; local archival survives an offline restart.
+  const terminal = readRuns(authDir);
+  const over = Object.fromEntries(
+    Object.entries(terminal).filter(
+      ([, r]) => r.state === "ended" || r.state === "no_seat" || r.state === "refused",
+    ),
+  );
+  if (await archiveEndedBb(over)) writeRuns(authDir, terminal);
   await cleanupEndedTrees(authDir, readRuns(authDir));
   if (!base || !token) return;
   runs = readRuns(authDir);
@@ -211,6 +219,19 @@ async function finishExits(
 ): Promise<void> {
   const runs = readRuns(authDir);
   for (const [key, r] of Object.entries(runs)) {
+    if (
+      LIVE.includes(r.state) &&
+      r.bb?.exit &&
+      r.bb.thread &&
+      r.bb.thread === r.bb_refused_thread &&
+      !r.standing_id &&
+      !r.wakes &&
+      !r.dormant &&
+      !Object.keys(r.seat_claims ?? {}).length
+    ) {
+      // The joined seat belongs to another launch; this one cannot sleep (#15196).
+      r.bb.final = "no_seat";
+    }
     if (
       LIVE.includes(r.state) &&
       r.bb?.exit &&

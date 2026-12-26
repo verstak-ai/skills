@@ -368,7 +368,7 @@ export async function archiveEndedBb(
     const at = new Date(now).toISOString();
     b.stopped ??= at;
     b.exit ??= "0";
-    if (r.state === "ended" || r.state === "no_seat") {
+    if (r.state === "ended" || r.state === "no_seat" || r.state === "refused") {
       r.closed ??= "client_exited";
       if (r.tree) r.tree.exit ??= at;
     }

@@ -17,11 +17,14 @@ export const releaseBuildIn = (text: string): boolean =>
 export const devBuildIn = (text: string): boolean =>
   text.includes(`"${[BUILD_MARK, "dev"].join(":")}"`);
 
+export const buildOfBytes = (version: string, src: Buffer): string =>
+  `v${version}+${createHash("sha256").update(src).digest("hex").slice(0, 8)}`;
+
 /** Build string `vX.Y.Z+hash` for the file whose `import.meta.url` is passed. */
 export function buildOf(selfUrl: string): string {
   try {
     const src = readFileSync(fileURLToPath(selfUrl));
-    return `v${VERSION}+${createHash("sha256").update(src).digest("hex").slice(0, 8)}`;
+    return buildOfBytes(VERSION, src);
   } catch {
     return `v${VERSION}`;
   }
@@ -32,7 +35,7 @@ export function buildOfFile(path: string): string | null {
   try {
     const src = readFileSync(path);
     const v = versionIn(src.toString("utf8")) ?? "?";
-    return `v${v}+${createHash("sha256").update(src).digest("hex").slice(0, 8)}`;
+    return buildOfBytes(v, src);
   } catch {
     return null;
   }

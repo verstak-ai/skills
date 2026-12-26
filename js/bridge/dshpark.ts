@@ -170,6 +170,7 @@ function carry(p: Park, path: string, f: Frame): void {
 function ended(p: Park, path: string, why: string, close = false): void {
   if (p.gone) return;
   p.gone = why;
+  if (why === "stopped") dropOwnHoldRecord(p.key, p.url); // #14957
   closeSpool(path);
   if (close) p.holder.close(`parked seat ${why}`);
   log(`parked seat ${p.key}: ${why}`);

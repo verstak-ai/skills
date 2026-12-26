@@ -12,7 +12,7 @@ import {
 import { structuredOf } from "./fields.ts";
 import { refusalOf } from "./refusal.ts";
 import { secretaryRetry } from "./secretary-seat.ts";
-import { claimRefusal, launchBasis, refuseClaim } from "./spawned-for.ts";
+import { claimRefusal, launchBasis, noteBbRefusal, refuseClaim } from "./spawned-for.ts";
 import { replyText, seatIsGone } from "./standing.ts";
 import { emit } from "./streams.ts";
 import { state } from "./transport.ts";
@@ -100,7 +100,17 @@ export function claimResult(
     if (replay && claimReceipt(a) && passing(m)) return m;
   }
   // A session holding its confirmed launch seat is not shut by one refused register (#12942).
-  if ((m.error || m.result?.isError) && !launchSeatHeld()) refuseClaim(replyText(m));
+  if ((m.error || m.result?.isError) && !launchSeatHeld()) {
+    const refusal = refusalOf(m);
+    if (
+      !replay &&
+      !claimReceipt(a) &&
+      ((refusal?.status === 422 && refusal.rule === "spawned_for_unknown") ||
+        (refusal?.status === 409 && refusal.rule === "spawned_for_claimed"))
+    )
+      noteBbRefusal(a);
+    refuseClaim(replyText(m));
+  }
   return m;
 }
 

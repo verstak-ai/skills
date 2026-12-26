@@ -141,7 +141,9 @@ export class BbWake {
         this.queue.cut(this.door.key);
         this.stop(false);
         // Every door hears this event, but only the primary sends the terminal word.
-        if (ev.key === this.door.key && ev.text) void this.tell(ev.text, true);
+        // Even a client still attaching receives stopped in Door.broadcast (#15184).
+        if (ev.key === this.door.key && ev.text && !this.door.clients.size)
+          void this.tell(ev.text, true);
         break;
       default:
         if (ev.kind === "alive" && ev.text) log(ev.text);
