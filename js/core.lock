@@ -1,5 +1,5 @@
 # The bridge core, copied from the sibling delivery; refresh with scripts/sync-core.sh.
-commit e711492f9ef99dd2a5b040524f15ab5465cddd84
+commit 53ed2fdf86c95c9290413aedcea0e3399a8dacb2
 deda98ea93dafe22c91f46f43bfae18d7df2b32b151b3e3fe85f112e6021ad25  js/bridge/absorb.ts
 2f41dd76cf2d9fc6adc3f30a2c7d75e978dcfd88a1162c655c6e1fcf17fd8047  js/bridge/addressmark.ts
 21783aa22d8fd4e0d6f5063e7452bb69addde65987ac20bec0bdd8559b2d57c8  js/bridge/agy-hook-host.ts
