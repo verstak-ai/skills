@@ -1,7 +1,6 @@
 // Per-session launch basis; never read the daemon process's launch environment (#9959).
 import { SPAWNED_FOR_ENV } from "../delivery/index.ts";
-import { envOf, scoped } from "../shared/scope.ts";
-import { sessionCwd } from "../shared/scope.ts";
+import { envOf, scoped, sessionCwd } from "../shared/scope.ts";
 import {
   isEmptySpawnPlaceholder,
   mergeSpawn,
@@ -12,6 +11,7 @@ import {
 } from "../shared/spawned-for.ts";
 import { foreignThread, ownThread } from "./bbrun.ts";
 import { CFG } from "./config.ts";
+import { H } from "./holdstate.ts";
 import { LIVE, readRuns, writeRuns } from "./orchestra-runs.ts";
 import { sameTreePath } from "./orchestra-tree-path.ts";
 import { canonRealm, sameRealm } from "./realms.ts";
@@ -33,7 +33,8 @@ export function noteBbRefusal(a: Record<string, unknown>): void {
   if (foreignThread() || CFG.satellite) return;
   try {
     const pair = parseSpawn(a.spawned_for);
-    const cwd = sessionCwd();
+    // Global Codex can start the bridge in its plugin cache (#15196).
+    const cwd = H.standCwd ?? sessionCwd();
     const runs = readRuns(CFG.authDir);
     const matches = Object.values(runs).filter(
       (r) =>

@@ -1,5 +1,5 @@
 # The bridge core, copied from the sibling delivery; refresh with scripts/sync-core.sh.
-commit 53ed2fdf86c95c9290413aedcea0e3399a8dacb2
+commit 09db32de90d63ae9d1be7b0aa7421d6eb5d79d17
 deda98ea93dafe22c91f46f43bfae18d7df2b32b151b3e3fe85f112e6021ad25  js/bridge/absorb.ts
 2f41dd76cf2d9fc6adc3f30a2c7d75e978dcfd88a1162c655c6e1fcf17fd8047  js/bridge/addressmark.ts
 21783aa22d8fd4e0d6f5063e7452bb69addde65987ac20bec0bdd8559b2d57c8  js/bridge/agy-hook-host.ts
@@ -425,7 +425,7 @@ c217115213b95eebd738b252a1462f927702f5590aa70c82134c65803730be5d  js/bridge/skil
 e77a6e3956b51aa5fb68340c7eb046f6ee39b27321c12e07b9e95b9683d93d69  js/bridge/skillwatch.ts
 a0a921b63bd9815b2f48d19a43841b4b19c9f66aa71194a826b1c539fbbe226f  js/bridge/skillwriter.ts
 95cd5942cfb873d8c7072b5f2bae91ac40ddcf068bf3c0a3d11718243c411253  js/bridge/snapshot.ts
-75544f3b80741c86b03aaaba3315762898dc14718e8e0baaef25293912406103  js/bridge/spawned-for.ts
+cb6fe1226dde007980d12cbb1b623cb767d54f5d883ebef7743f5accb5c14be1  js/bridge/spawned-for.ts
 03f899a9b450fa02ba9cc30ac8da81a16191930eee9d4463ad0bc174284863df  js/bridge/spool.ts
 bf01a621926614ab6229bb9c7f15566d01013cd8e286ffa4f31a0d063921b96f  js/bridge/stagecount.ts
 0929e614eaf5323cdbb5d746d1c47996afa5840f205cee1ce66bab454093a787  js/bridge/stagegate.ts
