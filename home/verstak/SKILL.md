@@ -13,9 +13,9 @@ Use Verstak in an attached folder or when invited by the person, a launch line o
 
 Read **oracle**, **collab** and **work**. Use `verstak_oracle` for knowledge and `verstak_collab` for coordination even when other tools appear alongside them. Before your first write to the graph or a case, or a watch round, take your own seat once through `verstak_stand` as in **work**, preserving the launch parameters. Reuse a seat the bridge already returned. A reading session takes none. Read the rules in the reply and follow the wake instructions.
 
-If a mediator is missing, still fails after the one narrowed retry in **oracle**, or its reply says the session is switched to direct tools, read `direct`.
+If a mediator is missing, times out, fails or runs out of model tokens, read `direct`.
 
-A paused mediator (its built-in model tokens are exhausted) is never called again: tell the person once, briefly, with the links from the reply, and go on with work that doesn't need it.
+Use the fallback for this task only. Check what landed before completing an interrupted write. Never retry a balance refusal: tell the person once why it failed, with the links supplied. Start the next task with the mediators.
 
 Make each next call only after reading the answer to the previous one. Ask the oracle what the role holds, what has been decided or ruled out, what the result depends on and who needs it. Have the secretary join the named case and retrieve the actual assignment, then answer that card once you have read it. With no card (a brief from the harness), your uptake line restating the task is the answer. Resolve discrepancies before acting. After an interruption check new answers and the state of the work itself. After compaction follow the recovery steps in **work** first. Start ends when graph and role are named, the seat is set or deliberately not, and the greeting reached where it is awaited — not when this text is read.
 

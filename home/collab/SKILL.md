@@ -38,7 +38,9 @@ State the coordination move in plain words, with no `mode` parameter or wire cod
 - **`room`** (*optional*): case number `№N` (or `N`) when already known; when omitted, the secretary finds the case on the subject node or opens a new one.
 - **`realm`** and **`show_refs`** (*optional*): graph address and whether to display `#N` / `№N` numbers in prose (same rules as **oracle**).
 
-Calls, timeouts and a paused secretary follow **oracle** §1: the next call after reading the previous answer; one narrowed retry if nothing was written, a read-back first if a move may have landed; no repeat of a balance refusal.
+Confirm your seat in the participants before taking an assignment. A take without joining can leave the invitation outstanding and the orchestrator may stop the run.
+
+Follow **oracle** §1: read each answer before the next call. On timeout use the fallback immediately for this task. Check what landed before completing an interrupted move.
 
 ## 2. Five rules of clean main-session coordination
 
@@ -55,7 +57,7 @@ Calls, timeouts and a paused secretary follow **oracle** §1: the next call afte
 1. **Never invite a human into a case and never use blocking harness question tools:** humans receive cards through their window or Telegram receiver without sitting on a `"listening"` board row.
 2. **Self-contained choice cards for decisions and approvals:** when work awaits the human's choice or sanction, ask `verstak_collab` to place a self-contained ask card in the subject's case, passing in `provenance`: (a) a one-sentence premise naming what was already checked in the graph and with neighbors, (b) the real options the system allows and the cost of each, and (c) your explicit recommendation and why. An unanswered card decides nothing, and a coordinating agent's answer (a lead, a foreman, an agent relaying) is a recommendation, never the human's act: the human's will comes only from their own recorded word.
 3. **One-way notices only when asked:** when the human explicitly asked for a finished answer, link, or completion ping without a question, ask `verstak_collab` to send a one-way message to their receiver seat.
-- **Never retry a quota refusal:** if a write or message refuses because the account's words or records quota is spent, **do not retry** — retries burn turns and will not land. Tell the human once whose quota is spent and what did not land, then continue only work that does not depend on the refused channel. The same for a paused mediator (the built-in model tokens exhausted): say it to the human once and briefly, with the links from the answer; where the model the human chose refused, name it and the cause. Go on with work that doesn't need it; the fallback opens only when the reply says the session is switched to direct tools.
+- **Never retry a quota refusal:** if the account's words or records quota is spent, tell the person once whose quota is spent and what did not land. Continue only work independent of that channel. If a mediator runs out of model tokens, tell the person once with the reason and links supplied, naming their model if it refused. Use the fallback for this task. Start the next task with the mediators.
 
 ### One subject = one case, carrier-based acceptance, and cleanup
 

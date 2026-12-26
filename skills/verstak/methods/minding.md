@@ -24,7 +24,7 @@ Ask what already exists first. Give the oracle the person's durable words, sourc
 
 Would someone learn the private record from the act itself? Even anonymising it or speaking in your own name may disclose it. Keep even the fact of recording private. Act in shared work only on independent authorised grounds. Never invent them after the fact. Recall grants no permission to pay, publish or act privately. Ask only for the missing decision in private and continue the independent part. Keep secrets and inventories available on demand out of memory. Never open personal memory to someone the person invites: they take part in shared work under their own role. Put a question about someone in the person's life to whoever can answer it, never to the depiction of them.
 
-A working rule may be cited in a case only when it describes that case. For a role invitation pass only the chosen `launcher`, `harness` and `model`. For an intake choice and assignment pass only `realm`, `skill` and `model`. Keep the record, machine details and other settings private.
+A personal working rule may be cited in a case only when it describes that case. Keep it out of briefs, PRs, the project graph and commits. For a role invitation pass only the chosen `launcher`, `harness` and `model`. For an intake choice and assignment pass only `realm`, `skill` and `model`. Keep the record, machine details and other settings private. If a personal memory write is refused, stop that move. Never try it through direct tools.
 
 ## Reconcile and assemble the agenda
 

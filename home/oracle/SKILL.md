@@ -31,7 +31,7 @@ Optional arguments:
 
 Make each next call only after reading the answer to the previous one; a series of calls is a chain of such steps.
 
-If `verstak_oracle` times out or fails on transport, never invent cross-service contracts, schemas, or prior decisions from a short brief: if nothing was written, retry once with a narrower phrasing; after a write whose outcome is unknown, check via `verstak_oracle` first whether the record landed so you do not create a duplicate, and supply only what is missing. Still failing → the fallback above. Report what is still unknown. Never retry a balance refusal (the oracle paused, its built-in model tokens exhausted): tell the person once, briefly, naming the model and reason if supplied and passing along the links in the reply, then go on with work that doesn't need the oracle; the fallback opens only when the reply says the session is switched to direct tools.
+On timeout or transport failure use the fallback immediately for this task. Check the actual record before completing any write whose outcome is uncertain. Supply only what is missing. Report unknown contracts, schemas and decisions without guessing. Never retry a balance refusal: tell the person once, naming the model and reason if supplied and passing along the links in the reply, then follow the fallback. Start the next task with the mediators. A permission refusal still stands: if personal memory refuses a write, stop that move. Never bypass it through direct tools.
 
 ## 2. Five mandatory moments to call `verstak_oracle`
 

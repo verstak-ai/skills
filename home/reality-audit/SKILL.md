@@ -21,6 +21,8 @@ Where will the consumer see the result? Who accepted that carrier as evidence? W
 
 Where the wording treats inputs as equal — empty, none, missing, malformed, default — probe each distinct form the public boundary can receive. For a limit, threshold, window or version gate probe the boundary and the nearest differently behaving value on each side, and a default that supplies the boundary both omitted and explicit.
 
+## Red before code
+
 For every promised behaviour, a bug fix and a feature alike, name the falsifier before the code, run it on the previous build and retain why it failed, or explain why no failure was observed.
 
 ## Exercise the delivered result
@@ -36,4 +38,4 @@ Observe afresh. What the oracle or a report says is memory. Say which claims you
 - `contradicted` — a counterexample was reproduced.
 - `blocked` — the check is unavailable. Quote the cause.
 
-Return conditions, observations and limits of each conclusion to the oracle. A way of checking that will be needed again goes on record by **rules**. Ask the secretary to record the outcome with pointers to evidence. Finish mandatory work only once every promise is confirmed or the owner explicitly accepts a named exception.
+The caller returns conditions, observations and limits of each conclusion to the oracle. An independent verifier hands that evidence to the caller without editing the graph. A way of checking that will be needed again goes on record by **rules**. Ask the secretary to record the outcome with pointers to evidence. Finish mandatory work only once every promise is confirmed or the owner explicitly accepts a named exception.

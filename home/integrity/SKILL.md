@@ -10,7 +10,7 @@ If a mediator is missing or fails, read `direct`.
 
 ## Before an edit and in cold review
 
-Give the oracle the boundary of the work, who answers for it and the promises that change. Before code, start from the brief and current design. In review, start from the full diff against the main branch and the grounds for each affected part. The author's retelling of what changed is not a ground. Ask for reads only while establishing scope.
+Give the oracle the boundary of the work, who answers for it and the promises that change. Before code, start from the brief and current design. In review, read the full diff from the named accepted base to the named head and the grounds for each affected part. For a release, compare the previous accepted release with the frozen candidate. Ask for missing references before reviewing. The author's retelling of what changed is not a ground. Ask for reads only while establishing scope.
 
 Ask, "What must arrive here, from where and with what guarantees? Who relies on the result, the order of steps or a shared rule?" Follow each changed handoff across team boundaries until the requirements and consequences stop changing. Check failures, retries and indirect users too. When the other end lies elsewhere, name both ends. If no recipient turns up, distinguish a missing connection in the account from a result nobody takes.
 
