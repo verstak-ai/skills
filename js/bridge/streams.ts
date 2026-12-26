@@ -80,7 +80,25 @@ export function debug(msg: string): void {
   if (CFG?.debug) log(`debug: ${msg}`);
 }
 
+const replies = scoped(() => new Map<JsonRpcMessage["id"], (reply?: JsonRpcMessage) => void>());
+export function observeReply(id: JsonRpcMessage["id"], fn?: (reply?: JsonRpcMessage) => void) {
+  if (!fn || id == null) return;
+  replies.set(id, fn);
+  return () => {
+    if (replies.get(id) === fn) {
+      replies.delete(id);
+      fn();
+    }
+  };
+}
 export function emit(msg: JsonRpcMessage): void {
+  if (msg.id != null && !msg.method) {
+    const fn = replies.get(msg.id);
+    if (fn) {
+      replies.delete(msg.id);
+      fn(msg);
+    }
+  }
   // The daemon outside a harness session writes to nobody: a word without its scope goes to the journal.
   if (!out.stream && processLog)
     return processLog(`emit outside of a session, dropped: ${JSON.stringify(msg).slice(0, 200)}\n`);

@@ -8,6 +8,7 @@ import { runExecPrepare } from "../bridge/exec-prepare.ts";
 import { alignBeside, newerHome } from "../bridge/homealign.ts";
 import { bridgeMain } from "../bridge/main.ts";
 import { runMemorySyncCli } from "../bridge/memory-sync.ts";
+import { sweepJournal } from "../bridge/place-journal-store.ts";
 import { versionLines } from "../bridge/probe.ts";
 import { daemonWanted } from "../bridge/thin-gate.ts";
 import { reexec, updatesDisabled } from "../bridge/update.ts";
@@ -15,6 +16,7 @@ import { CLI, type CliWords, envName } from "../delivery/index.ts";
 import { called } from "../shared/caller.ts";
 import { devOracleCapabilities, setDevOracleMode } from "../shared/dev-oracle.ts";
 import { words } from "../shared/lang.ts";
+import { authDirFromEnv } from "../shared/standings.ts";
 import { parseWatchdogArgs } from "../watchdog/client.ts";
 import { runWatchdogCodex } from "../watchdog/codex.ts";
 import { runWatchdogOpenClaw } from "../watchdog/openclaw.ts";
@@ -25,6 +27,7 @@ import { runWatchdogExit } from "../watchdog/watchdog-exit.ts";
 import { runCodexHook } from "./codex-hook.ts";
 import { runDoctor } from "./doctor.ts";
 import { runInstall } from "./install.ts";
+import { runJournal } from "./journal.ts";
 import { runLogin } from "./login.ts";
 import { runOrchestra } from "./orchestra.ts";
 import { answerPerson } from "./person.ts";
@@ -51,6 +54,7 @@ const LONG_LIVED = new Set<string | undefined>([
 ]);
 const SHORT = new Set<string | undefined>([
   "doctor",
+  "journal",
   "status",
   "skills",
   "login",
@@ -110,6 +114,11 @@ if (watchdog) {
 } else if (longLived || (first?.startsWith("--") && first !== "--version")) {
   parseArgs(first === "bridge" ? rest : argv);
 }
+// Retention after downtime (#15112) respects read-only diagnostics and previews.
+if (first !== "doctor" && !optionArgs.includes("--plan") && !optionArgs.includes("--dry-run")) {
+  const authIndex = optionArgs.lastIndexOf("--auth-dir");
+  sweepJournal(authIndex < 0 ? authDirFromEnv() : optionArgs[authIndex + 1] || authDirFromEnv());
+}
 if (longLived && !updatesDisabled() && !process.env[envName("BRIDGE_REEXEC")]) {
   const newer = newerHome();
   if (newer) reexec(newer, argv);
@@ -123,6 +132,9 @@ if (longLived && !updatesDisabled() && !process.env[envName("BRIDGE_REEXEC")]) {
 
 function dispatch(): void {
   switch (first) {
+    case "journal":
+      void runJournal(rest);
+      break;
     case "exec-prepare":
       void runExecPrepare(rest);
       break;

@@ -51,6 +51,8 @@ export interface HoldRecord extends Talk {
   at?: number;
   /** cases a satellite entered; written only by its pause for a plugin reload (suspend.ts) */
   cases?: { realm?: string; room: string }[];
+  /** Satellite pause only. Older records leave the parent unknown (#15127). */
+  satelliteParent?: { address: string; id: string };
   /** place base: the name the bridge derived this beside place from (`name.N`); the primary's own name (#6706) */
   base?: string;
   /** The launch pair the seat was stood for (#12863): another launch never returns it from disk. */

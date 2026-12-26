@@ -37,6 +37,7 @@ export const CLI: Readonly<Record<Lang, CliWords>> = {
       (--lang — the surface language; the bridge block prints the watchdog command with it)
   node verstak-bridge.mjs doctor [server-url] [--json] [--auth-dir <dir>]   (--json — only the summary of this machine's clients, as data: no network, no writes)
   node verstak-bridge.mjs status [--json] [--auth-dir <dir>] [--lang en]
+  node verstak-bridge.mjs journal on @handle:name [role] | off | status | read  (local call metadata without text, up to three days)
   node verstak-bridge.mjs stop <seat|session id> [--realm <graph>] [--auth-dir <dir>] [--lang en]   (a stop order to the seat; an older api — a revoke)
   node verstak-bridge.mjs orchestra <on|off|auto on|auto off|status|step|demands> [--realm <graph>]… [--auth-dir <dir>] [--lang en]   (on — machine consent, with --launcher <name> --model <id> also the launcher's description in mind; auto on — raised agents work without confirmations, typed by the person at a terminal; step — one tact, step --dry-run — what it would raise, acting on nothing; demands — queue JSON without execution)
   node verstak-bridge.mjs prepare [--dir <folder>] [--graph <@handle/slug|rN>] [--holon N] [--agent-role N] [--mode repo|stealth|registry] [--ensure] [--roles] [--name <name>] [--mute-onboard|--unmute-onboard] [--global] [--json]   (attach a folder: .verstak.yaml or the bridge's registry; --ensure — the missing holon and agent role made in the graph; --roles — the home role files; exit 0 — all stands, 3 — left to the model, 1 — refused)

@@ -28,6 +28,7 @@ import { ORPHAN_FLOW_MS } from "./oauth/pacing.ts";
 import { tokenRequestsInFlight } from "./oauth/tokenrequest.ts";
 import { repeatLater } from "./orderack.ts";
 import { ordersSettled } from "./orderflight.ts";
+import { startJournal } from "./place-journal.ts";
 import {
   beginPreinitialize,
   closePreinitialize,
@@ -40,7 +41,15 @@ import { closeRun, deathPending } from "./runend.ts";
 import { releaseSatelliteClaims } from "./satellite.ts";
 import { closesSettled } from "./sessionclose.ts";
 import { sleep } from "./store.ts";
-import { debug, emit, flushStdout, guardStream, log, setSessionOutput } from "./streams.ts";
+import {
+  debug,
+  emit,
+  flushStdout,
+  guardStream,
+  log,
+  observeReply,
+  setSessionOutput,
+} from "./streams.ts";
 import { pauseSettled, suspended } from "./suspend.ts";
 import { letGo } from "./transport.ts";
 import { type JsonRpcMessage } from "./types.ts";
@@ -174,8 +183,11 @@ function openIn(io: SessionIO, origin: SessionOrigin | null, scope: Scope | null
       const probe = generation ? null : probeAnswer(msg);
       if (probe) return emit(probe);
       // Only an agent's tool call counts as work, not the bridge's or plugin's own calls (graph @nks/nks-dev, node #6510).
-      if (msg.method === "tools/call" && !String(msg.id ?? "").startsWith(ID_PREFIX))
+      let finish: (() => void) | undefined;
+      if (msg.method === "tools/call" && !String(msg.id ?? "").startsWith(ID_PREFIX)) {
         noteAgentWork();
+        finish = observeReply(msg.id, startJournal(msg));
+      }
       // Local answers run at once; the MCP exit holds upstream messages until initialize (#4308).
       let initialized = false;
       const run = () =>
@@ -199,6 +211,7 @@ function openIn(io: SessionIO, origin: SessionOrigin | null, scope: Scope | null
       if (mediator) mediatorInFlight++;
       pending.add(p);
       void p.finally(() => {
+        finish?.();
         pending.delete(p);
         if (mediator) mediatorInFlight--;
       });

@@ -699,8 +699,20 @@ test("--version and --help speak as verstak", () => {
     "VERSTAK_BRIDGE_TOKEN",
     "VERSTAK_BRIDGE_URL",
     "mcp.verstak.ai",
+    "journal on @handle:name",
   ])
     assert.ok(h.stdout.includes(name), `--help does not name ${name}`);
+});
+
+test("journal is off by default and refuses an observer without a live seat", () => {
+  const dir = join(HOME, "journal");
+  mkdirSync(dir, { recursive: true });
+  const env = { VERSTAK_BRIDGE_AUTH_DIR: dir, VERSTAK_BRIDGE_DAEMON: "0" };
+  const status = cli(["journal", "status"], env);
+  assert.equal(status.status, 0, status.stderr);
+  assert.deepEqual(JSON.parse(status.stdout), { enabled: false });
+  assert.equal(cli(["journal", "on", "@observer:absent"], env).status, 1);
+  assert.deepEqual(JSON.parse(cli(["journal", "status"], env).stdout), { enabled: false });
 });
 
 test("doctor answers against a server and exits 0", async (t) => {
