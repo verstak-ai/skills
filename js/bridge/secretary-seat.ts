@@ -87,8 +87,15 @@ export function isServerScreened(place?: Seat | null): boolean {
   return false;
 }
 
-const namesSecretaryRefusal = (...said: unknown[]): boolean =>
-  said.some(
+export const secretaryRetry = (
+  args: Record<string, unknown>,
+  text: string,
+  rule?: string,
+): boolean =>
+  args.secretary !== undefined &&
+  // A launch refusal can name a seat called secretary (#9959).
+  !rule?.startsWith("spawned_for_") &&
+  [text, rule].some(
     (x) =>
       typeof x === "string" && (/\bsecretary\b/i.test(x) || /\/api\/chat\/collab\/seat\b/i.test(x)),
   );
@@ -136,7 +143,7 @@ export function settleSecretary(
   ok: boolean,
   structured: unknown,
   text: string,
-  ...said: unknown[]
+  rule?: string,
 ): boolean {
   if (args.secretary === undefined) return false;
   if (ok) {
@@ -146,7 +153,7 @@ export function settleSecretary(
     else if (args.secretary === "auto") S.acceptedWithoutEcho.add(seatKey(args));
     return false;
   }
-  if (!namesSecretaryRefusal(text, ...said)) return false;
+  if (!secretaryRetry(args, text, rule)) return false;
   if (!S.refused) {
     log("secretary refused by the server (register) — the seat's frames come unscreened");
   }

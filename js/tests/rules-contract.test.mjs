@@ -26,6 +26,21 @@ test("mediated methods route the whole stage list and independent acceptance", (
 });
 const readme = read("README.md");
 
+test("the conversation home gives the door and applied methods example requests", () => {
+  for (const name of [
+    "verstak",
+    "architect",
+    "assembly",
+    "design",
+    "inquiry",
+    "intake",
+    "integrity",
+    "weaving",
+  ]) {
+    assert.match(read("home", name, "SKILL.md"), /^description: .*Triggers: '[^']+'/m, name);
+  }
+});
+
 test("the stages rules.md teaches are the bridge's closed list, in its order, with verify on a kriya only", () => {
   const table = rules.slice(rules.indexOf("## 4. The stage"), rules.indexOf("## 5. The text"));
   const taught = [...table.matchAll(/^\| `(\w+)` \|/gm)].map((m) => m[1]);

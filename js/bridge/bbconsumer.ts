@@ -17,9 +17,12 @@ const REGAIN_MS = 2_000;
 export class BbWake {
   private readonly feed: WakeFeed;
   private readonly tap: (ev: ChannelEvent) => void;
+  private readonly holds = (id: string): boolean => this.feed.holds(id);
   readonly door: Door;
   private readonly queue: TellQueue;
   private closed = false;
+  /** The seat's stop was given: an ordinary word it cut goes back to no one. */
+  private stopped = false;
   private replaying = true;
   private deferred = false;
   private regain: ReturnType<typeof setTimeout> | null = null;
@@ -53,6 +56,7 @@ export class BbWake {
       if (!this.replaying || ev.kind !== "frame" || ev.frame?.type !== "message") this.event(ev);
     };
     door.taps.add(this.tap);
+    door.taken.add(this.holds);
     door.onGone.add(this.gone);
   }
 
@@ -89,6 +93,16 @@ export class BbWake {
         ...(parts ? { parts } : {}),
         terminal,
         done: (delivered, gone) => {
+          if (!delivered && parts && !this.door.closed && !this.stopped) {
+            if (this.door.clients.size) this.deferred = true;
+            setImmediate(() => {
+              if (!this.door.closed)
+                this.door.released.give([
+                  ...parts.frames.map((frame) => ({ frame, raw: JSON.stringify(frame) })),
+                  ...parts.raw.map((raw) => ({ frame: null, raw })),
+                ]);
+            });
+          }
           if (gone) this.stop(false); // the thread is gone: no more wakes for this door
           done(delivered);
         },
@@ -123,6 +137,7 @@ export class BbWake {
       case "evicted":
         return this.stop(false);
       case "stopped":
+        this.stopped = true;
         this.queue.cut(this.door.key);
         this.stop(false);
         // Every door hears this event, but only the primary sends the terminal word.
@@ -145,6 +160,7 @@ export class BbWake {
     this.closed = true;
     this.onStop(this);
     this.door.taps.delete(this.tap);
+    this.door.taken.delete(this.holds);
     this.door.onGone.delete(this.gone);
     clearTimeout(this.regain ?? undefined);
     this.regain = null;

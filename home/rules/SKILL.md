@@ -11,9 +11,9 @@ If a mediator is missing or fails, read `direct`.
 
 ## Whose rule, on what grounds?
 
-Distinguish a correction for this occasion from a rule for future work. Ask `verstak_oracle` what already governs the action, for whom, on which machines and when the agent receives it. When a rule was missed, check whether the doer saw it in time and could recognize the situation. Amend the existing record when the same rule changes.
+Distinguish a correction for this occasion from a rule for future work. Ask `verstak_oracle` what already governs the action, for whom, on which machines and when the agent receives it. When a rule was missed, check whether the doer saw it in time and could recognize the situation. A rule that came at the wrong stage or reads unclearly gets its stage or text mended. Amend the existing record when the same rule changes. A fact about the code — a build command, a path, how it is put together — lives in the repository's files, not in a rule.
 
-Take a personal preference through **minding**. For a restriction to one machine put its full lower-case hostname only in personal memory. A project's holder may change its rules. Check a requirement shared across projects with whoever holds the common practice. When authority falls short, ask that holder for a decision by card through `verstak_collab`. If scope is unclear, settle one choice — here alone or across this person's projects?
+Take a personal preference through **minding**. For a restriction to one machine put its full lower-case hostname only in personal memory. A project's holder may change its rules. Check a requirement shared across projects with whoever holds the common practice. When authority falls short, don't record the rule yourself: ask that holder for a decision by card through `verstak_collab`. If scope is unclear, settle one choice — here alone or across this person's projects?
 
 ## When must the agent know?
 
@@ -31,7 +31,7 @@ Ask the oracle to record for agents the action, the observable sign that calls f
 | `verify` | A way of checking for the verifier only |
 | `finish` | Finishing work |
 
-Omit the stage only for what the whole session needs. For a single rule needed at two stages choose the earlier. Keep the incident history in the grounds of the record.
+Omit the stage only for what the whole session needs. If two stages need guidance, check whether each needs its own rule. For a truly single rule choose the earlier. Keep the incident history in the grounds of the record. More than a dozen lines means several rules in one record or a retold document: split it, or cut it down to the one rule.
 
 ## Check and say
 

@@ -4,7 +4,7 @@ Open this when the door's routes didn't resolve a request: the phrase fell betwe
 
 ## Contested pairs — read first
 
-Dividing signs: the door, Step 3 (the two channel pairs carry theirs below). Here, the words that give each pair away.
+Start with `Routes` in the door. The examples below distinguish requests that sound alike.
 
 | Pair | Marker words |
 |---|---|

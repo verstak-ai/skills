@@ -18,6 +18,7 @@ const defaultAuthDir = (): string =>
   envOf(envName("BRIDGE_AUTH_DIR"))?.trim() || join(homedir(), HOME_DIR);
 
 const DEV_FLAG_FILE = "dev-oracle.json";
+const MIXED_CAPS = "graph,case,settings,oracle,collab";
 
 interface DevOracleStore {
   global?: string | boolean;
@@ -109,6 +110,7 @@ export function devOracleCapabilities(
   dir: string,
   authDir = defaultAuthDir(),
   expectedServerUrl?: string,
+  mixedForBoundHook = false,
 ): string | undefined {
   const pinned = pinnedCapabilities();
   if (pinned) return pinned;
@@ -128,7 +130,7 @@ export function devOracleCapabilities(
       folderVal,
       store.global,
       // #15084: the account selects mediation, only a local profile can hide tools.
-      serverMode === "mediated" ? "graph,case,settings,oracle,collab" : undefined,
+      serverMode === "mediated" ? MIXED_CAPS : undefined,
     ];
     for (const raw of sources) {
       const value = parseSwitchValue(raw);
@@ -139,6 +141,7 @@ export function devOracleCapabilities(
         (raw.includes(",") || /^(oracle-only|pure-oracle)$/i.test(raw.trim()));
       return command && !explicit ? "graph,collab" : value;
     }
+    if (bound && mixedForBoundHook) return MIXED_CAPS;
   } catch {
     /* non-fatal */
   }
@@ -200,5 +203,5 @@ export function hookClientCapabilities(
   const fromEnv = envHookCapabilities(dir, authDir);
   if (fromEnv) return fromEnv;
   if (!envOf(envName("BRIDGE_URL"))?.trim()) return undefined;
-  return devOracleCapabilities(dir, authDir) ?? "raw";
+  return devOracleCapabilities(dir, authDir, undefined, true) ?? "raw";
 }

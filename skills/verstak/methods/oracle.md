@@ -23,7 +23,9 @@ Optional arguments:
 - **`realm`**: graph address (the full address, `rN`, or `mind`); when omitted, resolved from `.verstak.yaml` or the held seat.
 - **`show_refs`**: whether to show node (`#N`) and case (`№N`) numbers in prose. Defaults to `false` in conversational personal memory (`realm="mind"`) and `true` in project graphs and Companion; override explicitly when needed or asked. Structured `nodes` and `cases` are always returned in `_meta["verstak/mediator"]`.
 
-If `verstak_oracle` times out or fails on transport, never invent cross-service contracts, schemas, or prior decisions from a short brief: on a read, retry once with a narrower phrasing; after a write whose outcome is unknown, check via `verstak_oracle` first whether the record landed so you do not create a duplicate. Report what is still unknown. Never retry a balance refusal. Tell the person once, briefly, naming the model and reason if supplied and passing along the links in the reply.
+Make each next call only after reading the answer to the previous one; a series of calls is a chain of such steps.
+
+If `verstak_oracle` times out or fails on transport, never invent cross-service contracts, schemas, or prior decisions from a short brief: if nothing was written, retry once with a narrower phrasing; after a write whose outcome is unknown, check via `verstak_oracle` first whether the record landed so you do not create a duplicate, and supply only what is missing. Still failing → the fallback above. Report what is still unknown. Never retry a balance refusal (the oracle paused, its built-in model tokens exhausted): tell the person once, briefly, naming the model and reason if supplied and passing along the links in the reply, then go on with work that doesn't need the oracle; the fallback opens only when the reply says the session is switched to direct tools.
 
 ## 2. Five mandatory moments to call `verstak_oracle`
 
@@ -31,7 +33,7 @@ Background bridge hooks catch stray human decisions, not your working context or
 
 1. **At task start and when entering an unfamiliar area (before edits or decisions)**
    `verstak_oracle(what="Project area, active reality-verification rules, and open questions around <topic>", why="Starting work — need the area map, prior decisions, and how to verify reality", provenance="not yet checked")`
-   Before your first write to the graph or a case, take your role seat once per session via `verstak_stand`.
+   Before your first write to the graph or a case, or a watch round, take your role seat once per session via `verstak_stand` (`methods/work.md` §1); a seat already returned is reused, and a reading session takes none.
 2. **Before asking the user anything potentially recorded, and before touching a neighbor's boundary**
    Ask `verstak_oracle` first whether it was already decided, why it stands as it does, and which neighbor areas or roles your change affects.
 3. **At the moment of every decision, dropped branch, surfaced risk, open question, or user preference**
@@ -51,15 +53,14 @@ Background bridge hooks catch stray human decisions, not your working context or
 
 ## 4. The return pendulum and the `oracle-architect` subagent
 
-`_meta["verstak/mediator"].pendulum` and the trailing hint name your next move:
-- `settled` — the inquiry is complete;
-- `need_world_probe` — inspect the code or live carrier yourself;
-- `need_independent_witness` — brief an independent `verifier` for a cold check against the reality rule;
-- `need_neighbor_seam` — coordinate the seam via `verstak_collab`;
-- `need_owner_will` — put the choice to the human as a card via `verstak_collab`;
-- `escalate_subagent` — launch the local `oracle-architect` subagent.
+Read the reply through its last hint. If it settles the inquiry, stop there. Otherwise identify what is missing and where to get it:
+- For a fact about execution, observe the result on the actual carrier.
+- For independent evidence, brief a `verifier` on the project's check.
+- For a handoff, ask the neighbouring holder through `verstak_collab`.
+- For the owner's decision, use a choice card through `verstak_collab`. A coordinator can recommend a choice. Only the owner's response decides it.
+- For a broad investigation, use the local `oracle-architect` subagent.
 
-Honor `locus` and `missing` when present. After every non-`settled` move, return to `verstak_oracle` carrying the observed evidence, verdict, seam agreement, or owner decision in `provenance`.
+Return the observation, verdict, agreement or decision to `verstak_oracle` in `provenance`. If you couldn't obtain it, say what prevented the check.
 
 Keep heavy multi-step traversal out of the main session:
 - **Direct `verstak_oracle` calls** — orientation, recall, neighbor checks, single decisions, reality rules, and light reconciliation.
@@ -83,12 +84,12 @@ Built-in harness memory (`MEMORY.md`, `/tmp` notes, conversation summaries) is *
 
 ### Tool and method feedback (an instance, never an opinion)
 
-When a method, tool description, or mediator fails in practice (a rule was read and still missed the case; a description promised what the surface does not do; a step had no checkable sign), record a reproducible **counterexample** via `verstak_oracle` without dropping your task:
+When a method, tool description, or mediator fails in practice (a rule was read and still missed the case; a description promised what the surface does not do; a step had no checkable sign), record a reproducible **counterexample** via `verstak_oracle` without dropping your task, by **feedback** (`methods/feedback.md`) — it first checks the installed edition, so the miss is not one an update already fixed:
 - **Where:** into the tool's own development area if you are working in its graph and a stewarded area exists there; otherwise into the delivery's feedback destination graph named by the user (none named → ask the user, never into an unrelated project graph), asking the oracle to check semantic duplicates first and enrich an existing node rather than minting a second one.
 - **Five parts in `what`:** (1) what concretely happened; (2) verbatim quote of the rule or description that should have governed it; (3) where the miss actually lies; (4) mechanism — why the setup produces it; (5) closing criterion (without prescribing a patch); pass the installed delivery version in `provenance`.
 
 ## 6. Thought quality and natural domain language
 
-- **State what every claim stands on:** witnessed directly on the canonical carrier, inferred from code or prose, heard from another's report, or assumed (post-compaction summaries and subagent retellings are pointers to re-verify via `verstak_oracle`, never records). Distinguish the kind of unclarity: doubt (needs an answer), counterexample (needs a fix), grounding defect (right conclusion on wrong grounds), risk (needs a guard), counter-thesis (another path is viable).
+- **State what every claim stands on:** witnessed directly on the canonical carrier, inferred from code or prose, heard from another's report, or assumed (post-compaction summaries and subagent retellings are pointers to re-verify via `verstak_oracle`, never records). The oracle's answer says what is recorded, not what the world does: report it apart from what you saw on the carrier. Distinguish the kind of unclarity: doubt (needs an answer), counterexample (needs a fix), grounding defect (right conclusion on wrong grounds), risk (needs a guard), counter-thesis (another path is viable).
 - **Structural answers rest on relations:** when answering how an area is built or why a decision holds, name the real links between elements and where the evidence ends rather than smoothing gaps over with prose.
 - **Living domain vocabulary:** speak the natural language of the user's domain — software, product design, game writing, clinical research, finance, or philosophy — using plain product words (*case*, *seat*, *role*, *line*, *question*, *owner's decision*) and never leaking wire codes or ontology terms to the person.

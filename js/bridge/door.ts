@@ -30,6 +30,7 @@ import {
 import { frameId } from "../shared/wake.ts";
 import { Backlog } from "./backlog.ts";
 import { CFG } from "./config.ts";
+import { ReleasedFrames, unmarkedMessages } from "./door-released.ts";
 import { registerDoor, unregisterDoor } from "./door-wake.ts";
 import { closeServerKeeping, stampOf, unlinkOwned, writeOwned } from "./doorfiles.ts";
 import { HintAsks } from "./doorhints.ts";
@@ -142,10 +143,17 @@ export class Door {
    * local clients): they hear every event a watchdog socket would, without a socket.
    */
   readonly taps = new Set<(ev: ChannelEvent) => void>();
+  readonly taken = new Set<(id: string) => boolean>();
   /** Its clients' word on the missed hints, and the ring's wait for it (doorhints.ts). */
   readonly hints = new HintAsks();
   /** Clients attached while the orders read after a hello is not through: their ring waits for it (ordergate.ts). */
   private readonly attaching = new Set<Socket>();
+  readonly released = new ReleasedFrames(
+    this.clients,
+    this.attaching,
+    (id) => this.marks(id),
+    this,
+  );
   readonly ring: { raw: string; frame: Frame | null }[] = [];
   /** Delivered frames — the same memory the exit watchdog reads (../shared/seen.ts). */
   seen: Set<string>;
@@ -200,7 +208,6 @@ export class Door {
     this.seen = seenIds(this.seenPath);
     this.retirements = new GraphRetirements(this.seenPath);
   }
-
   /** Receipt reconciliation precedes even a room copy of an old graph event. */
   approveGraph(raw: string, frame: Frame | null): boolean {
     if (frame && isGraphInbox(frame) && this.blockedGraph.length) {
@@ -221,44 +228,35 @@ export class Door {
       return true; // a broken graph ledger must not block ordinary words
     }
   }
-
   /** A seat keeps its delivered memory per server beyond the bridge; the "env" standing's memory dies with it. */
   get persistent(): boolean {
     return this.key !== ENV_KEY;
   }
-
   get seenPath(): string {
     return seenFilePathOf(this.authDir, this.key, this.persistent ? this.serverUrl : "");
   }
-
   get socketPath(): string {
     return socketPathOf(this.authDir, this.key);
   }
-
   /** The socket at the path is this door's, not one a successor laid over it. */
   get ownsSocket(): boolean {
     return !!this.stamps.sock && stampOf(this.socketPath) === this.stamps.sock;
   }
-
   push(raw: string, frame: Frame | null): void {
     this.ring.push({ raw, frame });
     if (this.ring.length > RING) this.ring.shift();
   }
-
   /** Message debt can outlive the socket that accepted it. Do not copy its hello. */
   unmarkedMessages(excluded: ReadonlySet<string> = new Set()): { raw: string; frame: Frame }[] {
-    return this.ring
-      .concat(this.blockedGraph)
-      .filter((entry): entry is { raw: string; frame: Frame } => {
-        if (entry.frame?.type !== "message") return false;
-        const id = frameId(entry);
-        return !excluded.has(id) && !this.marks(id);
-      });
+    return unmarkedMessages(
+      [...this.released.read(), ...this.ring, ...this.blockedGraph],
+      excluded,
+      this.marks,
+      this,
+    );
   }
-
   /** Connected local clients past the initial attach gate (#15067). */
   readyClients = (): number => [...this.clients].filter((c) => !this.attaching.has(c)).length;
-
   broadcast(ev: ChannelEvent): void {
     const out = stampHints(ev); // a wake: the hints still open (hints.ts), stamped once
     for (const tap of this.taps) {
@@ -278,19 +276,22 @@ export class Door {
       }
     }
   }
-
   /** A new listener gets only undelivered frames, then joins live delivery. */
   replay(put: (ev: ChannelEvent) => void, attached?: (buffered: number) => void): void {
     // The delivering client marks the ring (the file is reread). Frames held in a room
     // batch or at the gate come with that batch; a superseded tact is folded (#6569).
-    const folded = foldedTacts(this.ring.map((r) => r.frame));
+    const debt = this.released.read();
+    const ids = new Set(debt.map(frameId));
+    const all = [...debt, ...this.ring.filter((entry) => !ids.has(frameId(entry)))];
+    const folded = foldedTacts(all.map((r) => r.frame));
     for (const f of folded) if (f.id) noteSeen(this.seenPath, String(f.id), this.seen);
     const gated = heldIds();
-    const candidates = this.ring
+    const candidates = all
       .filter(
-        ({ frame }) =>
+        ({ frame, raw }) =>
           frame?.type !== "message" ||
           (!folded.has(frame) &&
+            ![...this.taken].some((holds) => holds(frameId({ frame, raw }))) &&
             !this.marks(String(frame.id ?? "")) &&
             !this.roomBatch.holds(frame) &&
             !gated.has(String(frame.id ?? ""))),
@@ -319,7 +320,6 @@ export class Door {
       if (!countOnly(frame)) send({ kind: "frame", raw, frame, marks: deliveryKeys(frame) });
     }
   }
-
   open(): void {
     const path = this.socketPath;
     const key = this.key;
@@ -429,23 +429,21 @@ export class Door {
     );
     this.aliasServers.push(a);
   }
-
   flushBatches(): void {
     this.backlog.flushNow();
     this.roomBatch.flushNow();
   }
-
   /** The owner's stop (stophold.ts): unsent batches are dropped, not flushed; how many frames. */
   dropBatches(): number {
     const blocked = this.blockedGraph.splice(0).length;
+    const released = this.released.clear();
     try {
       this.retirements.clear();
     } catch (e) {
       this.hooks.onError(`graph retirement stop failed: ${(e as Error).message}`);
     }
-    return this.backlog.drop() + this.roomBatch.drop() + blocked;
+    return this.backlog.drop() + this.roomBatch.drop() + blocked + released;
   }
-
   /** Close the door: clients, server, key and socket files. Idempotent (#5831). */
   close(): void {
     // An undelivered batch goes out now rather than being lost silently; then the door is closed.
@@ -460,6 +458,8 @@ export class Door {
     }
     this.clients.clear();
     this.taps.clear();
+    this.taken.clear();
+    this.released.clear();
     this.hints.clear();
     if (this.freshen) clearInterval(this.freshen);
     const srv = this.server;

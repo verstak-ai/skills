@@ -9,7 +9,7 @@ Open this when `verstak`'s routes didn't resolve a request: the phrase fell betw
 
 ## Contested pairs — read first
 
-Dividing signs: `verstak`, Step 3 (the two channel pairs carry theirs below). Here, the words that give each pair away.
+Start with `Routes` in `verstak`. The examples below distinguish requests that sound alike.
 
 | Pair | Marker words |
 |---|---|

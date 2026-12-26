@@ -3,6 +3,7 @@
 // finds the block by; a long record is named, never cut; the roles and the guard name the
 // stage-verify mark and read the former slice:reality as the same.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { ROLES } from "../delivery/roles.ts";
@@ -78,14 +79,34 @@ test("the words carry our tools, our home and our binding, never another deliver
   assert.match(W.unread("", true), /^Verstak · rules not read: the human's own graph — /);
 });
 
-test("the roles ask for verification rules without teaching their storage format", () => {
+// The storage marks stay named alike in the method and the role until a probe shows the oracle
+// returns the same ways without them (case #7119); the attrs syntax is never taught.
+test("the roles name the verification marks as the verifier method does, never their syntax", () => {
   const body = (name) => ROLES.find((r) => r.name === name)?.body.en ?? "";
+  const verifier = readFileSync(
+    new URL("../../skills/verstak/methods/verifier.md", import.meta.url),
+    "utf8",
+  );
   assert.match(body("verifier"), /methods\/verifier\.md/);
   assert.match(body("verifier"), /no way in the graph/);
   for (const name of ["verifier", "reviewer"]) {
     assert.match(body(name), /ways of checking/);
-    assert.doesNotMatch(body(name), /slice:reality|slice:agents|stage="verify"/);
+    for (const mark of ["`slice:agents;stage:verify`", "`slice:reality`"]) {
+      assert.ok(verifier.includes(mark), mark);
+      assert.ok(body(name).includes(mark), `${name}: ${mark}`);
+    }
+    assert.doesNotMatch(body(name), /stage="verify"|attrs/);
   }
+});
+
+test("the deputy names the launcher mark as the foreman method does", () => {
+  const deputy = ROLES.find((r) => r.name === "deputy")?.body.en ?? "";
+  const foreman = readFileSync(
+    new URL("../../skills/verstak/methods/foreman.md", import.meta.url),
+    "utf8",
+  );
+  assert.match(foreman, /`slice:orchestra`/);
+  assert.match(deputy, /launcher from personal memory \(`slice:orchestra`\)/);
 });
 
 test("the guard and the migration name the ways of checking by the new mark", () => {
