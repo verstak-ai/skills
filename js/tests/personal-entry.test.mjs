@@ -87,7 +87,11 @@ const cases = [
     "onboarding",
     'Only the person\'s role is missing → ask `verstak_oracle` with `realm="mind"`',
   ],
-  ["a matching name binds no role", "onboarding", "A matching name alone proves nothing"],
+  [
+    "a role made in advance is bound by the person's name",
+    "onboarding",
+    "an unbound `svatantra` role with the person's name fits",
+  ],
   [
     "a repository present is not this repository",
     "onboarding",
