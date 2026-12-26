@@ -8,7 +8,7 @@ description: "Default for every session: the main agent's full task and watch lo
 
 Use the oracle for knowledge and the secretary for coordination at every tier, even when other tools are listed. Reuse an existing seat.
 
-If a mediator is missing or fails, read `direct`.
+If a mediator is missing, still fails after the recovery below, or explicitly switches the session to direct tools, read `direct`. Start the next task with the mediators again.
 
 ## 1. Session start and two-step post-compaction recovery
 
