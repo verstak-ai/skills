@@ -1,5 +1,21 @@
 # Changelog
 
+## [4.21.0](https://github.com/verstak-ai/skills/compare/v4.20.1...v4.21.0) (2026-12-26)
+
+
+### Features
+
+* sync bridge core to cae37528 and attach folders through settings, prepare and mediators ([#533](https://github.com/verstak-ai/skills/issues/533)) ([6b13c3c](https://github.com/verstak-ai/skills/commit/6b13c3c77c82983bf34d6601764b8800a8957a33))
+* sync bridge core to e05d3a72 and teach delegated mind via oracle ([#532](https://github.com/verstak-ai/skills/issues/532)) ([4154c04](https://github.com/verstak-ai/skills/commit/4154c04e97de232306b99393ad13efa01faaa280))
+* use the oracle and case secretary by default with a shared fallback ([#530](https://github.com/verstak-ai/skills/issues/530)) ([d3a7ebd](https://github.com/verstak-ai/skills/commit/d3a7ebdf64b5546732fb1e0220827a0882571c2d))
+
+
+### Bug Fixes
+
+* align fallback, verification and handover rules across agent roles ([#536](https://github.com/verstak-ai/skills/issues/536)) ([bc17801](https://github.com/verstak-ai/skills/commit/bc17801820e3375b1dfc8d575e8d44eac6c3839a))
+* bind a role made in advance by the person's name in onboarding, as the owner decided ([#534](https://github.com/verstak-ai/skills/issues/534)) ([88a6784](https://github.com/verstak-ai/skills/commit/88a67843ef38c609b96927f6a92c21f807a3cd12))
+* preserve owner decisions and verification steps when agents use mediators by default ([#535](https://github.com/verstak-ai/skills/issues/535)) ([4370d9b](https://github.com/verstak-ai/skills/commit/4370d9b92b006acc642e42b0ad82c81c8bb7e215))
+
 ## [4.20.1](https://github.com/verstak-ai/skills/compare/v4.20.0...v4.20.1) (2026-12-25)
 
 
