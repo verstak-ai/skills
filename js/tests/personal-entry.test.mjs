@@ -82,6 +82,11 @@ const cases = [
     "reference",
     "Only a record demonstrated by its creation history to be a locator or progress marker is a cleanup candidate",
   ],
+  [
+    "a missing owner role goes through the oracle",
+    "onboarding",
+    'Only the person\'s role is missing → ask `verstak_oracle` with `realm="mind"`',
+  ],
   ["a matching name binds no role", "onboarding", "A matching name alone proves nothing"],
   [
     "a repository present is not this repository",
