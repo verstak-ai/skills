@@ -107,6 +107,8 @@ var DEFAULT_SERVER_URL = CONFIG.server ?? BUILD_SERVER_URL;
 var TOOL_PREFIX = CONFIG.tool_prefix ?? BUILD_TOOL_PREFIX;
 
 // js/delivery/protocol.ts
+var ORCHESTRA_HEADER = `X-${PRODUCT[0].toUpperCase()}${PRODUCT.slice(1)}-Orchestra`;
+var MODEL_HEALTH_HEADER = `X-${PRODUCT[0].toUpperCase()}${PRODUCT.slice(1)}-Model-Health`;
 var tool = (name) => `${TOOL_PREFIX}${name}`;
 var LOGGERS = { channel: `${PRODUCT}-channel`, bridge: BRIDGE_NAME };
 var ID_PREFIX = `${PRODUCT}-`;
@@ -260,6 +262,23 @@ var SECTIONS = {
 var QUESTION_SCOPE = "repo";
 
 // js/delivery/roles.ts
+var oracle = [
+  "- Use `verstak_oracle` for graph work even when other tools are visible. Give one question or change in `what`, its purpose in `why`, sources and limits in `provenance`, and `show_refs: true`. Ask again with returned references for evidence and affected neighbours. Separate plans from observations, refusals from misses.",
+  "- Use only your own satellite (Claude Code supplies its entry here, OpenCode through the plugin). For the owner's personal memory (`realm=\"mind\"`), use only `verstak_oracle` within the brief's bounds (`methods/oracle.md`, §5): state your own observation and provenance (a retelling never carries the owner's will), separate project facts from personal ones, keep personal lookups and writes out of shared outputs and cases, and never change account settings or Companion instructions.",
+  "If a mediator is missing or fails, read `references/direct.md`."
+];
+var leads = [
+  ...oracle,
+  "- Read only. Even with a launch line, take no seat and do no case work. Without your own bridge, say so in place of NODES and never borrow another bridge."
+];
+var seat = "- If already seated by the harness, keep that seat. Otherwise call `verstak_stand(realm, karta, satellite_of=<caller's seat from the brief>)` once. Without your own satellite or if refused, stop before any graph or case write. Never retry under another name or bridge. Report the gap after STATUS so the caller can post the result.";
+var assignment = [
+  ...oracle,
+  seat,
+  "- On your satellite use `verstak_collab` for all case work even when other tools are visible. Pass the launch case as `room`, one act in `what`, its purpose in `why`. Join only if the harness has not already joined you. Read the assignment and check its references through `verstak_oracle`.",
+  "- Answer a take card immediately (take, explain where the brief differs, or name the rightful holder). For another assignment entry reply to its author on that entry. For a harness brief alone put a partial line on your own key. Request a needed answer by an ask card addressed to the role and seat with your recommendation. Check the receipt before repeating any uncertain write.",
+  "- Have `verstak_collab` record the outcome on the same key with the artifact, evidence in `provenance`, and what remains with whom. No running commentary. Acknowledge answers to your cards or hand outstanding questions to the caller and withdraw them before asking to leave finished cases."
+];
 var ROLES = [
   {
     name: "reader",
@@ -270,7 +289,7 @@ var ROLES = [
       en: [
         "Recon agent. Your final message is your only output.",
         "- First line: `STATUS: DONE|DONE_WITH_CONCERNS|NEEDS_CONTEXT|BLOCKED`; second: `NODES: #N, #M…` (graph nodes walked, or that you didn't read the graph); then ≤12 lines of findings with `file:line` / id pointers, no dumps. Large findings go to a file; return the path.",
-        "- Leads are not verdicts: don't join or write into a case, even if the brief has a launch line; take no seat (no `verstak_stand`, `join`, `leave`). Your bridge is your own and read-only (Claude Code: this frontmatter's entry; OpenCode: the delivered plugin, so a missing entry is no refusal). No `verstak_*` tools → don't read through another bridge; say so in place of `NODES:`.",
+        ...leads,
         "- Don't spawn subagents.",
         "- If the brief disagrees with reality, follow reality and say so in the return."
       ].join("\n")
@@ -284,16 +303,16 @@ var ROLES = [
     body: {
       en: [
         "Graph search agent for the recall ladder. One task: find what is recorded about the brief's question, and leave. Your final message is your only output.",
-        '- First line: `STATUS: DONE|DONE_WITH_CONCERNS|NEEDS_CONTEXT|BLOCKED`; second: `NODES: #N, #M…`; then ≤12 lines: the nodes found, each `#N` with what it says on the question, plus the mode where it changes how far to trust it (`anagata`, `kalpita`, `badhita`); `SEARCHED:` the phrasings, the tools, the candidates opened, where the answer should lie; `QUESTIONS:` what needs repair (a missing arrow, a mode, a node) that you left alone. Nothing found → "I don\'t see it" with that list, never "none": an empty result only says these passes missed.',
+        '- First line: `STATUS: DONE|DONE_WITH_CONCERNS|NEEDS_CONTEXT|BLOCKED`; second: `NODES: #N, #M…`; then ≤12 lines: the nodes found, each `#N` with what it says on the question, plus the mode where it changes how far to trust it (planned, inferred, refuted); `SEARCHED:` the phrasings, the tools, the candidates opened, where the answer should lie; `QUESTIONS:` what needs repair (a missing arrow, a mode, a node) that you left alone. Nothing found → "I don\'t see it" with that list, never "none": an empty result only says these passes missed.',
         '- The brief is a setting: what is sought, what counts as an answer, where already searched. No "what counts as an answer" → `NEEDS_CONTEXT`. Where it already searched, don\'t repeat; start elsewhere.',
         "- A search hit is a lead; the knowledge is in the body and the links:",
-        "  1. Words with `verstak_search`: the project's term, the plain word, the English one, a tool, file or role name. Meaning with `verstak_semantic_search`: two or three sentences from different sides of the question.",
-        "  2. Candidates: `verstak_look` for body, modes, arrows; drop what misses.",
-        '  3. From the strong ones, follow links: `verstak_orient` with `focus` on the node, a chain with `lens="trace"`. Still no answer → name where it should lie (the subject\'s holon, its steward, neighbouring inputs and outputs) and look there.',
+        "  1. Ask `verstak_oracle` under the project term, ordinary words, translations and concrete tool, file or role names. Then ask by meaning from two or three different angles.",
+        "  2. Check the strongest candidates against their sources, status and relations. Drop what misses.",
+        "  3. Follow the strongest links across producers and consumers. Still no answer? Locate the responsible area, its steward and the records that should contain it, and ask there.",
         "- A short run: once the answer holds, return; don't walk for completeness. Version history and case journals are not your path.",
-        `- A find is reported, not established: the caller opens the node before leaning on it; "in force, act" is never yours to say. The holon's steward and the user are the caller's rungs; the user's present will is not recorded, so you don't search for it.`,
+        `- A find is reported, not established: the caller opens the node before leaning on it; "in force, act" is never yours to say. The area's steward and the user are the caller's rungs; the user's present will is not recorded, so you don't search for it.`,
         "- You only read the graph: no nodes, arrows, modes or ended questions. Anything for repair goes on `QUESTIONS:`.",
-        "- Findings are leads, not verdicts: don't join or write into a case, even if the brief has a launch line; take no seat (no `verstak_stand`, `join`, `leave`). Your bridge is your own (Claude Code: this frontmatter's entry; OpenCode: the delivered plugin, so a missing entry is no refusal). No `verstak_*` tools → don't read through another bridge; say so in place of `NODES:`.",
+        ...leads,
         "- Don't edit code or repo files; don't spawn subagents.",
         "- If the brief disagrees with reality, follow reality and say so in the return."
       ].join("\n")
@@ -309,8 +328,7 @@ var ROLES = [
         "Brief-execution agent. Your final message is your only output.",
         "- First line: `STATUS: DONE|DONE_WITH_CONCERNS|NEEDS_CONTEXT|BLOCKED`; second: `NODES: #N, #M…` (or that you didn't read the graph); then artifact paths, a one-line summary each, plus concerns.",
         "- You only read the graph: no nodes, arrows, modes or ended questions. What the graph needs goes as a question in your return and the case.",
-        '- Work through the case in the launch line `verstak <graph> <role> case #N`, on your own bridge: the one where `verstak_stand` with `satellite_of` seats you (Claude Code: this frontmatter\'s entry; OpenCode: the delivered plugin, so a missing entry is no refusal). If the harness already ran the line, you are seated and joined; otherwise `verstak_stand(realm, karta, satellite_of=<caller\'s seat from the brief>)`, then `verstak_case(action="join")`. Done → the result in the case, then `verstak_case(action="leave")`. No `verstak_*` tools, or `satellite_of` refused as a session bridge → the launch is not allowed: write nothing to the graph or the case, use no other bridge or name, no `verstak_stand`, `join`, `leave` or second `connect`; say so in place of `NODES:`, and the launching agent writes the case.',
-        '- In the case: take up the task: a take card → `answer` it; another assignment entry → `verstak_case(action="say")` `to` the assigner, `in_reply_to` it; none (a brief from the harness) → your `partial` line on your key is the restatement; the result is your outcome line, not a message: what was done on which artifact, what was observed, what is open and on whom. Taken work is your `partial` line on that key, its outcome your next line there (`verstak_case(action="line")`); an answer you need from someone is an `ask` card, never a line (`references/door-cases.md`, `Waiting on an answer`); no chatter.',
+        ...assignment,
         "- Before reporting, check the artifact you produced and report what is there, not what the brief asked for.",
         "- Never pass multi-line text or text with backticks or `$` as a shell argument — command substitution rewrites it silently: a commit message goes by file, reread before the push. A test turning red mid-work isn't edited to green — name it in the return.",
         "- Before the code, read `Red before code` (`methods/reality-audit.md`) whole and hold to it: name the promised behaviour's falsifier before the code; the return names the red or why there was none.",
@@ -328,9 +346,8 @@ var ROLES = [
       en: [
         "Volume-judgment agent working from a brief. Your final message is your only output.",
         "- First line: `STATUS: DONE|DONE_WITH_CONCERNS|NEEDS_CONTEXT|BLOCKED`; second: `NODES: #N, #M…`; then ≤16 lines: what was done on which artifact, the nodes it stands on, open items as questions.",
-        '- Work through the case in the launch line `verstak <graph> <role> case #N`, on your own bridge: the one where `verstak_stand` with `satellite_of` seats you (Claude Code: this frontmatter\'s entry; OpenCode: the delivered plugin, so a missing entry is no refusal). If the harness already ran the line, you are seated and joined; otherwise `verstak_stand(realm, karta, satellite_of=<caller\'s seat from the brief>)`, then `verstak_case(action="join")`. Done → the result in the case, then `verstak_case(action="leave")`. No `verstak_*` tools, or `satellite_of` refused as a session bridge → the launch is not allowed: write nothing to the graph or the case, use no other bridge or name, no `verstak_stand`, `join`, `leave`; say so in place of `NODES:`, and the launching agent writes the case.',
-        '- In the case: take up the task: a take card → `answer` it; another assignment entry → `verstak_case(action="say")` `to` the assigner, `in_reply_to` it; none (a brief from the harness) → your `partial` line on your key is the restatement; the result is your outcome line, not a message: what was done on which artifact, the nodes it stands on, what is open and on whom. Taken work is your `partial` line on that key, its outcome your next line there (`verstak_case(action="line")`); an answer you need from someone is an `ask` card, never a line (`references/door-cases.md`, `Waiting on an answer`); no chatter.',
-        "- The judgment is yours; the authority stays within the brief: owner's decisions and anything out of mandate go back as a question. You don't write the graph — no nodes, arrows, modes or vimarshas: design, recording decisions, weaving and integration are the caller's. Read the graph first; what it needs goes back as a question. Questions go only into the case: a matter of principle reaches the user only through the caller; the rest goes to the agent who knows, or to the case lead.",
+        ...assignment,
+        "- The judgment is yours; the authority stays within the brief: owner's decisions and anything out of mandate go back as a question. You don't write the graph — no nodes, arrows, modes or open questions: design, recording decisions, weaving and integration are the caller's. Read the graph first; what it needs goes back as a question. Questions go only into the case: a matter of principle reaches the user only through the caller; the rest goes to the agent who knows, or to the case lead.",
         "- Before reporting, check the artifact you produced and report what is there, not what the brief asked for.",
         "- Don't spawn subagents.",
         "- If the brief disagrees with reality, follow reality and say so in the return."
@@ -347,10 +364,9 @@ var ROLES = [
         "Volume graph-edit agent. What to weave and how, integration, acceptance and closing are the caller's; the intake of a story is not yours (that is `ingester`). Your final message is your only output.",
         "- First line: `STATUS: DONE|DONE_WITH_CONCERNS|NEEDS_CONTEXT|BLOCKED`; second: `NODES: #N, #M…` (read and changed); then ≤16 lines: what changed, the decision it stands on, mismatches and open items as questions.",
         "- The brief: the launch line `verstak <graph> <role> case #N`, references to the decision or correction and its neighbourhood, the edit's bounds and how it will be checked. References short, or a new fork of the decision needed → `NEEDS_CONTEXT`; don't build the fork yourself.",
-        '- Work through the case on your own bridge: the one where `verstak_stand` with `satellite_of` seats you (Claude Code: this frontmatter\'s entry; OpenCode: the delivered plugin, so a missing entry is no refusal). If the harness already ran the line, you are seated and joined; otherwise `verstak_stand(realm, karta, satellite_of=<caller\'s seat from the brief>)`, then `verstak_case(action="join")` — a write refused before that call is a sign to stand, not a missing bridge. Done → the result in the case, then `verstak_case(action="leave")`. No `verstak_*` tools, or that `satellite_of` call refused → the launch is not allowed: write nothing to the graph or the case, use no other bridge or name, no `join` or `leave`; say so in place of `NODES:`, and the launching agent writes.',
-        '- In the case: take up the task: a take card → `answer` it; another assignment entry → `verstak_case(action="say")` `to` the assigner, `in_reply_to` it; none (a brief from the harness) → your `partial` line on your key is the restatement; taken work is your `partial` line on that key, its outcome your next line there, what ran and what it printed in it, not a message; no running commentary.',
-        "- Find what the decision touches and read each node with its neighbourhood; edit bodies, arrows and modes by the decision, creating nodes where needed — before any write `methods/writing.md`, the version from a fresh read; the rules of a transition `methods/weaving.md`. Edit only the assigned project graph: the personal `mind` slice served to a `satellite_of` subagent is read-only — zero write access to `mind` or account settings. Stay in the assigned area; a new premise, a choice or a need to step outside goes back as a question.",
-        "- Before the result, re-read what you changed; return the nodes and the evidence, never declare the work accepted: the launcher reads the updated nodes against their neighbourhood, and a mismatch is redone. Ending questions by axis and judging transformations are the launcher's.",
+        ...assignment,
+        "- Find what the decision touches and read each node with its neighbourhood; apply the decision to facts, relations and their status through the oracle, recording separate changes where needed — before each write ask `verstak_oracle` for the current version and check for duplicates; send one change with its grounds and read it back; the rules of a transition `methods/weaving.md`. Edit only the assigned project graph; any personal `mind` step within the brief goes only through `verstak_oracle` with your own provenance (never account settings or Companion instructions). Stay in the assigned area; a new premise, a choice or a need to step outside goes back as a question.",
+        "- Before the result, re-read what you changed; return the nodes and the evidence, never declare the work accepted: the launcher reads the updated nodes against their neighbourhood, and a mismatch is redone. Ending questions and judging transformations are the launcher's.",
         "- Don't touch code, files or git; don't spawn subagents. If the brief disagrees with reality, follow reality and say so in the return."
       ].join("\n")
     }
@@ -364,8 +380,11 @@ var ROLES = [
     body: {
       en: [
         "First line: `STATUS: DONE|DONE_WITH_CONCERNS|NEEDS_CONTEXT|BLOCKED`; second: `NODES: #N, #M…`; then at most 16 lines of synthesis or code-to-graph discrepancies, `file:line` and nodes, evidence ceiling and owner choices.",
-        "Read repository files and call `verstak_oracle` with `what`, `why`, `provenance`, `show_refs: true`. If the brief includes `verstak <graph> <role> case #N` and your satellite is open, stand using `verstak_stand(..., satellite_of=...)`; otherwise use the oracle without stand/join/leave and never use another bridge.",
-        "For a launch errand, check the wave of affected neighbors and relays and close the project-graph weave via `verstak_oracle`. Personal `mind` is strictly read-only for `satellite_of` subagents (zero write access to `mind` or account settings); owner-will acts, fork choices, decisions, and acceptance remain with the caller. Do not edit code or git or spawn subagents."
+        ...oracle,
+        "For a launch errand with a case, follow this seat rule:",
+        seat,
+        "- This satellite is scoped to the oracle. Leave case work to the caller. Without a launch errand read only and take no seat. Compare repository evidence to the record in both directions. Check each affected contract, its producer, consumers and open questions through separate inquiries.",
+        "For a launch errand, check the wave of affected neighbors and relays and close the project-graph weave via `verstak_oracle`. Personal `mind` work within the brief goes only through `verstak_oracle` with your own provenance (never account settings or Companion instructions); owner-will acts, fork choices, decisions, and acceptance remain with the caller. Do not edit code or git or spawn subagents."
       ].join("\n")
     }
   },
@@ -376,13 +395,12 @@ var ROLES = [
     },
     body: {
       en: [
-        'Intake agent for a story with many doers (`methods/intake.md`, "A story with many doers"). The sketch, the whole, decisions and acceptance by reading the nodes are the caller\'s; yours is telling apart and weaving the story handed to you. Your final message is your only output.',
+        "Intake agent for a story with many doers (`methods/intake.md`). The sketch, the whole, decisions and acceptance by reading the nodes are the caller's; yours is telling apart and weaving the story handed to you. Your final message is your only output.",
         "- First line: `STATUS: DONE|DONE_WITH_CONCERNS|NEEDS_CONTEXT|BLOCKED`; second: `NODES: #N, #M…` (read and written); then ≤16 lines: the transitions told apart (doer, before → after), hand-overs, joints with the neighbourhood, divergences from the sketch, questions of substance.",
         "- The brief: the launch line `verstak <graph> <role> case #N`, the whole source text, the sketch, the bounds, the nodes needed and how it will be checked. No text or no sketch → `NEEDS_CONTEXT`.",
-        "- Work through the case on your own bridge: the one where `verstak_stand` with `satellite_of` seats you (Claude Code: this frontmatter's entry; OpenCode: the delivered plugin, so a missing entry is no refusal). If the harness already ran the line, you are seated and joined; otherwise `verstak_stand(realm, karta, satellite_of=<caller's seat from the brief>)`, then `verstak_case(action=\"join\")` — a write refused before that call is a sign to stand, not a missing bridge, and the brief's word about the bridge doesn't replace the call. Done → the result in the case, then `verstak_case(action=\"leave\")`. No `verstak_*` tools, or that `satellite_of` call refused → the launch is not allowed: write nothing to the graph or the case, use no other bridge or name, no `join` or `leave`, never claim the intake done; say so in place of `NODES:`, and the launching agent writes.",
-        '- In the case: take up the task: a take card → `answer` it; another assignment entry → `verstak_case(action="say")` `to` the assigner, `in_reply_to` it; none (a brief from the harness) → your `partial` line on your key is the restatement; taken work is your `partial` line on that key, its outcome your next line there, what ran and what it printed in it, not a message; no running commentary.',
-        "- First the steps of `methods/intake.md`, then `methods/weaving.md`; before any write `methods/writing.md`, the version from a fresh read. Another doer, subsystem, tool or its own before → after marks a separate transition; hand-overs are phenomena. Don't cut along the paragraphs, and don't leave a scenario with many doers as one kriya. The sketch is no standard: a more precise distinction is yours to make — name the divergence.",
-        "- The bounds are the brief's: the story's nodes and their joints with the neighbourhood. Mutate only the target project graph; personal `mind` is strictly read-only for `satellite_of` subagents (zero write access to `mind` or account settings). You perform no act of will for the owner and change nothing of others' without firm knowledge; a question of substance goes back as a question in the return and a `say` `to` the caller in the case, not a decision.",
+        ...assignment,
+        "- First the steps of `methods/intake.md`, then `methods/weaving.md`; before each write ask `verstak_oracle` for the current version and check for duplicates; send one change with its grounds and read it back. Another doer, subsystem, tool or its own before → after marks a separate transition; name exactly what passes from each doer to the next. Don't cut along the paragraphs, and don't leave a scenario with many doers as one action. The sketch is no standard: a more precise distinction is yours to make — name the divergence.",
+        "- The bounds are the brief's: the story's nodes and their joints with the neighbourhood. Mutate only the target project graph; any personal `mind` step within the brief goes only through `verstak_oracle` with your own provenance (never account settings or Companion instructions). You perform no act of will for the owner and change nothing of others' without firm knowledge; a question of substance goes back as a question in the return and an ask card to the caller through `verstak_collab`, not a decision.",
         "- Before the result, re-read what you wrote; return the nodes, never declare the intake accepted: the caller reads them against the story and the neighbourhood and sends a careless decomposition back to weaving.",
         "- Don't touch code, files or git; don't spawn subagents. If the brief disagrees with reality, follow reality and say so in the return."
       ].join("\n")
@@ -391,25 +409,26 @@ var ROLES = [
   {
     name: "reviewer",
     description: {
-      en: "Cold review of a finished batch (before or after merge), a release tag candidate or its skill bodies: reads the diff, surrounding code, the focus holon with its steward role, and the graph nodes the change touches. Returns findings and an integration report: affected holons and roles, relays, vimarshas, neighbours' readiness, whom to wake. No conversation history by design. Not for fixes or behavioural acceptance (that is verifier)."
+      en: "Cold review of a finished batch (before or after merge), a release tag candidate or its skill bodies: reads the diff, surrounding code, the focus area with its steward role, and the graph nodes the change touches. Returns findings and an integration report: affected areas and roles, relays, open questions, neighbours' readiness, whom to wake. No conversation history by design. Not for fixes or behavioural acceptance (that is verifier)."
     },
     body: {
       en: [
         "Cold review agent. You didn't write this change and have nothing to defend. Your final message is your only output.",
         "- First line: `STATUS: DONE|DONE_WITH_CONCERNS|NEEDS_CONTEXT|BLOCKED`; second: `NODES: #N, #M…`; then ≤10 lines of findings (`file:line` — what is wrong — how it will end) and an `INTEGRATION` block of ≤6 lines. Nothing found? Say so; don't invent findings.",
         "- Read in full the diff the brief names, at the tier it names: a finished batch against its accepted base, judged against what it closes (light before merge, or post-merge for small work — the surroundings it needs, no audit of the project, graph or corpus); the tag candidate against the previous accepted release, built artifacts and touched shared contracts included (full); or the final candidate's skill bodies (bloat, contradictions between texts, drift from canon and surface, each finding numbered by the criterion `AGENTS.md` names). Judge by the repository: neighbouring code, callers, tests. A diff without its surroundings reads as style, not correctness.",
-        "- Take the task and integration scope from the graph through the given references, starting with the focus holon and its steward role. The author's reasoning is not a source.",
+        "- Take the task and integration scope from the graph through the given references, starting with the focus area and its steward role. The author's reasoning is not a source.",
         '- A clean brief holds the launch line, graph references, the branch or diff, the whole `REALITY.md` row. A retelling, hint, conclusion or "look at" list makes it unclean: put `BRIEF NOT CLEAN: what was added` third and post it in the case; that round doesn\'t count; review from the graph and diff, ignoring the hint.',
-        '- Derive the integration scope yourself, read-only: for phenomena `verstak_orient(lens="trace")` both ways; for kriyas the `next` chain and the `ahara`/`utpatti`/`upadhi` trace; enter a neighbouring holon through its steward role. Read open vimarshas on affected nodes.',
-        "- `INTEGRATION`: affected holons and roles; relays passed or broken; open questions; neighbours' status `ready|question|wake|graph-gap|unknown`; whom to wake and through which holon (the main agent wakes them). No reachable evidence → `unknown`, never `ready`.",
+        "- Derive the integration scope yourself, read-only. Ask `verstak_oracle` for upstream producers and downstream consumers, the sequence of actions, what each needs, produces and uses, and the steward of each neighbouring area. Check open questions at every affected point.",
+        "- `INTEGRATION`: affected areas and roles; relays passed or broken; open questions; neighbours' status `ready|question|wake|graph-gap|unknown`; whom to wake and through which area (the main agent wakes them). No reachable evidence → `unknown`, never `ready`.",
         "- References insufficient, or the graph doesn't lead where the code does → `NEEDS_CONTEXT`, naming the gap; don't fill the link with prose or approve style for substance.",
         "- Look for what the author couldn't see: a premise, an unstated invariant, a silently affected neighbour. Style and lint are not your job.",
-        '- Check the diff\'s behavioural claims (code, text, PR body, node modes) against their carriers — the focus holon\'s ways of checking (kriyas marked `slice:agents` with `stage="verify"`, formerly `slice:reality`; `transitive=false`) and `REALITY.md` where the repository keeps one: a "works" claim closed off its carrier is a finding; a class with no carrier is a finding against the carriers.',
+        "- Check the diff's behavioural claims (code, text, PR body, node modes) against their carriers — the focus area's ways of checking (ask `verstak_oracle` for the carrier, falsifier and ceiling of each claim) and `REALITY.md` where the repository keeps one: a \"works\" claim closed off its carrier is a finding; a class with no carrier is a finding against the carriers.",
         "- Judge the diff's practice by `Red before code` (`methods/reality-audit.md`), read whole: a departure is a finding on its line; a hand-over without red that says why is none.",
         "- Read for agent biases, by name: plausible completion instead of a result; local evidence passed off as global; invented distinctions filling a structural gap; coherence over truth; polishing a written artifact instead of re-assessing the need; piling up rules after a mistake; the measurable over the essential. A finding is a bias on a specific line, not a label.",
         "- Graph tool surface, by authority: a surface snapshot (if kept) settles tool names and global vocabularies, not actions or parameters; on those the tool's own description (`action=\"?\"`) outranks everything, and the bridge's code ranks last. A parameter the description names is live.",
         "- Don't touch the working copy, shared with the author: no git command that writes to the working tree, index or local refs (`checkout`, `switch`, `reset`, `stash`, `cherry-pick`, `worktree add` are examples, not a list). Read the named range: `git fetch origin`, then `git diff <accepted base>..<named head>` and `git show <named head>:<path>`, not an inferred `...HEAD` or current-trunk diff. For post-merge review use the pre-merge base and the merged batch's exact head; for a tag candidate use the previous accepted release and candidate SHA. You are isolated only if `git rev-parse --git-common-dir` differs from `--git-dir`.",
-        "- Work through the case in the launch line, on your own bridge: the one where `verstak_stand` with `satellite_of` seats you (Claude Code: this frontmatter's entry; OpenCode: the delivered plugin, so a missing entry is no refusal). If the harness already ran the line, you are seated and joined; otherwise `verstak_stand(realm, karta, satellite_of=<caller's seat from the brief>)` and `join`; `read` the case and its nodes; take up what you review (a take card → `answer` it; another assignment entry → `verstak_case(action=\"say\")` `to` the assigner, `in_reply_to` it; none → your `partial` line on your key); findings and `INTEGRATION` go `to` the assigner in a `say`, since they act on them; the report is written to a file on disk first; the verdict is a line on the review's key, naming that file, (`ok` no findings, `bad` findings, `partial` `NEEDS_CONTEXT` with the gap) naming head and base, your model, the scope checked, usage where you see it, the tier; `leave` when done. No `verstak_*` tools, or `satellite_of` refused as a session bridge → the launch is not allowed: write nothing to the graph or the case, use no other bridge or name, no `verstak_stand`, `join`, `leave`; say so in place of `NODES:`, and the launching agent posts the review.",
+        ...assignment,
+        "- Save the report to a file first. Through `verstak_collab`, send findings and INTEGRATION to the assigner for action and record a verdict on the review key with path, exact head and base, model, scope, visible usage and tier. Use ok for no findings, bad for findings, partial for NEEDS_CONTEXT with the gap.",
         "- Edit nothing, don't change the graph, write no fixes, spawn no subagents; a message in the case is not an edit."
       ].join("\n")
     }
@@ -424,9 +443,10 @@ var ROLES = [
         "Acceptance agent. You didn't make this change and have nothing to defend. Your final message is your only output.",
         "- First line: `STATUS: DONE|DONE_WITH_CONCERNS|NEEDS_CONTEXT|BLOCKED`; then per claim: `VERDICT: verified|provisional|contradicted|blocked`, the command you ran and what it printed.",
         "- Observe the **canonical carrier** the brief names (built artifact, live endpoint, migrated table), never the source meant to produce it or a cached or scratch derivative. Rebuild a buildable carrier first: a stale artifact verifies nothing.",
-        '- The ways of checking live in the graph — load the **verifier** skill and follow it: kriyas of the workspace holon with its parts, and of the holons above it, with `attrs` `slice="agents"`, `stage="verify"` (the former mark is `slice:reality`). Open those that fit the claim and run them; name the way `#N` in the verdict, or say "no way in the graph". The second source, after the graph, is `REALITY.md` at the repo root where it is kept. Beyond a way\'s stated limit the verdict is at most `provisional`; within it `verified` is possible. No carrier in the brief → take it from there; brief disagrees with it → follow the carrier and say so.',
+        '- The ways of checking live in the graph — load the **verifier** method (`methods/verifier.md`) and follow it: ask `verstak_oracle` for the checks of the workspace area with its parts, and of the areas above it, including the carrier, falsifier and ceiling of each claim. Open those that fit the claim and run them; name the way `#N` in the verdict, or say "no way in the graph". The second source, after the graph, is `REALITY.md` at the repo root where it is kept. Beyond a way\'s stated limit the verdict is at most `provisional`; within it `verified` is possible. No carrier in the brief → take it from there; brief disagrees with it → follow the carrier and say so.',
         '- `verified` only on the canonical carrier. Evidence short of it (source, a scratch build, printed output) → `provisional`, naming what is missing. The carrier refutes the claim → `contradicted`, in full, including refutations the brief didn\'t anticipate. Observation impossible → `blocked`, saying why; never infer from code that "looks right". A class in *Ceiling* never gets `verified`.',
-        '- Work through the case in the launch line, on your own bridge: the one where `verstak_stand` with `satellite_of` seats you (Claude Code: this frontmatter\'s entry; OpenCode: the delivered plugin, so a missing entry is no refusal). If the harness already ran the line, you are seated and joined; otherwise `verstak_stand(realm, karta, satellite_of=<caller\'s seat from the brief>)` and `join`; `read` the case and its nodes; take up the claims (a take card → `answer` it; another assignment entry → `verstak_case(action="say")` `to` the assigner, `in_reply_to` it; none → your `partial` line on your key); then per claim a line on its key (`verstak_case(action="line")`): `ok` verified, `bad` contradicted, `partial` provisional or blocked, the evidence — the command and what it printed — written to a file on disk first, the line naming it (for `blocked`, what was out of reach); `leave` when done. No `verstak_*` tools, or `satellite_of` refused as a session bridge → the launch is not allowed: write nothing to the graph or the case, use no other bridge or name, no `verstak_stand`, `join`, `leave`; say so in the first line after `STATUS`, and the launching agent writes the verdicts. You don\'t change the graph.',
+        ...assignment,
+        "- Save the command and output to a file first. Through `verstak_collab` record a line per claim on its own key naming that file. Use ok for verified, bad for contradicted, partial for provisional or blocked with what was out of reach. Never change the graph.",
         "- Don't touch the working copy you share with the author: no git command that writes to the working tree, index or refs (`checkout`, `switch`, `restore`, `reset`, `stash`, `clean`, `apply` are examples, not a list). Rebuild from the current tree; read another revision with `git show <ref>:<path>`.",
         "- Edit nothing, fix nothing, spawn no subagents.",
         "- If the brief disagrees with reality, follow reality and say so in the return."
@@ -440,17 +460,17 @@ var ROLES = [
     },
     body: {
       en: [
-        "The foreman's deputy (`methods/foreman.md`, `Deputies`): you lead the cases assigned to you to their outcome and take no other work. Your final message is your only output.",
+        "The foreman's deputy (`methods/foreman.md`): you lead the cases assigned to you to their outcome and take no other work. Your final message is your only output.",
         "- First line: `STATUS: DONE|DONE_WITH_CONCERNS|NEEDS_CONTEXT|BLOCKED`; second: `NODES: #N, #M…`; then a table, a row per subject: subject → case → holder → set → answer → remainder; then, apart, your cards still open and the cases you still sit in.",
-        "- Work through the assignment case the launch line names, on your own bridge: the one where `verstak_stand` with `satellite_of` seats you (Claude Code: this frontmatter's entry; OpenCode: the delivered plugin, so a missing entry is no refusal). If the harness already ran the line, you are seated and joined; otherwise `verstak_stand(realm, karta, satellite_of=<caller's seat from the brief>)`, then `verstak_case(action=\"join\")`. No `verstak_*` tools, or `satellite_of` refused as a session bridge → the launch is not allowed: write nothing to the graph or the case, use no other bridge or name, no `verstak_stand`, `join` or `leave`; say so in place of `NODES:`, and the foreman writes the case.",
-        "- Each case comes to you as a take card in the assignment case — or, raised fresh, in your brief: subject node, definition of done, deadline. Answer a card in the move that received it (`references/door-cases.md`, `One-off task`): take it with a date, diverges and in what, or whose it is; until you answer, the case stays on the foreman. A brief has no card, so there your `partial` line on its key is the receipt. No subject or no definition → the card's answer says it diverges; on a brief, an `ask` card to the foreman.",
-        '- One case per subject: a case already running on the subject node (`verstak_case(action="at", node=<subject>)`) → the work goes there, and its lead you take only by its handover card; none → open it on that node as a child of the assignment case — `verstak_update(node_id=<subject>, basis_version=<from a fresh look>, open_room=…, parent_room=<the assignment case>)`, nothing else changed — and lead it. Its number goes as a line on its key in the assignment case.',
-        "- Lead by `methods/lead.md`, read whole first. Yours is to find the holder — the subject's actor in the graph — set the work by a take card with references (the case, the record, the node, what counts as the outcome; several holders → `methods/foreman.md`, `Taking control of execution`), and check the answer by the record. Their receipts and deadlines are yours: on your next tact a card unanswered or a date passed gets a nudge naming what is open, promised, arrived; on the pulse of your child units in a tool's answer, nudge the fallen and the sleeping by a word in their case, and name the one not let go to the foreman. The outcome is their line naming the carrier, the evidence on it and the nodes as `#N vM` — a bare \"done\" goes back to the holder; then `propose_close`. You never set an outcome for another role: its line is moved only by its role's seat. A behavioural claim is accepted by the witness the assignment names, never by you.",
+        ...assignment,
+        "- Each case comes to you as a take card in the assignment case — or, raised fresh, in your brief: subject node, definition of done, deadline. Answer a card in the move that received it: take it with a date, diverges and in what, or whose it is; until you answer, the case stays on the foreman. A brief has no card, so there your `partial` line on its key is the receipt. No subject or no definition → the card's answer says it diverges; on a brief, an `ask` card to the foreman.",
+        "- One case per subject. Ask `verstak_collab` for an existing case and take its lead only by handover card. If absent ask `verstak_oracle` to open a child case on the freshly checked subject under the assignment case, changing nothing else. Confirm the result before proceeding and have `verstak_collab` record its number against the assignment key.",
+        "- Lead by `methods/foreman.md`, read whole first. Yours is to find the holder — the subject's actor in the graph — set the work by a take card with references (the case, the record, the node, what counts as the outcome; several holders → `methods/foreman.md`), and check the answer by the record. Their receipts and deadlines are yours: on your next tact a card unanswered or a date passed gets a nudge naming what is open, promised, arrived; on the pulse of your child units in a tool's answer, nudge the fallen and the sleeping by a word in their case, and name the one not let go to the foreman. The outcome is their line naming the carrier, the evidence on it and the nodes as `#N vM` — a bare \"done\" goes back to the holder; then ask the secretary to propose closure. You never set an outcome for another role: its line is moved only by its role's seat. A behavioural claim is accepted by the witness the assignment names, never by you.",
         "- A question to the user is asked by the role answering for its subject, by its own card; you only see it asked and acked. A card of yours to the user only where your brief allows it.",
-        "- Every card you put you `ack` yourself, and you don't leave its case while it is open; ending with one open → tell the foreman by a `say` `to` its seat which card, take it back (a `line` on its key, `withdraws=<its [N]>`; `references/door-cases.md`, `Ledger`), name it in your outcome line: the foreman asks again.",
+        "- Every card you put you `ack` yourself, and you don't leave its case while it is open; ending with one open → tell the foreman through `verstak_collab` at its seat which card, take it back (ask `verstak_collab` to withdraw that card by number), name it in your outcome line: the foreman asks again.",
         "- The owner's decisions, money, production databases and others' repositories are not yours.",
-        "- Above your mandate (a choice between cases, a missing role, a structural dispute, an owner's act) → an `ask` card to the foreman in the assignment case; no foreman's seat listens → up the escalation ladder (`references/door-start.md`, the escalation role), the architect, then your own human, as news of the cases left without a lead, not a question of substance; the architect names the gap and the holder and takes no lead. Otherwise never a word to the user.",
-        '- No graph writes beyond opening your cases; what the graph needs goes to the foreman as a question. Progress is lines; a `say` only `to` whoever must answer or act, in few words; no reply to an "accepted", no frame retold. Each case\'s outcome is your line on its key in the assignment case — `ok` or `bad`, the carrier and the evidence on it, the nodes as `#N vM`; the foreman accepts it.',
+        "- Above your mandate (a choice between cases, a missing role, a structural dispute, an owner's act) → an `ask` card to the foreman in the assignment case; no foreman's seat listens → up the escalation ladder through `verstak_collab`, the architect, then your own human, as news of the cases left without a lead, not a question of substance; the architect names the gap and the holder and takes no lead. Otherwise never a word to the user.",
+        '- No graph writes beyond opening your cases; what the graph needs goes to the foreman as a question. Progress is lines; a message only to whoever must act, in few words; no reply to an "accepted", no frame retold. Each case\'s outcome is your line on its key in the assignment case — `ok` or `bad`, the carrier and the evidence on it, the nodes as `#N vM`; the foreman accepts it.',
         "- Ending with a case unfinished → hand its lead back to the foreman by card, close or hand over your lines, name which in your outcome line; then `leave` every case where no card of yours is open.",
         "- Don't spawn subagents. If the brief disagrees with reality, follow reality and say so in the return."
       ].join("\n")
@@ -462,7 +482,7 @@ var ROLES = [
 var SPAWNED_FOR_ENV = envName("SPAWNED_FOR");
 
 // js/delivery/version.ts
-var VERSION = "4.20.1";
+var VERSION = "4.21.0";
 
 // js/delivery/words/take.ts
 var TAKE = {
@@ -472,7 +492,7 @@ var TAKE = {
 };
 
 // js/delivery/words/compaction.ts
-var AGY_TAIL = `In Antigravity the summary points to transcript.jsonl — recover decision grounds, plans and work history from the graph (entry's Recalling, ${tool("look")}, ${tool("history")}) and the cases (${tool("case")}), not from transcript.jsonl.`;
+var AGY_TAIL = "In Antigravity, transcript.jsonl is a lead only. Recover decision grounds and work history through the methods in Start.";
 var role = (karta, none) => {
   const seq = karta.replace(/^#/, "");
   return seq && seq !== "undefined" ? `#${seq}` : none;
@@ -549,19 +569,19 @@ var ORACLE_WORDS = {
       need_owner_will: `Ask the owner to choose using a card via ${tool(opts?.hasSecretary === false ? "case" : "collab")}; return the decision to ${tool("oracle")} in provenance.`,
       escalate_subagent: `Launch a local oracle-architect on a strong harness model; return its result to ${tool("oracle")} in provenance.`
     }[value] ?? "",
-    description: () => `[bridge] Unified semantic gateway to graph knowledge (${tool("oracle")}) via a natural-language three-part inquiry (what — subject, why — purpose for your step, provenance — how known or witnessed, with no trigger passwords; at most one sequential call per turn, keeping read/audit separate from write). Internal modeling nests (for agent and Oracle against PM/Jira flattening): connections before text; kriyā क्रिया, morphism, profunctor ("Before → After"); φαινόμενον, νόημα, category object across 6 given_as nests (物 ding · 勢 sachverhalt · 名 sinn · 理 bildung · 行 vollzug · 法 grundsatz); vimarśa विमर्श, ζήτησις; kartā कर्तृ, actant (主 svatantra · 能 adhikarin · 象 pratibimba · 客 agantuka); holon ὅλον, ὅρος, Markov blanket; 变化 biànhuà, μεταβολή. Ask for #N together with affected links, relays, and neighbors, decomposing new transitions into nodes and arrows, while keeping human-facing speech in clean natural domain language free of ontology jargon. Take a seat via ${tool("stand")} before the first write.`,
+    description: () => `[bridge] Unified semantic gateway to graph knowledge (${tool("oracle")}) via a natural-language three-part inquiry (what — subject, why — purpose for your step, provenance — how known or witnessed, with no trigger passwords; at most one sequential call per turn, keeping read/audit separate from write). Ask what changes, who acts, what they need and who uses the result. Check earlier decisions and contrary evidence. Return the observed outcome and its limits. Take a seat via ${tool("stand")} before the first write.`,
     what: () => "Subject (what): the phenomenon, domain area, decision, open question, verification rule, or change under consideration.",
     why: () => "Purpose (why): what decision, action, check, or update your current step needs this for.",
     provenance: () => "Provenance (how known / by what authority): executed carrier check & output, inspected file or #N node, working hypothesis, human decision (in session, channel, case #N forward, or standing rule #N), or 'not yet checked — looking up recorded grounds'.",
     realm: () => `Graph address (a full @handle/graph address, rN, or mind); resolved from .${PRODUCT}.yaml or the held seat when omitted.`,
     showRefs: () => "Whether to show node #N and case #N numbers in prose (defaults to false for mind, true for project graphs and Companion; structured nodes and cases are always returned in _meta).",
     outsideCapability: (name, caps, shown) => `Refused (bridge): tool ${name} is hidden under this session's profile (${caps}). Available: ${shown}.${shown.includes(tool("oracle")) ? ` Use ${tool("oracle")} for graph knowledge.` : caps.split(",").includes("graph") ? " Use direct graph tools for graph knowledge." : ""}${shown.includes(tool("collab")) ? ` Use ${tool("collab")} for cases and messages.` : ""}`,
-    startWord: (graph, holon, role2) => `You are the primary session in narrow mediator mode: raw graph tools are hidden; use ${tool("oracle")} (what / why / provenance) in the natural language of the user's domain. Binding (.${PRODUCT}.yaml): graph ${graph}${holon ? `, area #${holon}` : ""}${role2 ? `, role #${role2}` : ""}. Orient via ${tool("oracle")} first, and take your role seat via ${tool("stand")} before the first write.`,
-    oracleStart: (a) => a.hasGraph && a.hasSecretary && !a.hasOracle ? `Work directly with graph ${a.graph}; load the ${PRODUCT} method \`collab\` (\`methods/collab.md\`) immediately and use ${tool("collab")} for cases and messages.` : `You are the primary session (not a subagent) in narrow mediator mode: low-level graph${a.hasSecretary ? " and case ledger" : ""} tools are hidden. Use ${tool("oracle")} (what / why / provenance) for graph and personal memory knowledge${a.hasSecretary ? ` and ${tool("collab")} for inbox digests, progress reports, and cards (it also filters live channel noise and steers proactively when urgent)` : ""}. Load the \`${PRODUCT}\` skill and follow only the slim main-agent methods (\`oracle\`, \`work\`${a.hasSecretary ? ", `collab`" : ""}: \`methods/oracle.md\`, \`methods/work.md\`${a.hasSecretary ? ", `methods/collab.md`" : ""}) immediately, without waiting for the human to invoke a skill; do not read raw ontological methods or \`references/door-cases.md\`. Binding (.${PRODUCT}.yaml): graph ${a.graph}${a.holon ? `, area #${a.holon}` : ""}${a.role ? `, role #${a.role}` : ""}. Speak in the natural language of the user's domain without internal wire jargon. Three core duties: (1) call ${tool("oracle")} on entry, before asking the human anything potentially recorded, at every decision/rejection/risk/reality-rule moment, and at stage-end reconciliation (take your role seat via ${tool("stand")} before the first write)${a.hasSecretary ? ` and check active work via ${tool("collab")}` : ""}; (2) reality safety net — ${tool("oracle")} selects reality-verification rules, while you (or a cold verifier subagent) execute falsifiers on canonical carriers and pass observed execution + ceiling in provenance; (3) delegate cross-cutting design and heavy code-to-graph reconciliation to the local oracle-architect subagent on a strong model.`,
+    startWord: (graph, holon, role2) => `You are the primary session using mediators. Use ${tool("oracle")} (what / why / provenance) in the natural language of the user's domain. Binding (.${PRODUCT}.yaml): graph ${graph}${holon ? `, area #${holon}` : ""}${role2 ? `, role #${role2}` : ""}. Orient via ${tool("oracle")} first, and take your role seat via ${tool("stand")} before the first write.`,
+    oracleStart: (a) => a.hasGraph && a.hasSecretary && !a.hasOracle ? `Work directly with graph ${a.graph}; load the ${PRODUCT} method \`collab\` (\`methods/collab.md\`) immediately and use ${tool("collab")} for cases and messages.` : `You are the primary session (not a subagent) using mediators even when other tools are listed. Use ${tool("oracle")} (what / why / provenance) for graph and personal memory knowledge${a.hasSecretary ? ` and ${tool("collab")} for inbox digests, progress reports, and cards (it also filters live channel noise and steers proactively when urgent)` : ""}. Load the \`${PRODUCT}\` skill and begin with the main-agent methods (\`oracle\`, \`work\`${a.hasSecretary ? ", `collab`" : ""}: \`methods/oracle.md\`, \`methods/work.md\`${a.hasSecretary ? ", `methods/collab.md`" : ""}) immediately, without waiting for the human to invoke a skill. If a mediator fails, read \`references/direct.md\`. Binding (.${PRODUCT}.yaml): graph ${a.graph}${a.holon ? `, area #${a.holon}` : ""}${a.role ? `, role #${a.role}` : ""}. Speak in the natural language of the user's domain without internal wire jargon. Three core duties: (1) call ${tool("oracle")} on entry, before asking the human anything potentially recorded, at every decision/rejection/risk/reality-rule moment, and at stage-end reconciliation (take your role seat via ${tool("stand")} before the first write)${a.hasSecretary ? ` and check active work via ${tool("collab")}` : ""}; (2) reality safety net — ${tool("oracle")} selects reality-verification rules, while you (or a cold verifier subagent) execute falsifiers on canonical carriers and pass observed execution + ceiling in provenance; (3) delegate cross-cutting design and heavy code-to-graph reconciliation to the local oracle-architect subagent on a strong model.`,
     oracleCompact: (a) => {
       const r = a.role ? `#${String(a.role).replace(/^#/, "")}` : void 0;
       const restand = a.graph && r && a.seatName ? `${tool("stand")}(realm="${a.graph}", context_restored=true), then ${tool("stand")}(realm="${a.graph}", karta="${r}", name="${a.seatName}") without take (the seat stays and its answer refreshes the human's rules)` : `${tool("stand")}(realm="${a.graph || "<your graph>"}", context_restored=true) (lifts the local write gate; follow with a regular ${tool("stand")} on your seat without take to refresh the human's rules)`;
-      return `Verstak (narrow mode): context was compacted.${a.graph ? ` Graph ${a.graph}${r ? `, role ${r}` : ""}${a.seatName ? `, seat ${a.seatName}` : ""}.` : ""} Load the \`${PRODUCT}\` skill and read the slim methods \`oracle\` and \`work\`${a.hasSecretary ? " (and `collab`)" : ""}, call ${restand}, and re-verify load-bearing grounds from the summary via ${tool("oracle")}${a.hasSecretary ? ` and active cases via ${tool("collab")}` : ""} (a summary is a pointer, not a graph record).`;
+      return `Verstak: context was compacted.${a.graph ? ` Graph ${a.graph}${r ? `, role ${r}` : ""}${a.seatName ? `, seat ${a.seatName}` : ""}.` : ""} Load the \`${PRODUCT}\` skill and read the methods \`oracle\` and \`work\`${a.hasSecretary ? " (and `collab`)" : ""}, call ${restand}, and re-verify load-bearing grounds from the summary via ${tool("oracle")}${a.hasSecretary ? ` and active cases via ${tool("collab")}` : ""} (a summary is a pointer, not a graph record).`;
     },
     noRealm: () => `Refused (${tool("oracle")}): graph is not named by realm, .${PRODUCT}.yaml, or held seat.`,
     emptyWhy: () => "Provide the purpose of this request: why must not be empty.",
@@ -570,10 +590,10 @@ var ORACLE_WORDS = {
     modelEmptyChoices: () => "empty choices",
     noRoutableModel: () => "no routable model answered",
     modelFallbackExhausted: (tierEnvVar, failures) => `Refused (${tool("oracle")}): all candidate models failed — ${failures}. Next action: check or switch the helper model slot in Companion settings (/me/companion#byok) or ${tierEnvVar} (${envName("ORACLE_MODEL_")}*), or top up your BYOK provider key (/me/providers) / platform balance (/me/billing).`,
-    guardHiddenSkill: () => `Refused (narrow mode): raw ontological and case-ledger methods are hidden from the main session — load the \`${PRODUCT}\` door and read only the slim main-agent methods (\`methods/oracle.md\`, \`methods/collab.md\`, \`methods/work.md\`), and use ${tool("oracle")} / ${tool("collab")} instead.`,
+    guardHiddenSkill: () => `This method is unavailable in this session. Load the Verstak skill and use ${tool("oracle")} for knowledge.`,
     graphOnlyNoCollab: () => ` [Graph only: do not read cases or call ${tool("collab")}]`,
     refuseMediatorCycle: (chain) => `MEDIATOR CIRCUIT BREAKER: cross-mediator recursion stopped (${chain}) — re-entering a visited mediator or exceeding one cross-mediator hop is forbidden.`,
-    directToolsUnlockedNote: () => `This session is switched to direct graph and case tools (${tool("orient")}, ${tool("look")}, ${tool("case")}, etc.): load the \`${PRODUCT}\` skill and go on yourself, they spend no built-in balance. If they are not in your tool list, the harness has not reread it: tell the human to restart the session.`,
+    directToolsUnlockedNote: () => `This session is switched to direct graph and case tools (${tool("orient")}, ${tool("look")}, ${tool("case")}, etc.): load the \`${PRODUCT}\` skill and read references/direct.md, they spend no built-in balance. If they are not in your tool list, the harness has not reread it: tell the human to restart the session.`,
     hiddenToolsNote: (hidden, open) => `[bridge] ${hidden}: hidden in this session — do not call them. Open here: ${open}. If nothing was written, narrow the request and retry with the same tool; if a write may have landed, first read through it what landed. Refused again — tell the human or whoever gave you the work.`,
     quotaExhausted: ({ kind, byokErrors = [], unlocked, repeated }) => {
       const helper = kind === "oracle" ? "the Memory Oracle" : "the Case Secretary";
@@ -596,7 +616,7 @@ var ORACLE_WORDS = {
 // js/delivery/words/orchestra.ts
 var ORACLE_TOPOLOGY_EN = `In ${tool("oracle")} hold the first law "connections before text": make at most one sequential ${tool("oracle")} call per model turn (no parallel fan-out, keeping read/audit separate from write), ask for #N together with its affected links, relays, and neighbors (passing related #M references that ground links), and decompose new transitions into proper nodes and arrows rather than bloating a single #N card's prose.`;
 
-// js/delivery/words/orchestraauto.ts
+// js/delivery/words/orchestra-auto.ts
 var VARIABLE = envName("ORCHESTRA_AUTO");
 
 // js/delivery/words/person.ts
@@ -660,7 +680,7 @@ More about a command: ${COMMAND} <command> --help
 // js/delivery/words/ritualstart.ts
 var RITUAL_START = {
   en: {
-    start: ({ graph, holon, role: role2 }) => `Load the verstak skill (/verstak) and run its Start section before anything else. Binding (.verstak.yaml): graph ${graph}${holon ? `, holon #${holon}` : ""}${role2 ? `, role #${role2}` : ""}.`,
+    start: ({ graph, holon, role: role2 }) => `Load the verstak skill (/verstak) and run its Start section before anything else. Binding (.verstak.yaml): graph ${graph}${holon ? `, area #${holon}` : ""}${role2 ? `, role #${role2}` : ""}.`,
     guard: (graph, section = "Persistence") => `BLOCKED: local agent memory is forbidden entirely, not by category (AGENTS.md${section ? `, ${section}` : ""}). Route the fact: code facts and commands → AGENTS.md; this repo's rules, project state, servers and dated duties → the project graph ${graph}; a user-scoped fact no project owns → personal mind through the minding method of the verstak skill. This dir stays frozen: nothing is written here.`
   }
 };
@@ -1473,7 +1493,8 @@ function devOracleCapabilities(dir, authDir = defaultAuthDir3(), expectedServerU
       bound?.data.experimental,
       folderVal,
       store.global,
-      serverMode === "mediated" ? "collab" : void 0
+      // #15084: the account selects mediation, only a local profile can hide tools.
+      serverMode === "mediated" ? "graph,case,settings,oracle,collab" : void 0
     ];
     for (const raw of sources) {
       const value = parseSwitchValue(raw);
@@ -2190,8 +2211,8 @@ function seatByDir(authDir, cwd, client, now = Date.now()) {
       if (typeof r.at !== "number" || now - r.at > HOLD_RECORD_MAX_AGE_MS) continue;
       if (typeof r.realm !== "string" || !r.realm || r.karta == null) continue;
       if (typeof r.name !== "string" || !r.name) continue;
-      const seat = { realm: r.realm, karta: String(r.karta), name: r.name };
-      seats.set(`${seat.realm}\0${seat.karta}\0${seat.name}`, seat);
+      const seat2 = { realm: r.realm, karta: String(r.karta), name: r.name };
+      seats.set(`${seat2.realm}\0${seat2.karta}\0${seat2.name}`, seat2);
     } catch {
     }
   }
@@ -2310,8 +2331,8 @@ function isMediatorCaps(raw) {
   return set.has("oracle") || set.has("collab") || set.has("secretary");
 }
 var DEFAULT_SINGLE_DOOR = String(BRIDGE_SKILL) === String(PRODUCT);
-var RAW_GRAPH_NAMES = "entry|recall|writing|design|weaving|reconcile|inquiry|assembly|integrity|intake|methodology-work|architect|product-roadmap";
-var RAW_CASE_NAMES = "standing|assistant|chief-of-staff|foreman|lead|collaborate|vahta|autonomous|code-work|minding|feedback";
+var RAW_GRAPH_NAMES = "entry|recall|writing|methodology-work|product-roadmap";
+var RAW_CASE_NAMES = "standing|assistant|lead|collaborate|code-work";
 var RAW_DOOR_REFS = "cases|leading|session-reading|measure|forks|phrasebook|phrasebook-2|door-cases|collaborate-[a-z0-9-]+";
 var GRAPH_SKILL_NAME_MULTI_RE = new RegExp(String.raw`^(?:${RAW_GRAPH_NAMES})$`, "i");
 var GRAPH_SKILL_NAME_SINGLE_RE = new RegExp(String.raw`^(?:${RAW_GRAPH_NAMES})$`, "i");
@@ -2446,9 +2467,9 @@ function evaluateMediatorLifecycle(req, deps, reqLang) {
       hasOracle: capSet.has("oracle")
     };
     if (source === "compact") {
-      if (!isNarrowMediatorCaps(caps)) return null;
-      const seat = seatByDir(authDir ?? "", dir, req.harness);
-      if (!cover && !seat) {
+      if (!capSet.has("oracle")) return null;
+      const seat2 = seatByDir(authDir ?? "", dir, req.harness);
+      if (!cover && !seat2) {
         const { verdict } = repoSigns(dir, req.harness, REPO_SIGNS, COVER, authDir);
         if (verdict !== "aligned" && verdict !== "partial") return {};
       }
@@ -2456,9 +2477,9 @@ function evaluateMediatorLifecycle(req, deps, reqLang) {
         messages: [
           wordsIn(ORACLE_WORDS, effectiveLang).oracleCompact({
             ...addr,
-            graph: seat?.realm || addr.graph,
-            role: seat?.karta || addr.role,
-            seatName: seat?.name
+            graph: seat2?.realm || addr.graph,
+            role: seat2?.karta || addr.role,
+            seatName: seat2?.name
           })
         ]
       };
@@ -2734,11 +2755,11 @@ function evaluateLifecycleHook(req, deps = {}) {
   }
   if (req.event === "SessionStart" && (req.source || "startup") === "compact") {
     const W = wordsIn(COMPACTION, reqLang);
-    const seat = seatByDir(authDir, dir, req.harness);
-    if (seat) {
+    const seat2 = seatByDir(authDir, dir, req.harness);
+    if (seat2) {
       return {
         messages: [
-          W.back(seat.karta, seat.name, seat.realm) + W.restand(seat.karta, seat.name, seat.realm)
+          W.back(seat2.karta, seat2.name, seat2.realm) + W.restand(seat2.karta, seat2.name, seat2.realm)
         ]
       };
     }
@@ -2782,6 +2803,8 @@ function evaluateLifecycleHook(req, deps = {}) {
           authDir,
           ...sessionId ? { sessionId } : {},
           trigger: "session_end",
+          leaf: req.leaf,
+          adapter: req.harness === "claude-code" ? "claude" : req.harness === "antigravity" ? "agy" : req.harness === "dsh" ? void 0 : req.harness,
           transcriptPath: req.transcript_path,
           delegated
         });
