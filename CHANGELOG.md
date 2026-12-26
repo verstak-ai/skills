@@ -1,5 +1,13 @@
 # Changelog
 
+## [4.21.0](https://github.com/verstak-ai/skills/compare/v4.20.1...v4.21.0) (2026-12-26)
+
+
+### Features
+
+* sync bridge core to e05d3a72 and teach delegated mind via oracle ([#532](https://github.com/verstak-ai/skills/issues/532)) ([4154c04](https://github.com/verstak-ai/skills/commit/4154c04e97de232306b99393ad13efa01faaa280))
+* use the oracle and case secretary by default with a shared fallback ([#530](https://github.com/verstak-ai/skills/issues/530)) ([d3a7ebd](https://github.com/verstak-ai/skills/commit/d3a7ebdf64b5546732fb1e0220827a0882571c2d))
+
 ## [4.20.1](https://github.com/verstak-ai/skills/compare/v4.20.0...v4.20.1) (2026-12-25)
 
 
