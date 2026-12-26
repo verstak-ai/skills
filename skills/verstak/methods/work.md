@@ -2,7 +2,7 @@
 
 Use the oracle for knowledge and the secretary for coordination at every tier, even when other tools are listed. Reuse an existing seat.
 
-If a mediator is missing, still fails after the recovery below, or explicitly switches the session to direct tools, read `references/direct.md`.
+If a mediator is missing, times out, fails or runs out of model tokens, read `references/direct.md`.
 
 Start the next task with the mediators again.
 
@@ -16,10 +16,12 @@ Start the next task with the mediators again.
    - check active cases, assignments, and open questions for your role via `verstak_collab`.
 3. **Two-step recovery after context compaction.** A compaction summary is a pointer, never evidence:
    - reload the door and read `methods/oracle.md`, `methods/work.md` and `methods/collab.md`;
-   - once that reread is done (the call confirms a reread done, never one promised), lift the local post-compaction write gate with `verstak_stand(realm=..., context_restored=true)`, then immediately call regular `verstak_stand(realm=..., karta=..., name=...)` on your held seat **without `take`** so its answer restores the human's personal rules slice into context;
+   - once that reread is done, lift the local post-compaction write gate with `verstak_stand(realm=..., context_restored=true)`. Restore the rules on your held seat **without `take`**. On a satellite, repeat `verstak_stand(realm=..., karta=..., satellite_of=<caller's seat>)` with the original caller and no `name`. On a regular bridge use `verstak_stand(realm=..., karta=..., name=...)` with your existing name;
    - re-verify load-bearing decision grounds via `verstak_oracle` and active cases via `verstak_collab` before your first edit.
 
-Make each next call only after reading the answer to the previous one. On an interruption or timeout, narrow a request and retry once only if nothing was written. If part landed or the outcome is uncertain, read back through the same mediator and supply just what is missing. Still failing → the fallback above. Never retry a balance refusal. Tell the person once with the reason and links supplied, and go on with work that doesn't need the paused mediator; the fallback opens only when the reply says the session is switched to direct tools.
+Read each answer before the next call. On timeout use the fallback immediately for this task. If a write may have landed, read back the result before supplying only what is missing. Never retry a balance refusal. Tell the person once with the reason and links supplied, then follow the fallback within the same permissions.
+
+In a headless run a text-only answer can end the process. While work can proceed, follow a progress line with the next tool call in the same turn.
 
 ## 2. Before code: five questions, personal way check, live blocker probe, and red-before-code
 
@@ -43,7 +45,7 @@ Three mandatory moves before the first code edit:
 - **Delegate volume to subagents, keeping decisions and acceptance yourself:**
   - **`worker`** — volume code, builds, or background waiting on slow CI/rollouts; when the errand writes to a case, open a child case via `verstak_collab` and start the brief with `verstak <graph> <role> case #N`, target nodes, and positive plus negative verification probes;
   - **`oracle-architect`** (on a strong harness model, with its `--satellite --capabilities oracle` bridge) — cross-team design, affected-neighbor wavefront checks, and heavy two-way code-to-graph reconciliation at the end of a large wave (never delegate owner-will acts; check its synthesis and updated nodes via `verstak_oracle`);
-  - **`reviewer`** — one cold review of the finished batch against the branch diff and touched nodes;
+  - **`reviewer`** — one cold review of the finished batch. Give the graph references, exact base and head and required verification contracts without any explanation from the author;
   - **`verifier`** — independent cold reality acceptance on the canonical carrier (never self-accept your own non-trivial behavioral claims).
 - **Self-review and consequence-based review triage before merge:**
   - before opening or updating a PR, read `git diff origin/main...HEAD` yourself (dead pointers, tool-surface drift, fragile error handling, edits outside scope, files growing past `150` lines);
