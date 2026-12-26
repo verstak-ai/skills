@@ -4,12 +4,15 @@ import { join } from "node:path";
 
 import { readFallbacks } from "../bridge/fallback.ts";
 import { record, type SessionSnapshot, text } from "../shared/snapshot.ts";
+import { HOLD_RECORD_MAX_AGE_MS } from "../shared/standings.ts";
 
 export interface DiskPlace {
   name: string;
   realm: string;
   karta: string | number;
   left: boolean;
+  /** Past the age the bridge returns a seat by (holdrecord.ts readHoldRecord): nobody comes back to it. */
+  expired: boolean;
   kind: "record";
 }
 export interface FallbackSnapshot {
@@ -52,6 +55,7 @@ export async function diskPlaces(
           realm: text(p.realm),
           karta: p.karta as string | number,
           left: p.left === true,
+          expired: typeof p.at !== "number" || Date.now() - p.at > HOLD_RECORD_MAX_AGE_MS,
           kind: "record" as const,
         };
       } catch {

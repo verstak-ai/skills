@@ -128,20 +128,20 @@ const SKILLS = {
         ["it is what keeps §1 cheap", "it is what keeps recall (§1) cheap"],
         ["Dated `sachverhalt` nodes (§7)", "Dated `sachverhalt` nodes (A7)"],
         [
-          "may yield nothing (`methods/minding.md`, §1b)",
+          "may yield nothing (`references/direct-minding.md`, §1b)",
           "may yield nothing (§1b)",
         ],
         [
-          "before its form is released (`methods/minding.md`, §2)",
+          "before its form is released (`references/direct-minding.md`, §2)",
           "before its form is released (§2)",
         ],
         [
-          "a stored cross-graph agenda (`methods/minding.md`, §4)",
+          "a stored cross-graph agenda (`references/direct-minding.md`, §4)",
           "a stored cross-graph agenda (§4)",
         ],
         ["are modelled (§2b)", "are modelled (A2b)"],
         [
-          'Nothing leaves here either (`methods/minding.md`, "Privacy").',
+          'Nothing leaves here either (`references/direct-minding.md`, "Privacy").',
           "Nothing leaves here either (Privacy, above).",
         ],
       ],
@@ -165,7 +165,7 @@ const SKILLS = {
   verstak: {
     source: "door",
     description:
-      "Start Verstak, choose a method and work through the oracle and case secretary.",
+      "Start Verstak, choose a method and work through the oracle and case secretary. Triggers: 'start', 'where do I begin', 'open my graph', 'how do I use Verstak'.",
     rewrites: [
       [
         "→ **product-roadmap**",
@@ -206,11 +206,11 @@ const SKILLS = {
   },
   architect: {
     description:
-      "Design across teams, settle shared contracts and check the whole.",
+      "Design across teams, settle shared contracts and check the whole. Triggers: 'architect', 'hold integrity', 'design across teams', 'prep a decision', 'architectural review'.",
   },
   assembly: {
     description:
-      "Assess whether the parts together achieve the intended result.",
+      "Assess whether the parts together achieve the intended result. Triggers: 'assemble the graph', 'reassemble', 'what is really going on here', 'agenda', 'big picture', 'is this transformation reached?'.",
   },
   autonomous: {
     description:
@@ -231,7 +231,7 @@ const SKILLS = {
   },
   design: {
     description:
-      "Compare alternative designs and test failure paths through the oracle.",
+      "Compare alternative designs and test failure paths through the oracle. Triggers: 'design this', 'let us think it through', 'plan the system', 'what are the risks', 'persist this design'.",
   },
   entry: {
     description:
@@ -259,11 +259,11 @@ const SKILLS = {
   },
   inquiry: {
     description:
-      "Explore open questions, test answers and distinguish settlement from withdrawal.",
+      "Explore open questions, test answers and distinguish settlement from withdrawal. Triggers: 'what is open', 'close this question', 'keep this question', 'park this question', 'triage the questions'.",
   },
   intake: {
     description:
-      "Bring outside testimony into the project with its source and limits.",
+      "Bring outside testimony into the project with its source and limits. Triggers: 'ingest this', 'seed the graph from these issues', 'add this issue', 'record this post', 'distribute this review across the cases'.",
     rewrites: [
       [
         "`product-roadmap` composes this method",
@@ -284,7 +284,7 @@ const SKILLS = {
   },
   integrity: {
     description:
-      "Trace affected neighbours in both directions before changing a contract.",
+      "Trace affected neighbours in both directions before changing a contract. Triggers: 'integrate X with Y', 'integration scope', 'cold review', 'who is affected', 'what breaks', 'is this backed by the graph', 'claim audit'.",
   },
   lead: {
     description:
@@ -313,7 +313,7 @@ const SKILLS = {
   },
   weaving: {
     description:
-      "Trace a missing handoff and repair the record through the oracle.",
+      "Trace a missing handoff and repair the record through the oracle. Triggers: 'weave', 'stitch', 'close the lifecycle', 'fix the tensions', 'links are missing', 'where does this come from'.",
   },
   work: {
     slash: true,

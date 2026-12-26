@@ -11,7 +11,8 @@ import {
 } from "./claimseat.ts";
 import { structuredOf } from "./fields.ts";
 import { refusalOf } from "./refusal.ts";
-import { claimRefusal, launchBasis, refuseClaim } from "./spawned-for.ts";
+import { secretaryRetry } from "./secretary-seat.ts";
+import { claimRefusal, launchBasis, noteBbRefusal, refuseClaim } from "./spawned-for.ts";
 import { replyText, seatIsGone } from "./standing.ts";
 import { emit } from "./streams.ts";
 import { state } from "./transport.ts";
@@ -92,9 +93,24 @@ export function claimResult(
     const receipt = spawnReceipt(structuredOf(m), parseSpawn(a.spawned_for), claimIdentity(a));
     if (receipt) noteClaimReceipt(a, receipt);
     else m = refused(reply.id, words(SPAWNED_FOR).echo());
-  } else if (replay && claimReceipt(a) && passing(m)) return m;
+  } else {
+    // The gate (or raw channel forwarder) still owes a register without the secretary.
+    // Only that answer can settle the launch (graph @nks/nks-dev, #15125).
+    if (secretaryRetry(a, replyText(m), refusalOf(m)?.rule)) return m;
+    if (replay && claimReceipt(a) && passing(m)) return m;
+  }
   // A session holding its confirmed launch seat is not shut by one refused register (#12942).
-  if ((m.error || m.result?.isError) && !launchSeatHeld()) refuseClaim(replyText(m));
+  if ((m.error || m.result?.isError) && !launchSeatHeld()) {
+    const refusal = refusalOf(m);
+    if (
+      !replay &&
+      !claimReceipt(a) &&
+      ((refusal?.status === 422 && refusal.rule === "spawned_for_unknown") ||
+        (refusal?.status === 409 && refusal.rule === "spawned_for_claimed"))
+    )
+      noteBbRefusal(a);
+    refuseClaim(replyText(m));
+  }
   return m;
 }
 

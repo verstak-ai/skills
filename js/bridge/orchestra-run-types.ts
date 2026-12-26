@@ -213,6 +213,7 @@ export interface Run {
   launch_unclear?: boolean;
   /** Observed by a bridge that reports BB exits before stand (#14522). */
   bb_unseated?: boolean;
+  bb_refused_thread?: string;
   /** The refusal code named in the call's case after the take (#12929): never named again. */
   case_refused?: string;
   /** The lasting end (#11556): its class, when it was first seen terminal, and `why` as it was

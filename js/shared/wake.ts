@@ -93,6 +93,10 @@ export class WakeFeed {
     return this.seen.has(k) || this.pendingIds.has(k) || this.handed.has(k);
   }
 
+  holds(id: string): boolean {
+    return this.handed.has(id);
+  }
+
   /** The batch head note came (roomstack.ts emitBatch): the frames that follow are one wake. */
   markBatchHead(): void {
     this.head = true;

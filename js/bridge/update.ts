@@ -184,7 +184,7 @@ export async function checkLatest(
       // On demand the installer is always taken: install steps may change without a new bridge
       // build; and the plugin, which may lag the bridge (#11531).
       const v = latest.version ?? VERSION;
-      latest.downloaded = await downloadRelease(tag, v, authDir, notes, false);
+      latest.downloaded = await downloadRelease(tag, v, authDir, notes, v === VERSION);
     }
     if (notes.length) latest.notes = notes;
   } catch (e) {

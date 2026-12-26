@@ -20,6 +20,7 @@ import { oneRegisterAtATime, registerInFlight, registerKey } from "./registerloc
 import { settleSecretary } from "./secretary-seat.ts";
 import { noteSkills } from "./skillwatch.ts";
 import { claimRefusal, launchBasis, registeredBasis, rememberBasis } from "./spawned-for.ts";
+import { replyText } from "./standing.ts";
 import { log } from "./streams.ts";
 import { post, type Standing, state, throughReturn } from "./transport.ts";
 import { type JsonRpcMessage } from "./types.ts";
@@ -197,8 +198,8 @@ async function postRegister(
             { ...arguments_ },
             ok,
             m.result?.structuredContent,
-            String(said[2] ?? ""),
-            ...said,
+            replyText(m),
+            refusalOf(m)?.rule,
           )
         ) {
           secretaryRefused.add(m);

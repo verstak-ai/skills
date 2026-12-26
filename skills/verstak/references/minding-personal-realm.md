@@ -1,6 +1,6 @@
 # The personal graph — the mind skeleton
 
-The shape `methods/minding.md` fills at bootstrap (§3) and keeps true at reconcile (§2): **a set of nodes to build**, so that one `verstak_orient(realm="mind")` prints a routing answer with no lens and no follow-up. The overview prints **root holons**, **`attrs.key=true` landmarks** and **`ACTIVE BIANHUA`** — those three channels carry everything recall needs. Enter through minding's `Personal memory before reading or writing` before any read here.
+The shape `references/direct-minding.md` fills at bootstrap (§3) and keeps true at reconcile (§2): **a set of nodes to build**, so that one `verstak_orient(realm="mind")` prints a routing answer with no lens and no follow-up. The overview prints **root holons**, **`attrs.key=true` landmarks** and **`ACTIVE BIANHUA`** — those three channels carry everything recall needs. Enter through minding's `Personal memory before reading or writing` before any read here.
 
 ## 1 · The graph
 
@@ -32,7 +32,7 @@ The **assistant's role**, when the companion runtime needs one, is unbound to a 
 Each person is **the role they play in your area**, with their own motivation (a name is not a role; `methods/writing.md`, Decision 2b):
 
 - `manifested_as="pratibimba"` 象 by default — the user's image of them (relative, friend, client, counterparty, doctor): modelled, not a member of the graph, not an addressee — nobody answers through mind, so even a counterparty, `agantuka` in a working graph, is depicted here. `svatantra` here is the user's own role alone (§2); `adhikarin` is an agent's kind, never a person's.
-- No `user` on a depicted person: mentioning someone, a search hit or a matching name doesn't make them a graph user, and the owner-role repair (`user="me"`) never applies to another person. If the user wants them to take part, that is an invitation into a working or shared graph, never into mind: there they enter with their own account and get their own `svatantra` role (`methods/onboarding.md`); the depiction here stays as it is, unbound, and nothing of mind goes with them (`methods/minding.md`, Privacy).
+- No `user` on a depicted person: mentioning someone, a search hit or a matching name doesn't make them a graph user, and the owner-role repair (`user="me"`) never applies to another person. If the user wants them to take part, that is an invitation into a working or shared graph, never into mind: there they enter with their own account and get their own `svatantra` role (`methods/onboarding.md`); the depiction here stays as it is, unbound, and nothing of mind goes with them (`references/direct-minding.md`, Privacy).
 - What's open with them is a vimarsha `vimarsha_of` their role (never `posed_to` a depiction; a question about them goes to whoever can answer it, such as the user): the relationship is carried by what passes between you.
 - **Groups** — a group role, also `pratibimba` (`👥 Family`, `👥 Studio clients`), with a shared motivation and a `group` arrow from each member. A group names a distinction the user makes, not a catalogue; groups nest, a role can sit in several, and a sub-role (a reviewer under a team lead) gets a `group` arrow to the senior role.
 - **Search first** — `verstak_search(realm=…, q=name or role, node_type="karta")`.
@@ -106,13 +106,13 @@ Record only what doesn't survive a machine change and can't be read off the curr
 
 ## 7b · Working preferences — the agents slice
 
-A standing preference of the user's own goes under its area's holon with its present meaning, conditions and ground, after a search for the earlier card. One about how agents work with the user (how to report, ask, plan; what to bring and what not) carries `attrs` `{"slice":"agents"}` — and, where it is needed at one stage of work only, that `stage` (**rules**, `4. The stage`): the slice comes with the seat's answer at the start, a staged one before its stage, and an unlabelled preference never reaches the agent. An instruction to their companion alone carries `{"slice":"companion"}` instead, on their one such node (`methods/minding.md`): the home reads it, every other agent never does. A one-off request is not a standing preference.
+A standing preference of the user's own goes under its area's holon with its present meaning, conditions and ground, after a search for the earlier card. One about how agents work with the user (how to report, ask, plan; what to bring and what not) carries `attrs` `{"slice":"agents"}` — and, where it is needed at one stage of work only, that `stage` (`references/direct-rules.md`, `4. The stage`): the slice comes with the seat's answer at the start, a staged one before its stage, and an unlabelled preference never reaches the agent. An instruction to their companion alone carries `{"slice":"companion"}` instead, on their one such node (`references/direct-minding.md`): the home reads it, every other agent never does. A one-off request is not a standing preference.
 
 ## 8 · Lessons — from a piece of work, and the forgetting layer
 
-A lesson's kind follows what the yield is: a method of the user's own → `vollzug`; an observed case → `sachverhalt`; a pattern taking shape → `bildung`; a binding principle (`grundsatz`) only by the user's act, never on your inference. A refinement goes into the node it sharpens, and no new lesson is owed: a substantial piece of work may yield nothing (`methods/minding.md`, §1b). A lesson keeps the conditions it held under; one success there is one observation, not a method proven in general.
+A lesson's kind follows what the yield is: a method of the user's own → `vollzug`; an observed case → `sachverhalt`; a pattern taking shape → `bildung`; a binding principle (`grundsatz`) only by the user's act, never on your inference. A refinement goes into the node it sharpens, and no new lesson is owed: a substantial piece of work may yield nothing (`references/direct-minding.md`, §1b). A lesson keeps the conditions it held under; one success there is one observation, not a method proven in general.
 
-A finished area is the other occasion. Nobody opens an archived graph; what the area *proved* is lifted out before its form is released (`methods/minding.md`, §2), with `arose_from` to the graph's card and `context` to its area. A closed area's holon stays, ontic `atita`: the boundary stops being in effect, not deleted. Two tests: could it change a decision in *another* area; would you want it on day one of a project? Neither — release without it and say so.
+A finished area is the other occasion. Nobody opens an archived graph; what the area *proved* is lifted out before its form is released (`references/direct-minding.md`, §2), with `arose_from` to the graph's card and `context` to its area. A closed area's holon stays, ontic `atita`: the boundary stops being in effect, not deleted. Two tests: could it change a decision in *another* area; would you want it on day one of a project? Neither — release without it and say so.
 
 ## 9 · The user's own transformations — optional
 
@@ -121,9 +121,9 @@ How the user changes across graphs lives here as bianhua. **The owner accepts ev
 ## 10 · What never goes in
 
 - the graph list, access, roles, organization membership; which roles the user holds — derivable;
-- a stored cross-graph agenda (`methods/minding.md`, §4);
+- a stored cross-graph agenda (`references/direct-minding.md`, §4);
 - **a dossier on a person** — the role and open matters are modelled (§2b); a judgement of a person is not a node;
 - a project's rules and process — AGENTS.md or the project graph, set by whoever holds them (the user's own working preference, a development one too, is theirs and does go in);
 - a copy of a project graph's content.
 
-Nothing leaves here either (`methods/minding.md`, "Privacy").
+Nothing leaves here either (`references/direct-minding.md`, "Privacy").

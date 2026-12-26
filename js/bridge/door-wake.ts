@@ -15,6 +15,14 @@ export interface LiveDoor {
 
 const liveDoors = new Map<LiveDoor, Scope>();
 
+export function notifyTaps(door: Door, out: ChannelEvent): void {
+  for (const tap of door.taps) {
+    try {
+      tap(out);
+    } catch {}
+  }
+}
+
 export const registerDoor = (d: LiveDoor, scope: Scope): void => {
   liveDoors.set(d, scope);
 };

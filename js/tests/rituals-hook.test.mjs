@@ -13,11 +13,20 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { PREPARE, RITES } from "../delivery/index.ts";
+import { ORACLE_WORDS } from "../delivery/words/oracle.ts";
 import { REPO } from "./built.mjs";
 import { AGAIN, bash, COVER, PUSHED, repo, ritesOf, start } from "./rites-kit.mjs";
 
 const FOREIGN = new RegExp("\\p{Script=Cyrillic}|is" + "kron", "iu");
 const FULL = PREPARE.en.start({ graph: "r7", holon: "12", role: "34" });
+const MEDIATED = ORACLE_WORDS.en.oracleStart({
+  graph: "r7",
+  holon: "12",
+  role: "34",
+  hasGraph: true,
+  hasOracle: true,
+  hasSecretary: true,
+});
 const switched = (rituals) => COVER.replace("  stamp:", `  rituals:${rituals}\n  stamp:`);
 
 test("hooks.json: the rituals entry on start (not compact), on writes, after Bash and on Stop", () => {
@@ -82,9 +91,27 @@ test("claude code: the start word by the cover, none after a compaction or witho
   const said = start(dir);
   assert.equal(said?.hookEventName, "SessionStart");
   assert.equal(said.additionalContext, FULL);
-  assert.equal(start(dir, "resume")?.additionalContext, FULL);
+  // First invocation migrates the legacy cover. Resume sees the binding on disk.
+  assert.equal(start(dir, "resume")?.additionalContext, MEDIATED);
   assert.equal(start(dir, "compact"), null);
   assert.ok(!start(repo({ agents: "# no cover\n" }))?.additionalContext);
+});
+
+test("claude code: a bound folder starts with both mediators unless explicitly disabled", () => {
+  const dir = repo({ agents: "" });
+  writeFileSync(join(dir, ".verstak.yaml"), "graph: r7\nholon: 12\nagent_role: 34\n");
+  const auth = join(dir, "auth");
+  mkdirSync(auth);
+  const word = () => start(dir, "startup", auth)?.additionalContext;
+  assert.equal(word(), MEDIATED);
+  assert.match(MEDIATED, /verstak_oracle.*verstak_collab.*graph r7, area #12, role #34/);
+  const flag = join(auth, "dev-oracle.json");
+  writeFileSync(flag, JSON.stringify({ global: false }));
+  assert.equal(word(), FULL);
+  writeFileSync(join(auth, "server-flow-mode.json"), JSON.stringify({ flow_mode: "classic" }));
+  assert.equal(word(), FULL);
+  rmSync(flag);
+  assert.equal(word(), MEDIATED, "a cached classic preference alone is not an explicit opt-out");
 });
 
 test("claude code: a cover naming only the graph — the early word", () => {

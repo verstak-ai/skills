@@ -5,7 +5,7 @@ If a mediator is missing or fails, read `references/direct.md`.
 
 ## Before an edit and in cold review
 
-Give the oracle the boundary of the work, who answers for it and the promises that change. Before code, start from the brief and current design. In review, start from the full diff against the main branch and the grounds for each affected part. Ask for reads only while establishing scope.
+Give the oracle the boundary of the work, who answers for it and the promises that change. Before code, start from the brief and current design. In review, start from the full diff against the main branch and the grounds for each affected part. The author's retelling of what changed is not a ground. Ask for reads only while establishing scope.
 
 Ask, "What must arrive here, from where and with what guarantees? Who relies on the result, the order of steps or a shared rule?" Follow each changed handoff across team boundaries until the requirements and consequences stop changing. Check failures, retries and indirect users too. When the other end lies elsewhere, name both ends. If no recipient turns up, distinguish a missing connection in the account from a result nobody takes.
 
@@ -15,18 +15,18 @@ Give grounds and a next move for each path.
 - `question` — a decision remains. Use **inquiry**.
 - `wake` — a neighbour must act. Reach them through the secretary in the integration case.
 - `graph-gap` — part of the account is missing. Restore it by **design** or **weaving**.
-- `unknown` — evidence falls short. Say what you still need to see.
+- `unknown` — evidence falls short. Say what you still need to see. Never raise it to `ready` by inference from the source code.
 
-An independent reviewer returns findings without edits. The implementer returns observed discrepancies to the oracle, repairs gaps and repeats the walk.
+A change isn't finished while a question about what it touches stays unanswered: each touched part is shown unaffected or given its question. An independent reviewer returns findings without edits. Without enough grounds, or where the account breaks, it returns that context is missing (`NEEDS_CONTEXT`), never an approval. The implementer returns observed discrepancies to the oracle, repairs gaps and repeats the walk.
 
 ## Integration
 
-Through the secretary find or open a shared case on the result that changes hands. Before implementation agree on one sample, the expected outcome, a failure and how each side will check. Compare actual results from both sides on that sample and get the receiving side's decision. Give the oracle the confirmed contract and what remains open. Have the secretary record what was promised, what was delivered and where the two differed.
+Through the secretary find or open a shared case on the result that changes hands. Before implementation agree on one sample, the expected outcome, a failure and how each side will check. Compare actual results from both sides on that sample and get the receiving side's decision. Give the oracle the confirmed contract and what remains open. Have the secretary record what was promised, what was delivered and where the two differed. The shared case closes only when each side has its own line with the outcome it observed.
 
 ## A large change
 
-Ask the oracle to set aside consequences already considered. Group the rest by the decision they share. Show the owner what you propose to include and exclude, with reasons. Within the accepted scope, save one testable question per group with its addressee. On a later pass update the existing questions.
+Ask the oracle to set aside consequences already considered. Group the rest by the decision they share. Show the owner what you propose to include and exclude, with reasons. Within the accepted scope, save one testable question per group with its addressee. On a later pass update the existing questions. This pass never creates a new shared aim: something that looks like another one goes to the person as an observation for **assembly**.
 
 ## Auditing a report
 
-Separate claims of ownership, dependency, handoff and risk coverage. Ask the oracle for the grounds of each. Return each claim paired with evidence or a gap. Propose restoring supported omissions and correcting overstatements in the text. Leave records unchanged during the audit.
+Separate claims of ownership, dependency, handoff and risk coverage. Ask the oracle for the grounds of each. Return each claim paired with evidence or a gap. Propose restoring supported omissions and correcting overstatements in the text. The owner chooses each claim's fate. Never add connections only to make the prose true. Leave records unchanged during the audit.

@@ -1,7 +1,6 @@
 // Per-session launch basis; never read the daemon process's launch environment (#9959).
 import { SPAWNED_FOR_ENV } from "../delivery/index.ts";
-import { envOf, scoped } from "../shared/scope.ts";
-import { sessionCwd } from "../shared/scope.ts";
+import { envOf, scoped, sessionCwd } from "../shared/scope.ts";
 import {
   isEmptySpawnPlaceholder,
   mergeSpawn,
@@ -10,9 +9,10 @@ import {
   type SpawnedFor,
   spawnJson,
 } from "../shared/spawned-for.ts";
-import { ownThread } from "./bbrun.ts";
+import { foreignThread, ownThread } from "./bbrun.ts";
 import { CFG } from "./config.ts";
-import { LIVE, readRuns } from "./orchestra-runs.ts";
+import { H } from "./holdstate.ts";
+import { LIVE, readRuns, writeRuns } from "./orchestra-runs.ts";
 import { sameTreePath } from "./orchestra-tree-path.ts";
 import { canonRealm, sameRealm } from "./realms.ts";
 import { log } from "./streams.ts";
@@ -26,6 +26,43 @@ export const refuseClaim = (text: string): void => {
   S.refused = text;
 };
 export const claimRefusal = (): string | null => S.refused;
+
+/** Only this thread's first claim can disambiguate a losing launch (#15196). */
+export function noteBbRefusal(a: Record<string, unknown>): void {
+  const thread = ownThread();
+  if (foreignThread() || CFG.satellite) return;
+  try {
+    const pair = parseSpawn(a.spawned_for);
+    // Global Codex can start the bridge in its plugin cache (#15196).
+    const cwd = H.standCwd ?? sessionCwd();
+    const runs = readRuns(CFG.authDir);
+    const matches = Object.values(runs).filter(
+      (r) =>
+        r.bb?.thread &&
+        r.room === pair.room &&
+        r.invite === pair.invite &&
+        realmMatchesRun(a.realm, r.realm) &&
+        (thread
+          ? r.bb.thread === thread
+          : r.harness === "codex" && cwd && sameTreePath(cwd, r.worktree)),
+    );
+    const r = matches[0];
+    if (
+      matches.length !== 1 ||
+      !r?.bb?.thread ||
+      !LIVE.includes(r.state) ||
+      r.standing_id ||
+      r.wakes ||
+      r.dormant ||
+      Object.keys(r.seat_claims ?? {}).length
+    )
+      return;
+    r.bb_refused_thread = r.bb.thread;
+    writeRuns(CFG.authDir, runs);
+  } catch {
+    log("bb: could not record the refused launch");
+  }
+}
 const targetOf = (a: { realm?: unknown; karta?: unknown }): string =>
   `${canonRealm(a.realm)}#${String(a.karta).replace(/^#/, "")}`;
 

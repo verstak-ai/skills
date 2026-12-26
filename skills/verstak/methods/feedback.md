@@ -4,7 +4,7 @@ Use **oracle** and **collab**.
 
 If a mediator is missing or fails, read `references/direct.md`.
 
-Capture a material situation an instruction missed, a promise at odds with behaviour, a search that lost a known record or a repair that might have hidden the cause. Take a person's complaint as their testimony. Separate a defect of the tool from a project problem by who can remedy each.
+Capture a material situation an instruction missed, a promise at odds with behaviour, a search that lost a known record or a repair that might have hidden the cause. The unit is a case, not an opinion: "the rule says X, I did Y, and nothing stopped me" can be argued with, "the method is confusing" can't. Not for what worked as documented, a difficulty that was yours, or a preference. A person's complaint is already a case: your part is its form, check and placement, never judging whether it counts. Separate a defect of the tool from a project problem by who can remedy each.
 
 ## Who needs this?
 
@@ -16,4 +16,4 @@ Ask the oracle for earlier instances by meaning, one distinction per inquiry. Co
 
 Return the sequence of events, exact words of the rule where available, point of divergence, suspected mechanism and observable sign of repair to the oracle. Distinguish a false promise, a gap in an otherwise working rule and an unsettled question about desired behaviour. Separate observation from inference. Give version, environment, date and source as provenance.
 
-Ask the oracle to check both that the report can be found from the tool and that its holder can see it in their queue. For an answer needed now, send the holder a card in the case through the secretary. Resume the interrupted work. When an answer arrives check it against the original criterion. Return any new condition to the oracle with the limits of the check.
+Ask the oracle to check both that the report can be found from the tool and that its holder can see it in their queue. A report about the method in general goes to the product owner's role. For an answer needed now, send the holder a card in the case through the secretary. You owe an account, not a fix: write it so someone who wasn't there can reproduce and decide, since you won't be in the session that acts on it. Resume the interrupted work.

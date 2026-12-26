@@ -53,12 +53,15 @@ function runPair(): Park["pair"] | null {
     : undefined;
   if (raised) return { invite: raised.pair ?? raised.invite, room: raised.room };
   const pair = launchPairOf(s);
+  // A global Codex bridge may lack BB_THREAD_ID. Require the registry's exact seat
+  // as well as the launch pair; another claimant of that invitation must not park (#15196).
+  const id = standingIdIn(s.realm);
   const own =
     pair &&
     live.some(
       (r) =>
         parkedHarness(r.harness) &&
-        !!r.dsh &&
+        (!!r.dsh || (!!r.bb?.thread && !thread && !!id && r.standing_id === id)) &&
         r.room.toLowerCase() === pair.room.toLowerCase() &&
         (r.pair ?? r.invite) === pair.invite,
     );

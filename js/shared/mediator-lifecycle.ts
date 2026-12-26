@@ -195,9 +195,14 @@ export function resolveEffectiveCaps(
   reqCaps: string | undefined,
   dir: string,
   authDir?: string,
+  mixedForBoundHook = false,
 ): string | undefined {
   if (reqCaps === "raw") return undefined;
-  return reqCaps || envOf(envName("BRIDGE_CAPABILITIES")) || devOracleCapabilities(dir, authDir);
+  return (
+    reqCaps ||
+    envOf(envName("BRIDGE_CAPABILITIES")) ||
+    devOracleCapabilities(dir, authDir, undefined, mixedForBoundHook)
+  );
 }
 
 export function evaluateMediatorLifecycle(
@@ -207,7 +212,8 @@ export function evaluateMediatorLifecycle(
 ): Partial<SeamHookResponse> | null {
   const dir = req.cwd || process.cwd();
   const authDir = deps.authDir;
-  const fallback = () => resolveEffectiveCaps(req.capabilities, dir, authDir);
+  // Bound hooks teach the mixed catalog before the account cache exists (#15084).
+  const fallback = () => resolveEffectiveCaps(req.capabilities, dir, authDir, true);
   const isStart = req.event === "SessionStart" && req.source !== "compact";
   const id = req.session_id?.trim() || req.conversation_id?.trim() || undefined;
   const caps =

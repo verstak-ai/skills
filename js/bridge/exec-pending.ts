@@ -11,9 +11,11 @@ export function execPending(authDir: string): boolean {
         (!!(r.exec || r.tree) && LIVE.includes(r.state)) ||
         ((r.state === "ended" ||
           r.state === "no_seat" ||
-          (r.state === "refused" && !!r.dsh?.exit)) &&
+          (r.state === "refused" && !!(r.dsh?.exit || r.bb?.exit))) &&
           r.tree?.state === "ready") ||
-        ((r.state === "ended" || r.state === "no_seat") && !!r.bb?.thread && !r.bb.archived) ||
+        ((r.state === "ended" || r.state === "no_seat" || r.state === "refused") &&
+          !!r.bb?.thread &&
+          !r.bb.archived) ||
         // A headless stop sent and not yet seen through (#12904): the observer confirms it.
         (!!r.dsh?.signalled && !r.dsh.terminated) ||
         ((r.state === "ended" || r.state === "no_seat") &&
