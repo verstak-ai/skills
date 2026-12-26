@@ -40,7 +40,7 @@ const surfaceTools = new Set(
 for (const t of ["verstak_bridge", "verstak_oracle", "verstak_collab"])
   surfaceTools.add(t);
 
-// The companion's own skills (assistant, minding, onboarding) keep the reading
+// The companion's own skills (assistant, minding) keep the reading
 // inline instead of a hop to **entry**: the companion acts on them directly.
 const READ_THE_GRAPH =
   'open the node with `verstak_look`, walk the arrow the question needs, and run `verstak_orient(focus=<node>, lens=…)` there for a pattern; answer from what they show — "I don\'t see it", never "there is none"';
@@ -154,10 +154,6 @@ const SKILLS = {
       [
         "from the door's Survey, without a separate call",
         "at session start or from the window's or bot's onboarding button, without a separate call",
-      ],
-      [
-        "help on the material that exists (`methods/entry.md`, then the method the task needs).",
-        `help on the material that exists: ${READ_THE_GRAPH}.`,
       ],
       [
         "restore access (`methods/establish-mcp.md`) and read again",

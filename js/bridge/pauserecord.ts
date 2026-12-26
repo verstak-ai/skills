@@ -9,6 +9,7 @@ import { harnessName } from "./client.ts";
 import { CFG } from "./config.ts";
 import { sessionOfBridge, writeHoldRecord } from "./holdrecord.ts";
 import { H } from "./holdstate.ts";
+import { satelliteParent } from "./placefields.ts";
 import { log } from "./streams.ts";
 import { state } from "./transport.ts";
 
@@ -71,6 +72,7 @@ export function pauseRecord(kind: PauseKind): string | null {
         client: harnessName(),
         key,
         session: sessionOfBridge() ?? undefined,
+        satelliteParent: satelliteParent(),
         cases,
       },
       true,

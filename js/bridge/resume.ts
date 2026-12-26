@@ -45,6 +45,7 @@ import { holdWords } from "./holdwords.ts";
 import { returnToStanding } from "./leave.ts";
 import { THIN_RESUME_ID } from "./lostplaces.ts";
 import { adoptMark } from "./personmark.ts";
+import { restoreSatelliteParent } from "./placefields.ts";
 import { type RegisterMove, registerMove } from "./ratelimit.ts";
 import { MAIN_SEAT } from "./registergate.ts";
 import { recordsFor, type ResumeSelector } from "./resumepick.ts";
@@ -305,6 +306,7 @@ export async function resumeBy(
     // The handover spool waits until the seats beside are back with this one (#7602).
     const { back, registered } = await withSpoolHeld(async () => {
       const b = await resumeFromDisk(rec.realm, rec.karta, rec.name);
+      if (b) restoreSatelliteParent(rec.satelliteParent); // before the first register (#15127)
       return { back: b, registered: b && register ? await registerBack(rec, move) : null };
     });
     // The return met the owner's 4001 — before the hello or during register's 429 wait: no return.

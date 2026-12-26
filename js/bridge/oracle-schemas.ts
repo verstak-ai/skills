@@ -3,7 +3,7 @@
 import { appendFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 
-import { ID_PREFIX, method } from "../delivery/index.ts";
+import { ID_PREFIX } from "../delivery/index.ts";
 import { CFG } from "./config.ts";
 import {
   checkKeyEcho,
@@ -15,7 +15,6 @@ import {
 } from "./mediator-outcome.ts";
 import { markPendingTurnAnswered } from "./memory-turn-ledger.ts";
 import { annotateToolList } from "./moment.ts";
-import { saveOracleTurn } from "./oracle-context.ts";
 import { checkOracleCancellation, hasLeft, withUpstreamId } from "./oracle-engine-cancel.ts";
 import { withPendulum } from "./oracle-pendulum.ts";
 import { OWN_CALL_PREFIX } from "./repeat.ts";
@@ -136,25 +135,9 @@ export function finalizeUpstreamOracleReply(
     whatWhy: string;
   },
 ): JsonRpcMessage {
-  const upContent = upstreamReply.result?.content;
-  const upText = Array.isArray(upContent)
-    ? upContent.map((c: { text?: string }) => String(c?.text ?? "")).join("\n")
-    : "";
   if (!upstreamReply.result?.isError) {
     if ((opts.trigger ?? "tool") === "tool") {
       markPendingTurnAnswered(opts.authDir, opts.dir, opts.ledgerSid);
-    }
-    if (upText) {
-      saveOracleTurn(opts.sessionKey, {
-        at: new Date().toISOString(),
-        mode: String(upstreamReply.result?._meta?.[method("mediator")]?.branch ?? "upstream"),
-        model: "upstream",
-        intent: opts.combinedInquiry,
-        ...(opts.provenance ? { provenance: opts.provenance } : {}),
-        readNodes: extractRefs(upText),
-        writtenNodes: [],
-        answer: upText.slice(0, 1200),
-      });
     }
   }
   recordOracleTrace({
