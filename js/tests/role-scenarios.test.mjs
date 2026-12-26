@@ -33,12 +33,24 @@ test("the reading roles keep one privacy sentence, not the writers' personal-mem
     );
 });
 
-test("the verifier returns the evidence to the oracle as its method does, with the limit", () => {
+test("the verifier gives evidence to the caller and leaves the graph unchanged", () => {
   const b = body("verifier");
-  assert.match(method("verifier"), /Return the evidence to the oracle/);
-  assert.match(b, /return the evidence.*to `verstak_oracle`/i);
-  assert.doesNotMatch(b, /Never change the graph\./);
+  for (const text of [method("verifier"), b]) {
+    assert.match(
+      text,
+      /evidence and its limits to the caller to return to (the oracle|`verstak_oracle`)/,
+    );
+    assert.match(text, /Leave the graph unchanged\./);
+  }
   assert.match(b.split("\n")[1], /VERDICT: .*the way `#N` or its absence.*limit/);
+});
+
+test("worker and reviewer can find the red probe; the deputy opens cases through the secretary", () => {
+  for (const role of ["worker", "reviewer"]) {
+    assert.match(body(role), /`Red before code` \(`methods\/reality-audit\.md`\)/);
+  }
+  assert.match(method("reality-audit"), /^## Red before code$/m);
+  assert.match(body("deputy"), /ask `verstak_collab` to open a child case/);
 });
 
 test("the reviewer marks a broken path by the integrity vocabulary and may write only its report", () => {
