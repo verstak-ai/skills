@@ -19,6 +19,7 @@ import { setupCommands } from "./commands.ts";
 import { createCompaction } from "./compaction.ts";
 import { setupContextGate } from "./context-gate.ts";
 import { directWord, hideFromRoot, readsHidden, standDirect } from "./direct.ts";
+import { openCodeEvents } from "./evidence.ts";
 import { idleHalf, type Listed } from "./half.ts";
 import { createHalts } from "./halts.ts";
 import { createHookContext } from "./hook-context.ts";
@@ -67,6 +68,7 @@ async function setup(ctx: Context): Promise<() => Promise<void>> {
 
   // Root sessions, their parents and when each was seen (sessionroots.ts).
   const { roots, seen, parents, rootOf, freshestRoot } = createRoots(ctx);
+  const evidence = new Map<string, ReturnType<typeof openCodeEvents>>();
   const spawnStarts = createSpawnStarts(
     (sessionID) => ctx.session.context({ sessionID } as any),
     (word) => say(word, "error"),
@@ -166,6 +168,7 @@ async function setup(ctx: Context): Promise<() => Promise<void>> {
         spawnStarts.apply(s, name, args, holding, useCollab || rites.collabOnly(s)),
       (s) => spawnStarts.has(s),
       (s, args, result) => spawnStarts.verify(s, args, result),
+      (s) => evidence.get(s),
     );
     await standDirect(ctx);
   } catch (e) {
@@ -282,6 +285,7 @@ async function setup(ctx: Context): Promise<() => Promise<void>> {
           }
           if (spawnStarts.has(sid)) half.finishSeat(sid);
           const ready = hookContext.take(sid, req.messages);
+          evidence.set(sid, openCodeEvents(sid, req.messages));
           const direct = await directWord(req.tools, () => readsHidden(sid, rootOf, capsOf));
           // A word laid by two prompts of one request goes into it once (#9654).
           for (const text of new Set([...ready.words, ...direct]))
@@ -342,6 +346,7 @@ async function setup(ctx: Context): Promise<() => Promise<void>> {
   // taken out of the archive meanwhile is live again (archive.ts revives it), its end is dropped.
   function ended(id: string, event: EndEvent, still = () => true): void {
     turns.flushEnd(id);
+    evidence.delete(id);
     for (const x of [hookContext, spawnStarts, commands, pulse, turns, compaction, rootSeats])
       x.forget(id);
     for (const x of [onboard, rites, startRules]) x.forget(id);

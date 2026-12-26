@@ -141,10 +141,12 @@ export function resolveInvite(
   // A row whose terminal the local Orca calls gone holds no slot (#11685, orchestra-reap-absent.ts);
   // nor does a row whose process has ended, whatever its state (#12863).
   const live = Object.values(runs).filter(
-    (r) =>
-      r.launcher === own.launcher && LIVE.includes(r.state) && !markHolds(r) && !processGone(r),
+    (r) => r.launcher === own.launcher && holdsSlot(r),
   ).length;
   if (live >= own.limit) return { code: "limit_reached" };
   const narrow = asked.profile ? { bb_capabilities: asked.profile } : {};
   return { own, row: { ...source, launcher: own.launcher, harness, model, ...narrow }, choice };
 }
+
+export const holdsSlot = (r: Run): boolean =>
+  LIVE.includes(r.state) && !markHolds(r) && !processGone(r);

@@ -8,8 +8,7 @@
 //   • Traffic: `rpc` carries opaque JSON-RPC messages both ways; `ack` confirms kernel receipt;
 //     `log` forwards stderr lines; `handover` transfers held seats to a newer daemon; `bye`/`bye-ok`
 //     close cleanly (unexpected socket drop holds the session for SEAM_REATTACH_GRACE_MS).
-//   • Extensibility: unknown frame types and additive fields are ignored so rolling updates keep
-//     live thin bridges attached without dropping to in-process fallback.
+//   • Rolling updates ignore unknown frames and additive fields to keep thin bridges attached.
 import { createHash } from "node:crypto";
 import { connect, type Socket } from "node:net";
 
@@ -120,6 +119,7 @@ export interface SeamLifecycleHookRequest {
   tool_input?: Record<string, unknown>;
   shell_calls?: { command: string; output: string; exit?: number | null }[];
   transcript_path?: string;
+  leaf?: string;
   stop_hook_active?: boolean;
   continuation_active?: boolean;
   session_id?: string;

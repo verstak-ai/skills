@@ -5,6 +5,7 @@ import { standingRites } from "../cli/hookkinds.ts";
 import { lastTurn } from "../cli/turnread.ts";
 import { COVER, LANGS, ORACLE_WORDS, tool } from "../delivery/index.ts";
 import { backfillLocalOrigin } from "../shared/binding.ts";
+import { isCodexClient } from "../shared/clients.ts";
 import { repoAgentsBudgetWarning } from "../shared/covercontract.ts";
 import { forcedLang, type Lang, wordsIn } from "../shared/lang.ts";
 import { evaluateLifecycleHook } from "../shared/lifecycle-hook.ts";
@@ -28,10 +29,13 @@ import { resolveSessionCapabilities } from "../shared/session-caps.ts";
 import { lostWord } from "../shared/turnend.ts";
 import { handleAgyHook } from "./agy-hook-host.ts";
 import { callTool } from "./call.ts";
+import { harnessName } from "./client.ts";
 import { CFG } from "./config.ts";
 import { dshPerson } from "./dsh-person-host.ts";
+import { sessionOfBridge } from "./holdrecord.ts";
 import { triggerDaemonMemorySync } from "./memory-sync.ts";
 import { oracleEnginePath, recordDevTurnEnd } from "./oracle-engine.ts";
+import { bindSource } from "./oracle-source.ts";
 import { otherRealm } from "./realms.ts";
 import type { BridgeSession } from "./session.ts";
 import { handleSessionHook, isClaudeHumanPrompt } from "./session-hook-host.ts";
@@ -135,6 +139,19 @@ export function handleDaemonHook(
 
   const life = req as SeamLifecycleHookRequest;
   const dir = life.cwd || process.cwd();
+  if (life.session_id && (life.harness === "claude-code" || life.harness === "codex")) {
+    const id = life.session_id;
+    for (const [key, engine] of engines) {
+      if (!engine.scope || !attached(key)) continue;
+      runIn(engine.scope, () => {
+        if (sessionOfBridge() !== id) return;
+        if (life.harness === "claude-code" && harnessName() === "claude-code")
+          bindSource("claude", id, life.transcript_path);
+        if (life.harness === "codex" && isCodexClient(harnessName()))
+          bindSource("codex", id, life.transcript_path);
+      });
+    }
+  }
   const evaluated = evaluateLifecycleHook(life, {
     authDir,
     inDaemon: true,
@@ -209,6 +226,15 @@ export function handleDaemonHook(
           cwd: dir,
           ...(sessionId ? { sessionId } : {}),
           trigger: "session_end",
+          leaf: life.leaf,
+          adapter:
+            life.harness === "claude-code"
+              ? "claude"
+              : life.harness === "antigravity"
+                ? "agy"
+                : life.harness === "dsh"
+                  ? undefined
+                  : life.harness,
           transcriptPath: life.transcript_path,
           delegated,
         });

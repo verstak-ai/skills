@@ -7,6 +7,8 @@ import { BRIDGE_NAME, PRODUCT } from "./product.ts";
 
 /** Identifies the orchestrator on a tact request. */
 export const ORCHESTRA_HEADER = `X-${PRODUCT[0].toUpperCase()}${PRODUCT.slice(1)}-Orchestra`;
+/** Reports local harness readiness and model pauses on a live invites poll (graph @nks/nks-dev, node #15101). */
+export const MODEL_HEALTH_HEADER = `X-${PRODUCT[0].toUpperCase()}${PRODUCT.slice(1)}-Model-Health`;
 
 /** Tool prefix of the delivery's server: the build's `verstak_`, or the machine's config.json. */
 export { TOOL_PREFIX };

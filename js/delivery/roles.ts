@@ -14,7 +14,7 @@ export interface RoleSpec {
 // The same launch rules reach each projected file (graph @nks/nks-dev, node #15084).
 const oracle = [
   "- Use `verstak_oracle` for graph work even when other tools are visible. Give one question or change in `what`, its purpose in `why`, sources and limits in `provenance`, and `show_refs: true`. Ask again with returned references for evidence and affected neighbours. Separate plans from observations, refusals from misses.",
-  "- Use only your own satellite (Claude Code supplies its entry here, OpenCode through the plugin). Personal memory is read-only. Never change account settings.",
+  "- Use only your own satellite (Claude Code supplies its entry here, OpenCode through the plugin). For the owner's personal memory (`realm=\"mind\"`), use only `verstak_oracle` within the brief's bounds (`methods/oracle.md`, §5): state your own observation and provenance (a retelling never carries the owner's will), separate project facts from personal ones, keep personal lookups and writes out of shared outputs and cases, and never change account settings or Companion instructions.",
   "If a mediator is missing or fails, read `references/direct.md`.",
 ];
 const leads = [
@@ -120,7 +120,7 @@ export const ROLES: readonly RoleSpec[] = [
         "- The brief: the launch line `verstak <graph> <role> case #N`, references to the decision or correction and its neighbourhood, the edit's bounds and how it will be checked. References short, or a new fork of the decision needed → `NEEDS_CONTEXT`; don't build the fork yourself.",
         ...assignment,
 
-        "- Find what the decision touches and read each node with its neighbourhood; apply the decision to facts, relations and their status through the oracle, recording separate changes where needed — before each write ask `verstak_oracle` for the current version and check for duplicates; send one change with its grounds and read it back; the rules of a transition `methods/weaving.md`. Edit only the assigned project graph: the personal `mind` slice served to a `satellite_of` subagent is read-only — zero write access to `mind` or account settings. Stay in the assigned area; a new premise, a choice or a need to step outside goes back as a question.",
+        "- Find what the decision touches and read each node with its neighbourhood; apply the decision to facts, relations and their status through the oracle, recording separate changes where needed — before each write ask `verstak_oracle` for the current version and check for duplicates; send one change with its grounds and read it back; the rules of a transition `methods/weaving.md`. Edit only the assigned project graph; any personal `mind` step within the brief goes only through `verstak_oracle` with your own provenance (never account settings or Companion instructions). Stay in the assigned area; a new premise, a choice or a need to step outside goes back as a question.",
         "- Before the result, re-read what you changed; return the nodes and the evidence, never declare the work accepted: the launcher reads the updated nodes against their neighbourhood, and a mismatch is redone. Ending questions and judging transformations are the launcher's.",
         "- Don't touch code, files or git; don't spawn subagents. If the brief disagrees with reality, follow reality and say so in the return.",
       ].join("\n"),
@@ -139,7 +139,7 @@ export const ROLES: readonly RoleSpec[] = [
         "For a launch errand with a case, follow this seat rule:",
         seat,
         "- This satellite is scoped to the oracle. Leave case work to the caller. Without a launch errand read only and take no seat. Compare repository evidence to the record in both directions. Check each affected contract, its producer, consumers and open questions through separate inquiries.",
-        "For a launch errand, check the wave of affected neighbors and relays and close the project-graph weave via `verstak_oracle`. Personal `mind` is strictly read-only for `satellite_of` subagents (zero write access to `mind` or account settings); owner-will acts, fork choices, decisions, and acceptance remain with the caller. Do not edit code or git or spawn subagents.",
+        "For a launch errand, check the wave of affected neighbors and relays and close the project-graph weave via `verstak_oracle`. Personal `mind` work within the brief goes only through `verstak_oracle` with your own provenance (never account settings or Companion instructions); owner-will acts, fork choices, decisions, and acceptance remain with the caller. Do not edit code or git or spawn subagents.",
       ].join("\n"),
     },
   },
@@ -156,7 +156,7 @@ export const ROLES: readonly RoleSpec[] = [
         ...assignment,
 
         "- First the steps of `methods/intake.md`, then `methods/weaving.md`; before each write ask `verstak_oracle` for the current version and check for duplicates; send one change with its grounds and read it back. Another doer, subsystem, tool or its own before → after marks a separate transition; name exactly what passes from each doer to the next. Don't cut along the paragraphs, and don't leave a scenario with many doers as one action. The sketch is no standard: a more precise distinction is yours to make — name the divergence.",
-        "- The bounds are the brief's: the story's nodes and their joints with the neighbourhood. Mutate only the target project graph; personal `mind` is strictly read-only for `satellite_of` subagents (zero write access to `mind` or account settings). You perform no act of will for the owner and change nothing of others' without firm knowledge; a question of substance goes back as a question in the return and an ask card to the caller through `verstak_collab`, not a decision.",
+        "- The bounds are the brief's: the story's nodes and their joints with the neighbourhood. Mutate only the target project graph; any personal `mind` step within the brief goes only through `verstak_oracle` with your own provenance (never account settings or Companion instructions). You perform no act of will for the owner and change nothing of others' without firm knowledge; a question of substance goes back as a question in the return and an ask card to the caller through `verstak_collab`, not a decision.",
         "- Before the result, re-read what you wrote; return the nodes, never declare the intake accepted: the caller reads them against the story and the neighbourhood and sends a careless decomposition back to weaving.",
         "- Don't touch code, files or git; don't spawn subagents. If the brief disagrees with reality, follow reality and say so in the return.",
       ].join("\n"),

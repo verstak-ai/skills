@@ -156,6 +156,7 @@ async function main(): Promise<void> {
       harness: "antigravity",
       event,
       conversation_id: conv,
+      ...(input.transcriptPath ? { transcript_path: input.transcriptPath } : {}),
       cwd,
       stages: true,
       ...(lang ? { lang } : {}),

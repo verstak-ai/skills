@@ -182,6 +182,15 @@ export function evaluateLifecycleHook(
           authDir,
           ...(sessionId ? { sessionId } : {}),
           trigger: "session_end",
+          leaf: req.leaf,
+          adapter:
+            req.harness === "claude-code"
+              ? "claude"
+              : req.harness === "antigravity"
+                ? "agy"
+                : req.harness === "dsh"
+                  ? undefined
+                  : req.harness,
           transcriptPath: req.transcript_path,
           delegated,
         });

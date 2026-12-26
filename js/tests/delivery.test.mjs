@@ -21,6 +21,8 @@ import {
 } from "../delivery/product.ts";
 import {
   FRAME_MARK,
+  MODEL_HEALTH_HEADER,
+  ORCHESTRA_HEADER,
   serverProtocol,
   STRUCTURED_CAPABILITY,
   tool,
@@ -214,4 +216,10 @@ test("a lead child's end is a log line naming the server's child_ended, not a re
     "Verstak: subagent child has ended — it left its seat; the server tells the parent of its seat's end (child_ended)",
   );
   assert.match(said, /^Verstak: /);
+});
+
+// Live orchestrator invites poll headers (graph @nks/nks-dev, node #15101).
+test("model health header derives from the product name beside the orchestra header", () => {
+  assert.equal(ORCHESTRA_HEADER, "X-Verstak-Orchestra");
+  assert.equal(MODEL_HEALTH_HEADER, "X-Verstak-Model-Health");
 });

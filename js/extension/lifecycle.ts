@@ -163,6 +163,7 @@ export function setupLifecycle(
       event: "Stop",
       cwd,
       transcript_path: transcript,
+      leaf: ctx.sessionManager?.getLeafId?.() ?? undefined,
       ...(sid ? { session_id: sid } : {}),
       ...(capabilities ? { capabilities } : {}),
     });
@@ -179,6 +180,7 @@ export function setupLifecycle(
       event: "SessionEnd",
       cwd,
       transcript_path: transcript,
+      leaf: ctx.sessionManager?.getLeafId?.() ?? undefined,
       ...(sid ? { session_id: sid } : {}),
       ...(capabilities ? { capabilities } : {}),
     });

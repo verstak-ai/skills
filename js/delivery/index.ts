@@ -72,6 +72,7 @@ export {
   LAYOUT_HEAD,
   LOGGERS,
   method,
+  MODEL_HEALTH_HEADER,
   ORCHESTRA_HEADER,
   SERVER_LOCALE,
   serverProtocol,
