@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.21.1](https://github.com/verstak-ai/skills/compare/v4.21.0...v4.21.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* let delegated agents join confirmed projects without an owner handle ([#537](https://github.com/verstak-ai/skills/issues/537)) ([bfe468d](https://github.com/verstak-ai/skills/commit/bfe468da74d51d7799f3d9e89ad76505ffc8c0d2))
+
 ## [4.21.0](https://github.com/verstak-ai/skills/compare/v4.20.1...v4.21.0) (2026-12-26)
 
 
