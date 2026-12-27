@@ -506,7 +506,7 @@ var ROLES = [
 var SPAWNED_FOR_ENV = envName("SPAWNED_FOR");
 
 // js/delivery/version.ts
-var VERSION = "4.21.0";
+var VERSION = "4.21.1";
 var BUILD_MARK = "verstak-build";
 
 // js/delivery/words/absorb.ts
