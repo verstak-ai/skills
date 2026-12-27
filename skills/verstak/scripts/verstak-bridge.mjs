@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 // js/delivery/version.ts
-var VERSION = "4.21.0";
+var VERSION = "4.21.1";
 var BUILD_MARK = "verstak-build";
 var CHANNEL_MARK = "verstak-build:release";
 
@@ -1440,6 +1440,7 @@ var MACHINE_STATUS = {
 var enTier = (tier) => tier === "subagent" ? "satellite_of subagent" : "spawned_for background worker";
 var MIND_FENCE = {
   en: {
+    unconfirmed: (address2) => `The bridge could not confirm that ${address2} is a project, so you could not take a seat. Check the graph address and try again.`,
     refuseWrite: (toolName, tier) => `Refused (personal memory fence): delegated session (${enTier(tier)}) has strictly read-only access to the personal mind slice; mutating personal mind or account settings (${toolName}) requires a primary session or Companion acting on the human's direct word.`,
     refuseOracleWrite: (tier) => `Refused (personal memory fence): delegated session (${enTier(tier)}) runs on a relayed brief and has strictly read-only access to the personal mind slice; writing to personal mind or account settings is forbidden. Return the question to your caller.`,
     guardOracle: (toolName, tier) => `ORACLE GUARD (mind): delegated session (${enTier(tier)}) has read-only access to personal mind; write tool ${toolName} on mind is mechanically closed.`,
@@ -26535,14 +26536,14 @@ async function resolveRealmListBearer() {
   const refreshed = await ensureAuth(null, { interactive: false }).catch(() => null);
   return refreshed?.access_token ?? null;
 }
-async function warmRealmsViaApi() {
+async function warmRealmsViaApi(target) {
   const token = await resolveRealmListBearer();
-  if (!token) return false;
+  if (!token) return "unknown";
   const deadline = AbortSignal.timeout(8e3);
   for (const base of oracleApiBases()) {
     if (!base || deadline.aborted) continue;
     let cursor = null;
-    let ok = false;
+    let kind2 = "unknown";
     for (let p = 0; p < 50 && !deadline.aborted; p++) {
       const res = await listRealms(
         base,
@@ -26553,33 +26554,33 @@ async function warmRealmsViaApi() {
         }
       ).catch(() => null);
       const page = res?.ok ? await res.json().catch(() => null) : null;
-      if (!page) {
-        ok = false;
-        break;
+      if (!page) break;
+      for (const item of page.items) {
+        if (`r${item.short_id}` !== target || !item.slug || !/^[\w.-]+$/.test(item.slug)) continue;
+        if (item.slug.toLowerCase() === "mind") return "mind";
+        if (!item.owner_handle) kind2 = "project";
       }
-      ok = true;
       for (const [short2, canon2] of realmIndexOf(page.items).byShort) {
         learnRealm(`r${short2}`, canon2);
       }
       cursor = page.items.length ? page.cursor : null;
-      if (!cursor) break;
+      if (!cursor) return kind2;
     }
-    if (ok) return true;
   }
-  return false;
+  return "unknown";
+}
+async function realmKind(raw) {
+  const t = normShort(String(raw ?? "").trim());
+  if (isMindRealmSync(t)) return "mind";
+  if (!/^r\d+$/.test(t)) return "project";
+  await resolveRealms([t], realmList).catch(() => false);
+  const kind2 = resolvedRealm(t) ? "project" : await warmRealmsViaApi(t);
+  if (isMindRealmSync(t) || kind2 === "mind") return "mind";
+  return resolvedRealm(t) ? "project" : kind2;
 }
 async function isMindRealm(raw, opts = {}) {
-  const rawTrim = String(raw ?? "").trim();
-  if (!rawTrim) return false;
-  const t = normShort(rawTrim);
-  if (isMindRealmSync(t)) return true;
-  if (!/^r\d+$/.test(t)) return false;
-  await resolveRealms([t], realmList).catch(() => false);
-  let apiAnswered = Boolean(resolvedRealm(t));
-  if (!isMindRealmSync(t) && !apiAnswered) apiAnswered = await warmRealmsViaApi();
-  if (isMindRealmSync(t)) return true;
-  if (opts.allowUnreachableShort && !apiAnswered) return false;
-  return (opts.failClosedShort ?? true) && !resolvedRealm(t);
+  const kind2 = await realmKind(raw);
+  return kind2 === "mind" || kind2 === "unknown" && (opts.failClosedShort ?? true);
 }
 
 // js/bridge/reality-parse.ts
@@ -26827,8 +26828,7 @@ async function refuseDelegatedMindWrite(msg) {
     }
     return false;
   }
-  const deny = () => {
-    const text13 = words(MIND_FENCE).refuseWrite(name3, tier);
+  const deny = (text13 = words(MIND_FENCE).refuseWrite(name3, tier)) => {
     emit({
       jsonrpc: "2.0",
       id: msg.id,
@@ -26851,7 +26851,9 @@ async function refuseDelegatedMindWrite(msg) {
     const standDir = typeof args.cwd === "string" && args.cwd.trim() ? args.cwd.trim() : sessionCwd();
     const target2 = String(args.realm ?? "").trim() || findBindingUpward(standDir, { ...COVER, noMigrate: true }, CFG.authDir)?.data.graph?.trim() || state.standing?.realm || "";
     if (!target2) return false;
-    return await isMindRealm(target2, { allowUnreachableShort: tier === "subagent" }) ? deny() : false;
+    const kind2 = await realmKind(target2);
+    if (kind2 === "unknown") return deny(words(MIND_FENCE).unconfirmed(target2));
+    return kind2 === "mind" ? deny() : false;
   }
   const isMut = ADD_KINDS.some((k) => name3 === tool(k)) || name3 === tool("update") || name3 === tool("delete_node") || name3 === tool("batch") || name3 === tool("arrow") && !ARROW_READ.has(act) || name3 === tool("history") && !HIST_READ.has(act) || name3 === tool("case") && !CASE_READ.has(act) || name3 === tool("channel") && !CHANNEL_READ.has(act);
   if (!isMut) return false;
