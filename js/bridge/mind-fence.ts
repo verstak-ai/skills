@@ -19,6 +19,7 @@ import {
   isMindRealm,
   isMindRealmSync,
   isOrchestraWorktree,
+  realmKind,
 } from "./mind-realm.ts";
 import { isCompanionLookCard } from "./reality-parse.ts";
 import { emit } from "./streams.ts";
@@ -249,8 +250,7 @@ export async function refuseDelegatedMindWrite(msg: JsonRpcMessage): Promise<boo
     return false;
   }
 
-  const deny = (): true => {
-    const text = words(MIND_FENCE).refuseWrite(name, tier);
+  const deny = (text = words(MIND_FENCE).refuseWrite(name, tier)): true => {
     emit({
       jsonrpc: "2.0",
       id: msg.id,
@@ -282,9 +282,9 @@ export async function refuseDelegatedMindWrite(msg: JsonRpcMessage): Promise<boo
       state.standing?.realm ||
       "";
     if (!target) return false;
-    return (await isMindRealm(target, { allowUnreachableShort: tier === "subagent" }))
-      ? deny()
-      : false;
+    const kind = await realmKind(target);
+    if (kind === "unknown") return deny(words(MIND_FENCE).unconfirmed(target));
+    return kind === "mind" ? deny() : false;
   }
   const isMut =
     ADD_KINDS.some((k) => name === tool(k)) ||
