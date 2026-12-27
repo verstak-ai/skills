@@ -1,5 +1,5 @@
 # The bridge core, copied from the sibling delivery; refresh with scripts/sync-core.sh.
-commit 09db32de90d63ae9d1be7b0aa7421d6eb5d79d17
+commit 4c3b9291caf52f1fd5d954e4cad1e8e0ed7f832c
 deda98ea93dafe22c91f46f43bfae18d7df2b32b151b3e3fe85f112e6021ad25  js/bridge/absorb.ts
 2f41dd76cf2d9fc6adc3f30a2c7d75e978dcfd88a1162c655c6e1fcf17fd8047  js/bridge/addressmark.ts
 21783aa22d8fd4e0d6f5063e7452bb69addde65987ac20bec0bdd8559b2d57c8  js/bridge/agy-hook-host.ts
@@ -133,8 +133,8 @@ e7295c59a467ffe0fd2c6d3d20432aaa136ddcdfcd5104bca1a851db76faa45d  js/bridge/medi
 d9ec0b4e2fce1de2c906478b683f8926188d0047be744e644a46bc187df9854b  js/bridge/memory-sync.ts
 dd427d37a806df4134fafa8bdf5f7c618ee0206b461de2e75733071d6fd21be1  js/bridge/memory-transcript.ts
 9a125c97a0c3e754456a8bb93a7cb814c8b253e15d38abc0963b9f2fa5ca4bc4  js/bridge/memory-turn-ledger.ts
-436e266bccac6252884aeac4cadcdf81b0ff0f603fd7c2bda2c9e15d19e0d4ab  js/bridge/mind-fence.ts
-7ea3a3e3749413ee070a69c87613a4dc65f40f3116d5d1c0c3ce45e6e9b55b11  js/bridge/mind-realm.ts
+a5a7702cda11c9124823e5e388159cf792b0fb797749f6781b78a48db458e059  js/bridge/mind-fence.ts
+00d4d926202411aa796feb4d10dd90d0f11a4ec9031ae4007f9c21d45f3e9447  js/bridge/mind-realm.ts
 bf426d88dfddad9e48b90629f1bb84fba1f4fec2f82077d2e7d732b9099e565e  js/bridge/modelclear.ts
 11d43737663c72ad0f1918c2e24eca5bb85a45ca2d96229c030778c1d54f5909  js/bridge/moment.ts
 4890bc60539e610dd9cb10a4f68fb78b5a00b57b6d2d573f38f29fabcf0594d5  js/bridge/muxattempt.ts

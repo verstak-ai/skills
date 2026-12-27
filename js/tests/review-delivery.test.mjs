@@ -19,8 +19,16 @@ import { ORACLE_PATTERNS, stripSurfaceRefs } from "../delivery/oracle-surface.ts
 import { ROLES } from "../delivery/roles.ts";
 import { CONTRACT_WORDS } from "../delivery/words/contract.ts";
 import { DSH } from "../delivery/words/dsh.ts";
+import { MIND_FENCE } from "../delivery/words/mindfence.ts";
 import { ORACLE_WORDS } from "../delivery/words/oracle.ts";
 import { SECRETARY_WORDS } from "../delivery/words/secretary.ts";
+
+test("an unconfirmed graph address has a distinct refusal and a next step", () => {
+  const text = MIND_FENCE.en.unconfirmed("r42");
+  assert.match(text, /could not confirm.*r42/);
+  assert.match(text, /check the graph address/i);
+  assert.doesNotMatch(text, /personal memory fence|read-only/i);
+});
 
 test("quotaExhausted names the helper and the billing doors, never a money figure", () => {
   // The word of the 8.42.0 wave: one line to the human, the doors once, no usage breakdown.

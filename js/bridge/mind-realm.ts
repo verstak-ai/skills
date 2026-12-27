@@ -64,14 +64,16 @@ async function resolveRealmListBearer(): Promise<string | null> {
   return refreshed?.access_token ?? null;
 }
 
-async function warmRealmsViaApi(): Promise<boolean> {
+type RealmKind = "mind" | "project" | "unknown";
+
+async function warmRealmsViaApi(target: string): Promise<RealmKind> {
   const token = await resolveRealmListBearer();
-  if (!token) return false;
+  if (!token) return "unknown";
   const deadline = AbortSignal.timeout(8_000);
   for (const base of oracleApiBases()) {
     if (!base || deadline.aborted) continue;
     let cursor: string | null = null;
-    let ok = false;
+    let kind: RealmKind = "unknown";
     for (let p = 0; p < 50 && !deadline.aborted; p++) {
       const res: Answer<RealmsPage | null> | null = await listRealms(
         base,
@@ -82,39 +84,37 @@ async function warmRealmsViaApi(): Promise<boolean> {
         },
       ).catch(() => null);
       const page: RealmsPage | null = res?.ok ? await res.json().catch(() => null) : null;
-      if (!page) {
-        ok = false;
-        break;
+      if (!page) break;
+      // A handleless graph has a type but no canonical alias (#15231).
+      for (const item of page.items) {
+        if (`r${item.short_id}` !== target || !item.slug || !/^[\w.-]+$/.test(item.slug)) continue;
+        if (item.slug.toLowerCase() === "mind") return "mind";
+        if (!item.owner_handle) kind = "project";
       }
-      ok = true;
       for (const [short, canon] of realmIndexOf(page.items).byShort) {
         learnRealm(`r${short}`, canon);
       }
       cursor = page.items.length ? page.cursor : null;
-      if (!cursor) break;
+      if (!cursor) return kind;
     }
-    if (ok) return true;
   }
-  return false;
+  return "unknown";
 }
 
-/**
- * Resolve whether `raw` targets a personal `mind` graph. Short `r<N>` / `R<N>` addresses are
- * case-folded, resolved across paginated graph lists, and fail-closed (`true`) when unresolved.
- */
+export async function realmKind(raw: unknown): Promise<RealmKind> {
+  const t = normShort(String(raw ?? "").trim());
+  if (isMindRealmSync(t)) return "mind";
+  if (!/^r\d+$/.test(t)) return "project";
+  await resolveRealms([t], realmList).catch(() => false);
+  const kind = resolvedRealm(t) ? "project" : await warmRealmsViaApi(t);
+  if (isMindRealmSync(t) || kind === "mind") return "mind";
+  return resolvedRealm(t) ? "project" : kind;
+}
+
 export async function isMindRealm(
   raw: unknown,
-  opts: { failClosedShort?: boolean; allowUnreachableShort?: boolean } = {},
+  opts: { failClosedShort?: boolean } = {},
 ): Promise<boolean> {
-  const rawTrim = String(raw ?? "").trim();
-  if (!rawTrim) return false;
-  const t = normShort(rawTrim);
-  if (isMindRealmSync(t)) return true;
-  if (!/^r\d+$/.test(t)) return false;
-  await resolveRealms([t], realmList).catch(() => false);
-  let apiAnswered = Boolean(resolvedRealm(t));
-  if (!isMindRealmSync(t) && !apiAnswered) apiAnswered = await warmRealmsViaApi();
-  if (isMindRealmSync(t)) return true;
-  if (opts.allowUnreachableShort && !apiAnswered) return false;
-  return (opts.failClosedShort ?? true) && !resolvedRealm(t);
+  const kind = await realmKind(raw);
+  return kind === "mind" || (kind === "unknown" && (opts.failClosedShort ?? true));
 }

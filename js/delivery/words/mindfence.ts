@@ -6,6 +6,7 @@ import type { Lang } from "../lang.ts";
 export type DelegatedTier = "subagent" | "spawned_worker";
 
 export interface MindFenceWords {
+  unconfirmed: (address: string) => string;
   refuseWrite: (toolName: string, tier: DelegatedTier) => string;
   refuseOracleWrite: (tier: DelegatedTier) => string;
   guardOracle: (toolName: string, tier: DelegatedTier) => string;
@@ -19,6 +20,8 @@ const enTier = (tier: DelegatedTier): string =>
 
 export const MIND_FENCE: Readonly<Record<Lang, MindFenceWords>> = {
   en: {
+    unconfirmed: (address) =>
+      `The bridge could not confirm that ${address} is a project, so you could not take a seat. Check the graph address and try again.`,
     refuseWrite: (toolName, tier) =>
       `Refused (personal memory fence): delegated session (${enTier(tier)}) has strictly read-only access to the personal mind slice; mutating personal mind or account settings (${toolName}) requires a primary session or Companion acting on the human's direct word.`,
     refuseOracleWrite: (tier) =>
