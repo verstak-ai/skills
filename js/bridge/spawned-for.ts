@@ -15,8 +15,32 @@ import { CFG } from "./config.ts";
 import { H } from "./holdstate.ts";
 import { LIVE, readRuns, writeRuns } from "./orchestra-runs.ts";
 import { sameTreePath } from "./orchestra-tree-path.ts";
-import { canonRealm, sameRealm } from "./realms.ts";
+import { canonRealm, sameRealm, shortRealm } from "./realms.ts";
 import { log } from "./streams.ts";
+
+/** Parse a launch pair, translating a known @owner/slug to its wire rN. */
+export const parseBridgeSpawn = (value: unknown, realm: unknown): SpawnedFor =>
+  parseSpawn(value, shortRealm(realm) ?? realm);
+
+/** Validate the launch environment pair synchronously when present. */
+export function validateLaunchEnv(): void {
+  const env = CFG.satellite ? undefined : envOf(SPAWNED_FOR_ENV);
+  if (env !== undefined) spawnJson(env);
+}
+
+/** Whether a non-argument launch source (env, remembered pair, or live BB run) applies. */
+export function hasLaunchSource(a: Record<string, unknown>): boolean {
+  if (!CFG.satellite && envOf(SPAWNED_FOR_ENV) !== undefined) return true;
+  if (S.pair !== undefined) return true;
+  return matchLiveBbRun(a) !== undefined;
+}
+
+/** Whether this call carries or inherits a launch pair and needs a wire rN. */
+export function needsLaunchShort(a: Record<string, unknown>): boolean {
+  const raw = a.spawned_for;
+  const hasExplicit = raw !== undefined && raw !== null && !isEmptySpawnPlaceholder(raw);
+  return hasExplicit || hasLaunchSource(a);
+}
 
 const S = scoped(() => ({
   target: null as string | null,
@@ -33,7 +57,7 @@ export function noteBbRefusal(a: Record<string, unknown>): void {
   const thread = ownThread();
   if (foreignThread() || CFG.satellite) return;
   try {
-    const pair = parseSpawn(a.spawned_for, a.realm);
+    const pair = parseBridgeSpawn(a.spawned_for, a.realm);
     // Global Codex can start the bridge in its plugin cache (#15196).
     const cwd = H.standCwd ?? sessionCwd();
     const runs = readRuns(CFG.authDir);
@@ -113,7 +137,9 @@ export function runWorktreeForBasis(
     (r) =>
       r.bb !== undefined &&
       LIVE.includes(r.state) &&
-      sameSpawn({ realm: r.realm, invite: r.pair ?? r.invite, room: Number(r.room) }, basis) &&
+      sameRealm(r.realm, basis.realm) &&
+      (r.pair ?? r.invite) === basis.invite &&
+      Number(r.room) === basis.room &&
       typeof r.worktree === "string" &&
       r.worktree.trim() !== "",
   );
@@ -132,7 +158,7 @@ function bbLaunchBasis(a: Record<string, unknown>): SpawnedFor | undefined {
   if (!r) return undefined;
   const askKarta = a.karta != null ? Number(String(a.karta).replace(/^#/, "")) : NaN;
   if (Number.isFinite(askKarta) && askKarta !== r.karta) return undefined;
-  return parseSpawn({ invite: r.pair ?? r.invite, room: Number(r.room) }, r.realm);
+  return parseBridgeSpawn({ invite: r.pair ?? r.invite, room: Number(r.room) }, r.realm);
 }
 
 /** Call before any taking path, including status/automatic resume. */
@@ -142,7 +168,7 @@ export function launchBasis(a: Record<string, unknown>): SpawnedFor | undefined 
   const explicit =
     raw === undefined || raw === null || isEmptySpawnPlaceholder(raw)
       ? undefined
-      : parseSpawn(raw, a.realm);
+      : parseBridgeSpawn(raw, a.realm);
   // A satellite inherits its launcher's environment, so the pair there is the launcher's.
   const env = CFG.satellite ? undefined : envOf(SPAWNED_FOR_ENV);
   const inherited = S.target === null || S.target === target;

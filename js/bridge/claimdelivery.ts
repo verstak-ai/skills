@@ -15,9 +15,20 @@ import {
   noteClaimSeat,
 } from "./claimseat.ts";
 import { structuredOf } from "./fields.ts";
+import { isCanonRealm, resolveShortRealm, shortRealm } from "./realms.ts";
 import { refusalOf } from "./refusal.ts";
 import { secretaryRetry } from "./secretary-seat.ts";
-import { claimRefusal, launchBasis, noteBbRefusal, refuseClaim } from "./spawned-for.ts";
+import {
+  claimRefusal,
+  hasLaunchSource,
+  launchBasis,
+  needsLaunchShort,
+  noteBbRefusal,
+  parseBridgeSpawn,
+  refuseClaim,
+  rememberBasis,
+  validateLaunchEnv,
+} from "./spawned-for.ts";
 import { replyText, seatIsGone } from "./standing.ts";
 import { emit } from "./streams.ts";
 import { state } from "./transport.ts";
@@ -44,12 +55,53 @@ export function launchAdmission(msg: JsonRpcMessage): JsonRpcMessage | null {
     return null;
   try {
     if (a.spawned_for === null || isEmptySpawnPlaceholder(a.spawned_for)) delete a.spawned_for;
+    if (isCanonRealm(a.realm) && !shortRealm(a.realm)) {
+      if (a.spawned_for !== undefined) parseSpawn(a.spawned_for, "r1");
+      validateLaunchEnv();
+      if (!stand && a.action !== "register" && (a.spawned_for !== undefined || hasLaunchSource(a)))
+        throw new Error(words(SPAWNED_FOR).connect());
+      return null;
+    }
     const basis = launchBasis(a);
     if (basis && !stand && a.action !== "register") throw new Error(words(SPAWNED_FOR).connect());
     if (basis) a.spawned_for = wirePair(basis);
     return null;
   } catch (e) {
     return refused(msg.id, (e as Error).message);
+  }
+}
+
+/** Resolve @owner/slug → rN when needed and validate/remember a stand launch pair before connect. */
+export async function resolveStandLaunch(
+  a: Record<string, unknown>,
+  realm: string,
+  list: () => Promise<string | null>,
+): Promise<{ basis?: ReturnType<typeof launchBasis>; error?: string }> {
+  if (realm.startsWith("@") && !shortRealm(realm) && needsLaunchShort(a))
+    await resolveShortRealm(realm, list);
+  try {
+    return { basis: launchBasis({ ...a, realm }) };
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
+}
+
+/** Resolve @owner/slug → rN and validate/remember a raw channel(register) launch pair. */
+export async function resolveRegisterLaunch(
+  ch: Record<string, unknown>,
+  list: () => Promise<string | null>,
+): Promise<string | null> {
+  if (typeof ch.realm !== "string") return null;
+  if (ch.realm.startsWith("@") && !shortRealm(ch.realm)) await resolveShortRealm(ch.realm, list);
+  try {
+    const basis = launchBasis(ch);
+    if (basis) {
+      rememberBasis(ch, basis);
+      ch.spawned_for = wirePair(basis);
+    }
+    return null;
+  } catch (e) {
+    return (e as Error).message;
   }
 }
 
@@ -99,7 +151,7 @@ export function claimResult(
   if (!m.error && !m.result?.isError) {
     const receipt = spawnReceipt(
       structuredOf(m),
-      parseSpawn(a.spawned_for, a.realm),
+      parseBridgeSpawn(a.spawned_for, a.realm),
       claimIdentity(a),
     );
     if (receipt) noteClaimReceipt(a, receipt);

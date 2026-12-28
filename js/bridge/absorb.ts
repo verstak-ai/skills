@@ -22,7 +22,7 @@ import { holdWords } from "./holdwords.ts";
 import { listenBlock } from "./listen.ts";
 import { normKarta } from "./names.ts";
 import { dropExtra, extraIn } from "./places.ts";
-import { otherRealm } from "./realms.ts";
+import { learnRealm, otherRealm } from "./realms.ts";
 import { lateSeat } from "./runend.ts";
 import { rememberedPlace, replyText } from "./standing.ts";
 import { log } from "./streams.ts";
@@ -63,17 +63,14 @@ export function absorbChannelReply(msg: JsonRpcMessage, reply: JsonRpcMessage): 
     // even if the bridge held another before: the label must not lie.
     state.standing = rememberedPlace(a.realm, a.karta, a.name); // normalized, as register does
   }
+  const connectSeat = seatField(structuredOf(reply), a.action);
+  if (connectSeat?.realm && typeof a.realm === "string" && a.realm.trim().startsWith("@"))
+    learnRealm(connectSeat.realm, a.realm.trim());
   const url = trim(socket);
   const statusUrl = status ? trim(status) : deriveStatusUrl(url);
   // Answered after the run's end: nobody is left to listen, no socket opens (runend.ts).
   const late =
-    !!state.standing &&
-    lateSeat(
-      state.standing,
-      url,
-      statusUrl,
-      seatField(structuredOf(reply), a.action)?.seat_id ?? null,
-    );
+    !!state.standing && lateSeat(state.standing, url, statusUrl, connectSeat?.seat_id ?? null);
   if (!late) {
     // A connect onto another place than the held one is a stand on it: its era is now (case №954).
     // The same place again (a pause's re-arm, a repeat) keeps its era; a return does not come here.

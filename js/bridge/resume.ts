@@ -47,6 +47,7 @@ import { THIN_RESUME_ID } from "./lostplaces.ts";
 import { adoptMark } from "./personmark.ts";
 import { restoreSatelliteParent } from "./placefields.ts";
 import { type RegisterMove, registerMove } from "./ratelimit.ts";
+import { learnRealm } from "./realms.ts";
 import { MAIN_SEAT } from "./registergate.ts";
 import { recordsFor, type ResumeSelector } from "./resumepick.ts";
 import { resumeWords } from "./resumewords.ts";
@@ -67,17 +68,13 @@ import { type JsonRpcMessage } from "./types.ts";
 const RJ = scoped(() => ({ lapsed: false }));
 export function takeLapsed(): boolean {
   const was = RJ.lapsed;
-  RJ.lapsed = false;
-  return was;
+  return ((RJ.lapsed = false), was);
 }
 
 /** The record's busy line — back if the same session said it; otherwise erased (#6017). */
 async function busyBack(rec: HoldRecord): Promise<string> {
   if (!rec.status) return "";
-  if (!ownRecord(rec)) {
-    rememberStatus(""); // the former holder's line is not ours: drop it from the record
-    return resumeWords.busyForeign();
-  }
+  if (!ownRecord(rec)) return (rememberStatus(""), resumeWords.busyForeign());
   const st = await publishStatus(rec.status);
   const kept = st.doing ?? rec.status; // the line from the answer, not from the record
   return st.ok ? resumeWords.busyRestored(kept) : resumeWords.busyNotRestored(short(st.body));
@@ -102,6 +99,7 @@ export async function resumeFromDisk(
   const led = ledKey();
   if (led && led !== key) return null;
   if (await localSocketAlive(localSocketPathOf(key))) return null;
+  if (rec.binding.realm && rec.realm.startsWith("@")) learnRealm(rec.binding.realm, rec.realm);
   adoptMark(rec);
   const prev = state.standing;
   state.standing = { realm, karta, name };

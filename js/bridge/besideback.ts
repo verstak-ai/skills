@@ -8,7 +8,7 @@ import { join } from "node:path";
 
 import { type Frame } from "../shared/channel.ts";
 import { standingsDirOf } from "../shared/standings.ts";
-import { resolveAgainstLed, short } from "./call.ts";
+import { realmList, resolveAgainstLed, short } from "./call.ts";
 import { harnessName } from "./client.ts";
 import { CFG } from "./config.ts";
 import { awaitHello } from "./hold.ts";
@@ -21,7 +21,14 @@ import {
   type RegisterMove,
   throughRateLimit,
 } from "./ratelimit.ts";
-import { learnRealm, otherRealm, resolvedRealm, sameRealm } from "./realms.ts";
+import {
+  learnRealm,
+  otherRealm,
+  resolvedRealm,
+  resolveShortRealm,
+  sameRealm,
+  shortRealm,
+} from "./realms.ts";
 import { registerByCall } from "./registergate.ts";
 import { standingLog } from "./store.ts";
 import { log } from "./streams.ts";
@@ -73,6 +80,14 @@ async function resolveRecord(
   rec: HoldRecord,
   primary: HoldRecord,
 ): Promise<void> {
+  if (rec.binding?.realm && rec.realm.startsWith("@")) learnRealm(rec.binding.realm, rec.realm);
+  if (rec.realm.startsWith("@") && !shortRealm(rec.realm)) {
+    const fits = listedAs(hello, rec, primary);
+    if (fits.length === 1 && resolvedRealm(primary.realm))
+      learnRealm(String(fits[0].realm), rec.realm);
+    else await resolveShortRealm(rec.realm, realmList);
+    return;
+  }
   if (resolvedRealm(rec.realm)) return;
   const fits = listedAs(hello, rec, primary);
   if (fits.length === 1 && resolvedRealm(primary.realm))

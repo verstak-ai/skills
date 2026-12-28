@@ -211,14 +211,14 @@ export const callTool = async (
     delete clean.spawned_for;
     args = clean;
   }
-  if (name === tool("channel") && args.action === "register") {
-    if (Object.hasOwn(args, "previous"))
-      return { text: "unconfirmed_channel_transfer", isError: true };
-    const basis = launchBasis(args);
-    rememberBasis(args, basis);
-    if (basis) args = { ...args, spawned_for: wirePair(basis) };
-  }
   try {
+    if (name === tool("channel") && args.action === "register") {
+      if (Object.hasOwn(args, "previous"))
+        return { text: "unconfirmed_channel_transfer", isError: true };
+      const basis = launchBasis(args);
+      rememberBasis(args, basis);
+      if (basis) args = { ...args, spawned_for: wirePair(basis) };
+    }
     return await (name === tool("channel")
       ? takingSeat(args, () => answer(name, args, requestHeaders, signal))
       : answer(name, args, requestHeaders, signal));

@@ -21,9 +21,11 @@ import {
   callTool as call,
   leadsOtherPlace,
   otherPlaceWord,
+  realmList,
   short,
   unresolvedRefusal,
 } from "./call.ts";
+import { resolveStandLaunch } from "./claimdelivery.ts";
 import {
   askedHearing,
   boardHearing,
@@ -68,13 +70,13 @@ import { placeFields, rememberStandModel, type SeatMove } from "./placefields.ts
 import { previousRole } from "./prevrole.ts";
 import * as provisional from "./provisional.ts";
 import { registerMove, seatOfPlace, throughRateLimitAnswer } from "./ratelimit.ts";
-import { otherRealm } from "./realms.ts";
+import { otherRealm, resolveShortRealm, shortRealm } from "./realms.ts";
 import { registerByCall } from "./registergate.ts";
 import { resumeFromDisk, takeLapsed } from "./resume.ts";
 import { resumeWords } from "./resumewords.ts";
 import { SATELLITE_TTL_S, satelliteGate, satelliteListenWord, ttlRefused } from "./satellite.ts";
 import { baseOf, nameKept, type Resumed, seatFor, theirsByRecord } from "./separate.ts";
-import { launchBasis, rememberBasis, runWorktreeForBasis } from "./spawned-for.ts";
+import { rememberBasis, runWorktreeForBasis } from "./spawned-for.ts";
 import { standAgainWord } from "./standagain.ts";
 import { standAnswer } from "./standanswer.ts";
 import { isDirectory } from "./standcwd.ts";
@@ -104,7 +106,6 @@ export const runStand = (msg: JsonRpcMessage): Promise<JsonRpcMessage> =>
   );
 
 async function standOnce(msg: JsonRpcMessage): Promise<JsonRpcMessage> {
-  const basis = launchBasis(msg.params?.arguments ?? {});
   // Busyness on a seat the bridge already holds — the line only (#6509).
   const statusOnly = await standStatusOnly(msg);
   if ("reply" in statusOnly) return statusOnly.reply;
@@ -116,34 +117,32 @@ async function standOnce(msg: JsonRpcMessage): Promise<JsonRpcMessage> {
   let karta = a.karta != null ? normKarta(a.karta) : "";
   const lines: string[] = [];
   let createdHere = false;
-  const done = (isError = false): Promise<JsonRpcMessage> =>
-    standAnswer(msg, lines, realm, basis, isError, createdHere);
+  const fail = (): Promise<JsonRpcMessage> => standAnswer(msg, lines, realm, undefined, true);
   if (!realm || !karta) {
     lines.push(
       needRealmKarta(statusOnly.miss, statusOnly.of) +
         (await standAgainWord(realm, karta, statusOnly.miss)),
     );
-    return done(true);
+    return fail();
   }
   const model = typeof a.model === "string" && a.model.trim() ? a.model : undefined;
   rememberStandModel(model);
   const askedCwd = typeof a.cwd === "string" && a.cwd.trim() ? a.cwd.trim() : undefined;
-  const cwd = askedCwd ?? (runWorktreeForBasis(basis, isDirectory) || sessionCwd());
   if (askedCwd && !isDirectory(askedCwd))
-    return (lines.push(sw().badCwd(askedCwd, !isAbsolute(askedCwd))), done(true));
+    return (lines.push(sw().badCwd(askedCwd, !isAbsolute(askedCwd))), fail());
   const nameNotes: string[] = takeReturnFailed(); // the thread's own return that did not come off
   // An explicit name is taken as is or refused aloud: a silently shortened one addresses ANOTHER
   // seat (#5068). A derived name is cut to the server's limit with a note after the header.
   const asked = normName(a.name);
-  if (asked) {
-    const fault = nameFault(asked);
-    if (fault) {
-      lines.push(sw().badName(asked, fault, NAME_MAX));
-      return done(true);
-    }
-  }
+  const fault = asked ? nameFault(asked) : null;
+  if (asked && fault) return (lines.push(sw().badName(asked, fault, NAME_MAX)), fail());
   realm = await seatRealm(realm); // @owner/slug before any server call (#5838, #8677; hearing.ts)
-  rememberBasis({ realm, karta }, basis);
+  const launch = await resolveStandLaunch(a, realm, realmList);
+  if (launch.error) return (lines.push(launch.error), fail());
+  const basis = launch.basis;
+  const done = (isError = false): Promise<JsonRpcMessage> =>
+    standAnswer(msg, lines, realm, basis, isError, createdHere);
+  const cwd = askedCwd ?? (runWorktreeForBasis(basis, isDirectory) || sessionCwd());
   // The owner's role — only on the human's word (owner.ts, #6550 p.2).
   const notOwner = await ownerRefusal(realm, karta);
   if (notOwner) return (lines.push(notOwner), done(true));
@@ -153,6 +152,8 @@ async function standOnce(msg: JsonRpcMessage): Promise<JsonRpcMessage> {
   const sat = gate?.ok ? { name: gate.name, caller: gate.caller } : null;
   if (gate?.ok) realm = gate.realm ?? realm; // resolved by the caller's inbox (realmapi.ts)
   if (gate?.ok) nameNotes.push(...gate.notes);
+  if (realm.startsWith("@") && !shortRealm(realm)) await resolveShortRealm(realm, realmList);
+  rememberBasis({ realm, karta }, basis);
   const parts = asked || sat ? null : deriveParts(model, cwd);
   const fitted = parts ? fitName(parts) : null;
   const derived = asked || sat ? "" : (fitted?.name ?? "");

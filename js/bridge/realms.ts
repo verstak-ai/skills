@@ -11,10 +11,24 @@ import { scoped } from "../shared/scope.ts";
 
 // Per session (shared/scope.ts): daemon sessions may have different servers and accounts.
 const aliases = scoped(() => new Map<string, string>()); // rN or slug → @owner/slug
+const shorts = scoped(() => new Map<string, string>()); // @owner/slug → rN
 const R = scoped(() => ({ listing: null as Promise<boolean> | null })); // one list read in flight for all waiters
 
 const CANON_RE = /@[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+/;
+const CANON_EXACT_RE = /^@[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+const SHORT_RE = /^r[1-9]\d*$/;
 const trimmed = (r: unknown): string => String(r ?? "").trim();
+
+export const isCanonRealm = (r: unknown): boolean => CANON_EXACT_RE.test(trimmed(r));
+
+/** The wire short id rN when known for this graph; otherwise null. */
+export function shortRealm(r: unknown): string | null {
+  const t = trimmed(r);
+  if (!t) return null;
+  if (SHORT_RE.test(t)) return t;
+  const c = canonRealm(t);
+  return c.startsWith("@") ? (shorts.get(c) ?? null) : null;
+}
 
 /** The canonical @owner/slug; an unresolved name stays itself (and equals nothing else). */
 export function canonRealm(r: unknown): string {
@@ -54,15 +68,18 @@ export const unresolvedWord = (realm: unknown, held: string[]): string =>
 /** Remember that this graph name is that @owner/slug (hello, the graph list). */
 export function learnRealm(alias: unknown, canonical: string): void {
   const t = trimmed(alias);
-  if (t && !t.startsWith("@") && CANON_RE.test(canonical)) aliases.set(t, canonical);
+  if (t && !t.startsWith("@") && CANON_RE.test(canonical)) {
+    aliases.set(t, canonical);
+    if (SHORT_RE.test(t)) shorts.set(canonical, t);
+  }
 }
 
 /**
  * Parse the realm tool's action="list" text; a graph line is
- * `    @owner/slug  rN  name · date` (four spaces, two between fields).
+ * `    @owner/slug  rN  name` (four spaces, two between fields, optional ` · date`).
  * A bare slug is a name too when it is alone in the list.
  */
-const LIST_LINE_RE = /^ {4}(@[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+) {2}(r\d+) {2}.* · /;
+const LIST_LINE_RE = /^ {4}(@[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+) {2}(r[1-9]\d*)(?: {2}|$)/;
 export function learnRealmList(text: string): void {
   const slugs = new Map<string, string[]>();
   for (const line of text.split("\n")) {
@@ -105,18 +122,7 @@ export async function canonicalRealm(
   return canonRealm(t);
 }
 
-/**
- * Resolve graph names: any unresolved one re-reads the graph list (the graph may
- * have appeared since), so a negative answer is not kept. `list` calls the realm list.
- * true — nothing to ask, or the list answered: a name still unresolved is not in it;
- * false — the list was refused or did not answer.
- */
-export async function resolveRealms(
-  names: unknown[],
-  list: () => Promise<string | null>,
-): Promise<boolean> {
-  const open = names.map(trimmed).filter((t) => t && !resolvedRealm(t));
-  if (!open.length) return true;
+function fetchRealmList(list: () => Promise<string | null>): Promise<boolean> {
   R.listing ??= list()
     .then(
       (text) => {
@@ -129,4 +135,32 @@ export async function resolveRealms(
       R.listing = null;
     });
   return R.listing;
+}
+
+/** Resolve a canonical @owner/slug to its wire rN via the graph list when not yet cached. */
+export async function resolveShortRealm(
+  r: unknown,
+  list: () => Promise<string | null>,
+): Promise<string | null> {
+  const t = trimmed(r);
+  if (!t || t === OWN_REALM) return null;
+  const known = shortRealm(t);
+  if (known) return known;
+  await fetchRealmList(list);
+  return shortRealm(t);
+}
+
+/**
+ * Resolve graph names: any unresolved one re-reads the graph list (the graph may
+ * have appeared since), so a negative answer is not kept. `list` calls the realm list.
+ * true — nothing to ask, or the list answered: a name still unresolved is not in it;
+ * false — the list was refused or did not answer.
+ */
+export async function resolveRealms(
+  names: unknown[],
+  list: () => Promise<string | null>,
+): Promise<boolean> {
+  const open = names.map(trimmed).filter((t) => t && !resolvedRealm(t));
+  if (!open.length) return true;
+  return fetchRealmList(list);
 }

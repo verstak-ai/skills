@@ -8,7 +8,7 @@ import { sameRealm } from "./realms.ts";
 export function bindingOf(rec: HoldRecord, hello: Frame): HoldRecord["binding"] {
   const candidates = hello.standings?.filter(
     (s) =>
-      sameRealm(s.realm, rec.realm) &&
+      (sameRealm(s.realm, rec.realm) || (rec.binding != null && s.realm === rec.binding.realm)) &&
       s.standing?.replace(/^.*:/, "") === rec.name &&
       (s.karta_seq == null || String(s.karta_seq) === String(rec.karta)),
   );
@@ -31,12 +31,15 @@ export function bindingOf(rec: HoldRecord, hello: Frame): HoldRecord["binding"] 
   )
     return;
   try {
-    if (
-      rec.spawned_for
-        ? !sameSpawn(rec.spawned_for, parseSpawn(s.spawned_for, s.realm))
-        : s.spawned_for != null
-    )
+    if (rec.spawned_for) {
+      if (s.spawned_for != null) {
+        if (!sameSpawn(rec.spawned_for, parseSpawn(s.spawned_for, s.realm))) return;
+      } else if (old != null) {
+        return;
+      }
+    } else if (s.spawned_for != null) {
       return;
+    }
   } catch {
     return;
   }
