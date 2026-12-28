@@ -1,6 +1,7 @@
 import { ORCHESTRA } from "../delivery/index.ts";
 import { type MyStanding, myStanding } from "../shared/api/places.ts";
 import { words } from "../shared/lang.ts";
+import { seatKey } from "../shared/public-address.ts";
 import type { Run } from "./orchestra-runs.ts";
 
 /** The cause the api gave an ended seat (`ended_cause`, e.g. order_expired); null — not ended,
@@ -29,8 +30,7 @@ async function seatRow(base: string, token: string, r: Run): Promise<MyStanding 
     const row: unknown = rows[0];
     if (!row || typeof row !== "object" || Array.isArray(row)) return null;
     const item = row as MyStanding;
-    const id = item.id ?? item.standing_id;
-    return (id === undefined || id === r.standing_id) &&
+    return seatKey(item) === r.standing_id &&
       typeof item.ended_at === "string" &&
       Number.isFinite(Date.parse(item.ended_at))
       ? item

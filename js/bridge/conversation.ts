@@ -21,7 +21,7 @@ function launchKey(): string | null {
   if (!env) return null;
   try {
     const p = spawnJson(env);
-    return p ? `run:${p.room.toLowerCase()}/${p.invite}` : null;
+    return p ? `run:${p.realm}/${p.room}/${p.invite}` : null;
   } catch {
     return null; // the stand refuses it on its own path
   }

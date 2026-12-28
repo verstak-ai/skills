@@ -14,7 +14,7 @@ import { tool } from "../delivery/index.ts";
 import { mcpSession } from "../shared/mcpsession.ts";
 import { isThisHost } from "../shared/thishost.ts";
 import { nodeBody } from "./node-body.ts";
-import { accountId, readAccount, UUID } from "./orchestra-account.ts";
+import { accountId, readAccount, userNumber } from "./orchestra-account.ts";
 import { cardHere } from "./orchestra-cards.ts";
 import { parseClone } from "./orchestra-clone.ts";
 import { parseHarnesses } from "./orchestra-harnesses.ts";
@@ -79,7 +79,7 @@ export function parseLauncher(raw: string): Launcher | { code: string; launcher?
   const callers = d.callers ?? [];
   if (
     !Array.isArray(callers) ||
-    !callers.every((h) => str(h) && (HANDLE.test(h.trim()) || UUID.test(h.trim())))
+    !callers.every((h) => str(h) && (HANDLE.test(h.trim()) || userNumber(h.trim())))
   )
     return { code: "callers_invalid", launcher };
   const clone = parseClone(d);

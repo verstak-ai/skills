@@ -13,21 +13,22 @@ import { BUILT_BRIDGE } from "./built.mjs";
 
 const PLATFORM = "🔔 Platform — wake-up";
 const MINE = {
-  realm: "@tester/graph",
+  realm: "r5",
   to_standing: "@tester:home",
-  to_standing_id: "id-home",
+  to: { realm: "r5", standing_seq: 1 },
   karta_seq: 11,
 };
 const OTHER = {
-  realm: "@other/graph",
+  realm: "r6",
   to_standing: "@tester:other",
-  to_standing_id: "id-other",
+  to: { realm: "r6", standing_seq: 1 },
   karta_seq: 22,
 };
-const HEAD = "[verstak · @tester/graph · @tester:home (#11); @other/graph · @tester:other (#22)]\n";
+const HEAD = "[verstak · r5 · @tester:home (#11); r6 · @tester:other (#22)]\n";
 const wake = (id, body, seat = MINE, extra = {}) => ({
   type: "message",
-  id,
+  channel_seq: 2,
+  frame_seq: id,
   origin: "platform",
   provenance: { via: "platform" },
   body,
@@ -35,9 +36,9 @@ const wake = (id, body, seat = MINE, extra = {}) => ({
   ...extra,
 });
 const batch = () => [
-  wake("post-1", "POST-1"),
-  wake("post-2", "POST-2", OTHER),
-  wake("tact-3", "TACT-3", OTHER, { provenance: { via: "platform", wake: "look_up" } }),
+  wake(1, "POST-1"),
+  wake(2, "POST-2", OTHER),
+  wake(3, "TACT-3", OTHER, { provenance: { via: "platform", wake: "look_up" } }),
 ];
 const times = (text, part) => text.split(part).length - 1;
 
@@ -58,7 +59,7 @@ test("wake-text of the built bridge lays three gathered wakes out as one platfor
   });
   assert.equal(r.status, 0, r.stderr);
   assert.ok(
-    r.stdout.startsWith(`${HEAD}\n${PLATFORM}\nPOST-1\n(realm="@other/graph")\nPOST-2\nTACT-3`),
+    r.stdout.startsWith(`${HEAD}\n${PLATFORM}\nPOST-1\n(realm="r6")\nPOST-2\nTACT-3`),
     r.stdout,
   );
   assert.equal(times(r.stdout, "🔔"), 1, r.stdout);

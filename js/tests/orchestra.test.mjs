@@ -40,6 +40,9 @@ function raiseDaemon(dir, env = {}) {
   const proc = spawn(process.execPath, [BRIDGE, "daemon", "--auth-dir", dir], {
     env: {
       ...process.env,
+      // Status checks Orca's CLI schema. Keep this offline flag probe independent
+      // of the host's installed launchers and their response times.
+      PATH: dir,
       [envName("BRIDGE_NO_UPDATE")]: "1",
       // A leaked daemon of a failed probe leaves on its own long before the runner's patience.
       [envName("BRIDGE_DAEMON_IDLE_MS")]: "15000",
@@ -236,7 +239,7 @@ test("orchestra: the usage names the subcommand, the dry run and the launcher in
   const said = `${r.out}${r.err}`;
   assert.match(
     said,
-    /usage: orchestra <on\|off\|status\|step \[--dry-run\] \[--only UUID\/invite\]\|demands>/,
+    /usage: orchestra <on\|off\|status\|step \[--dry-run\] \[--only case\/invite\]\|demands>/,
     said,
   );
   assert.match(
@@ -286,8 +289,8 @@ test("orchestra: on --launcher that cannot describe the launcher is refused in o
 // core's bridge/orchestra-start.ts refuses a longer one as brief_too_long; graph @nks/nks-dev,
 // node #10537). The raise itself is the sibling's suite.
 test("orchestra: the raised agent's prompt carries our mark and fits the submitted line", () => {
-  const room = "1035d984-7313-4699-9090-2baa2ae7cb49";
-  const realm = "@verstak-owner/a-graph-slug";
+  const room = "42";
+  const realm = "r5";
   const brief = ORCHESTRA.en.brief(realm, 12345, room, 999);
   assert.ok(
     brief.includes(realm) &&
@@ -296,16 +299,16 @@ test("orchestra: the raised agent's prompt carries our mark and fits the submitt
       !brief.includes(tool("case")),
     brief,
   );
-  const prompt = `${SPAWN_LINE} ${JSON.stringify({ invite: 999, room, karta: 12345 })} ${brief}`;
+  const prompt = `${SPAWN_LINE} ${JSON.stringify({ realm, spawned_for: { invite: 999, room: Number(room) }, karta: 12345 })} ${brief}`;
   assert.equal(SPAWN_LINE, "verstak/spawned_for:");
   assert.ok(prompt.length <= BRIEF_MAX, `${prompt.length} > ${BRIEF_MAX}: ${prompt}`);
   const seen = firstLineSpawn(prompt);
-  assert.deepEqual(seen?.pair, { invite: 999, room });
+  assert.deepEqual(seen?.pair, { realm, invite: 999, room: Number(room) });
   assert.equal(seen?.karta, 12345);
 });
 
 test("orchestra: the dsh agent's brief opens with our launch line and joins the case", () => {
-  const room = "1035d984-7313-4699-9090-2baa2ae7cb49";
+  const room = "42";
   const brief = ORCHESTRA.en.dshBrief("r5", 8498, room);
   assert.ok(brief.startsWith(`verstak r5 #8498 case ${room}`), brief);
   assert.ok(

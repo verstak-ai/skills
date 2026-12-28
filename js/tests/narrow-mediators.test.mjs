@@ -385,6 +385,10 @@ async function probeCatalogue(t, repo, authDir, restricted) {
   const receivedOracle = [];
   const initHeaders = [];
   const srv = createServer(async (req, res) => {
+    if (req.url === "/api/version" && req.method === "GET") {
+      res.writeHead(200, { "content-type": "application/json" });
+      return res.end(JSON.stringify({ public_addresses: "public-addresses-v1" }));
+    }
     const chunks = [];
     for await (const c of req) chunks.push(c);
     const body = JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}");
@@ -393,7 +397,10 @@ async function probeCatalogue(t, repo, authDir, restricted) {
         caps: req.headers["x-capabilities"] ?? null,
         client: body.params?.clientInfo?.name,
       });
-      res.writeHead(200, { "content-type": "application/json", "mcp-session-id": "s-up" });
+      res.writeHead(200, {
+        "content-type": "application/json",
+        "mcp-session-id": `sess_${"A".repeat(43)}`,
+      });
       res.end(
         JSON.stringify({
           jsonrpc: "2.0",

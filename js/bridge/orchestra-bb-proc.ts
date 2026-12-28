@@ -1,6 +1,7 @@
 // Lifecycle of a thread raised through the local `bb` CLI (graph @nks/nks-dev, #13430, #13431).
 import { type NarrowBriefMode, ORCHESTRA, SPAWN_LINE } from "../delivery/index.ts";
 import { words } from "../shared/lang.ts";
+import { launchEnvelope } from "../shared/spawned-for.ts";
 import {
   BB_ARCHIVED_OR_GONE_RE,
   BB_GONE_RE,
@@ -83,13 +84,16 @@ export async function launchBb(
   run.permission = pass.permission;
   writeRuns(authDir, runs);
   const home = !!homeOf(own, run.realm, run.karta);
-  const pair = { invite: run.invite, room: run.room, ...(home ? { karta: run.karta } : {}) };
+  const pair = {
+    ...launchEnvelope(run.realm, run.room, run.pair ?? run.invite),
+    ...(home ? { karta: run.karta } : {}),
+  };
   const w = words(ORCHESTRA);
   const standHint =
     run.harness !== "opencode"
-      ? ` ${w.bbStandBrief(run.worktree, JSON.stringify({ invite: run.invite, room: run.room }))}`
+      ? ` ${w.bbStandBrief(run.worktree, JSON.stringify(pair.spawned_for))}`
       : "";
-  const brief = `${w.dshBrief(run.realm, run.karta, run.room, narrow)}${standHint} ${w.bbParentBrief()}`;
+  const brief = `${w.dshBrief(run.realm, run.karta, `№${run.room}`, narrow)}${standHint} ${w.bbParentBrief()}`;
   const prompt =
     run.harness === "opencode"
       ? `${SPAWN_LINE} ${JSON.stringify(pair)}\n${brief}`

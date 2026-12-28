@@ -136,6 +136,7 @@ export function leadAct(
         reads.find((r) => r.realm === realm)?.cursor ?? null;
       said.push(
         ...(await quench(
+          authDir,
           base,
           token,
           runs,

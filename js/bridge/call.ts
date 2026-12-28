@@ -3,7 +3,7 @@
 import { CALL, SPAWNED_FOR, tool } from "../delivery/index.ts";
 import { words } from "../shared/lang.ts";
 import { rememberMindRealmList } from "../shared/mindslice.ts";
-import { isEmptySpawnPlaceholder } from "../shared/spawned-for.ts";
+import { isEmptySpawnPlaceholder, wirePair } from "../shared/spawned-for.ts";
 import { absorbChannelReply } from "./absorb.ts";
 import { hasSettings } from "./capabilities.ts";
 import { claimReply } from "./claimdelivery.ts";
@@ -212,9 +212,11 @@ export const callTool = async (
     args = clean;
   }
   if (name === tool("channel") && args.action === "register") {
+    if (Object.hasOwn(args, "previous"))
+      return { text: "unconfirmed_channel_transfer", isError: true };
     const basis = launchBasis(args);
     rememberBasis(args, basis);
-    if (basis) args = { ...args, spawned_for: basis };
+    if (basis) args = { ...args, spawned_for: wirePair(basis) };
   }
   try {
     return await (name === tool("channel")

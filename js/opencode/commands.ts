@@ -4,12 +4,12 @@
 // drops that key and builds the palette only from commands, so the plugin registers a command
 // per such skill: it loads the skill with the skill tool and hands the human's words over as is.
 // The key is read from the SKILL.md itself, so the command set equals the delivery's installed set.
-import { randomUUID } from "node:crypto";
 import { readFileSync, realpathSync } from "node:fs";
 import { dirname } from "node:path";
 
 import { BRIDGE_SKILL, OPENCODE, PRODUCT } from "../delivery/index.ts";
 import { snippet } from "../shared/bridge-client.ts";
+import { clientKey } from "../shared/client-key.ts";
 import { words } from "../shared/lang.ts";
 import { skillLock } from "../shared/skilllock.ts";
 import type { Context } from "./plugin.ts";
@@ -100,7 +100,7 @@ export async function setupCommands(ctx: Context, say: Say): Promise<CommandsHal
         name: id,
         description,
         async execute({ sessionID, prompt, delivery }) {
-          const nonce = randomUUID();
+          const nonce = clientKey();
           pending.set(nonce, {
             session: sessionID,
             word: words(OPENCODE).commandHead(id),

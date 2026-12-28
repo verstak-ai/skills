@@ -6,7 +6,7 @@
 import { ORCHESTRA } from "../delivery/index.ts";
 import { refusalsOf } from "../shared/api/orchestra.ts";
 import { words } from "../shared/lang.ts";
-import { type Account, accountOf, sameAccount, UUID } from "./orchestra-account.ts";
+import { type Account, accountOf, sameAccount, userNumber } from "./orchestra-account.ts";
 import type { Launchers } from "./orchestra-launchers.ts";
 import { AUTO_WITHDRAWN } from "./orchestra-modes.ts";
 import { namedRefusals, rememberRefusal } from "./orchestra-refusal-store.ts";
@@ -46,7 +46,7 @@ export function refusalCode(raw: string): string {
 
 /** A refusal's account: an id, or a handle with or without "@". */
 const byOf = (by: string): Account =>
-  UUID.test(by.trim())
+  userNumber(by.trim())
     ? { id: by.trim().toLowerCase(), handle: "" }
     : { id: "", handle: accountOf(by.trim().startsWith("@") ? by : `@${by}`) ?? "" };
 

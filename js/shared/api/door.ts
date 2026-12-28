@@ -2,6 +2,7 @@
 // beside this file hold every address of the api and call through here; the rest of the code
 // calls their functions and knows no address. The address table of the api — node #12640.
 import { namedFetch } from "../http.ts";
+import { addressHeader, addressVersion } from "./public-version.ts";
 
 /** A door's answer whose JSON body reads as the type the door declares. */
 export interface Answer<T> extends Response {
@@ -20,8 +21,11 @@ export function ask<T>(
   init: Init,
   body?: unknown,
 ): Promise<Answer<T>> {
+  const headers = new Headers(init.headers);
+  headers.set(addressHeader, addressVersion);
   return namedFetch(url, {
     ...init,
+    headers,
     method,
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   }) as Promise<Answer<T>>;

@@ -1,7 +1,6 @@
 import { SEAT_GONE_RE, STANDING, tool, UNATTRIBUTED_RE } from "../delivery/index.ts";
 import { words } from "../shared/lang.ts";
 import { currentScope, inSessionScope, scoped, sessionPid } from "../shared/scope.ts";
-import { FORM } from "./board.ts";
 import { deafPlaceIn, deafSeatTaken } from "./deaf.ts";
 import { endedSince } from "./endedseats.ts";
 import { errorMessage } from "./errors.ts";
@@ -18,7 +17,7 @@ import {
   seatOfPlace,
   throughRateLimit,
 } from "./ratelimit.ts";
-import { otherRealm } from "./realms.ts";
+import { otherRealm, sameRealm } from "./realms.ts";
 import { type Refusal, refusalOf } from "./refusal.ts";
 import { registered } from "./register-hook.ts";
 import { registerRaw } from "./registergate.ts";
@@ -50,6 +49,15 @@ export function noteStanding(msg: JsonRpcMessage, reply: JsonRpcMessage): void {
   if (msg?.params?.name !== tool("channel") || a?.action !== "register") return;
   if (reply?.error || reply?.result?.isError) return;
   const place = rememberedPlace(a.realm, a.karta, a.name);
+  const seat = seatField(
+    structuredOf(reply),
+    "register",
+    (s) =>
+      sameRealm(s.realm, place.realm) &&
+      s.standing?.replace(/^.*:/, "") === place.name &&
+      (s.karta_seq == null || String(s.karta_seq) === String(place.karta)),
+  );
+  if (!seat?.seat_id || !seat.holder_gen) return log("register: unconfirmed standing");
   noteSkills(place, a.attrs?.skills);
   const prim = state.standing;
   if (prim && otherRealm(prim.realm, place.realm)) {
@@ -57,16 +65,17 @@ export function noteStanding(msg: JsonRpcMessage, reply: JsonRpcMessage): void {
     rememberPlace(place);
     addPlace(place);
   } else state.standing = place;
-  const seatId = standingIdOf(reply);
-  noteStandingId(place.realm, seatId); // for frames and busyness (#5838)
+  const seatId = seat.seat_id;
+  noteStandingId(place.realm, seatId, seat.holder_gen);
   state.standingSession = state.sessionId;
   seatBoundIn(state.sessionId, seatId);
   // A launched session's register, told to the daemon's orchestrator at once (register-hook.ts).
   const pair = inSessionScope() ? launchPairOf(a) : undefined;
   if (seatId && pair)
     registered({
-      realm: place.realm,
+      realm: pair.realm,
       seat: seatId,
+      holder_gen: seat.holder_gen,
       pair,
       pid: sessionPid(),
       session: currentScope().id,
@@ -256,11 +265,7 @@ async function replayBeside(move: RegisterMove): Promise<boolean> {
  * Neither — null: the id is never guessed.
  */
 export function standingIdOf(reply: JsonRpcMessage | null): string | null {
-  return (
-    seatField(structuredOf(reply), "register")?.seat_id ??
-    FORM.seatId.exec(replyText(reply))?.[1] ??
-    null
-  );
+  return seatField(structuredOf(reply), "register")?.seat_id ?? null;
 }
 
 export const replyText = (reply: JsonRpcMessage | null): string => {

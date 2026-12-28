@@ -1,7 +1,12 @@
 // Launch admission precedes automatic replay or any taking path (#9959).
 import { SPAWNED_FOR, tool } from "../delivery/index.ts";
 import { words } from "../shared/lang.ts";
-import { isEmptySpawnPlaceholder, parseSpawn, spawnReceipt } from "../shared/spawned-for.ts";
+import {
+  isEmptySpawnPlaceholder,
+  parseSpawn,
+  spawnReceipt,
+  wirePair,
+} from "../shared/spawned-for.ts";
 import {
   claimIdentity,
   claimReceipt,
@@ -29,6 +34,8 @@ export function launchAdmission(msg: JsonRpcMessage): JsonRpcMessage | null {
   if (msg.method !== "tools/call") return null;
   const a = msg.params?.arguments;
   const channel = msg.params?.name === tool("channel");
+  if (channel && a?.action === "register" && Object.hasOwn(a, "previous"))
+    return refused(msg.id, "unconfirmed_channel_transfer");
   const blocked = claimRefusal();
   if (blocked && !(channel && ["revoke", "close"].includes(String(a?.action))))
     return refused(msg.id, blocked);
@@ -39,7 +46,7 @@ export function launchAdmission(msg: JsonRpcMessage): JsonRpcMessage | null {
     if (a.spawned_for === null || isEmptySpawnPlaceholder(a.spawned_for)) delete a.spawned_for;
     const basis = launchBasis(a);
     if (basis && !stand && a.action !== "register") throw new Error(words(SPAWNED_FOR).connect());
-    if (basis) a.spawned_for = basis;
+    if (basis) a.spawned_for = wirePair(basis);
     return null;
   } catch (e) {
     return refused(msg.id, (e as Error).message);
@@ -90,7 +97,11 @@ export function claimResult(
   if (a.action !== "register" || !a.spawned_for) return reply;
   let m = reply;
   if (!m.error && !m.result?.isError) {
-    const receipt = spawnReceipt(structuredOf(m), parseSpawn(a.spawned_for), claimIdentity(a));
+    const receipt = spawnReceipt(
+      structuredOf(m),
+      parseSpawn(a.spawned_for, a.realm),
+      claimIdentity(a),
+    );
     if (receipt) noteClaimReceipt(a, receipt);
     else m = refused(reply.id, words(SPAWNED_FOR).echo());
   } else {

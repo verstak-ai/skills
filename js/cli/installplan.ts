@@ -5,7 +5,7 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-import { opencodePluginPath, opencodeStands } from "../bridge/homelay.ts";
+import { opencodePluginPath } from "../bridge/homelay.ts";
 import { autoPlace } from "../bridge/orchestra-auto.ts";
 import { setupPathOf } from "../bridge/update.ts";
 import { homeBridgePath } from "../shared/home.ts";
@@ -13,7 +13,7 @@ import { readHomeLedger } from "../shared/homeledger.ts";
 import { harnessRoots, sharedSkillRoot } from "../shared/skillroots.ts";
 import { authDirFromEnv } from "../shared/standings.ts";
 import { type Surroundings } from "./commandstep.ts";
-import { opencodeUntouched, orchestraFlagPlace, rolesDir } from "./installsteps.ts";
+import { opencodeStands, opencodeUntouched, orchestraFlagPlace, rolesDir } from "./installsteps.ts";
 import { inPath, shellFiles } from "./shellpath.ts";
 import { commandDir, shimFiles } from "./shim.ts";
 

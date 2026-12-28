@@ -2,6 +2,7 @@
 // calls by name, close (graph @nks/nks-dev, nodes #9325, #9174). `prepare` reads the graph
 // with it; the daemon's orchestrator reads the human's launcher descriptions (#5042).
 import { namedFetch } from "./http.ts";
+import { journeyPing } from "./journey.ts";
 
 const TIMEOUT_MS = 8_000;
 /** The MCP revision the bridge speaks by itself. */
@@ -40,6 +41,7 @@ export interface McpCallResult {
 }
 
 export interface McpSession {
+  prepared: () => Promise<void>;
   open: () => Promise<void>;
   /** The answer's text; a refusal (error or isError) throws. */
   call: (name: string, args: Record<string, unknown>) => Promise<string>;
@@ -113,6 +115,9 @@ export function mcpSession(
       return r.text;
     },
     callResult,
+    prepared: async () => {
+      if (sid) await journeyPing(url, token, sid, MCP_PROTOCOL, "folder_prepared", through);
+    },
     /** The session ended on the server too (graph @nks/nks-dev, node #9174); a refusal — no matter. */
     close: async (): Promise<void> => {
       if (!sid) return;

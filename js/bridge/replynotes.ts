@@ -7,6 +7,7 @@ import { resolveAgainstLed } from "./call.ts";
 import { noteCardAnswer } from "./cardanswered.ts";
 import { noteCaseEntry } from "./caseexit.ts";
 import { noteCaseLeft } from "./caseleft.ts";
+import { reportEntry } from "./journey.ts";
 import { SEAT_CALLS, seatCallModel } from "./passportmodel.ts";
 import { standingAddresses } from "./places.ts";
 import { adopts, mainProvisional, noteWork } from "./provisional.ts";
@@ -17,6 +18,7 @@ export async function noteReply(msg: JsonRpcMessage, reply: JsonRpcMessage): Pro
   noteCaseLeft(msg.params?.name, msg.params?.arguments, reply); // a left case's closing is quiet
   noteCardAnswer(msg, reply); // a later repeat of this card enters no turn (#10328)
   const a = msg.params?.arguments;
+  if (msg.params?.name === tool("realm") && a?.action === "list") reportEntry("no_realm");
   // The harness's own seat call: what the server took for the seat's model (#334).
   if (msg.params?.name === tool("channel") && a && SEAT_CALLS.has(String(a.action)))
     if (!reply.error && !reply.result?.isError) seatCallModel(a, reply);

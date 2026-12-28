@@ -16,11 +16,12 @@ const baseMs = (): number => Number(process.env[envName("SPAWN_RETRY_MS")] || 5_
 const ceilingMs = (): number => baseMs() * 12;
 const pause = (ms: number): Promise<void> =>
   ms > 0 ? new Promise((r) => setTimeout(r, ms).unref?.()) : Promise.resolve();
-const keyOf = (p: SpawnedFor): string => `${p.room}#${p.invite}`;
+const keyOf = (p: SpawnedFor): string => `${p.realm}/${p.room}#${p.invite}`;
 
 export function createSpawnRetries(loud: (word: string) => void) {
   const tally = new Map<string, { tries: number; at: number; said: boolean }>();
-  const gaveUp = (p: SpawnedFor) => words(SPAWNED_FOR).gaveUp(SPAWN_TRIES, p.room, p.invite);
+  const gaveUp = (p: SpawnedFor) =>
+    words(SPAWNED_FOR).gaveUp(SPAWN_TRIES, `${p.realm} №${p.room}`, p.invite);
   return {
     /** Before a seating with this pair: the try is taken, then its pause; past the bound — the refusal. */
     async before(p: SpawnedFor): Promise<void> {

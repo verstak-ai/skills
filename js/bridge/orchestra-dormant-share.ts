@@ -44,7 +44,7 @@ export async function pendingDormantShare(base: string, token: string, r: Run): 
   if (!sleep?.share_pending) return true;
   if (caseLed(r)) judgeShare(r, true, "retired only by the platform's composition signal");
   else {
-    const history = await readCaseHistory(base, token, r.room);
+    const history = await readCaseHistory(base, token, r);
     const karta = history.entries.find((e) => e.n === r.invite)?.to_karta_node_id;
     await noteChildren(base, token, r);
     if (!judgeCallShare(r, history.entries, sleep.seats ?? [], karta ?? sleep.karta)) {
@@ -72,7 +72,7 @@ export async function rejudgeDormantShare(
   r: Run,
   gone?: { gone: boolean },
 ): Promise<"open" | "ended" | "superseded"> {
-  const history = await readCaseHistory(base, token, r.room);
+  const history = await readCaseHistory(base, token, r);
   let share = shareJudgment(history.entries, callSeats(r), r.dormant?.karta);
   if (!share.open) await noteChildren(base, token, r);
   if (!share.open && r.children_open)

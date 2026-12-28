@@ -1,8 +1,7 @@
 // Serialized HTTP POST /hooks/agent delivery queue with durable outbox and retry
 // on network errors and 503/502/504/429/408; .seen runs strictly after 2xx
 // (graph @nks/nks-dev, nodes #13507, #13508, #13509).
-import { randomUUID } from "node:crypto";
-
+import { clientKey } from "../shared/client-key.ts";
 import { namedFetch } from "../shared/http.ts";
 import { buildOpenClawEnvelope } from "./openclaw-format.ts";
 import { clearOutbox, loadOutbox, type OutboxRecord, saveOutbox } from "./openclaw-outbox.ts";
@@ -66,12 +65,11 @@ export class OpenClawDeliverer {
     onDelivered: (keys: string[]) => void,
   ): void {
     const prev = this.outboxPath;
-    this.outboxPath = path;
     const restored = [
       ...(prev && prev !== path ? loadOutbox(prev) : []),
       ...loadOutbox(path),
     ].filter((r) => !r.keys.length || !r.keys.every(isSeen));
-    if (prev && prev !== path) clearOutbox(prev);
+    this.outboxPath = path;
     const queued = new Set(this.queue.map((item) => item.idempotencyKey));
     const fresh = restored.filter((r) => {
       if (queued.has(r.idempotencyKey) || this.hasQueued(r.keys)) return false;
@@ -84,6 +82,7 @@ export class OpenClawDeliverer {
       );
     }
     this.syncOutbox();
+    if (prev && prev !== path) clearOutbox(prev);
     if (this.queue.length && !this.running && !this.stopped) void this.pump();
   }
 
@@ -97,7 +96,7 @@ export class OpenClawDeliverer {
 
   enqueue(message: string, keys: string[], onDelivered: () => void, persist = true): void {
     if (this.stopped || !message) return;
-    this.queue.push({ message, keys, persist, onDelivered, idempotencyKey: randomUUID() });
+    this.queue.push({ message, keys, persist, onDelivered, idempotencyKey: clientKey() });
     if (persist) this.syncOutbox();
     if (!this.running) void this.pump();
   }

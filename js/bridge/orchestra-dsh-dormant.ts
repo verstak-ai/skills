@@ -86,9 +86,9 @@ export async function goDormant(
   try {
     // A dsh run sleeps whatever its calling case says: the platform's composition signal retires
     // it (orchestra-dsh-cases.ts, #5042).
-    if (!caseLed(r) && (await readCaseStatus(base, token, r.room)) !== "open")
+    if (!caseLed(r) && (await readCaseStatus(base, token, r)) !== "open")
       return (judgeShare(r, false, "case closed"), false);
-    read = await readCaseHistory(base, token, r.room);
+    read = await readCaseHistory(base, token, r);
   } catch (e) {
     if (r.foreign_stop) return false;
     return sleepOnError(e);
@@ -266,7 +266,7 @@ async function stepSleeps(
     let claimed: boolean;
     try {
       // A closed calling case ends no dsh sleep: the composition signal does (#5042).
-      if (!caseLed(r) && (await readCaseStatus(base, token, r.room)) !== "open") {
+      if (!caseLed(r) && (await readCaseStatus(base, token, r)) !== "open") {
         r.state = "ended";
         r.why = "dormant_case_closed";
         out.push(w().leadRow(r.realm, r.room, r.invite, r.why));
@@ -286,7 +286,7 @@ async function stepSleeps(
         await readCaseHistory(
           base,
           token,
-          r.room,
+          r,
           unestablished ? Math.max(0, r.invite - 1) : (sleep.cursor ?? 0),
         )
       ).entries;
@@ -343,7 +343,7 @@ async function stepSleeps(
         )
       : null;
     const wake = "end" in verdict ? null : wakeOf(r, wakeN, child, now);
-    if (!wake && !("end" in verdict) && (await auto.escalateUnfinished(base, token, r)))
+    if (!wake && !("end" in verdict) && (await auto.escalateUnfinished(authDir, base, token, r)))
       out.push(w().leadRow(r.realm, r.room, r.invite, r.why ?? "unfinished_turn_stalled"));
     if (wake && seatLives(r)) {
       if (wakeN !== null) r.dormant = { ...r.dormant, cursor: wakeN };
@@ -380,7 +380,7 @@ async function stepSleeps(
       }
       if (!r.author) {
         try {
-          const history = await readCaseHistory(base, token, r.room, Math.max(0, r.invite - 1));
+          const history = await readCaseHistory(base, token, r, Math.max(0, r.invite - 1));
           r.author =
             history.entries.find((e) => e.n === r.invite && e.kind === "invite")?.author ??
             undefined;

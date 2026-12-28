@@ -169,7 +169,7 @@ export interface Run {
   /** Original invite author, retained for the same caller gate on a continuation. */
   author?: string;
   /** The original author's account id (#11011), when the invite carried it. */
-  author_user_id?: string;
+  author_user_seq?: number;
   room: string;
   invite: number;
   /** The invite a continuation registers on (#10995): the ownerless invite the call's ended
@@ -234,10 +234,14 @@ export interface Run {
    * refused_<status>, failed …, no_seat_session — never repeated. */
   own_revoke?: string;
   standing_id?: string;
+  holder_gen?: number;
   /** A headless run's seats the tape named with its pair but not yet proven its own (#12904):
    * by seat id, each with its composition so far. A bridge of the run's own process tree seen
    * holding one binds it as `standing_id` (orchestra-headless-seat.ts); the rest are not ours. */
-  seat_claims?: Record<string, { n?: number; rooms?: number; sat?: boolean; idle_due?: boolean }>;
+  seat_claims?: Record<
+    string,
+    { holder_gen?: number; n?: number; rooms?: number; sat?: boolean; idle_due?: boolean }
+  >;
   n?: number;
   /** Last signal n whose parked empty-composition stop was refused (#14725). */
   park_empty_refused_n?: number;

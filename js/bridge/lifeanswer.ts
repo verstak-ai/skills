@@ -6,6 +6,7 @@
 // session is paused or handed over, or its run ended and the server spared the seat (another
 // live channel carries it — not in ended[]).
 // The bridge declares it answers by "life" in its register attrs.caps (placefields.ts).
+import { positiveSeq, standingKey } from "../shared/public-address.ts";
 import { doors } from "./hold.ts";
 import { type Frame, H, handoverReason, whenLifeChecked } from "./holdstate.ts";
 import { seatEnded } from "./muxlifecheck.ts";
@@ -26,12 +27,22 @@ export function lifeOf(id: string): Life {
 }
 
 function answer(frame: Frame): void {
-  const standing_id = typeof frame.standing_id === "string" ? frame.standing_id : "";
-  // The ref is the server's string (a UUID's text), echoed as is; a malformed one is the server's.
-  const ref = typeof frame.ref === "string" ? frame.ref : null;
-  if (ref === null) return log(`life_check without a string ref — not answered`);
+  const { realm, standing_seq, life_seq: ref } = frame;
+  const standing_id = standingKey(realm, standing_seq);
+  if (!standing_id || !positiveSeq(ref) || !positiveSeq(frame.holder_gen))
+    return log("invalid life_check");
   const state = lifeOf(standing_id);
-  const sent = H.holder?.send(JSON.stringify({ type: "life", standing_id, ref, state })) ?? false;
+  const sent =
+    H.holder?.send(
+      JSON.stringify({
+        type: "life",
+        realm,
+        standing_seq,
+        life_seq: ref,
+        holder_gen: frame.holder_gen,
+        state,
+      }),
+    ) ?? false;
   log(`life_check ${ref} of ${standing_id || "?"}: ${state}${sent ? "" : " — not sent"}`);
 }
 

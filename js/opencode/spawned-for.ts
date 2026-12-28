@@ -9,6 +9,7 @@ import {
   parseSpawn,
   sameSpawn,
   spawnReceipt,
+  wirePair,
 } from "../shared/spawned-for.ts";
 import { spawnAdmission, type SpawnStart } from "./spawn-admission.ts";
 import { createSpawnRetries } from "./spawn-retries.ts";
@@ -21,7 +22,7 @@ const STAND_ACTS = ["status", "room", "room_karta", "take", "mute_siblings", "re
 
 const takenWord = (e: SpawnStart | undefined, useCollab = false): string | null =>
   e?.pair && e.claimed && e.realm && !e.told
-    ? words(SPAWNED_FOR).taken(e.realm, e.pair.room, e.pair.invite, useCollab)
+    ? words(SPAWNED_FOR).taken(e.realm, `№${e.pair.room}`, e.pair.invite, useCollab)
     : null;
 
 export function createSpawnStarts(
@@ -75,7 +76,7 @@ export function createSpawnStarts(
         (typeof args.name === "string" ? args.name : undefined);
       const receipt = r?.isError
         ? null
-        : spawnReceipt(r?.structuredContent, parseSpawn(args.spawned_for), { name });
+        : spawnReceipt(r?.structuredContent, parseSpawn(args.spawned_for, args.realm), { name });
       if (!receipt) {
         const error = new Error(words(SPAWNED_FOR).echo());
         // After the confirmed claim a failed registration again refuses this call only (№4050 [55]).
@@ -130,7 +131,7 @@ export function createSpawnStarts(
       }
       const target = targetOf(args);
       const explicit = Object.hasOwn(args, "spawned_for")
-        ? parseSpawn(args.spawned_for)
+        ? parseSpawn(args.spawned_for, args.realm)
         : undefined;
       const pair = mergeSpawn(
         explicit,
@@ -152,13 +153,14 @@ export function createSpawnStarts(
         return words(SPAWNED_FOR).held(
           entry.place,
           entry.realm ?? String(args.realm),
-          pair.room,
+          `№${pair.room}`,
           pair.invite,
           useCollab,
         );
       }
       if (entry && !entry.target) entry.target = target;
-      args.spawned_for = pair;
+      if (args.realm !== pair.realm) throw new Error(words(SPAWNED_FOR).invalid());
+      args.spawned_for = wirePair(pair);
     },
     forget(session: string) {
       starts.delete(session);

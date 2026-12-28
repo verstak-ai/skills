@@ -31,9 +31,9 @@ export async function endUnseated(
     if (!unseated(r)) continue;
     let reason: "case_closed" | "invite_withdrawn" | undefined;
     try {
-      if ((await readCaseStatus(base, token, r.room)) !== "open") reason = "case_closed";
+      if ((await readCaseStatus(base, token, r)) !== "open") reason = "case_closed";
       else if (!gone?.gone) {
-        const history = await readCaseHistory(base, token, r.room, Math.max(0, r.invite - 1));
+        const history = await readCaseHistory(base, token, r, Math.max(0, r.invite - 1));
         if (history.entries.some((e) => e.kind === "withdraw" && e.in_reply_to === r.invite))
           reason = "invite_withdrawn";
       }

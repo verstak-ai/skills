@@ -7,6 +7,7 @@ import { dirname, join } from "node:path";
 
 import { currentScope, envOf, scoped } from "../shared/scope.ts";
 import { HARNESS_SESSION_ENV } from "../shared/seam.ts";
+import type { SpawnedFor } from "../shared/spawned-for.ts";
 import { baseFilePathOf, HOLD_RECORD_MAX_AGE_MS, holdFilePathOf } from "../shared/standings.ts";
 import { CFG } from "./config.ts";
 import { sameConversation, type Talk, talkOver } from "./conversation.ts";
@@ -21,6 +22,7 @@ export function keyOf(realm: string, karta: string | number, name: string): stri
 }
 
 export interface HoldRecord extends Talk {
+  binding?: { realm: string; standing_seq: number; channel_seq: number; holder_gen: number };
   realm: string;
   karta: string | number;
   name: string;
@@ -56,7 +58,7 @@ export interface HoldRecord extends Talk {
   /** place base: the name the bridge derived this beside place from (`name.N`); the primary's own name (#6706) */
   base?: string;
   /** The launch pair the seat was stood for (#12863): another launch never returns it from disk. */
-  spawned_for?: { invite: number; room: string };
+  spawned_for?: SpawnedFor;
   /** Root's service seat (#7972): only a service stand sets it; an explicit stand clears it. */
   provisional?: boolean;
   /**
@@ -216,6 +218,7 @@ export function writeHoldRecord(
         person_tracked:
           rec.person_tracked ?? (was?.url === rec.url ? was.person_tracked : undefined),
         spawned_for: rec.spawned_for ?? (was?.url === rec.url ? was.spawned_for : undefined),
+        binding: rec.binding ?? (was?.url === rec.url ? was.binding : undefined),
         server: CFG.serverUrl,
         at,
       }) + "\n",

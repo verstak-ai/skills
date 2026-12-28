@@ -93,7 +93,7 @@ function place(named?: string | null): { realm: string; holon: string } | null {
 }
 
 /** The session works in a folder bound to a graph: only such a one has stages. */
-export const inBoundFolder = (): boolean => place() !== null;
+export const inBoundFolder = (named?: string | null): boolean => place(named) !== null;
 
 const handleOf = (address: string): string | null =>
   /^@([A-Za-z0-9_.-]+):/.exec(address)?.[1] ?? null;

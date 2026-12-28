@@ -5,6 +5,7 @@
 // who took the name in the window keeps it. Its 200 lists the seats really ended; the vest's
 // reason bridge_input_closed leaves them waiting on the api for the holder (#12730). A run with no
 // socket of its main seat closes by the board's check and a revoke by name.
+import { seatKey } from "../shared/public-address.ts";
 import { revokeOwnPlaces } from "./caseexit.ts";
 import { dropConfirmed, seatKeyOf, stillOwn } from "./deadseat.ts";
 import { reportEnd } from "./endreport.ts";
@@ -32,11 +33,7 @@ export function ruleOf(body: string): string | null {
 export function endedOf(body: string): string[] {
   try {
     const ended = (JSON.parse(body) as { ended?: unknown[] })?.ended;
-    return Array.isArray(ended)
-      ? ended
-          .map((e) => (typeof e === "string" ? e : (e as { standing_id?: unknown })?.standing_id))
-          .filter((id): id is string => typeof id === "string")
-      : [];
+    return Array.isArray(ended) ? ended.map(seatKey).filter(Boolean) : [];
   } catch {
     return [];
   }

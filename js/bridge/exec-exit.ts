@@ -1,11 +1,11 @@
 // Observing the exact exec client is independent of automatic raising (#9256).
-import { createHash } from "node:crypto";
-
 import { stopStanding } from "../shared/api/places.ts";
+import { positiveSeq } from "../shared/public-address.ts";
 import { settleParks } from "./dshparkend.ts";
 import { execExited } from "./exec-client-exit.ts";
 import { execBound, importAttempt } from "./exec-launch.ts";
 import { bindExecRaised } from "./exec-raised.ts";
+import { operationKey } from "./operation-key.ts";
 import { archiveEndedBb, observeBb } from "./orchestra-bb-proc.ts";
 import { readCaseHistory, readCaseStatus } from "./orchestra-case-read.ts";
 import { goDormant } from "./orchestra-dsh-dormant.ts";
@@ -24,11 +24,6 @@ import { LIVE, readRuns, type Run, runIdentity, writeRuns } from "./orchestra-ru
 import { opencodeSleepable } from "./orchestra-sleepable.ts";
 import { cleanupEndedTrees } from "./orchestra-tree-clean.ts";
 
-export const exitClientId = (r: Run): string =>
-  `orchestra-${createHash("sha256")
-    .update(`${runIdentity(r)}|client_exited`)
-    .digest("hex")
-    .slice(0, 32)}`;
 export { execPending } from "./exec-pending.ts";
 
 /** Process exit is persisted before networking. For an exec client neither 410 nor timeout is
@@ -176,8 +171,8 @@ export async function guardUnseatedBbCleanExit(
   )
     return "proceed";
   try {
-    if ((await readCaseStatus(base, token, r.room)) !== "open") return "proceed";
-    const { entries } = await readCaseHistory(base, token, r.room, Math.max(0, r.invite - 1));
+    if ((await readCaseStatus(base, token, r)) !== "open") return "proceed";
+    const { entries } = await readCaseHistory(base, token, r, Math.max(0, r.invite - 1));
     const invitedRole = entries.find((e) => e.n === r.invite)?.to_karta_node_id ?? null;
     const after = entries.filter((e) => e.n > r.invite);
     const joinedAt = new Map<string, number>();
@@ -317,11 +312,17 @@ async function finishExits(
       const latest = readRuns(authDir)[key];
       if (!latest || runIdentity(latest) !== before) continue;
       const seat = r.standing_id;
+      const gen = r.holder_gen;
+      if (!positiveSeq(gen)) throw new Error("holder_generation_required");
       const stop = (reason_code: string) =>
         stopStanding(
           base,
           seat,
-          { reason_code, client_id: exitClientId(r) },
+          {
+            reason_code,
+            holder_gen: gen,
+            client_key: operationKey(authDir, base, runIdentity(r), seat, gen, "exit", reason_code),
+          },
           {
             redirect: "error",
             headers: {

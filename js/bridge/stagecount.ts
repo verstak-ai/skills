@@ -37,6 +37,8 @@ export const S = scoped(() => ({
   oracled: false,
   /** The human's own graph as the start established it; null — the human has none; undefined — not established. */
   mind: undefined as string | null | undefined,
+  /** The session's folder as its start named it: a shared OpenCode server's bridge runs in another (#15299). */
+  folder: null as string | null,
   /** The harness's own number of the session, by its last call. */
   session: null as string | null,
 }));

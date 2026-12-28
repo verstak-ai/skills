@@ -8,6 +8,7 @@ import { errandOf, leftToMe } from "./errand.ts";
 import { caseWhere, collabWords } from "./frame-door.ts";
 import { words } from "./lang.ts";
 import { signedAuthor, signKey, signOf } from "./on-behalf.ts";
+import { seatKey } from "./public-address.ts";
 import {
   addresseeOf,
   after,
@@ -110,7 +111,7 @@ function authorOf(author: unknown): string {
 /** Linked case in link and auto fields (graph @nks/nks-dev, node #5893): seq, else id, else a bare string. */
 function roomOf(v: unknown): string {
   const r = obj(v);
-  return str(r.seq) || str(r.id) || str(v);
+  return str(r.seq) || str(v);
 }
 
 /** A seat by one address, its name only without one, as the author is (#4957, #9654). */
@@ -182,7 +183,7 @@ function objectHint(frame: Frame, entry: string): string {
   const collab = collabWords([frame]);
   if (!collab) return words(ROOM).closingMay(entry);
   const room = obj(frame.room);
-  const number = JSON.stringify(need(room.seq ?? room.id));
+  const number = JSON.stringify(need(room.seq));
   return collab.closingMay(caseWhere(str(room.realm) || str(frame.realm), number), entry);
 }
 
@@ -293,11 +294,8 @@ export function roomKind(frame: Frame | null | undefined): RoomKind | null {
   const aborted = kind === "body" && fields.aborted === true;
   let text = kindText(kind, values, f, pending, aborted);
   if (kind === "closing") {
-    // may_object: objects {id, standing, name, karta} (api 0.88.0) or bare id strings.
-    const may = Array.isArray(fields.may_object)
-      ? fields.may_object.map((m) => (typeof m === "string" ? m : str(obj(m).id)))
-      : [];
-    const myId = str(f.to_standing_id);
+    const may = Array.isArray(fields.may_object) ? fields.may_object.map(seatKey) : [];
+    const myId = seatKey(f.to);
     const mayI = !!myId && may.includes(myId);
     text += "; " + (mayI ? objectHint(frame, need(values.entry_id)) : W.closingNot());
   }

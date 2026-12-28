@@ -196,7 +196,7 @@ export class WakeFeed {
     const byCase = new Map<string, Frame[]>();
     for (const { frame } of this.pendingShown) {
       const room = frame.room as { seq?: unknown; id?: unknown; realm?: unknown } | undefined;
-      const number = room?.seq ?? room?.id;
+      const number = room?.seq;
       if (number == null) continue;
       const key = JSON.stringify([room?.realm ?? frame.realm ?? "", number]);
       const group = byCase.get(key) ?? [];

@@ -62,10 +62,11 @@ function runPair(): Park["pair"] | null {
       (r) =>
         parkedHarness(r.harness) &&
         (!!r.dsh || (!!r.bb?.thread && !thread && !!id && r.standing_id === id)) &&
-        r.room.toLowerCase() === pair.room.toLowerCase() &&
+        r.realm === pair.realm &&
+        r.room === String(pair.room) &&
         (r.pair ?? r.invite) === pair.invite,
     );
-  return own ? { invite: pair.invite, room: pair.room } : null;
+  return own ? { invite: pair.invite, room: String(pair.room) } : null;
 }
 
 /** The BB thread a person opened behind this session, in whatever harness: bb unloads it between
@@ -153,6 +154,7 @@ export function parkHeld(): boolean {
   const { holder, currentKey: key, currentUrl: url } = H;
   if (!holder?.alive || !key || !url || !id || !(pair || thread)) return false;
   const seat = {
+    holder_gen: H.door?.holderGen,
     name: s?.name ?? "",
     realm: s?.realm ?? "",
     karta: s?.karta ?? "",

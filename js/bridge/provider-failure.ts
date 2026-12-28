@@ -120,7 +120,7 @@ export function providerPulse(p: Record<string, unknown>): void {
   if (S.first && state.standing) {
     const pair = launchPairOf(state.standing);
     if (pair) {
-      const call = { realm: state.standing.realm, ...pair };
+      const call = { ...pair, room: String(pair.room) };
       S.calls.set(keyOf(call), call);
     }
     S.first = false;

@@ -1,4 +1,4 @@
-// A one-shot UUID/invite selector never rewrites a complete demands snapshot (#8202).
+// A one-shot case/invite selector never rewrites a complete demands snapshot (#8202).
 import { inheritAuto } from "./orchestra-auto-inherit.ts";
 import { bindParents } from "./orchestra-bb-parents.ts";
 import { readDemands } from "./orchestra-demands.ts";
@@ -19,8 +19,8 @@ export interface OnlyInvite {
 }
 export function parseOnly(value: unknown): OnlyInvite | null {
   if (typeof value !== "string") return null;
-  const match =
-    /^([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})\/([1-9]\d*)$/i.exec(value);
+  const match = /^([1-9]\d*)\/([1-9]\d*)$/.exec(value);
+  if (match && !Number.isSafeInteger(Number(match[1]))) return null;
   if (!match || !Number.isSafeInteger(Number(match[2]))) return null;
   return { room: match[1].toLowerCase(), invite: Number(match[2]) };
 }

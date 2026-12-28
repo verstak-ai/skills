@@ -1,7 +1,6 @@
 // The home bridge and the OpenCode plugin put in place (#14570, @nks/nks-dev): the judgement of what
 // stands there, made again under the writer's lock. Bytes come here already checked against the
 // published release (published.ts).
-import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -13,8 +12,6 @@ import { isKept, layFile, standing } from "./homewriter.ts";
 
 export const opencodePluginPath = (): string =>
   join(homedir(), ".config", "opencode", "plugins", PLUGIN_COPY_FILE);
-/** OpenCode is on this machine: its configuration directory stands. */
-export const opencodeStands = (): boolean => existsSync(join(homedir(), ".config", "opencode"));
 
 /**
  * What stands in the bridge's place against the bytes offered. `link` — pointed by hand at another

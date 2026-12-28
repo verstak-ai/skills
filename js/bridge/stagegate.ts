@@ -142,7 +142,8 @@ export function localStage(msg: JsonRpcMessage): Promise<JsonRpcMessage> | null 
   if (p.phase === "take") return (takeCount(msg.params ?? {}), Promise.resolve(answer(null)));
   // The start's word into a system block: its size is the asker's to name. Always with a text, if
   // empty: a bridge that does not know the question answers without one (mindslice.ts).
-  if (p.phase === "start")
+  if (p.phase === "start") {
+    if (cwd && !child) S.folder = cwd;
     return startLines({
       cwd,
       child,
@@ -151,6 +152,7 @@ export function localStage(msg: JsonRpcMessage): Promise<JsonRpcMessage> | null 
     })
       .catch(() => [])
       .then((lines) => answer({ text: lines.join("\n\n") }));
+  }
   const call: StageCall = {
     tool: String(p.tool ?? ""),
     input: p.input && typeof p.input === "object" ? p.input : {},

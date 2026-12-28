@@ -6,6 +6,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 
+import { launchEnvelope } from "../shared/spawned-for.ts";
 import type { DshSpec } from "./orchestra-dsh.ts";
 import { ownFiles, sharedGitDir } from "./orchestra-dsh.ts";
 import { launchDsh } from "./orchestra-dsh-run.ts";
@@ -37,7 +38,7 @@ function launchHeadless(
     const bridge = bridgeEnv({
       authDir,
       server,
-      pair: JSON.stringify({ invite: run.pair ?? run.invite, room: run.room }),
+      pair: JSON.stringify(launchEnvelope(run.realm, run.room, run.pair ?? run.invite)),
     });
     const files = ownFiles(authDir, spec.harness, run.tree.operation);
     mkdirSync(files.dir, { recursive: true, mode: 0o700 });

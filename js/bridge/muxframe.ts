@@ -2,6 +2,7 @@
 // answer to a subscribe names its ref, every other frame its channel_id. A frame that is not
 // JSON, has no channel or names a channel no session holds goes to the journal and no further.
 import { type Frame } from "../shared/channel.ts";
+import { positiveSeq } from "../shared/public-address.ts";
 import { type Sub } from "./muxsub.ts";
 import { log } from "./streams.ts";
 
@@ -26,15 +27,18 @@ export function routeFrame(raw: string, r: FrameRoutes): void {
     /* not JSON — below */
   }
   if (!f || typeof f !== "object") return log("dispatcher: a frame that is not JSON — dropped");
-  const ref = typeof f.ref === "string" ? f.ref : "";
+  const ref = positiveSeq(f.ref) ? String(f.ref) : "";
   if (ref && (f.type === "hello" || f.type === "error")) {
     const asked = r.byRef.get(ref);
     r.byRef.delete(ref);
     if (!asked) return log(`dispatcher: ${f.type} for an unknown ref ${ref}`);
     return f.type === "hello" ? r.hello(asked, f) : r.refused(asked, String(f.code ?? ""));
   }
-  const channel = typeof f.channel_id === "string" ? f.channel_id : "";
+  const channel = positiveSeq(f.channel_seq) ? String(f.channel_seq) : "";
   if (!channel) return log(`dispatcher: a ${String(f.type)} frame without a channel — dropped`);
+  const current = r.byChannel.get(channel);
+  if (current && (!positiveSeq(f.sub) || String(f.sub) !== current.sub))
+    return log("dispatcher: stale subscription");
   if (f.type === "error") {
     log(`dispatcher: ${channel} refused a frame: ${String(f.code)}`);
     return r.rowRefused(channel, f);

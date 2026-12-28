@@ -12,7 +12,8 @@ const stoppedElsewhere = (r: Run): boolean =>
   !!r.foreign_stop || /_elsewhere$/.test(r.why ?? "") || r.why === "seat_revoked";
 
 /** The platform's call: no author at all, neither address nor account id. */
-export const platformCall = (source: Row): boolean => !source.author && !source.author_user_id;
+export const platformCall = (source: Row): boolean =>
+  !source.author && source.author_user_seq == null && !("author_user_id" in source);
 
 /** Every seat the run is known to have had. */
 const seatsOf = (r: Run): unknown[] =>
@@ -40,7 +41,7 @@ export function inheritCall(
   if (stoppedElsewhere(heir))
     return { code: "caller_unknown (platform_call, own_run_stopped_elsewhere)" };
   // The row's author passes the caller gate again: a description no longer naming it refuses.
-  if (!heir.author && !heir.author_user_id)
+  if (!heir.author && !heir.author_user_seq)
     return { code: "caller_unknown (platform_call, own_run_without_author)" };
   // The bb thread above is the ended seat's own run's (#14523): the case may have had several runs
   // of the role, called from different threads. The seat named by none of them — a root thread.
@@ -56,7 +57,7 @@ export function inheritCall(
       ...(heir.bb_capabilities ? { capabilities: heir.bb_capabilities } : {}),
       repository: source.repository ?? heir.repository,
       author: heir.author ?? null,
-      ...(heir.author_user_id ? { author_user_id: heir.author_user_id } : {}),
+      ...(heir.author_user_seq ? { author_user_seq: heir.author_user_seq } : {}),
       ...(parent ? { bb_parent: parent } : {}),
     },
   };

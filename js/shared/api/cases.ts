@@ -1,6 +1,7 @@
 // The cases area of the api, /cases/v1: a case's own status and its journal (graph
 // @nks/nks-dev, nodes #12838, #12640). The page form is the api holder's (#48 in the graph's
 // case). The orchestrator's queues of a graph are doors of this area too — orchestra.ts.
+import { positiveSeq, publicRealm, seatKey } from "../public-address.ts";
 import { type Answer, areaRoot, ask, type Init, read, rowOf } from "./door.ts";
 
 const room = (base: string, id: string): string =>
@@ -14,6 +15,8 @@ export interface HistoryQuery {
 
 /** One journal page: items and the cursor of the last covered entry. */
 export interface HistoryPage {
+  realm?: unknown;
+  room_seq?: unknown;
   items?: unknown;
   cursor?: unknown;
   numbering?: unknown;
@@ -40,12 +43,17 @@ export function caseHistory(
 
 /** The call to take: the case and the invite's number in it. */
 export interface TakeBody {
-  room: string;
+  room: number;
   invite: number;
 }
 
 /** A take's answer: 201 {room, entry_id}; a refusal's code rides the body. */
-export type TakeAnswer = { room?: unknown; entry_id?: unknown; code?: unknown } & Refusal;
+export type TakeAnswer = {
+  realm?: unknown;
+  room?: unknown;
+  entry_id?: unknown;
+  code?: unknown;
+} & Refusal;
 
 /**
  * POST /cases/v1/realms/{realm}/invites/take — the machine's account takes the call before the
@@ -108,11 +116,18 @@ export function caseViewOf(v: unknown): CaseView | null {
 
 /** GET /cases/v1/rooms/{id} — the case with its status. */
 export function caseOf(base: string, id: string, init: Init): Promise<Answer<CaseView | null>> {
-  return read(room(base, id), "GET", init, caseViewOf);
+  const realm = new Headers(init.headers).get("x-nks-realm");
+  if (!publicRealm(realm) || !positiveSeq(Number(id)) || String(Number(id)) !== id)
+    throw new Error("invalid_case_address");
+  return read(room(base, id), "GET", init, (v) => {
+    const row = rowOf(v);
+    return row?.realm === realm && row.seq === Number(id) ? caseViewOf(row) : null;
+  });
 }
 
 /** An open case under a parent, as the bridge reads it. */
 export interface ChildCase {
+  realm: string;
   id: string;
   opened_by_standing_id: string | null;
   /** Moves with every entry; not the case's own numbering. */
@@ -126,13 +141,13 @@ export function childCasesOf(v: unknown): ChildCase[] | null {
   if (!page?.parent || !Array.isArray(page.items)) return null;
   return page.items.map((x) => {
     const c = rowOf(x);
-    if (typeof c?.id !== "string" || typeof c.last_entry_id !== "number")
-      throw new Error("child_case_invalid");
-    const by = c.opened_by_standing_id;
+    if (!c || !publicRealm(c.realm) || !positiveSeq(c.seq)) throw new Error("child_case_invalid");
+    const by = seatKey(c.opened_by_standing);
     return {
-      id: c.id,
-      opened_by_standing_id: typeof by === "string" ? by : null,
-      last_entry_id: c.last_entry_id,
+      realm: c.realm,
+      id: String(c.seq),
+      opened_by_standing_id: by || null,
+      last_entry_id: positiveSeq(c.last_entry_id) ? c.last_entry_id : 0,
     };
   });
 }
@@ -144,15 +159,19 @@ export function openChildren(
   init: Init,
 ): Promise<Answer<ChildCase[] | null>> {
   const q = new URLSearchParams({ parent, status: "open", limit: "200" });
-  return read(`${areaRoot(base, "cases")}/rooms?${q}`, "GET", init, childCasesOf);
+  return read(`${areaRoot(base, "cases")}/rooms?${q}`, "GET", init, (v) => {
+    const p = rowOf(rowOf(v)?.parent);
+    if (!p || p.realm !== new Headers(init.headers).get("x-nks-realm") || p.seq !== Number(parent))
+      throw new Error("child_parent_mismatch");
+    return childCasesOf(v);
+  });
 }
 
 /** A seated standing's idempotent `said` entry in a case (#15067). */
 export interface CaseSayBody {
   kind: "said";
   standing_secret: string;
-  from_standing_id: string;
-  client_id: string;
+  from_standing: { realm: string; standing_seq: number };
   body: string;
 }
 

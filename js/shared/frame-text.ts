@@ -50,11 +50,12 @@ function casesOf(frames: Frame[]): Frame[][] {
   return [...by.values()];
 }
 
-/** Case of the frame: number (seq, else id), opening, graph; null — not a case frame. */
+import { caseAddress } from "./public-address.ts";
+/** Case of the frame: number, opening, graph. */
 export function caseOf(frame: Frame): { room: string; zachin: string; realm: string } | null {
   const f = frame as Rec;
   const room = rec(f.room);
-  const n = idOf(room.seq) || idOf(room.id);
+  const n = caseAddress(room) && idOf(room.seq);
   if (!n) return null;
   const z = typeof room.zachin === "string" ? [...room.zachin.trim()] : [];
   const zachin = z.length > ZACHIN ? z.slice(0, ZACHIN).join("") + "…" : z.join("");
@@ -419,7 +420,7 @@ function cursorOf(frames: Frame[]): { realm: string; room: string; since: number
   if (entries.some((e) => !e || !Number.isSafeInteger(Number(e)) || Number(e) < 1)) return null;
   return {
     realm: c.realm,
-    room: JSON.stringify(String(room.seq ?? room.id)), // a string, as the tool takes it (#335)
+    room: JSON.stringify(String(room.seq)),
     since: Math.min(...entries.map(Number)) - 1,
   };
 }

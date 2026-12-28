@@ -19,8 +19,9 @@ import { type ChannelEvent, Door, type DoorHooks, ENV_KEY } from "./door.ts";
 import { batchOut, frameEvent, keyed, notify } from "./doorout.ts";
 import { isDelivered, redundantCopy } from "./fanout.ts";
 import { unknownType } from "./frametypes.ts";
-import { holdStray, letGo, takeSpool } from "./handoff.ts";
+import { letGo, takeSpool } from "./handoff.ts";
 import { restoreHints } from "./hints.ts";
+import { confirmBinding } from "./hold-binding.ts";
 import { dropOwnHoldRecord, keyOf, readHoldRecord, writeHoldRecord } from "./holdrecord.ts";
 import {
   closeOnDrop,
@@ -200,16 +201,12 @@ export function addPlace(s: Standing): string | null {
 export const standingIdIn = (realm: string): string | null =>
   (extraIn(realm)?.door ?? H.door)?.standingId ?? null;
 
-/**
- * Place id from the register answer (RegisteredSession.standing_id, #5838): frames find
- * the place's door by it, busy finds the place. A new place arrives on the same socket:
- * the service rereads the channel's places on each delivery pass.
- */
-export function noteStandingId(realm: string, id: string | null): void {
+/** The register receipt names both the place and its current holder. */
+export function noteStandingId(realm: string, id: string | null, gen: number): void {
   const d =
     extraIn(realm)?.door ??
     (state.standing && !otherRealm(realm, state.standing.realm) ? H.door : null);
-  if (d && id) d.standingId = id;
+  if (d && id) Object.assign(d, { standingId: id, holderGen: gen });
 }
 
 const held = (): Place | null =>
@@ -274,6 +271,8 @@ export function holdStanding(url: string, statusUrl?: string | null): string {
   if (url === H.currentUrl && key === H.currentKey && H.holder?.alive) return key;
   // Another name: the old place's record is dropped, else a cwd resume would raise it (#5140); the same place again: places beside stay on the channel (#5838).
   const same = !!H.currentKey && H.currentKey === key;
+  // Ordinary connect has no transfer proof (#15408). Keep the socket and its queue.
+  if (same && H.currentUrl && H.currentUrl !== url) throw new Error("unconfirmed_channel_transfer");
   const previous = same && bbWakePossible(key) ? H.door : null;
   const replay = previous?.unmarkedMessages() ?? [];
   releaseStanding(holdWords().newSocket(), !!H.currentKey && H.currentKey !== key, same);
@@ -424,27 +423,30 @@ function openHolder(url: string, key: string): void {
   H.holder = holdChannel(
     bindAll<HoldOptions>({
       url,
+      confirmHello: (hello) => confirmBinding(key, url, hello),
       onDropped: expectHello,
       onFrame: function onFrame(raw, frame) {
-        void Promise.resolve(stampOrigin(frame)).then((full) => {
-          if (full?.type === "life_check") return E.life?.(full); // the bridge answers, no turn (lifeanswer.ts)
-          if (full?.type === "standing_ended") return E.stop?.(key, 0, "", full); // one seat taken off (stophold.ts)
-          if (E.order?.(url, full)) return; // a stop frame is the bridge's, never the agent's (stoporder.ts)
-          const primary = held();
-          if (!primary) return H.door ? deliverTo(H.door, raw, frame, full) : undefined; // socket without a standing (env)
-          if (full?.type === "hello") learnFromHello(full, primary); // hello names the channel's places: their ids and canonical graphs (#5838)
-          if (holdStray(raw, full, held, () => onFrame(raw, frame))) return; // its seat beside is coming back (#7602)
-          // A frame goes to its place's door by to_standing_id; an unmatched one to the primary with a note.
-          const { door: d, note } = routeNamed(full?.type === "hello" ? null : full, primary);
-          if (!d) return E.pulse?.("frame"); // addressed to a seat that ended: to no one (places.ts)
-          if (note) {
-            log(note);
-            d.broadcast({ kind: "note", text: note });
-          }
-          deliverTo(d, raw, frame, withSeatRealm(full, d, primary));
-          E.pulse?.(full?.type === "hello" ? "hello" : "frame");
-          if (full?.type === "hello") drainWhenFree(() => takeSpool(key, held, onFrame)); // the leaving daemon's (#6586), after the seats beside (#7602)
-        });
+        const full = stampOrigin(frame);
+        if (full?.type === "life_check") return E.life?.(full); // the bridge answers, no turn (lifeanswer.ts)
+        if (full?.type === "standing_ended") return E.stop?.(key, 0, "", full); // one seat taken off (stophold.ts)
+        if (E.order?.(url, full)) return; // a stop frame is the bridge's, never the agent's (stoporder.ts)
+        const primary = held();
+        if (!primary) {
+          if (!H.door || (full?.type === "message" && H.door.standingId !== full.to_standing_id))
+            return false;
+          return deliverTo(H.door, raw, frame, full);
+        }
+        if (full?.type === "hello") learnFromHello(full, primary); // hello names the channel's places: their ids and canonical graphs (#5838)
+        // A returning seat can still be missing. Let the transport replay its message.
+        const { door: d, note } = routeNamed(full?.type === "hello" ? null : full, primary);
+        if (!d) return false;
+        if (note) {
+          log(note);
+          d.broadcast({ kind: "note", text: note });
+        }
+        deliverTo(d, raw, frame, withSeatRealm(full, d, primary));
+        E.pulse?.(full?.type === "hello" ? "hello" : "frame");
+        if (full?.type === "hello") drainWhenFree(() => takeSpool(key, held, onFrame)); // the leaving daemon's (#6586), after the seats beside (#7602)
       },
       onEvicted: (code) => {
         standingLog(`evicted ${key}: close ${code}`);

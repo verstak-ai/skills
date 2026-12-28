@@ -64,14 +64,15 @@ function dataOf(frame: Frame, notice: "card_unanswered" | "line_due") {
   const r = rec(d.room);
   const who = rec(notice === "card_unanswered" ? d.to : d.holder);
   const seat = {
-    standing_id: text(who.standing_id),
+    realm: text(who.realm),
+    standing_seq: number(who.standing_seq),
     standing: text(who.standing),
     karta_seq: number(who.karta_seq),
   };
   // A person is no seat: its listening and role-called facts are not carried (#11372).
   const person = notice === "card_unanswered" && who.kind === "person";
   return {
-    room: { id: text(r.id), number: number(r.number), realm: text(r.realm) },
+    room: { seq: number(r.seq), realm: text(r.realm) },
     entry_id: number(d.entry_id),
     key: text(d.key),
     ...(notice === "card_unanswered"
@@ -109,13 +110,13 @@ export function clockNoticeText(frame: Frame): string {
   const d = dataOf(frame, notice);
   const seat = "to" in d ? d.to : d.holder;
   return words(FRAME_TEXT).clockNotice(notice, {
-    room: d.room.number,
-    roomId: d.room.id,
+    room: d.room.seq,
     realm: d.room.realm,
     entry: d.entry_id,
     key: d.key,
     standing: seat?.standing ?? null,
-    standingId: seat?.standing_id ?? null,
+    standingAddress:
+      seat?.realm && seat.standing_seq ? `${seat.realm} s${seat.standing_seq}` : null,
     karta: seat?.karta_seq ?? null,
     listening: "listening" in d ? d.listening : null,
     lastAct: "last_act_at" in d ? d.last_act_at : null,

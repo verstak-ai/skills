@@ -15,6 +15,7 @@ import { graphInboxKey, isGraphInbox } from "./graph-inbox.ts";
 import { superseded } from "./keyfold.ts";
 import { words } from "./lang.ts";
 import { type OpenCard, type OpenCards, openCards, openCardsText } from "./open-cards.ts";
+import { seatKey } from "./public-address.ts";
 import { need, obj, str } from "./room-fields.ts";
 import { roomKind } from "./room-kinds.ts";
 import { splitBatch } from "./seen.ts";
@@ -43,7 +44,7 @@ function entryOf(frame: Frame): number | null {
 /** A record's identity on every copy: the case and its number (#4939); "" — not a case record. */
 function recordId(frame: Frame): string {
   const room = obj(frame.room);
-  const id = str(room.id) || `${str(room.realm)}|${str(room.seq)}`;
+  const id = `${str(room.realm)}|${str(room.seq)}|${str(obj(frame.line).kind ?? frame.event_kind)}`;
   const entry = entryOf(frame);
   return caseOf(frame) && entry !== null ? `${id}|${entry}` : "";
 }
@@ -70,10 +71,7 @@ function freshestCards(frames: readonly Frame[]): Frame | null {
 
 const isCard = (c: OpenCard, f: Frame): boolean => {
   const room = obj(f.room);
-  return (
-    c.entry_id === entryOf(f) &&
-    (str(room.id) ? c.room.id === str(room.id) : String(c.room.number) === str(room.seq))
-  );
+  return c.entry_id === entryOf(f) && c.room.realm === room.realm && c.room.seq === room.seq;
 };
 
 /** The snapshot names every open card and this question is not among them. */
@@ -115,8 +113,8 @@ function seatsOf(frames: readonly Frame[]): Seat[] {
     fs.map(read).find(Boolean) ?? "";
   const by = new Map<string, Frame[]>();
   for (const f of frames) {
-    if (!str(f.to_standing) && !str(f.karta_seq)) continue;
-    const key = str(f.to_standing_id) || `${str(f.to_standing)}|${str(f.karta_seq)}`;
+    const key = seatKey(f.to);
+    if (!key) continue;
     by.set(key, [...(by.get(key) ?? []), f]);
   }
   return [...by.values()].map((fs) => ({

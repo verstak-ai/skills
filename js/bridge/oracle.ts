@@ -8,6 +8,7 @@ import { words } from "../shared/lang.ts";
 import { authDirFromEnv } from "../shared/standings.ts";
 import { hasSecretary } from "./capabilities.ts";
 import { CFG } from "./config.ts";
+import { reportEntry } from "./journey.ts";
 import { handleUpstreamOracleReply, handleUpstreamQuotaReply } from "./mediator-quota.ts";
 import { isMindRealmSync } from "./mind-realm.ts";
 import {
@@ -45,7 +46,10 @@ export async function runOracleCall(
   const hints = extractInternalClientHints(raw.client_context);
   const ctx = buildOracleContext(raw.realm, opts.cwd || hints.cwd);
   const { realm } = ctx;
-  if (!realm) return oracleErr(msg.id, words(ORACLE_WORDS).noRealm());
+  if (!realm) {
+    if (trigger === "tool") reportEntry("no_realm");
+    return oracleErr(msg.id, words(ORACLE_WORDS).noRealm());
+  }
   const showRefs = resolveShowRefs(raw.show_refs, realm, `${what} ${why}`);
   const ledgerSid = opts.sessionId || ctx.harnessSessionId || hints.sessionId;
   const clientContext = buildClientContext(ctx, trigger, raw.client_context, {

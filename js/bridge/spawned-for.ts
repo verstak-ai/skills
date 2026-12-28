@@ -8,6 +8,7 @@ import {
   sameSpawn,
   type SpawnedFor,
   spawnJson,
+  wirePair,
 } from "../shared/spawned-for.ts";
 import { foreignThread, ownThread } from "./bbrun.ts";
 import { CFG } from "./config.ts";
@@ -32,14 +33,14 @@ export function noteBbRefusal(a: Record<string, unknown>): void {
   const thread = ownThread();
   if (foreignThread() || CFG.satellite) return;
   try {
-    const pair = parseSpawn(a.spawned_for);
+    const pair = parseSpawn(a.spawned_for, a.realm);
     // Global Codex can start the bridge in its plugin cache (#15196).
     const cwd = H.standCwd ?? sessionCwd();
     const runs = readRuns(CFG.authDir);
     const matches = Object.values(runs).filter(
       (r) =>
         r.bb?.thread &&
-        r.room === pair.room &&
+        r.room === String(pair.room) &&
         r.invite === pair.invite &&
         realmMatchesRun(a.realm, r.realm) &&
         (thread
@@ -68,17 +69,7 @@ const targetOf = (a: { realm?: unknown; karta?: unknown }): string =>
 
 function realmMatchesRun(askRealm: unknown, runRealm: string): boolean {
   if (askRealm === undefined || askRealm === null || String(askRealm).trim() === "") return true;
-  const cr = canonRealm(askRealm);
-  if (cr === "mind" && runRealm !== "mind") return false;
-  if (cr.startsWith("@") && cr !== runRealm) return false;
-  if (
-    !cr.startsWith("@") &&
-    !/^r\d+$/i.test(cr) &&
-    !sameRealm(askRealm, runRealm) &&
-    cr !== runRealm.split("/")[1]
-  )
-    return false;
-  return true;
+  return sameRealm(askRealm, runRealm);
 }
 
 function matchLiveBbRun(a: Record<string, unknown>) {
@@ -122,7 +113,7 @@ export function runWorktreeForBasis(
     (r) =>
       r.bb !== undefined &&
       LIVE.includes(r.state) &&
-      sameSpawn({ invite: r.pair ?? r.invite, room: r.room }, basis) &&
+      sameSpawn({ realm: r.realm, invite: r.pair ?? r.invite, room: Number(r.room) }, basis) &&
       typeof r.worktree === "string" &&
       r.worktree.trim() !== "",
   );
@@ -141,7 +132,7 @@ function bbLaunchBasis(a: Record<string, unknown>): SpawnedFor | undefined {
   if (!r) return undefined;
   const askKarta = a.karta != null ? Number(String(a.karta).replace(/^#/, "")) : NaN;
   if (Number.isFinite(askKarta) && askKarta !== r.karta) return undefined;
-  return { invite: r.pair ?? r.invite, room: r.room };
+  return parseSpawn({ invite: r.pair ?? r.invite, room: Number(r.room) }, r.realm);
 }
 
 /** Call before any taking path, including status/automatic resume. */
@@ -149,7 +140,9 @@ export function launchBasis(a: Record<string, unknown>): SpawnedFor | undefined 
   const target = targetOf(a);
   const raw = a.spawned_for;
   const explicit =
-    raw === undefined || raw === null || isEmptySpawnPlaceholder(raw) ? undefined : parseSpawn(raw);
+    raw === undefined || raw === null || isEmptySpawnPlaceholder(raw)
+      ? undefined
+      : parseSpawn(raw, a.realm);
   // A satellite inherits its launcher's environment, so the pair there is the launcher's.
   const env = CFG.satellite ? undefined : envOf(SPAWNED_FOR_ENV);
   const inherited = S.target === null || S.target === target;
@@ -159,6 +152,8 @@ export function launchBasis(a: Record<string, unknown>): SpawnedFor | undefined 
     inherited && env !== undefined ? spawnJson(env) : bbPair,
     S.target === target ? S.pair : undefined,
   );
+  if (pair && a.realm && !sameRealm(pair.realm, a.realm))
+    throw new Error("spawned_for_realm_mismatch");
   return pair;
 }
 
@@ -205,5 +200,5 @@ export const hasRememberedSpawn = (): boolean => Boolean(S.pair);
 
 /** Replay only to the exact graph/role, never to another seat's scope. */
 export function registeredBasis(a: { realm?: unknown; karta?: unknown }): Record<string, unknown> {
-  return S.target === targetOf(a) && S.pair ? { spawned_for: S.pair } : {};
+  return S.target === targetOf(a) && S.pair ? { spawned_for: wirePair(S.pair) } : {};
 }

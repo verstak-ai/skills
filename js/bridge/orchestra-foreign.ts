@@ -13,6 +13,7 @@ import { join } from "node:path";
 import { ORCHESTRA, type OrchestraWords } from "../delivery/index.ts";
 import { myOrders } from "../shared/api/orders.ts";
 import { words } from "../shared/lang.ts";
+import { orderKey, seatKey } from "../shared/public-address.ts";
 import { seamRunDir } from "../shared/seam-entrance.ts";
 import { stopLapsed } from "./orchestra-quench.ts";
 import type { Run } from "./orchestra-runs.ts";
@@ -110,16 +111,21 @@ export async function foreignStops(
       if (!Array.isArray(body.items)) throw new Error("invalid_items");
       if (!body.items.length) break;
       for (const v of body.items as Record<string, unknown>[]) {
-        const seat = String(v.standing_id ?? "");
+        const seat = seatKey(v);
         if (frozen.has(seat)) {
           held ??= since;
           continue;
         }
         const run = bySeat.get(seat);
-        const id = typeof v.id === "string" ? v.id : "";
+        const id = orderKey(v);
         const state = String(v.state);
         const open = OPEN.has(state);
         const seatRun = seatRuns.get(seat);
+        if (!id || !seat || !Number.isSafeInteger(v.holder_gen)) {
+          held ??= since;
+          continue;
+        }
+        if (seatRun && seatRun.holder_gen !== v.holder_gen) continue;
         if (id && seatRun && !seatRun.orders?.includes(id)) {
           seatRun.foreign_stop ??= { id, state, at: new Date().toISOString() };
           if (seatRun.dsh && seatRun.state === "stopping" && seatRun.tree?.exit) {

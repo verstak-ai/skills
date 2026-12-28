@@ -22,7 +22,12 @@ import {
   readWindsurf,
 } from "./clientfiles.ts";
 import { readDsh, readPi } from "./clientpackages.ts";
-import { claudeStorePackage, type Program, programStands } from "./clientprograms.ts";
+import {
+  claudeStorePackage,
+  OPEN_CODE_PROGRAM,
+  type Program,
+  programStands,
+} from "./clientprograms.ts";
 import { type Part, type PartName, Reading } from "./clientreading.ts";
 import { machine } from "./status.ts";
 
@@ -79,7 +84,7 @@ const CLIENTS: Client[] = [
   {
     id: "opencode",
     title: "OpenCode",
-    program: { commands: ["opencode"], mac: ["OpenCode.app"] },
+    program: OPEN_CODE_PROGRAM,
     read: readOpenCode,
     session: named((n) => n === OPENCODE_CLIENT),
   },

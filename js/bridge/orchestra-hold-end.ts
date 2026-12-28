@@ -24,9 +24,9 @@ export function holdOf(r: Run, records: () => HoldRecord[] = holdSnapshot()) {
   const found = records().filter(
     (h) =>
       typeof h.realm === "string" &&
-      typeof h.spawned_for?.room === "string" &&
+      h.spawned_for?.realm === r.realm &&
       sameRealm(h.realm, r.realm) &&
-      h.spawned_for.room.toLowerCase() === r.room.toLowerCase() &&
+      String(h.spawned_for.room) === r.room &&
       h.spawned_for?.invite === (r.pair ?? r.invite),
   );
   return found.length === 1 ? found[0] : null;

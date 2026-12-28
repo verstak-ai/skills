@@ -1,13 +1,13 @@
 // Unfinished-turn auto-continuation and local due-alarm state for dormant runs (#15067).
-import { createHash } from "node:crypto";
-
 import { caseRealm } from "../delivery/case-label.ts";
 import { ORCHESTRA_AUTO } from "../delivery/words/orchestra-auto.ts";
 import { caseSay } from "../shared/api/cases.ts";
 import { channelTokenOf } from "../shared/api/channel.ts";
 import { words } from "../shared/lang.ts";
+import { positiveSeq, seatFields } from "../shared/public-address.ts";
 import { hasLiveDoor, sendWakeToSeat } from "./door-wake.ts";
 import type { HoldRecord } from "./holdrecord.ts";
+import { operationKey } from "./operation-key.ts";
 import { seatLives } from "./orchestra-bb-idle.ts";
 import { type CaseEntry, readCaseHistory, readCaseStatus } from "./orchestra-case-read.ts";
 import {
@@ -111,7 +111,7 @@ export async function rejudgeUnfinished(p: {
       if (share === "ended") return { stop: true, line: p.r.why ?? "" };
       if (share === "superseded") return { stop: true };
     }
-    const history = await readCaseHistory(p.base, p.token, p.r.room);
+    const history = await readCaseHistory(p.base, p.token, p.r);
     refreshAutoExpectations(p.r, history.entries, p.now);
     return { stop: false };
   } catch (e) {
@@ -160,14 +160,8 @@ export function dormantAutoFields(
   };
 }
 
-function stalledClientId(r: Run, key: string): string {
-  const h = createHash("sha256")
-    .update(`${runIdentity(r)}|unfinished_turn_stalled|${key}`)
-    .digest("hex");
-  return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
-}
-
 export async function escalateUnfinished(
+  authDir: string,
   base: string,
   token: string,
   r: Run,
@@ -188,16 +182,35 @@ export async function escalateUnfinished(
         {
           kind: "said",
           standing_secret: secret,
-          from_standing_id: r.standing_id,
-          client_id: stalledClientId(r, u.key),
+          from_standing: seatFields(r.standing_id),
           body: words(ORCHESTRA_AUTO).stalledSignal(u.key, MAX_UNFINISHED_RETRIES).slice(0, 600),
         },
         {
-          headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+          headers: {
+            authorization: `Bearer ${token}`,
+            "content-type": "application/json",
+            "x-nks-realm": r.realm,
+            "Idempotency-Key": operationKey(
+              authDir,
+              base,
+              runIdentity(r),
+              r.standing_id,
+              "stalled",
+              u.key,
+            ),
+          },
           signal: AbortSignal.timeout(10_000),
         },
       );
       if (!res.ok) return false;
+      const receipt = (await res.json()) as Record<string, unknown>;
+      if (
+        receipt.realm !== r.realm ||
+        receipt.room_seq !== Number(r.room) ||
+        receipt.kind !== "said" ||
+        !positiveSeq(receipt.entry_id)
+      )
+        return false;
     } catch {
       return false;
     }
@@ -291,12 +304,12 @@ export async function deliverRaisedAuto(p: {
   )
     return null;
   try {
-    if ((await readCaseStatus(base, token, r.room)) !== "open") {
+    if ((await readCaseStatus(base, token, r)) !== "open") {
       const { raised_auto: _ra, due_at: _da, due_key: _dk, unfinished: _u, ...rest } = r.dormant;
       r.dormant = rest;
       return null;
     }
-    const history = await readCaseHistory(base, token, r.room);
+    const history = await readCaseHistory(base, token, r);
     const latest = readRuns(authDir)[key];
     if (
       gone?.gone ||

@@ -3,7 +3,10 @@
 // api has not taken is repeated from the journal (orderjournal.ts) until it is taken.
 import { envName } from "../delivery/index.ts";
 import { ackOrder } from "../shared/api/orders.ts";
+import { positiveSeq, seatFields } from "../shared/public-address.ts";
 import { scoped } from "../shared/scope.ts";
+import { CFG } from "./config.ts";
+import { operationKey } from "./operation-key.ts";
 import {
   ANSWER_WINDOW_MS,
   type OrderEntry,
@@ -17,6 +20,7 @@ import { bearer } from "./transport.ts";
 
 /** An order as the frame and the read carry it. */
 export interface Order {
+  holder_gen: number;
   id: string;
   standing_id: string;
   /** the read's order of commit (api: since) */
@@ -62,18 +66,23 @@ export async function sendAck(
   reason?: string,
 ): Promise<"taken" | "later"> {
   try {
+    const saved = readOrder(id);
+    if (!saved || saved.base !== base || !positiveSeq(saved.holder_gen)) return "later";
+    const { realm, standing_seq } = seatFields(saved.standing);
     const res = await ackOrder(
       base,
       id,
-      { state, ...(reason ? { reason_code: reason } : {}), client_id: `${id}-${state}` },
-      { headers: headers(), signal: AbortSignal.timeout(TIMEOUT_MS) },
+      {
+        state,
+        standing_seq,
+        holder_gen: saved.holder_gen,
+        ...(reason ? { reason_code: reason } : {}),
+        client_key: operationKey(CFG.authDir, base, id, saved.standing, saved.holder_gen, state),
+      },
+      { headers: { ...headers(), "x-nks-realm": realm }, signal: AbortSignal.timeout(TIMEOUT_MS) },
     );
-    const body = await res.text().catch(() => "");
-    if (res.ok) return "taken";
-    if ([404, 409, 422].includes(res.status)) {
-      log(`stop order ${id}: answer ${state} not taken (${res.status}) — ${body.slice(0, 160)}`);
-      return "taken";
-    }
+    if (res.ok) return (await res.json())?.id === id ? "taken" : "later";
+    if (res.status === 404) return "taken";
     log(`stop order ${id}: answer ${state} refused (${res.status}) — repeated later`);
   } catch (e) {
     log(

@@ -1,6 +1,7 @@
 // Launch only after the call, checkout and its tree pass the admission gates.
 import { type NarrowBriefMode, ORCHESTRA, SPAWN_LINE } from "../delivery/index.ts";
 import { words } from "../shared/lang.ts";
+import { launchEnvelope } from "../shared/spawned-for.ts";
 import { launchExec } from "./exec-launch.ts";
 import { launchBb } from "./orchestra-bb-proc.ts";
 import { launchBridged } from "./orchestra-headless-run.ts";
@@ -31,10 +32,13 @@ const NOT_STARTED = new Set([
 
 export function launchPrompt(run: Run, own: Launcher, narrow?: NarrowBriefMode): string {
   const home = !!homeOf(own, run.realm, run.karta);
-  const pair = { invite: run.invite, room: run.room, ...(home ? { karta: run.karta } : {}) };
+  const pair = {
+    ...launchEnvelope(run.realm, run.room, run.pair ?? run.invite),
+    ...(home ? { karta: run.karta } : {}),
+  };
   return (
     `${SPAWN_LINE} ${JSON.stringify(pair)} ` +
-    words(ORCHESTRA).brief(run.realm, run.karta, run.room, run.invite, narrow)
+    words(ORCHESTRA).brief(run.realm, run.karta, `№${run.room}`, run.invite, narrow)
   );
 }
 
@@ -64,7 +68,7 @@ export async function launchAdmitted(
       runs,
       key,
       bridged,
-      homeLine(own, run) + words(ORCHESTRA).dshBrief(run.realm, run.karta, run.room, narrow),
+      homeLine(own, run) + words(ORCHESTRA).dshBrief(run.realm, run.karta, `№${run.room}`, narrow),
     );
   if (exec) {
     let outcome: string;

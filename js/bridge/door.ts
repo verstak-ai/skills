@@ -166,6 +166,7 @@ export class Door {
   readonly roomBatch = new RoomBatch(this.marks);
   /** Platform seat id (hello standings[].standing_id): a frame finds its door by it. */
   standingId: string | null = null;
+  holderGen?: number;
   /** Seat address @handle:name — from hello, or derived from the main seat's handle for a seat beside. */
   address: string | null = null;
   /** address derived by the bridge, not named by hello. */

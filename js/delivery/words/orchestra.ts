@@ -163,7 +163,7 @@ const HEADLESS_CONTINUITY_EN =
 export const ORCHESTRA: Readonly<Record<Lang, OrchestraWords>> = {
   en: {
     usage: () =>
-      "usage: orchestra <on|off|status|step [--dry-run] [--only UUID/invite]|demands> [--realm <graph>]… [--auth-dir <dir>] [--lang en]\n--only requires exactly one --realm, a case UUID and a positive invite number.\n" +
+      "usage: orchestra <on|off|status|step [--dry-run] [--only case/invite]|demands> [--realm <graph>]… [--auth-dir <dir>] [--lang en]\n--only requires exactly one --realm and positive case and invitation numbers.\n" +
       "       orchestra on --launcher <name> [--adapter bb|orca|bridge] [--harness <name>] [--model <id>]… [--limit N] [--host <machine>] — describes the launcher in mind unless one lies there\n" +
       "       orchestra on --notify <karta|@handle/graph#karta> — the role told once per change of an incomplete tact\n" +
       "       orchestra auto <on|off> — raised agents work without confirmations, or carefully; on is typed by the person at a terminal\n",

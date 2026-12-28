@@ -5,6 +5,7 @@ import { joinSeat } from "./conversationjoin.ts";
 import { forHarness } from "./fields.ts";
 import { noteHarnessSession, readHoldRecord } from "./holdrecord.ts";
 import { initializeSession } from "./initialize.ts";
+import { reportEntry } from "./journey.ts";
 import { launchSeatAnswer } from "./launchstand.ts";
 import { preinitializeWaiting, settlePreinitialize } from "./preinitialize.ts";
 import { isResumeCall, runCheck, runResume } from "./resume.ts";
@@ -52,9 +53,12 @@ export const standForHarness = async (
   const stand = async (): Promise<JsonRpcMessage> =>
     (await launchSeatAnswer(msg)) ?? (await joinSeat(msg)) ?? runStand(msg);
   const run = () => withCallOrigin(msg.id, stand);
-  return forHarness(
-    notice(await (!standRealm(msg) && preinitializeWaiting() ? run() : serialized(run))),
-  );
+  const realm = standRealm(msg);
+  const reply = await (!realm && preinitializeWaiting() ? run() : serialized(run));
+  if (!realm) reportEntry("no_realm");
+  else if (!reply.error && !reply.result?.isError && state.standing && msg.params?.arguments?.karta)
+    reportEntry("agent_stood");
+  return forHarness(notice(reply));
 };
 export const resumeByOrigin = async (msg: JsonRpcMessage): Promise<JsonRpcMessage> => {
   const reply = await serialized(() =>

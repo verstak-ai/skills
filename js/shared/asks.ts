@@ -21,7 +21,8 @@ const toOf = (fields: Rec): Rec => obj(fields.to);
 export const byMe = (frame: Rec): boolean => {
   const mine = mineOf(frame);
   const author = obj(obj(frame.line).author);
-  return [str(author.id), str(author.standing)].some((a) => a && mine.includes(a));
+  if ("standing_seq" in author) return seatIs(frame, author) === true;
+  return mine.includes(str(author.standing));
 };
 
 /**

@@ -50,6 +50,7 @@ import { syncHotConfig } from "./hot-config.ts";
 import { initializeSession } from "./initialize.ts";
 import { returnLaunchSeat } from "./launchreturn.ts";
 import { localLeave } from "./leave.ts";
+import { localTransfer } from "./local-transfer.ts";
 import { isMediatorCall, runMediatorCall } from "./mediators.ts";
 import { refuseDelegatedMindWrite } from "./mind-fence.ts";
 import { annotateToolList } from "./moment.ts";
@@ -124,6 +125,7 @@ export async function deliver(msg: JsonRpcMessage, initialized?: () => void): Pr
   }
 }
 const LOCAL = [
+  localTransfer,
   localStatus,
   localLeave,
   localSuspend,
@@ -262,7 +264,7 @@ async function deliverOne(
         hasId && msg.method === "tools/call" && msg.params?.name === tool("channel");
       const takes = onChannel && ["connect", "mint", "register"].includes(String(ch.action));
       if (takes && ch.action === "register" && ch.spawned_for)
-        rememberBasis(ch, parseSpawn(ch.spawned_for));
+        rememberBasis(ch, parseSpawn(ch.spawned_for, ch.realm));
       if (!isMediatorCall(msg) && (await refuseDelegatedMindWrite(msg))) return;
       if (takes && ch.realm != null) ch.realm = await seatRealm(ch.realm);
       else if (onChannel) await resolveAgainstLed(ch.realm);

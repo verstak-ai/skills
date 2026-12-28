@@ -57,8 +57,8 @@ export function providerInvite(frame: unknown) {
   if (f.event_kind !== "room.invite" || !inviteMine(f)) return null;
   const room = obj(f.room);
   const call = {
-    realm: str(f.realm) || str(room.realm),
-    room: str(room.id),
+    realm: str(room.realm),
+    room: str(room.seq),
     invite: Number(obj(f.line).entry_id ?? f.entry_id),
   };
   return call.realm && call.room && Number.isSafeInteger(call.invite) && call.invite > 0

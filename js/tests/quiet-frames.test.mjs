@@ -12,7 +12,7 @@ import { quiet } from "../shared/quietframe.ts";
 import { staleBatch } from "../shared/stalebatch.ts";
 
 const ME = "@tester:proba";
-const ROOM = { id: "r-1", seq: 7, zachin: "Bench", realm: "nks-dev", status: "open" };
+const ROOM = { seq: 7, zachin: "Bench", realm: "r5", status: "open" };
 const OTHER = {
   kind: "standing",
   standing: "@aleksei:probe",
@@ -30,8 +30,11 @@ function frame(kind, { entry_id, author = OTHER, line = {}, body = "", envelope 
   return {
     ...envelope,
     type: "message",
-    id: `room-msg-${entry_id}`,
-    room: { ...ROOM },
+    realm: ROOM.realm,
+    channel_seq: 2,
+    frame_seq: entry_id,
+    to: { realm: ROOM.realm, standing_seq: 3 },
+    room: { ...ROOM, entry_id },
     entry_id,
     event_kind: `room.${kind}`,
     to_standing: ME,
@@ -66,7 +69,7 @@ const reply = () => ({
 test("compact counts in our words stay quiet; an addressed record never does", () => {
   setLang("en");
   const a = frame("progress", { entry_id: 4 });
-  const b = { ...a, room: { ...a.room, seq: 8 }, entry_id: 12 };
+  const b = { ...frame("progress", { entry_id: 12 }), room: { ...ROOM, seq: 8, entry_id: 12 } };
   for (const frames of [[a], [a, b]]) {
     const render = batchHead(frames);
     assert(quiet(render), render);
@@ -132,20 +135,17 @@ test("a server clock notice reads as one English line of facts, unknowns named",
   });
   const card = frameToText(
     notice("card_unanswered", {
-      room: { id: "r-1", number: 7, realm: "nks-dev" },
+      room: { seq: 7, realm: "r5" },
       entry_id: 12,
       key: "t1",
-      to: { standing_id: "s-1", standing: "@tester:proba", karta_seq: 48 },
+      to: { realm: "r5", standing_seq: 1, standing: "@tester:proba", karta_seq: 48 },
       listening: false,
       role_called: true,
     }),
     "",
   );
-  assert.match(card, /^card unanswered: case #7 \(id: r-1, graph: nks-dev\) \[12\], key: t1; /);
-  assert.match(
-    card,
-    /addressee: @tester:proba \(id: s-1, role: 48\); listening: no; role called: yes/,
-  );
+  assert.match(card, /^card unanswered: case #7 \(graph: r5\) \[12\], key: t1; /);
+  assert.match(card, /addressee: @tester:proba \(role: 48\); listening: no; role called: yes/);
   const due = frameToText(notice("line_due", { holder: {}, escalated: "x" }), "");
   assert.match(
     due,

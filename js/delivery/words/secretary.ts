@@ -30,7 +30,7 @@ export const SECRETARY_WORDS: Readonly<Record<Lang, SecretaryToolWords>> = {
     realm: () =>
       `Graph address (a full @handle/graph address, rN, or mind); resolved from .${PRODUCT}.yaml or the held seat when omitted.`,
     room: () =>
-      "Optional case identifier: bare sequence N or UUID (displayed as case #N); auto-discovered by subject #N when omitted.",
+      "Optional case number in this graph. Give the bare number N for case #N. If omitted, the Secretary looks up the case by subject.",
     showRefs: () =>
       "Whether to show case #N and node #N numbers in prose (defaults to false for mind, true for project graphs and Companion; structured cases and nodes are always in _meta).",
     noRealm: () =>

@@ -6,6 +6,7 @@
 // without the door (404/405 with no such code), no answer or any other status — logged, the
 // launch goes as before. A taken call without a raised seat returns to the queue by itself.
 import { type TakeAnswer, takeInvite } from "../shared/api/cases.ts";
+import { positiveSeq, publicRealm } from "../shared/public-address.ts";
 import { log } from "./streams.ts";
 
 const TIMEOUT_MS = 5000;
@@ -24,18 +25,32 @@ const codesOf = (b: TakeAnswer): unknown[] => [
 
 export function takeCall(base: string, token: string): Take {
   return async (realm, room, invite) => {
+    if (
+      !publicRealm(realm) ||
+      !positiveSeq(Number(room)) ||
+      String(Number(room)) !== room ||
+      !positiveSeq(invite)
+    )
+      return "invalid_launch_address";
     const at = `case ${room} invite ${invite}`;
     try {
       const res = await takeInvite(
         base,
         realm,
-        { room, invite },
+        { room: Number(room), invite },
         {
           headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
           signal: AbortSignal.timeout(TIMEOUT_MS),
         },
       );
       if (res.ok) {
+        const receipt = await res.json();
+        if (
+          receipt.realm !== realm ||
+          receipt.room !== Number(room) ||
+          !positiveSeq(receipt.entry_id)
+        )
+          return "take_receipt_mismatch";
         log(`${at}: taken before the launch`);
         return null;
       }
@@ -53,10 +68,10 @@ export function takeCall(base: string, token: string): Take {
         log(`${at}: the take refused (${res.status} ${held}) — not launched`);
         return held;
       }
-      log(`${at}: the take not served (${res.status} ${text.slice(0, 160)}) — launched as before`);
-    } catch (e) {
-      log(`${at}: the take did not reach the api (${(e as Error).message}) — launched as before`);
+      log(`${at}: the take not served (${res.status})`);
+    } catch {
+      log(`${at}: take not confirmed`);
     }
-    return null;
+    return "take_unconfirmed";
   };
 }

@@ -84,7 +84,7 @@ export async function readDemands(
   // Orders name canonical refs; aliases would silently drop their matching stop rows. A bad
   // name is that graph's error alone: the other graphs are read (#8202).
   const readable = realms.filter((r) => {
-    if (/^@[^/\s]+\/[^/\s]+$/.test(r)) return true;
+    if (/^@[^/\s]+\/[^/\s]+$/.test(r) || /^r[1-9]\d*$/.test(r)) return true;
     error("scope", "invalid_realm", r);
     return false;
   });

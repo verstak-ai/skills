@@ -6,12 +6,12 @@
 // seat gets a stop order with composition_empty and an idempotent client_id; a 409 answer
 // leaves the agent alive, unrepeated. The orchestrator never revokes a seat silently and never
 // touches a seat it did not launch.
-import { createHash } from "node:crypto";
-
 import { ORCHESTRA, type OrchestraWords } from "../delivery/index.ts";
 import { type StopAnswer, stopStanding } from "../shared/api/places.ts";
 import { words } from "../shared/lang.ts";
+import { caseAddress, heldSeat, positiveSeq, seatKey } from "../shared/public-address.ts";
 import { expectOwnStop, parkOf, unpark } from "./dshpark.ts";
+import { operationKey } from "./operation-key.ts";
 import { signalRun } from "./orchestra-dsh-reinvite.ts";
 import { isHeadless } from "./orchestra-headless.ts";
 import { asleepDue } from "./orchestra-park-empty.ts";
@@ -26,19 +26,16 @@ const TIMEOUT_MS = 10_000;
 
 type Signal = Record<string, unknown>;
 
-const idOf = (v: unknown): string | null => {
-  if (typeof v === "string" && v) return v;
-  const id = (v as { id?: unknown } | null)?.id;
-  return typeof id === "string" && id ? id : null;
-};
-
 /** The run a signal speaks of: its spawned_for names our invite in our case. */
 function runOf(realm: string, s: Signal, runs: Record<string, Run>): Run | null {
   const sf = (s.spawned_for ?? {}) as { invite?: unknown; room?: unknown };
-  const invite = Number(sf.invite);
-  const room = idOf(sf.room) ?? idOf(s.room);
-  if (!Number.isSafeInteger(invite) || !room) return null;
-  return signalRun(realm, room, invite, runs);
+  if (
+    !positiveSeq(sf.invite) ||
+    !positiveSeq(sf.room) ||
+    caseAddress(s.room) !== `${realm}|${sf.room}`
+  )
+    return null;
+  return signalRun(realm, String(sf.room), sf.invite, runs);
 }
 
 /** Fold one realm's tape into the registry: seats found, compositions at their greatest n. A
@@ -49,15 +46,22 @@ export function foldTape(realm: string, tape: Signal[], runs: Record<string, Run
   for (const s of tape) {
     const run = runOf(realm, s, runs);
     if (!run || run.state === "ended") continue;
-    const seat = idOf(s.standing) ?? idOf(s.standing_id);
+    const seat = seatKey(s.standing);
+    if (!heldSeat(s.standing) || !seat.startsWith(`${realm}/`)) continue;
+    const gen = Number((s.standing as Record<string, unknown>).holder_gen);
     let at: Composition = run;
     // A row without its process recorded (a daemon gone between the tree and the launch) has
     // no tree to prove a seat by: its seats stay claims, none bound, none stopped.
     if (seat && !run.bb && isHeadless(run.harness) && seat !== run.standing_id) {
       run.seat_claims ??= {};
       at = run.seat_claims[seat] ??= {};
+      if (at.holder_gen !== undefined && at.holder_gen !== gen) continue;
+      at.holder_gen = gen;
     } else {
-      if (seat) run.standing_id = seat;
+      if (run.standing_id && run.standing_id !== seat) continue;
+      run.standing_id = seat;
+      if (run.holder_gen !== undefined && gen !== run.holder_gen) continue;
+      run.holder_gen = gen;
       // A seat with our spawned_for is ours, whatever the launch's own outcome said.
       if (run.state === "launched" || run.state === "no_seat" || run.state === "refused")
         run.state = "raised";
@@ -66,7 +70,7 @@ export function foldTape(realm: string, tape: Signal[], runs: Record<string, Run
   }
 }
 
-type Composition = Pick<Run, "n" | "rooms" | "sat" | "idle_due">;
+type Composition = Pick<Run, "holder_gen" | "n" | "rooms" | "sat" | "idle_due">;
 
 function foldComposition(at: Composition, s: Signal): void {
   const n = Number(s.n);
@@ -86,13 +90,24 @@ function foldComposition(at: Composition, s: Signal): void {
   if (at.rooms > 0) at.sat = true;
 }
 
-async function order(base: string, token: string, r: Run, key: string) {
+async function order(base: string, token: string, r: Run, key: string, authDir: string) {
+  if (!r.standing_id || !positiveSeq(r.holder_gen)) throw new Error("holder_generation_required");
   const res = await stopStanding(
     base,
-    r.standing_id!,
+    r.standing_id,
     {
       reason_code: "composition_empty",
-      client_id: `orchestra-${createHash("sha256").update(key).digest("hex").slice(0, 32)}`,
+      client_key: operationKey(
+        authDir,
+        base,
+        key,
+        r.standing_id,
+        r.holder_gen,
+        "composition_empty",
+        r.n,
+        r.idle_due || asleepDue(r),
+      ),
+      holder_gen: r.holder_gen,
       // The idle_due's n: the server lays the order only if no newer signal came (#7518).
       ...((r.idle_due || asleepDue(r)) && r.n !== undefined ? { if_signal_n: r.n } : {}),
     },
@@ -144,6 +159,7 @@ async function retireAsleep(r: Run, id: string | null): Promise<string> {
  * re-read orders nothing. A caller gone (#8202) stops it before the next order.
  */
 export async function quench(
+  authDir: string,
   base: string,
   token: string,
   runs: Record<string, Run>,
@@ -176,7 +192,7 @@ export async function quench(
       const sleeping = asleep(r);
       // The parked seat takes our own order as ours, not as a hand's end (dshpark.ts).
       if (sleeping) expectOwnStop(r.standing_id ?? "");
-      const got = await order(base, token, r, key);
+      const got = await order(base, token, r, key, authDir);
       if (sleeping && got.status === 409) {
         const park = parkOf(r.standing_id);
         if (park) delete park.stopUntil;

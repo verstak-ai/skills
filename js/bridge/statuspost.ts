@@ -2,8 +2,10 @@
 // status.ts and handoff.ts both call it, and hold.ts → handoff.ts → status.ts → hold.ts
 // would close a cycle.
 import { STATUS_POST } from "../delivery/index.ts";
+import { addressHeader, addressVersion } from "../shared/api/public-version.ts";
 import { namedFetch } from "../shared/http.ts";
 import { words } from "../shared/lang.ts";
+import { seatFields } from "../shared/public-address.ts";
 import { closedUnder } from "./errors.ts";
 import { liveOnDispatcher, onDispatcher, onFellBack, type SeatScope, tickFor } from "./muxhold.ts";
 import { toldTrim } from "./statusheard.ts";
@@ -139,9 +141,9 @@ async function postStatus(
   const post = (): Promise<Response> =>
     namedFetch(url, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", [addressHeader]: addressVersion },
       body: JSON.stringify(
-        typeof standingId === "string" ? { text, standing_id: standingId } : { text },
+        typeof standingId === "string" ? { text, ...seatFields(standingId) } : { text },
       ),
       signal,
     });

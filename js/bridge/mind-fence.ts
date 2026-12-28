@@ -10,7 +10,7 @@ import {
 import { findBindingUpward } from "../shared/binding.ts";
 import { words } from "../shared/lang.ts";
 import { sessionCwd } from "../shared/scope.ts";
-import { isEmptySpawnPlaceholder, parseSpawn } from "../shared/spawned-for.ts";
+import { isEmptySpawnPlaceholder } from "../shared/spawned-for.ts";
 import { callTool } from "./call.ts";
 import { CFG } from "./config.ts";
 import {
@@ -196,11 +196,7 @@ const ADD_KINDS = [
 
 function hasSpawnArg(v: unknown): boolean {
   if (v === undefined || v === null || isEmptySpawnPlaceholder(v)) return false;
-  try {
-    return Boolean(parseSpawn(v));
-  } catch {
-    return true;
-  }
+  return true;
 }
 
 export async function refuseDelegatedMindWrite(msg: JsonRpcMessage): Promise<boolean> {

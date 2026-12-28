@@ -54,6 +54,7 @@ import { seatProof } from "./seatproof.ts";
 import { neighbourHolds } from "./sessionlive.ts";
 import { skillCatchupNotice } from "./skillcatchup.ts";
 import { anotherLaunch } from "./spawned-for.ts";
+import { S } from "./stagecount.ts";
 import { publishStatus } from "./status.ts";
 import { standingLog } from "./store.ts";
 import { emit, log } from "./streams.ts";
@@ -95,6 +96,7 @@ export async function resumeFromDisk(
   const key = keyOf(realm, karta, name);
   const rec = readHoldRecord(key);
   if (!rec) return null;
+  if (!rec.binding || rec.server !== CFG.serverUrl) throw new Error("unconfirmed_channel_transfer");
   if (holdsKey(key)) return null;
   if (anotherLaunch(key, rec, { realm, karta }, sessionOfBridge())) return null;
   const led = ledKey();
@@ -395,6 +397,8 @@ export const isCheckCall = (msg: JsonRpcMessage): boolean => msg?.method === met
  */
 export async function runResume(msg: JsonRpcMessage): Promise<JsonRpcMessage> {
   const sel = selectorFrom(msg);
+  // OpenCode skips stage/start for an unbound folder, but still tries to resume (#15358).
+  if (sel.session && sel.cwd) S.folder = sel.cwd;
   if (!sel.key && !sel.cwd) return reply(msg, { resumed: false, word: resumeWords.noKeyNoCwd() });
   const replay = typeof msg.id === "string" && msg.id.startsWith(THIN_RESUME_ID);
   const r = await resumeBy(sel, true, !replay, replay);

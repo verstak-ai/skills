@@ -6,6 +6,7 @@
 import { LOGGERS, PLACES } from "../delivery/index.ts";
 import { type Frame } from "../shared/channel.ts";
 import { words } from "../shared/lang.ts";
+import { addressed, seatKey, standingKey } from "../shared/public-address.ts";
 import { runIn, type Scope, scoped } from "../shared/scope.ts";
 import { ownPidAlive } from "../shared/seam-entrance.ts";
 import { seatHeld, seatLeft } from "./bbcaller.ts";
@@ -27,7 +28,7 @@ import {
 import { H, handoverReason } from "./holdstate.ts";
 import { normKarta, normName } from "./names.ts";
 import type { SeatHolder } from "./orchestra-reap-held.ts";
-import { canonRealm, learnRealm, sameRealm } from "./realms.ts";
+import { sameRealm } from "./realms.ts";
 import { noteServerSecretary } from "./secretary-seat.ts";
 import { standingLog } from "./store.ts";
 import { emit } from "./streams.ts";
@@ -263,7 +264,6 @@ export function dropAllExtras(reason: string, forget: boolean, own = false, ende
 
 const nameOfAddress = (a: unknown): string => (typeof a === "string" ? a.replace(/^.*:/, "") : "");
 const all = (primary: Place | null): Place[] => [...(primary ? [primary] : []), ...extraPlaces()];
-const unresolved = (realm: string): boolean => !canonRealm(realm).startsWith("@");
 
 /**
  * hello lists the channel's seats {realm, standing, standing_id, karta_seq}: each
@@ -275,24 +275,22 @@ export function learnFromHello(hello: Frame | null, primary: Place | null): void
   for (const p of all(primary)) {
     const same = listed.filter(
       (e) =>
-        nameOfAddress(e.standing) === (p.standing.name ?? "") &&
+        (p.door.standingId
+          ? standingKey(e.realm, e.standing_seq) === p.door.standingId
+          : nameOfAddress(e.standing) === (p.standing.name ?? "")) &&
         (e.karta_seq == null || String(e.karta_seq) === String(p.standing.karta)),
     );
     const mine = same.filter((e) => sameRealm(e.realm, p.standing.realm));
-    const e =
-      mine.length === 1
-        ? mine[0]
-        : unresolved(p.standing.realm) && same.length === 1
-          ? same[0]
-          : null;
+    const e = mine.length === 1 ? mine[0] : null;
     if (!e) continue;
-    if (e.realm && unresolved(p.standing.realm)) learnRealm(p.standing.realm, e.realm);
-    if (typeof e.standing_id === "string" && e.standing_id) p.door.standingId = e.standing_id;
+    const id = standingKey(e.realm, e.standing_seq);
+    if (id && (!p.door.standingId || p.door.standingId === id)) p.door.standingId = id;
+    p.door.holderGen = e.holder_gen;
     if (typeof e.standing === "string" && e.standing) {
       p.door.address = e.standing;
       p.door.addressDerived = false;
     }
-    noteServerSecretary(p.standing, typeof e.secretary === "string" ? e.secretary : null, true);
+    noteServerSecretary(p.standing, seatKey(e.secretary) || null, true);
   }
   for (const p of all(primary)) seatHeld(p.door.address); // whose calls they are (#14523)
 }
@@ -301,6 +299,10 @@ export function learnFromHello(hello: Frame | null, primary: Place | null): void
 function fitsOf(frame: Frame, places: Place[]): Place[] | null {
   const id = typeof frame.to_standing_id === "string" ? frame.to_standing_id : "";
   const byId = id ? places.find((p) => p.door.standingId === id) : undefined;
+  if (frame.type === "message") {
+    if (!addressed(frame, true) || seatKey(frame.to) !== id) return [];
+    return byId ? [byId] : [];
+  }
   if (byId) return [byId];
   const to = nameOfAddress(frame.to_standing);
   if (!id && !to && frame.realm == null && frame.karta_seq == null) return null;
@@ -341,13 +343,13 @@ export function routeFrame(
     standingLog(`frame ${String(frame?.id ?? "?")} for ended seat ${to} not given`);
     return { door: null };
   }
-  if (!frame || !extras.size) return { door: primary.door };
+  if (!frame || (!extras.size && frame.type !== "message")) return { door: primary.door };
   const fits = fitsOf(frame, all(primary));
   if (!fits) return { door: primary.door };
   if (fits.length === 1) return { door: fits[0].door };
   const id = typeof frame.to_standing_id === "string" ? frame.to_standing_id : "";
   return {
-    door: primary.door,
+    door: frame.type === "message" ? null : primary.door,
     note: words(PLACES).unmatched(
       String(frame.id ?? "?"),
       id || "—",

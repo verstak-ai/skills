@@ -59,7 +59,8 @@ const STAND_LINE_RE = new RegExp(
   `^\\[${STAND_TOOL.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\] `,
   "m",
 );
-const STANDING_REF_RE = /^standing_id:\s*([^\s]+)\s+holder_gen:\s*([0-9a-f]{16})\s*$/m;
+const STANDING_REF_RE =
+  /^standing:\s*(r[1-9]\d*\/s[1-9]\d*)\s+hook_generation:\s*([0-9a-f]{16})\s*$/m;
 const MAX_STANDING_REFS = 8;
 const MAX_PENDING_STEPS = 16;
 

@@ -20,6 +20,8 @@ export interface Program {
   win?: string[];
 }
 
+export const OPEN_CODE_PROGRAM: Program = { commands: ["opencode"], mac: ["OpenCode.app"] };
+
 function appRoots(): string[] {
   const named = process.env[APPS_ENV];
   if (named !== undefined) return named.split(delimiter).filter(Boolean);

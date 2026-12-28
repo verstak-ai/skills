@@ -6,6 +6,7 @@
 // neighbour that joined it, with no sleep between.
 import { ID_PREFIX, method } from "../delivery/index.ts";
 import { inSessionScope, runIn, type Scope, scoped } from "../shared/scope.ts";
+import { wirePair } from "../shared/spawned-for.ts";
 import { CFG } from "./config.ts";
 import { notify } from "./doorout.ts";
 import { seatRealm } from "./hearing.ts";
@@ -39,7 +40,7 @@ export async function joinRecord(
   const place = { realm: rec.realm, karta, name: rec.name };
   const r = await registerByCall(registerMove("returns"), seatOfPlace(place, true), {
     ...place,
-    ...(basis ? { spawned_for: basis } : {}),
+    ...(basis ? { spawned_for: wirePair(basis) } : {}),
   });
   if (r.isError) return { ok: false, error: refusedWord("register", r, rec.realm) };
   J.key = key;

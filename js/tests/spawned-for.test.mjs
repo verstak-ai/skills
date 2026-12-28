@@ -10,11 +10,12 @@ import { standTool } from "../bridge/standtool.ts";
 import { SPAWNED_FOR, SPAWNED_FOR_ENV, tool } from "../delivery/index.ts";
 import { parseSpawn, spawnJson } from "../shared/spawned-for.ts";
 
-const ROOM = "1035d984-7313-4699-9090-2baa2ae7cb49";
+const ROOM = 42;
 
-test("the pair rides our variable and parses to {invite, room}", () => {
+test("the launch envelope preserves the graph and numeric pair", () => {
   assert.equal(SPAWNED_FOR_ENV, "VERSTAK_SPAWNED_FOR");
-  assert.deepEqual(spawnJson(`{"invite": 3, "room": "${ROOM.toUpperCase()}"}`), {
+  assert.deepEqual(spawnJson(`{"realm":"r5","spawned_for":{"invite":3,"room":${ROOM}}}`), {
+    realm: "r5",
     invite: 3,
     room: ROOM,
   });
@@ -23,13 +24,14 @@ test("the pair rides our variable and parses to {invite, room}", () => {
 test("a malformed pair is refused in our words, never seating", () => {
   for (const bad of [
     "{}",
-    `{"invite": 0, "room": "${ROOM}"}`,
-    `{"invite": 3, "room": "no-uuid"}`,
-    `{"invite": 3, "invite": 4, "room": "${ROOM}"}`,
+    `{"realm":"r5","spawned_for":{"invite":0,"room":${ROOM}}}`,
+    `{"realm":"r5","spawned_for":{"invite":3,"room":"${ROOM}"}}`,
+    `{"realm":"r5","spawned_for":{"invite":3,"invite":4,"room":${ROOM}}}`,
+    `{"spawned_for":{"invite":3,"room":${ROOM}}}`,
     "not json",
   ])
     assert.throws(() => spawnJson(bad), { message: SPAWNED_FOR.en.invalid() }, bad);
-  assert.throws(() => parseSpawn([1, ROOM]), { message: SPAWNED_FOR.en.invalid() });
+  assert.throws(() => parseSpawn([1, ROOM], "r5"), { message: SPAWNED_FOR.en.invalid() });
   assert.match(SPAWNED_FOR.en.connect(), new RegExp(`Use ${tool("stand")}:`));
 });
 
@@ -48,6 +50,12 @@ test("the stand tool offers spawned_for with our description and the strict pair
   assert.equal(f.description, SPAWNED_FOR.en.schema());
   assert.deepEqual(f.required, ["invite", "room"]);
   assert.equal(f.additionalProperties, false);
+  for (const key of f.required)
+    assert.deepEqual(f.properties[key], {
+      type: "integer",
+      minimum: 1,
+      maximum: Number.MAX_SAFE_INTEGER,
+    });
 });
 
 // A seat taken or already held by the pair is told to join its case before any work, through

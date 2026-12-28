@@ -59,17 +59,19 @@ verstak orchestra demands --realm @owner/slug
 
 The graph is the one explicitly chosen. It needs a successful exit and `complete=true` with no errors. Reading takes no invitation, carries out no stop and moves no cursor; `raised` is no stop order. An incomplete answer is never an empty queue.
 
-For one chosen `start` row write down the graph, the role, `room` (the case's UUID), `invite` (the entry's number **within that case**), the project and checkout, and the model. The dry plan holds the `command` and an `argv` array, the brief and the whole `spawned_for` pair; it executes nothing.
+Before launching, check that the server reports `public_addresses: "public-addresses-v1"` and the bridge describes both fields of `spawned_for` as positive integers. If either check fails, stop and keep the invitation queued. Never translate an older address by hand.
 
-The initial brief for OpenCode is one line: the mark, the pair, a space, the brief.
+For one chosen `start` row write down `realm` (the graph), the role, `room_seq` (the case number in that graph), `invite` (the entry's number **within that case**), the project and checkout, and the model. The dry plan holds the `command` and an `argv` array, the brief and the launch address; it executes nothing.
+
+The initial brief for OpenCode is one line: the mark, the graph and invitation in one JSON object, a space, the brief.
 
 ```text
-verstak/spawned_for: {"invite":7,"room":"11111111-1111-4111-8111-111111111111"} First: join the case …
+verstak/spawned_for: {"realm":"r42","spawned_for":{"room":23,"invite":7}} First: join case 23 in r42.
 ```
 
-This shows the form, not a real invitation: put the pair from a fresh demand. The plugin takes a pair only after its own mark `verstak/spawned_for:`; a multi-line `--prompt` the OpenCode terminal puts into its input as a paste it never sends — the pair on a first line of its own only where the input is sent whole. Keep the whole line short — the orchestrator keeps its own within 220 characters, since a longer single line was seen pasted and never sent: after the pair only the join call, `First: verstak_case(action="join", realm="<graph>", room="<room>").`. The graph, the role, the subject's references, the bound of permitted actions and the observable outcome go into the case, as its assignment the agent reads on joining. The agent must have register confirm this pair and join the case **before work**; refused → it does not work and does not get round the refusal with another name or `take`.
+Use a fresh demand: copy `realm` and `invite`, and put `room_seq` in `spawned_for.room`. The plugin recognises its own mark `verstak/spawned_for:`. Keep the line within 220 characters: the OpenCode terminal can leave a longer or multi-line `--prompt` pasted but unsent. Put the role, references, permitted actions and observable outcome in the assignment the agent reads on joining. Before work, check that registration confirms the graph and both numbers and the agent joins that case. The same numbers can occur in another graph. On refusal stop; never retry with another name or `take`.
 
-A launcher of your own that passes a separate session's environment passes the same JSON as `VERSTAK_SPAWNED_FOR`. Never set it in the environment of a server shared by all agents. The explicit way is the `verstak_stand` field, by its description; a raw channel connect carrying the pair is refused — never a way around the check. A bare invitation number, a printed case number in place of the UUID, a partial pair or conflicting sources are refused before any seat is taken. This Orca's CLI has no flag passing environment: don't invent one.
+A launcher of your own passes the same JSON object as `VERSTAK_SPAWNED_FOR` in the separate session's environment. Never set it on a server shared by agents. For an explicit `verstak_stand` call pass `realm` and `spawned_for` as separate arguments. Stop on a missing graph, an incomplete pair or conflicting sources. Never pass the pair to raw channel connect. This Orca's CLI has no flag passing environment.
 
 The first line counts only for a truly new session. The plugin reads the prior context before admitting the input; a nonempty or unavailable context admits no new launch basis. Reloading the plugin does not make the current input initial. For an existing session, don't try to swap its basis with a new brief. Two different bases submitted at once are never chosen between at random: work is refused. If the first attempt's connect has already gone out, it may have created a seat; only a seat proven to be this attempt's own and fresh is taken off. Uncertainty or a failed removal is reported as such, never passed off as a clean-up.
 

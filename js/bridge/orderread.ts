@@ -1,6 +1,7 @@
 // The open stop orders read (graph @nks/nks-dev, nodes #7509, #7579): GET
 // <api>/places/v1/me/orders with the account's key, page by page by next_since, from the cursor kept in the bridge's home.
 import { myOrders } from "../shared/api/orders.ts";
+import { orderKey, positiveSeq, seatKey } from "../shared/public-address.ts";
 import { headers, type Order, TIMEOUT_MS } from "./orderack.ts";
 import { readSince, settled, writeSince } from "./orderjournal.ts";
 import { log } from "./streams.ts";
@@ -22,12 +23,17 @@ async function ordersPage(
     );
     if (!res.ok) return null;
     const body = await res.json();
-    const orders = (Array.isArray(body.items) ? body.items : [])
+    if (
+      !Array.isArray(body.items) ||
+      body.items.some((x) => !orderKey(x) || !seatKey(x) || !positiveSeq(x.holder_gen))
+    )
+      return null;
+    const orders = body.items
       .map((x) => x as Record<string, unknown>)
-      .filter((x) => typeof x.id === "string" && typeof x.standing_id === "string")
       .map((x) => ({
-        id: x.id as string,
-        standing_id: x.standing_id as string,
+        id: orderKey(x),
+        standing_id: seatKey(x),
+        holder_gen: Number(x.holder_gen),
         ...(typeof x.seq === "number" ? { seq: x.seq } : {}),
         ...(typeof x.reason_code === "string" ? { reason_code: x.reason_code } : {}),
         ...(typeof x.by === "string" ? { by: x.by } : {}),

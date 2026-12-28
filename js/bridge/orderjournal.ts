@@ -17,6 +17,7 @@ import { CFG } from "./config.ts";
 export type OrderState = "accepted" | "stopped" | "failed" | "unknown" | "refused";
 
 export interface OrderEntry {
+  holder_gen?: number;
   id: string;
   standing: string;
   state: OrderState;

@@ -40,7 +40,7 @@ export async function roleRefusal(
       return seatRevoked(
         base,
         token,
-        row.room,
+        { realm: String(row.realm), room: row.room },
         Number(row.invite),
         typeof dormant?.karta === "string" ? dormant.karta : undefined,
         runs,

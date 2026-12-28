@@ -7,6 +7,7 @@ import { clockNoticeText } from "./clock-notices.ts";
 import { collabWords } from "./frame-door.ts";
 import { words } from "./lang.ts";
 import { cardRepeatText } from "./open-cards.ts";
+import { positiveSeq, publicRealm } from "./public-address.ts";
 import { need, obj, str } from "./room-fields.ts";
 import { roomKind } from "./room-kinds.ts";
 import { isLifeCheck } from "./seen.ts";
@@ -59,17 +60,17 @@ function directWordReply(frame: Frame, origin: FrameOrigin): string {
   const p = obj(frame.provenance);
   const karta = str(p.from_karta_seq) || (person ? str(p.user_karta_seq) : "");
   const missing = {
-    realm: !str(f.realm),
+    realm: !publicRealm(f.realm),
     karta: !karta,
     standing: !str(p.from_standing),
-    id: !str(frame.id),
+    id: !positiveSeq(frame.message_seq),
   };
   return Object.values(missing).every((x) => !x)
     ? (collabWords([frame]) ?? T()).directWordReply(
         need(f.realm),
         need(karta),
         need(p.from_standing),
-        need(frame.id),
+        need(frame.message_seq),
       )
     : T().noReplyAddress(missing, person);
 }

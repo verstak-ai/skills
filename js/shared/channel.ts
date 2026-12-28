@@ -16,9 +16,12 @@
 import * as diagnostics from "node:diagnostics_channel";
 
 import { CHANNEL, envName } from "../delivery/index.ts";
+import { addressVersion } from "./api/public-version.ts";
 import { serviceVersion } from "./api/service.ts";
+import { completeMessage, normalizeMessage, shortMessage } from "./complete-message.ts";
 import { namedSocket } from "./http.ts";
 import { words } from "./lang.ts";
+import { heldSeat, positiveSeq, seatKey } from "./public-address.ts";
 
 /** The channel where undici (Node's WebSocket) publishes every incoming protocol ping. */
 const PING_CHANNEL = "undici:websocket:ping";
@@ -121,15 +124,23 @@ export function isDirectWord(frame: Frame | null | undefined): boolean {
 
 /** A channel seat in hello (observed on the live server, bridge 6.11.0). */
 export interface HelloStanding {
+  channel_seq?: number;
+  spawned_for?: unknown;
+  holder_gen?: number;
+  standing_seq?: number;
   karta_seq?: number;
   pending?: number;
   realm?: string;
-  secretary?: string | null;
+  secretary?: { realm: string; standing_seq: number } | null;
   standing?: string;
   standing_id?: string;
 }
 
 export interface Frame {
+  frame_seq?: number;
+  message_seq?: number;
+  channel_seq?: number;
+  to_standing_seq?: number;
   /** Server snapshot (#10167); read through openCards, never trusted as raw text. */
   my_open_cards?: unknown;
   type?: string;
@@ -172,8 +183,10 @@ export interface Frame {
 
 export interface HoldOptions {
   url: string;
+  confirmHello?: (hello: Frame) => boolean;
   /** Every frame: raw text and parsed JSON, if it parsed. */
-  onFrame: (raw: string, frame: Frame | null) => void;
+  /** Synchronous dispatch. Explicit false leaves a message pending for replay. */
+  onFrame: (raw: string, frame: Frame | null) => unknown;
   /** Dead token: holding is over, no return with the same token. Called once. */
   onDeadToken: (code: number) => void;
   /** Revoked (4001): the seat is gone for good; `reason` — the close reason, "" if none. Called once. */
@@ -245,10 +258,19 @@ export function holdSocket(o: HoldOptions): Holder {
     watch = null;
   };
 
+  let prior: { channel: number; seats: Map<string, number> } | undefined;
   function open(): void {
     if (stopped) return;
     const startedAt = Date.now(); // from construction, NOT in onopen — see channel.md
     const sock = namedSocket(o.url);
+    let confirmed: number | undefined;
+    let seats = new Map<string, number>();
+    let pending = Promise.resolve();
+    let blocked = false;
+    sock.addEventListener("open", () => {
+      if (ws === sock && !stopped)
+        sock.send(JSON.stringify({ type: "subscribe", public_addresses: addressVersion }));
+    });
     ws = sock;
     stopWatch();
     lastLife = startedAt;
@@ -264,7 +286,6 @@ export function holdSocket(o: HoldOptions): Holder {
       if (stopped || ws !== sock) return;
       lastLife = heardAt = Date.now();
       const raw = typeof e.data === "string" ? e.data : words(CHANNEL).binaryFrame();
-      if (handing) return handing.onFrame(raw);
       let frame: Frame | null = null;
       if (typeof e.data === "string") {
         try {
@@ -274,10 +295,62 @@ export function holdSocket(o: HoldOptions): Holder {
         }
       }
       if (frame?.type === "hello") {
+        const channel = frame.channel_seq;
+        if (
+          frame.public_addresses !== addressVersion ||
+          !positiveSeq(channel) ||
+          !Array.isArray(frame.standings) ||
+          !frame.standings.length ||
+          frame.standings.some((s) => !heldSeat(s, channel)) ||
+          (o.confirmHello && !o.confirmHello(frame)) ||
+          new Set(frame.standings.map(seatKey)).size !== frame.standings.length ||
+          (prior &&
+            (prior.channel !== channel ||
+              [...prior.seats].some(
+                ([key, gen]) =>
+                  !frame?.standings?.some((s) => seatKey(s) === key && s.holder_gen === gen),
+              )))
+        ) {
+          o.onNote?.("public_addresses_required");
+          sock.close();
+          return;
+        }
+        confirmed = frame.channel_seq;
+        seats = new Map(frame.standings.map((s) => [seatKey(s), Number(s.holder_gen)]));
+        prior = { channel, seats };
         rolloutTold = false;
         watchLife(Number(frame.ping_interval_seconds) * 1000);
       }
-      o.onFrame(raw, frame && typeof frame === "object" ? frame : null);
+      if (!confirmed || !frame || frame.channel_seq !== confirmed) return;
+      if (
+        ["life_check", "standing_ended", "stop"].includes(String(frame.type)) &&
+        (!positiveSeq(frame.holder_gen) || seats.get(seatKey(frame)) !== frame.holder_gen)
+      )
+        return;
+      if (frame.type === "message") {
+        const part = frame;
+        pending = pending
+          .then(async () => {
+            if (blocked || stopped || ws !== sock) return;
+            const message = shortMessage(part) ? await completeMessage(o.url, part) : part;
+            if (stopped || ws !== sock || gone) return;
+            normalizeMessage(message);
+            if (!seats.has(seatKey(message.to))) throw new Error("invalid_delivery_address");
+            const clean = JSON.stringify(message);
+            if (handing) handing.onFrame(clean);
+            else if (o.onFrame(clean, message) === false) throw new Error("delivery_unconfirmed");
+          })
+          .catch(() => {
+            if (stopped || ws !== sock) return;
+            blocked = true;
+            o.onNote?.("delivery_unconfirmed");
+            sock.close();
+          });
+        return;
+      }
+      const clean = JSON.stringify(frame);
+      if (handing) return handing.onFrame(clean);
+      o.onFrame(clean, frame);
     });
     // A drop at the upgrade gives ONLY error on some runtimes, no close (measured on
     // Node 22): a holder waiting for close alone dies with the empty event loop.

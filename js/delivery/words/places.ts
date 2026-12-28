@@ -19,8 +19,8 @@ export const PLACES: Readonly<Record<Lang, PlacesWords>> = {
   en: {
     anotherSeat: () => "another seat of the graph",
     graph: () => "graph",
-    unmatched: (frame, standingId, to, realm, several, key) =>
-      `DOER: frame ${frame} (to_standing_id ${standingId}, ${to}, graph ${realm}) ` +
+    unmatched: (_frame, _standingId, to, realm, several, key) =>
+      `DOER: frame for ${to} in graph ${realm} ` +
       `matches no seat of the bridge (${several ? "several fit" : "none fits"}) — given to the main seat ${key}; check the frame's address.`,
   },
 };

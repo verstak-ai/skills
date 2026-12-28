@@ -4,6 +4,7 @@
 // #14805). Only the direct tools open on a platform 402 (mediator-quota.ts, #13192).
 import { MIND_FENCE, ORACLE_WORDS, resolveShowRefs, SECRETARY_WORDS } from "../delivery/index.ts";
 import { words } from "../shared/lang.ts";
+import { reportEntry } from "./journey.ts";
 import { handleUpstreamQuotaReply } from "./mediator-quota.ts";
 import { isMindRealm } from "./mind-realm.ts";
 import {
@@ -31,7 +32,10 @@ export async function runSecretaryCall(msg: JsonRpcMessage): Promise<JsonRpcMess
 
   const ctx = buildOracleContext(raw.realm, undefined);
   const { realm } = ctx;
-  if (!realm) return oracleErr(msg.id, words(SECRETARY_WORDS).noRealm());
+  if (!realm) {
+    reportEntry("no_realm");
+    return oracleErr(msg.id, words(SECRETARY_WORDS).noRealm());
+  }
   const showRefs = resolveShowRefs(raw.show_refs, realm, `${what} ${why ?? ""}`);
   const clientContext = buildClientContext(ctx, "tool", raw.client_context);
   const breaker = checkMediatorCircuitBreaker(clientContext.mediator_chain ?? [], "collab");

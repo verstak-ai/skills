@@ -46,6 +46,8 @@ export async function startFakeServer(opts = {}) {
   const server = createServer(async (req, res) => {
     const u = new URL(req.url, base);
     const p = u.pathname;
+    if (p === "/api/version" && req.method === "GET")
+      return json(res, 200, { version: "0", public_addresses: "public-addresses-v1" });
 
     if (p === "/control") {
       const patch = JSON.parse((await body(req)) || "{}");
@@ -177,7 +179,7 @@ export async function startFakeServer(opts = {}) {
       }
 
       if (msg.method === "initialize") {
-        const fresh = token("session");
+        const fresh = `sess_${b64url(randomBytes(32))}`;
         st.sessions.add(fresh);
         return json(
           res,

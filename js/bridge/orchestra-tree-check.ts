@@ -126,7 +126,7 @@ export async function readyTree(
     r.exec ||
     r.closed ||
     !t.identity ||
-    !/^[a-f0-9-]{36}$/.test(t.operation) ||
+    !/^op_[A-Za-z0-9_-]{22}$/.test(t.operation) ||
     !OID.test(t.baseOID) ||
     key !== runKey(r.realm, r.room, r.invite) ||
     t.realm !== r.realm ||

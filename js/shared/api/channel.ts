@@ -2,7 +2,25 @@
 // socket address is issued by the service; the doors beside it are derived from it here. The
 // readers of an issued address take its tail after /channel/…, whatever root the service gave
 // it; the doors this module builds stand under /places/v1.
+import type { Frame } from "../channel.ts";
+import { positiveSeq, publicRealm } from "../public-address.ts";
 import { type Answer, apiBase, areaRoot, ask, type Init } from "./door.ts";
+
+export async function fullMessage(
+  socket: string,
+  realm: string,
+  seq: number,
+): Promise<Frame | null> {
+  const token = secretOf(socket);
+  if (!token || !publicRealm(realm) || !positiveSeq(seq)) return null;
+  const url = `${areaRoot(apiBase(socket), "places")}/channel/msg/${encodeURIComponent(token)}/${seq}?realm=${realm}`;
+  const response = await ask<Frame>(url, "GET", {
+    redirect: "error",
+    signal: AbortSignal.timeout(5000),
+    headers: { "X-NKS-Realm": realm },
+  });
+  return response.ok ? response.json() : null;
+}
 
 const WS = "/channel/ws/";
 

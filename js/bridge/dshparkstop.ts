@@ -8,6 +8,7 @@
 // its grant, its order journal.
 import { apiBase } from "../shared/api/door.ts";
 import { type Frame } from "../shared/channel.ts";
+import { orderKey, positiveSeq, seatKey } from "../shared/public-address.ts";
 import { reportHoldEnd } from "./endreport.ts";
 import { answerOutcome, type Order, sendAck, windowEnd } from "./orderack.ts";
 import { isTerminal, type OrderEntry, readOrder, writeOrder } from "./orderjournal.ts";
@@ -18,13 +19,14 @@ const str = (v: unknown): string => (typeof v === "string" ? v : "");
 
 /** The order a stop frame carries, as stoporder.ts reads it; null — not one. */
 export function frameOrder(f: Frame): Order | null {
-  const id = str(f.order_id);
-  const standing = str(f.standing_id);
-  if (!id || !standing) return null;
+  const id = orderKey(f);
+  const standing = seatKey(f);
+  if (!id || !standing || !positiveSeq(f.holder_gen)) return null;
   const span = f.ack_window_seconds;
   return {
     id,
     standing_id: standing,
+    holder_gen: f.holder_gen,
     reason_code: str(f.reason_code),
     by: str(f.by),
     issued_at: str(f.issued_at),
@@ -52,6 +54,7 @@ export async function carryParked(
   const at = Date.now();
   const entry: OrderEntry = {
     id: o.id,
+    holder_gen: o.holder_gen,
     standing,
     state: "accepted",
     base,

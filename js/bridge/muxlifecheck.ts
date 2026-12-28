@@ -4,6 +4,7 @@
 // the server, not in ended[], and lives on — unknown, as a leave, an away, a supersede, a handover
 // or a seat none held here. A held channel's check goes to its holding (lifeanswer.ts).
 import { type Frame } from "../shared/channel.ts";
+import { positiveSeq, standingKey } from "../shared/public-address.ts";
 import { type Link } from "./muxlink.ts";
 import { log } from "./streams.ts";
 
@@ -25,10 +26,20 @@ export function seatsEnded(ids: readonly string[]): void {
 export const seatEnded = (id: string): boolean => !!id && ended.has(id);
 
 export function lifeOfLetGo(link: Link, channel: string, f: Frame): void {
-  const ref = typeof f.ref === "string" ? f.ref : null; // the server's string, echoed as is
-  if (ref === null) return log(`dispatcher: a life_check of ${channel} without a string ref`);
-  const standing_id = typeof f.standing_id === "string" ? f.standing_id : "";
+  const { realm, standing_seq, life_seq: ref, sub } = f;
+  const standing_id = standingKey(realm, standing_seq);
+  if (!standing_id || !positiveSeq(ref) || !positiveSeq(sub) || !positiveSeq(f.holder_gen))
+    return log("dispatcher: invalid life_check");
   const state = seatEnded(standing_id) ? "gone" : "unknown";
-  link.send({ type: "life", channel_id: channel, standing_id, ref, state });
+  link.send({
+    type: "life",
+    channel_seq: Number(channel),
+    sub,
+    realm,
+    standing_seq,
+    life_seq: ref,
+    holder_gen: f.holder_gen,
+    state,
+  });
   log(`dispatcher: life_check ${ref} of ${channel}: ${state}`);
 }

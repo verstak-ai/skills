@@ -142,7 +142,8 @@ function callerOf(k: Known, row: Row, runs: Record<string, Run>): Thread {
       r.bb?.thread &&
       r.standing_id &&
       [r.invite, r.pair].some(
-        (n) => n && author.endsWith(launchSuffix({ room: r.room, invite: n })),
+        (n) =>
+          n && author.endsWith(launchSuffix({ realm: r.realm, room: Number(r.room), invite: n })),
       ),
   );
   if (own) return own.bb?.thread ?? null;

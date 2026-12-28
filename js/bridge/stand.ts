@@ -13,6 +13,7 @@ import { isAbsolute } from "node:path";
 
 import { tool } from "../delivery/index.ts";
 import { scoped, sessionCwd } from "../shared/scope.ts";
+import { wirePair } from "../shared/spawned-for.ts";
 import { alive, type BoardEntry, listens, nameOf, readBoard } from "./board.ts";
 import {
   type AskedHearing,
@@ -224,7 +225,7 @@ async function standOnce(msg: JsonRpcMessage): Promise<JsonRpcMessage> {
       karta,
       name,
       ...here(),
-      ...(basis ? { spawned_for: basis } : {}),
+      ...(basis ? { spawned_for: wirePair(basis) } : {}),
     });
   const { register, kept: modelKept } = clearingRegister(reg, realm); // register keeps a model (#7591)
   // 1. The board — before any change.

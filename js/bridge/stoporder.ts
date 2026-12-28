@@ -10,8 +10,10 @@
 import { STOP } from "../delivery/index.ts";
 import { apiBase } from "../shared/api/door.ts";
 import { words } from "../shared/lang.ts";
+import { orderKey, positiveSeq, seatKey } from "../shared/public-address.ts";
 import { noteEndedSeat } from "./endedseats.ts";
 import { broadcast, notify } from "./hold.ts";
+import { doors } from "./hold.ts";
 import { type Frame, whenOrdered } from "./holdstate.ts";
 import {
   answerOutcome,
@@ -37,13 +39,14 @@ const ACCEPT_CAP_MS = 2000;
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
 
 function orderOf(frame: Frame): Order | null {
-  const id = str(frame.order_id);
-  const standing = str(frame.standing_id);
-  if (!id || !standing) return null;
+  const id = orderKey(frame);
+  const standing = seatKey(frame);
+  if (!id || !standing || !positiveSeq(frame.holder_gen)) return null;
   const span = frame.ack_window_seconds;
   return {
     id,
     standing_id: standing,
+    holder_gen: frame.holder_gen,
     reason_code: str(frame.reason_code),
     by: str(frame.by),
     issued_at: str(frame.issued_at),
@@ -72,14 +75,20 @@ async function finish(end: OrderEntry): Promise<void> {
 }
 
 async function execute(o: Order, base: string, framed: boolean): Promise<void> {
-  noteEndedSeat(o.standing_id); // held or not yet: a register move under way skips it (endedseats.ts)
   const known = readOrder(o.id);
+  if (
+    known &&
+    (known.standing !== o.standing_id || known.holder_gen !== o.holder_gen || known.base !== base)
+  )
+    return;
   if (known && isTerminal(known.state)) {
     log(`stop order ${o.id} again — the same outcome ${known.state}, no second stop`);
     return answerOutcome(known);
   }
   // The read lists every seat of the account: one this session does not hold is another's.
   if (taken.has(o.id) || (!framed && !holdsSeat(o.standing_id, false))) return;
+  if (!doors().some((d) => d.standingId === o.standing_id && d.holderGen === o.holder_gen)) return;
+  noteEndedSeat(o.standing_id);
   taken.add(o.id);
   return fly(o.id, (f) => carry(o, base, f));
 }
@@ -89,6 +98,7 @@ async function carry(o: Order, base: string, f: { end: OrderEntry | null }): Pro
   const entry: OrderEntry = {
     id: o.id,
     standing: o.standing_id,
+    holder_gen: o.holder_gen,
     state: "accepted",
     base,
     acked: false,

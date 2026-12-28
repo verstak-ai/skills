@@ -64,7 +64,7 @@ export async function cleanupTree(
   if (platform === "win32") return retain("tree_clean_win32_unverified");
   if (
     !t.identity ||
-    !/^[a-f0-9-]{36}$/.test(t.operation) ||
+    !/^op_[A-Za-z0-9_-]{22}$/.test(t.operation) ||
     !r.worktree ||
     !sameTreePath(t.path, r.worktree) ||
     !sameTreePath(t.path, join(t.source, ".worktrees", `orchestra-${t.operation}`)) ||
