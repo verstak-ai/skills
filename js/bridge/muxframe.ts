@@ -27,7 +27,7 @@ export function routeFrame(raw: string, r: FrameRoutes): void {
     /* not JSON — below */
   }
   if (!f || typeof f !== "object") return log("dispatcher: a frame that is not JSON — dropped");
-  const ref = positiveSeq(f.ref) ? String(f.ref) : "";
+  const ref = positiveSeq(f.ref) ? String(f.ref) : typeof f.ref === "string" && f.ref ? f.ref : "";
   if (ref && (f.type === "hello" || f.type === "error")) {
     const asked = r.byRef.get(ref);
     r.byRef.delete(ref);

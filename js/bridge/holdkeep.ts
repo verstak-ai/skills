@@ -57,7 +57,7 @@ export function keepHoldRecord(): void {
         cwd: ch.cwd ?? was.cwd,
         client: harnessName(),
         key,
-        channel_session: channelSessionOf(channelTokenOf(ch.url) ?? "") ?? was.channel_session,
+        channel_session: channelSessionOf(channelTokenOf(ch.url) ?? "") ?? undefined,
       },
       false,
       at,

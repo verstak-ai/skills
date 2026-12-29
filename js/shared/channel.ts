@@ -16,24 +16,30 @@
 import * as diagnostics from "node:diagnostics_channel";
 
 import { CHANNEL, envName } from "../delivery/index.ts";
-import { addressVersion } from "./api/public-version.ts";
-import { serviceVersion } from "./api/service.ts";
+import {
+  DEAD_WS_REFUSALS,
+  deadTokenAdvice,
+  type HelloStanding,
+  type ResumeRequest,
+  type ResumeSeat,
+  serviceUp,
+  subscribeFrame,
+  TERMINAL_WS_REFUSALS,
+  validDirectHello,
+} from "./channel-wire.ts";
 import { completeMessage, normalizeMessage, shortMessage } from "./complete-message.ts";
 import { namedSocket } from "./http.ts";
 import { words } from "./lang.ts";
-import { heldSeat, positiveSeq, seatKey } from "./public-address.ts";
+import { positiveSeq, seatKey } from "./public-address.ts";
+
+export { deadTokenAdvice, type HelloStanding, type ResumeRequest, type ResumeSeat, serviceUp };
 
 /** The channel where undici (Node's WebSocket) publishes every incoming protocol ping. */
-const PING_CHANNEL = "undici:websocket:ping";
+export const PING_CHANNEL = "undici:websocket:ping";
 /** How many ping intervals a connection may stay silent before it counts as hung. */
-const SILENT_INTERVALS = 3;
-/**
- * Own silence floor: with a 5 s ping three intervals are shorter than a harness's
- * event-loop pause (graph @nks/nks-dev, node #5380).
- */
-const SILENT_FLOOR_MS = Number(process.env[envName("CHANNEL_SILENT_FLOOR_MS")]) || 60_000;
-
-export { PING_CHANNEL, SILENT_FLOOR_MS, SILENT_INTERVALS };
+export const SILENT_INTERVALS = 3;
+/** Own silence floor: shorter intervals trip on a harness's event-loop pause (#5380). */
+export const SILENT_FLOOR_MS = Number(process.env[envName("CHANNEL_SILENT_FLOOR_MS")]) || 60_000;
 
 /** Closes after which the same token never reopens. */
 export const DEAD_TOKEN_CODES = [4002];
@@ -65,21 +71,6 @@ export const FLAP_PAUSES_MS = (
   .split(",")
   .map(Number)
   .filter((n) => Number.isFinite(n) && n > 0);
-
-export async function serviceUp(socketUrl: string): Promise<{ version?: string } | null> {
-  return serviceVersion(socketUrl, { signal: AbortSignal.timeout(5000) })
-    .then((r) => (r.ok ? r.json() : null))
-    .catch(() => null);
-}
-
-/**
- * Advice to the doer on a dead token — one for every holder and code: connect opens
- * even what is gone, while mint on a recreated channel gives 409 (graph @nks/nks-dev,
- * node #5189).
- */
-export function deadTokenAdvice(code: number): string {
-  return words(CHANNEL).deadTokenAdvice(code);
-}
 
 export type FrameOrigin = "platform" | "human" | "sibling" | "peer";
 
@@ -120,20 +111,6 @@ export function isDirectWord(frame: Frame | null | undefined): boolean {
   const origin = frame.origin ?? classifyOrigin(frame);
   if (origin === "platform") return false;
   return origin === "human" || !!p.from_standing || p.from_karta_seq != null;
-}
-
-/** A channel seat in hello (observed on the live server, bridge 6.11.0). */
-export interface HelloStanding {
-  channel_seq?: number;
-  spawned_for?: unknown;
-  holder_gen?: number;
-  standing_seq?: number;
-  karta_seq?: number;
-  pending?: number;
-  realm?: string;
-  secretary?: { realm: string; standing_seq: number } | null;
-  standing?: string;
-  standing_id?: string;
 }
 
 export interface Frame {
@@ -183,7 +160,10 @@ export interface Frame {
 
 export interface HoldOptions {
   url: string;
-  confirmHello?: (hello: Frame) => boolean;
+  confirmHello?: (hello: Frame, session?: string | null) => boolean;
+  sessionId?: () => string | null;
+  resume?: () => ResumeRequest | null;
+  onResumeRefused?: (code: string) => void;
   /** Every frame: raw text and parsed JSON, if it parsed. */
   /** Synchronous dispatch. Explicit false leaves a message pending for replay. */
   onFrame: (raw: string, frame: Frame | null) => unknown;
@@ -267,9 +247,14 @@ export function holdSocket(o: HoldOptions): Holder {
     let seats = new Map<string, number>();
     let pending = Promise.resolve();
     let blocked = false;
+    let sentSession: string | null = null;
+    let sentResume = false;
     sock.addEventListener("open", () => {
-      if (ws === sock && !stopped)
-        sock.send(JSON.stringify({ type: "subscribe", public_addresses: addressVersion }));
+      if (ws !== sock || stopped) return;
+      sentSession = o.sessionId?.() ?? null;
+      const resume = o.resume?.() ?? null;
+      sentResume = resume !== null;
+      sock.send(JSON.stringify(subscribeFrame(sentSession, resume)));
     });
     ws = sock;
     stopWatch();
@@ -294,30 +279,40 @@ export function holdSocket(o: HoldOptions): Holder {
           /* not JSON — delivered as is */
         }
       }
+      if (!confirmed && frame?.type === "error") {
+        const code = String(frame.code ?? frame.reason ?? "");
+        if (DEAD_WS_REFUSALS.has(code) || TERMINAL_WS_REFUSALS.has(code)) {
+          yieldTo(
+            DEAD_WS_REFUSALS.has(code) ? o.onDeadToken : () => o.onResumeRefused?.(code),
+            DEAD_WS_REFUSALS.has(code) ? 4002 : 1008,
+          );
+          try {
+            sock.close();
+          } catch {}
+          return;
+        }
+      }
       if (frame?.type === "hello") {
-        const channel = frame.channel_seq;
+        const list = Array.isArray(frame.standings) ? frame.standings : null;
         if (
-          frame.public_addresses !== addressVersion ||
-          !positiveSeq(channel) ||
-          !Array.isArray(frame.standings) ||
-          !frame.standings.length ||
-          frame.standings.some((s) => !heldSeat(s, channel)) ||
-          (o.confirmHello && !o.confirmHello(frame)) ||
-          new Set(frame.standings.map(seatKey)).size !== frame.standings.length ||
-          (prior &&
-            (prior.channel !== channel ||
-              [...prior.seats].some(
-                ([key, gen]) =>
-                  !frame?.standings?.some((s) => seatKey(s) === key && s.holder_gen === gen),
-              )))
+          !validDirectHello(frame, prior) ||
+          !list ||
+          (o.confirmHello && !o.confirmHello(frame, sentSession))
         ) {
+          if (sentResume) {
+            yieldTo(() => o.onResumeRefused?.("resume_receipt_mismatch"), 1008);
+            try {
+              sock.close(1008, "resume_receipt_mismatch");
+            } catch {}
+            return;
+          }
           o.onNote?.("public_addresses_required");
           sock.close();
           return;
         }
         confirmed = frame.channel_seq;
-        seats = new Map(frame.standings.map((s) => [seatKey(s), Number(s.holder_gen)]));
-        prior = { channel, seats };
+        seats = new Map(list.map((s) => [seatKey(s), Number(s.holder_gen)]));
+        prior = { channel: confirmed as number, seats };
         rolloutTold = false;
         watchLife(Number(frame.ping_interval_seconds) * 1000);
       }
@@ -418,6 +413,11 @@ export function holdSocket(o: HoldOptions): Holder {
       if (code === STOPPED_CODE) return yieldTo((c) => o.onStopped(c, reason), code);
       // Eviction — yield aloud at once, never reopening; passes the fence likewise.
       if (code === EVICTED_CODE) return yieldTo(o.onEvicted ?? o.onDeadToken, code);
+      if (code === 1008 && !confirmed) {
+        if (DEAD_WS_REFUSALS.has(reason)) return yieldTo(o.onDeadToken, 4002);
+        if (TERMINAL_WS_REFUSALS.has(reason) || (sentResume && reason !== "request_in_flight"))
+          return yieldTo(() => o.onResumeRefused?.(reason || "resume_refused"), code);
+      }
       if (gone) return;
       gone = true;
       o.onDropped?.();

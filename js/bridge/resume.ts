@@ -11,6 +11,7 @@ import { boardRead } from "./boardread.ts";
 import { short } from "./call.ts";
 import { CFG } from "./config.ts";
 import { joinNeighbourOnReplay } from "./conversationjoin.ts";
+import { prepareDiskResume, ResumeRefusedError } from "./disk-resume.ts";
 import { reclaimPark } from "./dshpark.ts";
 import { liveHearing, localHolder } from "./hearing.ts";
 import {
@@ -30,6 +31,7 @@ import {
 import { canonHoldRecords } from "./holdcanon.ts";
 import { signHeldRecord } from "./holdkeep.ts";
 import {
+  channelSession,
   type HoldRecord,
   keyOf,
   noteHarnessSession,
@@ -37,7 +39,6 @@ import {
   noteStoodAt,
   ownRecord,
   readHoldRecord,
-  restoreHoldRecord,
   sessionOfBridge,
 } from "./holdrecord.ts";
 import { stoppedSince, stopsNow, withSpoolHeld } from "./holdstate.ts";
@@ -99,6 +100,7 @@ export async function resumeFromDisk(
   const led = ledKey();
   if (led && led !== key) return null;
   if (await localSocketAlive(localSocketPathOf(key))) return null;
+  const attempt = prepareDiskResume(key, rec, CFG.serverUrl, CFG.authDir, channelSession());
   if (rec.binding.realm && rec.realm.startsWith("@")) learnRealm(rec.binding.realm, rec.realm);
   adoptMark(rec);
   const prev = state.standing;
@@ -109,11 +111,11 @@ export async function resumeFromDisk(
   noteResuming(1);
   try {
     reclaimPark(key);
-    holdStanding(rec.url, rec.statusUrl);
+    holdStanding(rec.url, rec.statusUrl, attempt);
     const hello = await awaitHello(4000);
-    if (hello && holdsKey(key)) {
+    if (hello && holdsKey(key) && !attempt.refused) {
       const pending = Number(hello.pending) || 0;
-      const busy = await busyBack(rec);
+      const busy = await busyBack(readHoldRecord(key) ?? rec);
       log(`standing resumed from disk (${key}), pending ${pending}`);
       standingLog(`resumed-from-disk ${key}: pending ${pending}`);
       return { word: resumeWords.fromDisk(pending, busy), pending };
@@ -121,23 +123,26 @@ export async function resumeFromDisk(
   } finally {
     noteResuming(-1);
   }
-  // A dead token already erased the record; a missed hello keeps it for the watchdog.
-  // holdStanding rewrote it with a fresh `at`, so the old one is restored below: else every
-  // failed attempt would extend its life indefinitely.
   const onDisk = readHoldRecord(key);
-  const kept = onDisk !== null;
-  log(
-    kept
-      ? `hold record for ${key}: no hello in time — record kept as it was, the place is not taken`
-      : `hold record for ${key} is stale — dropped, the place is taken anew`,
-  );
-  releaseStanding(holdWords().resumeFailed());
-  // A different url on disk means another path took the seat meanwhile: keep its record.
-  if (onDisk?.url === rec.url) restoreHoldRecord(key, rec);
+  if (!attempt.refused)
+    log(
+      onDisk !== null
+        ? `hold record for ${key}: no hello in time — record kept as it was, the place is not taken`
+        : `hold record for ${key} is stale — dropped, the place is taken anew`,
+    );
+  releaseStanding(holdWords().resumeFailed(), false);
   state.standing = prev;
-  if (rec.cwd) noteStandCwd(prevCwd); // else the next bare connect writes a foreign directory into another seat's record
+  if (rec.cwd) noteStandCwd(prevCwd);
+  if (attempt.refused) throw new ResumeRefusedError(attempt.refused);
   return null;
 }
+
+/** Disk resume for stand.ts: returns refusal code instead of throwing on #15447 conflicts. */
+export const resumeFromDiskOrRefusal = (realm: string, karta: string | number, name: string) =>
+  resumeFromDisk(realm, karta, name).catch((e: unknown) => {
+    if (e instanceof ResumeRefusedError) return { refusal: e.code };
+    throw e;
+  });
 
 /** Register the returned seat, then the seats beside it (#7602); "" — stopped, resumeBy says it. */
 async function registerBack(rec: HoldRecord, move: RegisterMove): Promise<string> {
@@ -227,8 +232,7 @@ export async function resumeBy(
   const move = registerMove("returns", undefined, true); // a re-registration: the return gate
   await canonHoldRecords(); // an earlier build's record of rN or a bare slug returns as @owner/slug (#8677)
   const { own: recs, sameDir, legacy: legacyRecs, left, neighbour, stale } = recordsFor(sel);
-  // A keyed seat older than the session's other record: a journal line and the outcome (refused),
-  // no word into the session — a child's return is silent, its end is said to the parent (#6628).
+  // A return found no record: report all reasons in one line.
   const staleWords = stale.map((x) => resumeWords.staleKey(x.name, x.fresher));
   for (const w of staleWords) log(`resume: ${w}`);
   const refused = stale.length ? { refused: stale.map((x) => x.name) } : {};
@@ -237,7 +241,6 @@ export async function resumeBy(
     const said = [resumeWords.noRecord(sel.key, sel.cwd)];
     if (neighbour.length) said.push(resumeWords.neighbourKey(neighbour.join(", ")));
     else if (sel.key) {
-      // A named key with no record: it expired (#6649).
       said.push(resumeWords.rejoin());
       RJ.lapsed = true;
     }
@@ -245,11 +248,7 @@ export async function resumeBy(
     if (foreign.length) said.push(resumeWords.foreignDir(foreign.join(", ")));
     if (left.length) said.push(resumeWords.left(left.join(", ")));
     if (legacy.length) said.push(legacyWord(legacy));
-    return {
-      resumed: false,
-      word: said.join(" — "),
-      ...(legacy.length ? { legacy } : {}),
-    };
+    return { resumed: false, word: said.join(" — "), ...(legacy.length ? { legacy } : {}) };
   }
   const led = ledKey();
   const skipped: string[] = [];
@@ -303,12 +302,19 @@ export async function resumeBy(
     // Own proven before the return: this session or its conversation stood on the record, or the
     // bridge leads the seat and no other named session stood on it.
     const proven = ownRecord(rec) || (key === led && !rec.session);
-    // The handover spool waits until the seats beside are back with this one (#7602).
-    const { back, registered } = await withSpoolHeld(async () => {
-      const b = await resumeFromDisk(rec.realm, rec.karta, rec.name);
-      if (b) restoreSatelliteParent(rec.satelliteParent); // before the first register (#15127)
-      return { back: b, registered: b && register ? await registerBack(rec, move) : null };
-    });
+    let back: { word: string; pending: number } | null;
+    let registered: string | null;
+    try {
+      ({ back, registered } = await withSpoolHeld(async () => {
+        const b = await resumeFromDisk(rec.realm, rec.karta, rec.name);
+        if (b) restoreSatelliteParent(rec.satelliteParent);
+        return { back: b, registered: b && register ? await registerBack(rec, move) : null };
+      }));
+    } catch (e) {
+      if (e instanceof ResumeRefusedError)
+        return { resumed: false, key, word: `${key}: ${e.code}` };
+      throw e;
+    }
     // The return met the owner's 4001 — before the hello or during register's 429 wait: no return.
     const stop = stoppedOutcome(before, key);
     if (stop) return stop;
@@ -322,12 +328,10 @@ export async function resumeBy(
       continue;
     }
     const lines = [back.word, ...(registered ? [registered] : [])];
-    // Records the loop above found stale are already erased: not named.
     const others = [
       ...new Set([...recs.map((r) => keyOf(r.realm, r.karta, r.name)), ...sameDir]),
     ].filter((k) => k !== key && readHoldRecord(k) !== null);
     if (others.length) lines.push(resumeWords.othersInDir(others.join(", ")));
-    // Not proven own — leave, not revoke: the platform refuses to revoke the seat that founded the channel.
     if (!proven) lines.push(resumeWords.notYours());
     lines.push(...staleWords);
     return {
@@ -356,34 +360,24 @@ export function holdFromEnv(): void {
 const reply = async (msg: JsonRpcMessage, result: unknown): Promise<JsonRpcMessage> => {
   const r = result as { resumed?: boolean; holding?: boolean; word?: string } | null;
   const notice = r?.resumed ? await skillCatchupNotice() : null;
-  return {
-    jsonrpc: "2.0",
-    id: msg.id,
-    result:
-      r && (r.resumed || r.holding)
-        ? {
-            ...r,
-            ...seatProof(ledKey()),
-            ...(notice ? { word: `${notice}\n${r.word ?? ""}` } : {}),
-          }
-        : result,
-  };
+  const body =
+    r && (r.resumed || r.holding)
+      ? { ...r, ...seatProof(ledKey()), ...(notice ? { word: `${notice}\n${r.word ?? ""}` } : {}) }
+      : result;
+  return { jsonrpc: "2.0", id: msg.id, result: body };
 };
 
 const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : undefined);
-const selectorOf = (msg: JsonRpcMessage): ResumeSelector => ({
-  key: str(msg.params?.key),
-  cwd: str(msg.params?.cwd),
-  session: str(msg.params?.session),
-});
-
-/** The plugin request's selector; the named session is this bridge's, its hold records carry it. */
-function selectorFrom(msg: JsonRpcMessage): ResumeSelector {
-  const sel = selectorOf(msg);
+const selectorFrom = (msg: JsonRpcMessage): ResumeSelector => {
+  const sel = {
+    key: str(msg.params?.key),
+    cwd: str(msg.params?.cwd),
+    session: str(msg.params?.session),
+  };
   noteHarnessSession(sel.session);
   signHeldRecord();
   return sel;
-}
+};
 
 export const isResumeCall = (msg: JsonRpcMessage): boolean => msg?.method === method("resume");
 export const isCheckCall = (msg: JsonRpcMessage): boolean => msg?.method === method("check");

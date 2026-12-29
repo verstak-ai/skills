@@ -1,5 +1,6 @@
 import { SEAT_GONE_RE, STANDING, tool, UNATTRIBUTED_RE } from "../delivery/index.ts";
 import { words } from "../shared/lang.ts";
+import { positiveSeq, publicRealm } from "../shared/public-address.ts";
 import { currentScope, inSessionScope, scoped, sessionPid } from "../shared/scope.ts";
 import { deafPlaceIn, deafSeatTaken } from "./deaf.ts";
 import { endedSince } from "./endedseats.ts";
@@ -59,18 +60,30 @@ export function noteStanding(msg: JsonRpcMessage, reply: JsonRpcMessage): void {
   );
   if (!seat?.seat_id || !seat.holder_gen) return log("register: unconfirmed standing");
   noteSkills(place, a.attrs?.skills);
+  const pair = inSessionScope() ? launchPairOf(a) : undefined;
+  const seatBinding =
+    publicRealm(seat.realm) &&
+    positiveSeq(seat.standing_seq) &&
+    positiveSeq(seat.channel_seq) &&
+    positiveSeq(seat.holder_gen)
+      ? {
+          realm: seat.realm,
+          standing_seq: seat.standing_seq,
+          channel_seq: seat.channel_seq,
+          holder_gen: seat.holder_gen,
+        }
+      : undefined;
   const prim = state.standing;
   if (prim && otherRealm(prim.realm, place.realm)) {
     // Another graph — a seat beside on the same channel, not a replacement of the main one (#5838).
     rememberPlace(place);
-    addPlace(place);
+    addPlace(place, seatBinding, pair);
   } else state.standing = place;
   const seatId = seat.seat_id;
   noteStandingId(place.realm, seatId, seat.holder_gen);
   state.standingSession = state.sessionId;
   seatBoundIn(state.sessionId, seatId);
   // A launched session's register, told to the daemon's orchestrator at once (register-hook.ts).
-  const pair = inSessionScope() ? launchPairOf(a) : undefined;
   if (seatId && pair)
     registered({
       realm: pair.realm,

@@ -42,8 +42,8 @@ export function createMux(url: string, onSocket?: (s: Sub) => void): Mux {
   const table = createTable();
   const { subs, byRef, byChannel, onSockets, active } = table;
   let refs = 0;
-  /** The harness session each subscribe in flight named, by its ref: a refused one is dropped. */
-  const asked = new Map<string, string | null>();
+  /** The harness session and resume flag each subscribe in flight named, by its ref. */
+  const asked = new Map<string, { session: string | null; resume: boolean }>();
   const link: Link = createLink(url, {
     wanted: () => active().length > 0,
     onOpen: () => active().forEach(subscribe),
@@ -78,13 +78,15 @@ export function createMux(url: string, onSocket?: (s: Sub) => void): Mux {
     s.ref = String(++refs);
     byRef.set(s.ref, s);
     const session = s.harness();
-    asked.set(s.ref, session); // committed for the channel only once its hello accepts it
+    const resume = s.o.resume?.() ?? null;
+    asked.set(s.ref, { session, resume: resume !== null }); // committed only once hello accepts it
     link.send({
       type: "subscribe",
       public_addresses: addressVersion,
       secret: s.secret,
       ref: refs,
       ...(session ? { session_id: session } : {}),
+      ...(resume ? { resume } : {}),
     });
   }
 
@@ -151,6 +153,8 @@ export function createMux(url: string, onSocket?: (s: Sub) => void): Mux {
   function hello(s: Sub, f: Frame): void {
     const channel = String(f.channel_seq);
     const named = f.standings ?? [];
+    const ref = typeof f.ref === "string" ? f.ref : positiveSeq(f.ref) ? String(f.ref) : s.ref;
+    const req = ref ? asked.get(ref) : undefined;
     if (
       f.public_addresses !== addressVersion ||
       !positiveSeq(f.channel_seq) ||
@@ -164,12 +168,14 @@ export function createMux(url: string, onSocket?: (s: Sub) => void): Mux {
       ) ||
       (s.channel && (s.channel !== channel || s.sub === String(f.sub))) ||
       (byChannel.has(channel) && byChannel.get(channel) !== s) ||
-      (!s.closed && s.o.confirmHello && !s.o.confirmHello(f))
-    )
-      return refused(s, "invalid_public_hello");
+      (!s.closed && s.o.confirmHello && !s.o.confirmHello(f, req?.session ?? null))
+    ) {
+      if (positiveSeq(f.channel_seq) && positiveSeq(f.sub))
+        link.send({ type: "unsubscribe", channel_seq: f.channel_seq, sub: f.sub });
+      return refused(s, req?.resume ? "resume_receipt_mismatch" : "invalid_public_hello");
+    }
     // The subscription is accepted: the harness session it named is the channel's now (#6388).
-    const ref = typeof f.ref === "string" ? f.ref : s.ref;
-    if (ref && asked.has(ref)) noteChannelSession(s.secret, asked.get(ref) ?? null);
+    if (ref && req) noteChannelSession(s.secret, req.session);
     if (ref) asked.delete(ref);
     Object.assign(s, { channel, sub: String(f.sub), nextSeq: 1, heardAt: Date.now() });
     byChannel.set(channel, s);

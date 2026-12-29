@@ -72,7 +72,7 @@ import * as provisional from "./provisional.ts";
 import { registerMove, seatOfPlace, throughRateLimitAnswer } from "./ratelimit.ts";
 import { otherRealm, resolveShortRealm, shortRealm } from "./realms.ts";
 import { registerByCall } from "./registergate.ts";
-import { resumeFromDisk, takeLapsed } from "./resume.ts";
+import { resumeFromDiskOrRefusal, takeLapsed } from "./resume.ts";
 import { resumeWords } from "./resumewords.ts";
 import { SATELLITE_TTL_S, satelliteGate, satelliteListenWord, ttlRefused } from "./satellite.ts";
 import { baseOf, nameKept, type Resumed, seatFor, theirsByRecord } from "./separate.ts";
@@ -311,11 +311,7 @@ async function standOnce(msg: JsonRpcMessage): Promise<JsonRpcMessage> {
   const reopening = !sat && !holdsStanding(realm, karta, name) && ledHere(realm, karta, name);
   const listensElsewhere =
     !!mine && listens(mine) && !holdsStanding(realm, karta, name) && !reopening;
-  // A bridge raised again under a seat the former bridge of this directory held: the seat
-  // returns from disk, not rotated — same address, hooks and queue (#5061). A board still
-  // reading "listening" was handled above by record, with hearing (seatFor; #6706). A
-  // satellite never returns from disk (satellite.ts); another named session's record is
-  // its seat — only its bridge returns it (#6706).
+  // Return from disk by record when fresh and not listening elsewhere (#5061, #6706, #15447).
   const fresh =
     !sat &&
     !take &&
@@ -324,7 +320,9 @@ async function standOnce(msg: JsonRpcMessage): Promise<JsonRpcMessage> {
     !isParked(realm, karta, name) &&
     !theirsByRecord(keyOf(realm, karta, name));
   const resumed =
-    byRecord ?? (fresh && !listensElsewhere ? await resumeFromDisk(realm, karta, name) : null);
+    byRecord ??
+    (fresh && !listensElsewhere ? await resumeFromDiskOrRefusal(realm, karta, name) : null);
+  if (resumed && "refusal" in resumed) return (lines.push(resumed.refusal), done(true));
   // The return by record met the owner's 4001: the agent is stopped — the stop word, no connect after it (#7439).
   const stopped = stoppedSince(stopsBefore, keyOf(realm, karta, name));
   if (stopped) {

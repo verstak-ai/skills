@@ -6,6 +6,7 @@ import { type Kin, SEPARATE, type SeparateWords } from "../delivery/index.ts";
 import { words } from "../shared/lang.ts";
 import { type AskedHearing } from "./call.ts";
 import { returnedKey } from "./conversation.ts";
+import { ResumeRefusedError } from "./disk-resume.ts";
 import { localHolder, unsignedHere } from "./hearing.ts";
 import { holdsStanding, isParked, ledKey, localSocketPathOf, wasEvicted } from "./hold.ts";
 import {
@@ -177,7 +178,13 @@ export async function seatFor(
     const at = choice.name;
     if (hearing(at) !== "other" || !(await ownByRecord(realm, karta, at, cwd)))
       return { choice, resumed: null };
-    const resumed = await resumeFromDisk(realm, karta, at);
+    let resumed: Resumed | null;
+    try {
+      resumed = await resumeFromDisk(realm, karta, at);
+    } catch (e) {
+      if (e instanceof ResumeRefusedError) return { choice: { refusal: e.code }, resumed: null };
+      throw e;
+    }
     if (resumed)
       return {
         choice:

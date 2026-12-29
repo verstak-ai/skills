@@ -1,7 +1,9 @@
 // (graph @nks/nks-dev, node #15408) Verify the stored identity before admitting a socket.
+import { channelTokenOf } from "../shared/api/channel.ts";
 import type { Frame } from "../shared/channel.ts";
 import { heldSeat, positiveSeq, seatKey } from "../shared/public-address.ts";
 import { parseSpawn, sameSpawn } from "../shared/spawned-for.ts";
+import { noteChannelSession } from "./channelnamed.ts";
 import { type HoldRecord, readHoldRecord, writeHoldRecord } from "./holdrecord.ts";
 import { sameRealm } from "./realms.ts";
 
@@ -51,12 +53,20 @@ export function bindingOf(rec: HoldRecord, hello: Frame): HoldRecord["binding"] 
   };
 }
 
-export function confirmBinding(key: string, url: string, hello: Frame): boolean {
+export function confirmBinding(
+  key: string,
+  url: string,
+  hello: Frame,
+  session?: string | null,
+): boolean {
   const rec = readHoldRecord(key, true);
   if (!rec) return true;
   if (rec.url !== url) return false;
   const binding = bindingOf(rec, hello);
   if (!binding) return false;
-  if (!rec.binding) writeHoldRecord(key, { ...rec, binding });
+  const token = channelTokenOf(url);
+  if (token && session !== undefined) noteChannelSession(token, session);
+  if (!rec.binding || (session !== undefined && rec.channel_session !== (session ?? undefined)))
+    writeHoldRecord(key, { ...rec, binding, channel_session: session ?? undefined });
   return true;
 }

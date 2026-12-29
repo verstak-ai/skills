@@ -5,10 +5,12 @@
 import { mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
+import { channelTokenOf } from "../shared/api/channel.ts";
 import { currentScope, envOf, scoped } from "../shared/scope.ts";
 import { HARNESS_SESSION_ENV } from "../shared/seam.ts";
 import type { SpawnedFor } from "../shared/spawned-for.ts";
 import { baseFilePathOf, HOLD_RECORD_MAX_AGE_MS, holdFilePathOf } from "../shared/standings.ts";
+import { channelSessionOf } from "./channelnamed.ts";
 import { CFG } from "./config.ts";
 import { sameConversation, type Talk, talkOver } from "./conversation.ts";
 import { writeOwned } from "./doorfiles.ts";
@@ -189,6 +191,7 @@ export function writeHoldRecord(
   try {
     const was = onDisk(key);
     const session = H.session ?? rec.session ?? (was?.url === rec.url ? was.session : undefined);
+    const ownChannel = channelSessionOf(channelTokenOf(rec.url) ?? "");
     const left = rec.left ?? was?.left === true;
     // Via rename: a reader in another process (sweep, resume, the plugin) never meets the file
     // truncated mid-write — the sweep erases an unreadable record.
@@ -200,8 +203,8 @@ export function writeHoldRecord(
         conversation_also: undefined,
         ...talkOver(rec.conversation ? rec : was?.url === rec.url ? was : null, session ?? null),
         session: session ?? undefined,
-        channel_session:
-          rec.channel_session ?? (was?.url === rec.url ? was.channel_session : undefined),
+        // #5067: a new process never inherits channel_session from an existing .hold on disk.
+        channel_session: ownChannel ?? (was?.url === rec.url ? undefined : rec.channel_session),
         left: left || undefined,
         provisional:
           rec.provisional ??

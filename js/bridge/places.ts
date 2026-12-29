@@ -9,6 +9,7 @@ import { words } from "../shared/lang.ts";
 import { addressed, seatKey, standingKey } from "../shared/public-address.ts";
 import { runIn, type Scope, scoped } from "../shared/scope.ts";
 import { ownPidAlive } from "../shared/seam-entrance.ts";
+import type { SpawnedFor } from "../shared/spawned-for.ts";
 import { seatHeld, seatLeft } from "./bbcaller.ts";
 import { ownThread } from "./bbrun.ts";
 import { attachBbWake, detachBbWake } from "./bbwake.ts";
@@ -21,6 +22,7 @@ import { harnessWorks } from "./harnessworks.ts";
 import {
   dropHoldRecord,
   formerKeysOf,
+  type HoldRecord,
   keyOf,
   readHoldRecord,
   writeHoldRecord,
@@ -132,18 +134,27 @@ export function rememberPlace(s: Standing): void {
   state.places.push(s);
 }
 
-function writeRecord(p: Place, ch: Channel, status?: string): void {
+function writeRecord(
+  p: Place,
+  ch: Channel,
+  status?: string,
+  binding?: HoldRecord["binding"],
+  spawnedFor?: SpawnedFor,
+): void {
   const s = p.standing;
+  const prev = readHoldRecord(p.door.key);
   writeHoldRecord(p.door.key, {
     realm: s.realm,
     karta: s.karta,
     name: s.name ?? "",
     url: ch.url,
     statusUrl: ch.statusUrl,
-    status: status ?? readHoldRecord(p.door.key)?.status,
-    cwd: ch.cwd ?? readHoldRecord(p.door.key)?.cwd,
+    status: status ?? prev?.status,
+    cwd: ch.cwd ?? prev?.cwd,
     client: harnessName(),
     key: p.door.key,
+    ...(binding ? { binding } : {}),
+    ...(spawnedFor ? { spawned_for: spawnedFor } : {}),
   });
 }
 
@@ -168,10 +179,16 @@ export function addExtra(
   ch: Channel,
   hooks: DoorHooks,
   primaryAddress: string | null = null,
+  binding?: HoldRecord["binding"],
+  spawnedFor?: SpawnedFor,
 ): string {
   const key = keyOfPlace(s);
   const have = extras.get(key);
-  if (have) return key;
+  if (have) {
+    if (binding && !readHoldRecord(key, true)?.binding)
+      writeRecord(have, ch, undefined, binding, spawnedFor);
+    return key;
+  }
   // Another seat of the same graph replaces the old one: one seat per graph is already checked.
   for (const p of extraPlaces())
     if (sameRealm(p.standing.realm, s.realm))
@@ -182,7 +199,7 @@ export function addExtra(
   door.open();
   attachBbWake(door);
   extras.set(key, place);
-  writeRecord(place, ch);
+  writeRecord(place, ch, undefined, binding, spawnedFor);
   standingLog(`held ${key} beside the channel`);
   const seat = { realm: s.realm, karta: String(s.karta), name: s.name ?? "" };
   // A thin bridge of an earlier build knows the seat by its earlier key: its loss is lifted by it.

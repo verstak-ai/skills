@@ -14,6 +14,8 @@ import { type JsonRpcMessage } from "./types.ts";
 export interface Seat {
   channel_seq?: number;
   holder_gen?: number;
+  standing_seq?: number;
+  spawned_for?: unknown;
   seat_id?: string;
   karta_seq?: number;
   karta_name?: string;
