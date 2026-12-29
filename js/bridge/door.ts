@@ -1,6 +1,5 @@
-// A seat's local door: the grant-dir socket its watchdog attaches to, its frame ring
-// and delivered memory (graph @nks/nks-dev, nodes #4230, #5838). One service socket
-// per channel (hold.ts), one door per seat: a frame goes to its own seat's door.
+// A seat's local door: its watchdog's grant-dir socket, frame ring and delivered memory (graph
+// @nks/nks-dev, nodes #4230, #5838). One service socket per channel (hold.ts), one door per seat.
 import { chmodSync, mkdirSync, unlinkSync, utimesSync } from "node:fs";
 import { createServer, type Server, type Socket } from "node:net";
 import { dirname } from "node:path";
@@ -242,6 +241,10 @@ export class Door {
   /** The socket at the path is this door's, not one a successor laid over it. */
   get ownsSocket(): boolean {
     return !!this.stamps.sock && stampOf(this.socketPath) === this.stamps.sock;
+  }
+  get superseded(): boolean {
+    const now = stampOf(keyFilePathOf(this.authDir, this.key));
+    return !!this.stamps.key && !!now && now !== this.stamps.key;
   }
   push(raw: string, frame: Frame | null): void {
     this.ring.push({ raw, frame });

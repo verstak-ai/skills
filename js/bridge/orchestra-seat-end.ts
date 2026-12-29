@@ -49,19 +49,13 @@ export async function markEndedSeats(
   const said: string[] = [];
   for (const r of Object.values(runs)) {
     if (gone?.gone) break;
-    if (
-      r.state !== "raised" ||
-      r.exec?.exit ||
-      r.tree?.exit ||
-      r.rooms !== 0 ||
-      !r.sat ||
-      !r.standing_id ||
-      r.idle_due ||
-      r.seat_ended
-    )
-      continue;
+    // A seat with a signal not read whole is asked whatever its composition: over, it waits no more.
+    const asked = r.seat_unread ? true : r.rooms === 0 && !!r.sat && !r.idle_due;
+    if (r.state !== "raised" || r.exec?.exit || r.tree?.exit) continue;
+    if (!asked || !r.standing_id || r.seat_ended) continue;
     if ((await seatEnded(base, token, r)) && !gone?.gone) {
       r.seat_ended = true;
+      delete r.seat_unread;
       const w = words(ORCHESTRA);
       said.push(w.leadRow(r.realm, r.room, r.invite, w.seatEnded()));
     }

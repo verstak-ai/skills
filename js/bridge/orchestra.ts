@@ -32,7 +32,7 @@ import { heldBy, type SeatHolder } from "./orchestra-reap-held.ts";
 import { noteRegistered, settleRegistrations } from "./orchestra-register-settle.ts";
 import { orchestraStatus } from "./orchestra-status.ts";
 import { switchOrchestra } from "./orchestra-switch.ts";
-import { realmCanon, stepTact } from "./orchestra-tact.ts";
+import { realmShort, stepTact } from "./orchestra-tact.ts";
 import { openOrchestraWatch } from "./orchestra-watch.ts";
 import { onRegistered } from "./register-hook.ts";
 
@@ -110,7 +110,7 @@ export function orchestraServe(authDir: string, net?: OrchestraNet): OrchestraSe
         return roots && [...(readOrchestraFlag(authDir)?.realms ?? []), ...roots];
       },
       () => readOrchestraFlag(authDir)?.on === true,
-      realmCanon(net?.base() ?? "", net?.token() ?? ""),
+      realmShort(net?.base() ?? "", net?.token() ?? ""),
     );
   // One tact at a time: the timer's and a caller's step never interleave their launches.
   let tacting: Promise<unknown> = Promise.resolve();

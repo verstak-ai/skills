@@ -132,8 +132,9 @@ async function allItems(
 }
 
 /** The graph list as list lines and @owner/slug refs, or why it was not read. */
-export async function apiRealmList(): Promise<{ text: string; refs: string[] } | { why: string }> {
-  const bases = apisOf();
+export async function apiRealmList(
+  bases: string[] = apisOf(),
+): Promise<{ text: string; refs: string[] } | { why: string }> {
   if (!bases.length) return { why: "no channel address to find the api by" };
   const token = bearer();
   if (!token) return { why: "no key to the server" };

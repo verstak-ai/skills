@@ -1,10 +1,12 @@
 // A mediator call's fate on the bridge ↔ gateway seam (graph @nks/nks-dev, nodes #13545, #12991):
 // the bridge stamps the idempotency key, checks its echo, and closes a call that left and lost
 // its answer — or was cancelled after it left — itself, in the gateway's own not_established shape.
-import { method, tool } from "../delivery/index.ts";
+import { method, ORACLE_WORDS, tool } from "../delivery/index.ts";
 import { clientKey, isClientKey as valid } from "../shared/client-key.ts";
+import { words } from "../shared/lang.ts";
 import { declares } from "../shared/toolreads.ts";
 import { DownError, errorMessage, UpstreamError } from "./errors.ts";
+import { oracleErr } from "./oracle-error.ts";
 import { log } from "./streams.ts";
 import { type JsonRpcMessage } from "./types.ts";
 import { syntheticError } from "./verdict.ts";
@@ -51,21 +53,23 @@ export class MediatorNotEstablished extends Error {
 export const mediatorKind = (name: string): string =>
   name === tool("collab") ? "collab" : "oracle";
 
-/** The call's key: the client's own when the gateway would take it, else one fresh for this call. */
+/** The call's key: the client's own, else one fresh for this call (stampMediatorKey judged it). */
 export const mediatorKey = (v: unknown): string => (valid(v) ? v : clientKey());
 
 /**
- * Stamps the key on the client's arguments once, so every resend of the call carries it; a client
- * key the gateway would not take is replaced, aloud — else not_established would name a key the
- * server never used.
+ * Stamps the key on the client's arguments once, so every resend of the call carries it. A client's
+ * key of another form is refused before the effect (#15410), nothing sent: replaced by a fresh one,
+ * the client's own repeat of the call would run as a second action. null — the call goes on.
  */
-export function stampMediatorKey(msg: JsonRpcMessage): void {
+export function stampMediatorKey(msg: JsonRpcMessage): JsonRpcMessage | null {
   const args = msg.params?.arguments as Record<string, unknown> | undefined;
-  if (!args || typeof args !== "object" || valid(args.idempotency_key)) return;
-  const own = clientKey();
-  if (args.idempotency_key != null && args.idempotency_key !== "")
-    log(`${String(msg.params?.name)}: invalid idempotency_key replaced`);
-  args.idempotency_key = own;
+  if (!args || typeof args !== "object" || valid(args.idempotency_key)) return null;
+  if (args.idempotency_key != null && args.idempotency_key !== "") {
+    log(`${String(msg.params?.name)}: idempotency_key of a wrong form refused, nothing sent`);
+    return oracleErr(msg.id, words(ORACLE_WORDS).badKey(String(msg.params?.name)));
+  }
+  args.idempotency_key = clientKey();
+  return null;
 }
 
 /** Whether the upstream tool's schema declares the key: a gateway before it is not sent one. */

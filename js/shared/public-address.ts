@@ -22,6 +22,11 @@ export function seatFields(key: string) {
     throw new Error("invalid_standing_address");
   return { realm, standing_seq };
 }
+/** The seat as a tool's arguments name it: its graph and `standing=s<N>` (#15404). */
+export function seatArgs(key: string): { realm: string; standing: string } {
+  const { realm, standing_seq } = seatFields(key);
+  return { realm, standing: `s${standing_seq}` };
+}
 export function deliveryKey(
   frame?: { realm?: unknown; channel_seq?: unknown; frame_seq?: unknown } | null,
 ): string {

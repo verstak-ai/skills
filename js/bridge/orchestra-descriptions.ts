@@ -9,6 +9,7 @@ import { noteCards } from "./orchestra-auto-words.ts";
 import { registerDefaults } from "./orchestra-autoreg.ts";
 import { unjudged } from "./orchestra-judged.ts";
 import { type Launchers, readLaunchers } from "./orchestra-launchers.ts";
+import { publicHomes, type ShortName } from "./orchestra-names.ts";
 import type { DefaultScope } from "./orchestra-pass.ts";
 import { callTurn } from "./orchestra-raise.ts";
 import { untold } from "./orchestra-refuse.ts";
@@ -24,10 +25,11 @@ export function descriptions(
   token: string,
   said: string[],
   seen: Reading,
+  short: ShortName,
 ): () => Promise<Launchers> {
   let reading: Promise<Launchers> | undefined;
   const read = async (): Promise<Launchers> => {
-    const ls = await readLaunchers(mcpUrl, token);
+    const ls = await publicHomes(await readLaunchers(mcpUrl, token), short);
     await inheritAuto(authDir, mcpUrl, token, ls);
     noteCards(authDir, ls);
     said.push(...(await registerDefaults(authDir, mcpUrl, token, ls)));

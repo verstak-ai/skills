@@ -8,23 +8,23 @@ import { homedir } from "node:os";
 import { dirname, join, resolve, sep } from "node:path";
 
 export interface HarnessRoot {
-  /** The harness's own directory: absent — the harness is not on this machine. */
+  /** The harness may not have made its own directory yet. */
   home: string;
   skills: string;
-  lay: boolean;
+  lay: "antigravity" | "cursor" | "windsurf" | false;
 }
 
 export const sharedSkillRoot = (): string => join(homedir(), ".agents", "skills");
 
 export function harnessRoots(): HarnessRoot[] {
-  const at = (path: string, lay = false): HarnessRoot => {
+  const at = (path: string, lay: HarnessRoot["lay"] = false): HarnessRoot => {
     const home = join(homedir(), ...path.split("/"));
     return { home, skills: join(home, "skills"), lay };
   };
   return [
-    at(".gemini/config", true), // Antigravity (cli/doctoragy.ts, #11593)
-    at(".cursor", true),
-    at(".codeium/windsurf", true),
+    at(".gemini/config", "antigravity"),
+    at(".cursor", "cursor"),
+    at(".codeium/windsurf", "windsurf"),
     at(".claude"),
     at(".pi/agent"),
     at(".config/opencode"),
@@ -37,12 +37,14 @@ export const safeSkillName = (name: string): boolean =>
   /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(name);
 
 /** Every component of dir below the home is a real directory: nothing is reached through a link. */
-export function realDirectory(dir: string): boolean {
+export function realDirectory(dir: string, allowMissing = false): boolean {
   let at = homedir();
   for (const part of dir.slice(at.length + 1).split(sep)) {
     at = join(at, part);
     try {
-      if (!lstatSync(at).isDirectory()) return false;
+      const entry = lstatSync(at, { throwIfNoEntry: false });
+      if (!entry) return allowMissing;
+      if (!entry.isDirectory()) return false;
     } catch {
       return false;
     }

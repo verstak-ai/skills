@@ -11,12 +11,13 @@ import { join } from "node:path";
 
 import { normKarta } from "../shared/seat.ts";
 import { HOLD_RECORD_MAX_AGE_MS, standingsDirOf } from "../shared/standings.ts";
+import { realmList } from "./call.ts";
 import { CFG } from "./config.ts";
 import { writeOwned } from "./doorfiles.ts";
 import { seatRealm } from "./hearing.ts";
 import { sessionOfBridge } from "./holdrecord.ts";
-import { canonRealm, resolvedRealm } from "./realms.ts";
-import { bbLaunchRole } from "./spawned-for.ts";
+import { canonRealm, resolvedRealm, resolveShortRealm } from "./realms.ts";
+import { bbLaunchRole, bbRunGraphUnknown } from "./spawned-for.ts";
 import { log } from "./streams.ts";
 import { type Standing } from "./transport.ts";
 import type { JsonRpcMessage } from "./types.ts";
@@ -101,6 +102,7 @@ const rmQuiet = (file: string): void => {
 export async function previousRole(msg: JsonRpcMessage, auto: boolean): Promise<JsonRpcMessage> {
   const a = msg.params?.arguments;
   if (auto && a) {
+    if (bbRunGraphUnknown(a)) await resolveShortRealm(a.realm, realmList);
     const bbKarta = bbLaunchRole(a);
     if (bbKarta && normKarta(a.karta) !== bbKarta) {
       return { ...msg, params: { ...msg.params, arguments: { ...a, karta: bbKarta } } };

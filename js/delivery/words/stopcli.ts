@@ -20,6 +20,8 @@ export interface StopCliWords {
   /** The seat's server grant did not refresh or was refused: sign in again, another key is never sent. */
   signIn: (server: string, why: string) => string;
   ordered: (seat: string, order: string) => string;
+  /** A repeat after a lost answer learned that the order ended without a stop; state — its outcome at the api. */
+  over: (seat: string, order: string, state: string) => string;
   revoked: (seat: string) => string;
   gone: (seat: string) => string;
   refused: (seat: string, how: string, status: number, body: string) => string;
@@ -53,6 +55,8 @@ export const STOP_CLI: Readonly<Record<Lang, StopCliWords>> = {
       `SIGN IN AGAIN: the grant of the server ${server} did not refresh (${why}) — another server's key is never sent to the seat; sign in — the verstak skill's establish-mcp method, then repeat stop`,
     ordered: (seat, order) =>
       `a stop order is issued to the seat ${seat}${order ? ` (order ${order})` : ""}: the bridge puts the agent down and answers the outcome; whether the seat went — status`,
+    over: (seat, order, state) =>
+      `the seat ${seat} is not stopped: the former order${order ? ` (${order})` : ""} has ended without a stop (${state}); repeat stop — a new order goes`,
     revoked: (seat) =>
       `the api has no stop order (404 of the route) — the seat ${seat} is revoked: the agent goes down on the socket's close`,
     gone: (seat) => `the seat ${seat} is already ended (410)`,

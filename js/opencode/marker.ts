@@ -15,6 +15,7 @@ import { holdFilePathOf } from "../shared/standings.ts";
 import type { KeptSlot } from "./keep.ts";
 import { processStart } from "./procstart.ts";
 import { entryOf, type Home, type LostEntry } from "./records.ts";
+import { sharedServer } from "./shared-server.ts";
 
 type Lost = { at: string; entries: LostEntry[] };
 type Held = KeptSlot & {
@@ -47,8 +48,9 @@ const tagIn = (f: string): string | null => /^opencode-lost\.@([^.]+)\./.exec(f)
  * pid against the marker's write, not by the file's age (#147 [100]): started earlier — the live
  * author, its marker; later — the pid reused; no process or no start known — take it.
  */
+const markerPid = (f: string): number => Number(/\.(\d+)\.[^.]+\.json$/.exec(f)?.[1]);
 const otherLive = (f: string, path: string): boolean => {
-  const pid = Number(/\.(\d+)\.[^.]+\.json$/.exec(f)?.[1]);
+  const pid = markerPid(f);
   if (!pid || pid === process.pid) return false;
   const started = processStart(pid);
   if (started === null) return false;
@@ -155,12 +157,18 @@ export function takeLostMarker(
     return null;
   }
   const mine = tagOf(home);
+  // BB may replace the OpenCode session in the same thread. A previous process's
+  // marker supplies keys, but only the incoming turn identifies the root (#14877).
+  const bb =
+    process.env.BB_THREAD_ID?.trim() && !process.env.OPENCODE_SESSION_ID?.trim() && !sharedServer();
+  const previous = new Set<Lost>();
   const read: { tagged: boolean; lost: Lost }[] = [];
   for (const f of files) {
     const tag = tagIn(f);
     if (tag !== null && tag !== mine) continue; // another location's marker — its instance's
     if (otherLive(f, join(authDir, f))) continue; // another live server's marker — its instance's
     const lost = readOwn(join(authDir, f), tag, home);
+    if (lost && bb && markerPid(f) !== process.pid) previous.add(lost);
     if (lost) read.push({ tagged: tag !== null, lost });
   }
   // Own-tag files first: a session's record from an older build's file does not override them.
@@ -184,7 +192,9 @@ export function takeLostMarker(
   }
   for (const { e, lost } of best.values()) {
     if (lost.at > at) at = lost.at;
-    entries.push(entryOf(e));
+    const entry = entryOf(e);
+    if (previous.has(lost) && !entry.child && !entry.moved) entry.waitForTurn = true;
+    entries.push(entry);
   }
   if (!entries.length) return null;
   const when = new Date(at);
@@ -193,7 +203,7 @@ export function takeLostMarker(
   // Each session only about its own seats: a foreign key in its word would call it to return a foreign seat.
   const word = (of: LostEntry[]): string | null => {
     const where = of
-      .filter((e) => !e.child && !e.moved)
+      .filter((e) => !e.child && !e.moved && !e.waitForTurn)
       .map((e) => e.key ?? e.dir ?? e.session)
       .join(", ");
     return where ? words(OPENCODE_KEEP).lostWord(hhmm, where) : null;

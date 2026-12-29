@@ -3,6 +3,7 @@
 import { SPAWNED_FOR, tool } from "../delivery/index.ts";
 import { isStrictEmptyStatusSeating, unset } from "../shared/busyargs.ts";
 import { words } from "../shared/lang.ts";
+import { publicRealm } from "../shared/public-address.ts";
 import {
   isEmptySpawnPlaceholder,
   mergeSpawn,
@@ -16,6 +17,11 @@ import { createSpawnRetries } from "./spawn-retries.ts";
 
 const targetOf = (args: Record<string, unknown>): string =>
   `${String(args.realm)}#${String(args.karta).replace(/^#/, "")}`;
+
+/** A call that takes a seat. */
+const takes = (name: string, args: Record<string, unknown>): boolean =>
+  name === tool("stand") ||
+  (name === tool("channel") && ["connect", "register", "mint"].includes(String(args.action)));
 
 // A stand that does more than register: it must reach the bridge even on a held seat.
 const STAND_ACTS = ["status", "room", "room_karta", "take", "mute_siblings", "repeat_knock"];
@@ -108,6 +114,22 @@ export function createSpawnStarts(
     },
     prompt: spawnAdmission(starts, readContext, (pair) => retries.before(pair)),
     /**
+     * A cover and the model name the graph @owner/slug, the pair rN: a taking call with a pair
+     * goes under the rN its bridge gives (`short`), so the two are compared, never guessed.
+     */
+    async named(
+      session: string,
+      name: string,
+      args: Record<string, unknown>,
+      short: (realm: string) => Promise<string>,
+    ): Promise<void> {
+      const { realm, spawned_for: own } = args;
+      const paired = own != null && !isEmptySpawnPlaceholder(own);
+      if (!takes(name, args) || !(paired || starts.get(session)?.pair)) return;
+      if (typeof realm === "string" && realm && !publicRealm(realm))
+        args.realm = await short(realm);
+    },
+    /**
      * The pair onto a taking call; a word instead of the call when this session's seat already
      * holds that pair (`holding` — its bridge still holds a seat): no second registration.
      */
@@ -120,11 +142,7 @@ export function createSpawnStarts(
     ): string | undefined {
       const entry = starts.get(session);
       if (entry?.error) throw entry.error;
-      if (!(
-        name === tool("stand") ||
-        (name === tool("channel") && ["connect", "register", "mint"].includes(String(args.action)))
-      ))
-        return;
+      if (!takes(name, args)) return;
       if (entry?.pending) throw new Error(words(SPAWNED_FOR).initial());
       if (args.spawned_for === null || isEmptySpawnPlaceholder(args.spawned_for)) {
         delete args.spawned_for;

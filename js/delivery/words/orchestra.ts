@@ -59,6 +59,9 @@ export interface OrchestraWords {
   lead: (lines: string) => string;
   /** The outcome for one invitation: graph, case (id), the invitation's number in it and the outcome code (the api's and the bridge's words). */
   leadRow: (realm: string, room: string, invite: number, code: string) => string;
+  /** A launch of an earlier build whose case is not proven, and a call that may have been its call (#15497). */
+  legacyRun: (karta: number, state: string, at: string, tree: string) => string;
+  legacyHeld: () => string;
   /** A raise refused, said in the invitation's case now (#12929). */
   caseRefused: (code: string) => string;
   /** bb_project_missing: the command the user adds the checkout's project to bb with (#13826). */
@@ -213,6 +216,10 @@ export const ORCHESTRA: Readonly<Record<Lang, OrchestraWords>> = {
       `clone of ${repository}: ${state}${why ? ` (${why})` : ""} (${at})`,
     lead: (lines) => `leading: ${lines}`,
     leadRow: (realm, room, invite, code) => `${realm} case ${room} invite ${invite}: ${code}`,
+    legacyRun: (karta, state, at, tree) =>
+      `a launch of an earlier build (role #${karta}, ${state}, ${at}) is not linked to its case — the bridge neither leads it nor clears its tree ${tree}, end that agent yourself`,
+    legacyHeld: () =>
+      "held: a launch of an earlier build may already have been raised by this invitation — call by a new one",
     caseRefused: (code) => `${code} (refused in the case)`,
     caseRefusedAlready: (code) => `${code} (refused in the case already)`,
     bbProjectHint: (name, root) =>

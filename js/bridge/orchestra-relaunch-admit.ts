@@ -11,7 +11,7 @@ import { orcaCheckouts, orcaReady } from "./orchestra-orca.ts";
 import { type LaunchPass, passNew } from "./orchestra-pass.ts";
 import { checkoutFor, coverRefusal, homeOf } from "./orchestra-raise-gates.ts";
 import type { RelaunchGates } from "./orchestra-relaunch.ts";
-import { resolveInvite } from "./orchestra-resolve.ts";
+import { resolveStored } from "./orchestra-resolve.ts";
 import type { Run } from "./orchestra-runs.ts";
 import { readyTree } from "./orchestra-tree-check.ts";
 import { sameTreePath, treePath } from "./orchestra-tree-path.ts";
@@ -28,7 +28,8 @@ export async function admit(
   seen: BbSeen,
   noTake = false,
 ): Promise<
-  { own: Launcher; pass: LaunchPass; project?: string } | { code: string; hint?: string }
+  | { own: Launcher; pass: LaunchPass; project?: string; source: string }
+  | { code: string; hint?: string }
 > {
   const r = runs[key];
   // Its first launch never began: a new agent by the consent as it is now (#14646).
@@ -42,7 +43,7 @@ export async function admit(
       ([other, x]) => other !== key && (!waiting(x) || unresolvedLaunch(x)),
     ),
   );
-  const resolved = resolveInvite({ ...r }, g.ls, running);
+  const resolved = resolveStored(key, r, g.ls, running);
   if ("code" in resolved)
     return resolved.code.endsWith("_elsewhere") ? { code: "launcher_host_moved" } : resolved;
   // Another launch of the role in this case may have started: this one waits for its outcome.
@@ -50,19 +51,20 @@ export async function admit(
   const { own } = resolved;
   const offer = own.harnesses[r.harness];
   const wasBb = r.relaunch?.provider !== undefined && r.relaunch?.project !== undefined;
-  if (wasBb !== !!offer.bb) return { code: "harness_not_offered" };
+  const untaken = !!r.relaunch?.untaken;
+  if (!untaken && wasBb !== !!offer.bb) return { code: "harness_not_offered" };
   const home = !!homeOf(own, r.realm, r.karta);
   let worktree: string;
   let project: string | undefined;
   if (offer.bb) {
-    const gate = await bbGate(own, offer.bb, { ...r }, g.canon, seen);
+    const gate = await bbGate(own, offer.bb, { ...r }, g.short, seen);
     if ("code" in gate) return gate;
     worktree = gate.worktree;
     project = gate.project;
   } else if (offer.dsh || offer.headless) {
     const spec = offer.dsh ?? offer.headless;
     if (!spec) return { code: "harness_not_offered" };
-    const gate = await dshCheckout(own, spec, { ...r }, g.canon);
+    const gate = await dshCheckout(own, spec, { ...r }, g.short);
     if ("code" in gate) return gate;
     worktree = gate.worktree;
   } else {
@@ -70,19 +72,25 @@ export async function admit(
     if (ready) return { code: ready };
     if (offer.exec && !execHost(own.host)) return { code: "exec_host_unverified" };
     if (offer.exec && !(await execRuntime())) return { code: "exec_runtime_unverified" };
-    const checkouts = await orcaCheckouts();
-    if (typeof checkouts === "string") return { code: checkouts };
-    const got = checkoutFor(own, r.repository, checkouts, homeOf(own, r.realm, r.karta));
-    if (typeof got !== "string") return got;
-    worktree = got;
+    if ((r.tree?.temporary || (untaken && !r.repository)) && !home) worktree = "";
+    else {
+      const checkouts = await orcaCheckouts();
+      if (typeof checkouts === "string") return { code: checkouts };
+      const got = checkoutFor(own, r.repository, checkouts, homeOf(own, r.realm, r.karta));
+      if (typeof got !== "string") return got;
+      worktree = got;
+    }
   }
-  const source = treePath(realpathSync.native(worktree));
-  if (!r.tree || !sameTreePath(r.tree.source, source)) return { code: "checkout_changed" };
+  // Nothing was laid for it: the take and the tree are the repeat's own (beginRun).
+  if (untaken) return { own, pass, project, source: worktree };
+  const source = worktree ? treePath(realpathSync.native(worktree)) : "";
+  if (!r.tree || (r.tree.temporary ? !!source : !source || !sameTreePath(r.tree.source, source)))
+    return { code: "checkout_changed" };
   if (!(await readyTree(authDir, key, r, source))) return { code: "tree_identity_unverified" };
-  const uncovered = await coverRefusal(r.worktree, r.realm, r.karta, g.canon, home);
+  const uncovered = await coverRefusal(r.worktree, r.realm, r.karta, g.short, home);
   if (uncovered) return { code: uncovered };
-  if (noTake) return { own, pass, project };
+  if (noTake) return { own, pass, project, source };
   const notOurs = await g.take(r.realm, r.room, r.invite);
   if (notOurs) return { code: notOurs };
-  return { own, pass, project };
+  return { own, pass, project, source };
 }

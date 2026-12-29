@@ -13,6 +13,7 @@ import {
   bbRun,
   type BbSpec,
 } from "./orchestra-bb.ts";
+import { temporaryProject } from "./orchestra-bb-gate.ts";
 import { paceWake, seatHeldLive, worksBeside } from "./orchestra-bb-idle.ts";
 import { bbErrorKind } from "./orchestra-bb-interrupt.ts";
 import { spawnThread } from "./orchestra-bb-spawn.ts";
@@ -79,6 +80,11 @@ export async function launchBb(
   const bin = bbBin(spec.bin);
   const by = { project, provider: spec.provider, ...(spec.bin ? { bin: spec.bin } : {}) };
   if (!bin) return unlaunched(authDir, runs, key, "bb_missing", by);
+  if (run.tree?.temporary) {
+    const selected = await temporaryProject(bin);
+    if ("code" in selected) return unlaunched(authDir, runs, key, selected.code, by);
+    by.project = project = selected.project;
+  }
   // Persist run.bb before spawning so a fast agent stand inside run.worktree sees its pair at once.
   run.bb = { ...by, dispatched_at: new Date().toISOString() };
   run.permission = pass.permission;

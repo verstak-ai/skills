@@ -7,10 +7,11 @@ import type { LaunchPass } from "./orchestra-pass.ts";
 import { coverRefusal, homeOf } from "./orchestra-raise-gates.ts";
 import { refuseRun } from "./orchestra-relaunch-refuse.ts";
 import { runBriefMode } from "./orchestra-run-mode.ts";
-import { type Run, writeRuns } from "./orchestra-runs.ts";
-import { type Take } from "./orchestra-take.ts";
+import type { Run } from "./orchestra-runs.ts";
+import { type Take, TAKE_UNCONFIRMED } from "./orchestra-take.ts";
+import { prepareTemporary } from "./orchestra-temporary.ts";
 import { prepareTree } from "./orchestra-tree.ts";
-import { unlaunched } from "./orchestra-unlaunched.ts";
+import { LAUNCH_TRIES, unlaunched } from "./orchestra-unlaunched.ts";
 
 export { BRIEF_MAX } from "./orchestra-launch-admitted.ts";
 
@@ -23,7 +24,7 @@ export async function startRun(
   worktree: string,
   runs: Record<string, Run>,
   key: string,
-  canon: (name: string) => Promise<string | null>,
+  short: (name: string) => Promise<string | null>,
   gone?: { gone: boolean },
   take?: Take,
   bbProject?: string,
@@ -63,30 +64,58 @@ export async function startRun(
   const { exec, dsh, headless, bb } = own.harnesses[run.harness];
   const bridged = dsh ?? headless;
   if (!exec && !bridged && !bb && prePrompt.length > BRIEF_MAX) return "brief_too_long";
+  return beginRun(authDir, pass, runs, key, run, own, worktree, short, gone, take, bbProject);
+}
+
+/** The take, then the tree, then the launch: a call's first try, and its repeat when the take
+ * was not confirmed (orchestra-relaunch.ts) — nothing was laid for it before. */
+export async function beginRun(
+  authDir: string,
+  pass: LaunchPass,
+  runs: Record<string, Run>,
+  key: string,
+  run: Run,
+  own: Launcher,
+  worktree: string,
+  short: (name: string) => Promise<string | null>,
+  gone?: { gone: boolean },
+  take?: Take,
+  bbProject?: string,
+): Promise<string> {
+  const home = !!homeOf(own, run.realm, run.karta);
+  const { bb } = own.harnesses[run.harness];
   // Nothing is taken that would not be raised.
   const withheld = pass.withheld();
   if (withheld) return withheld;
   // The call is taken before its tree and launch (#12742): not ours — the row stays refused
-  // with the api's code, no tree; an api without the door — launched as before.
+  // with the api's code, no tree. A take not confirmed launches nothing either (#15405), but
+  // decides nothing: the row takes again on the next tacts, within the bound of a launch that
+  // never began (#14522).
   const notOurs = (await take?.(run.realm, run.room, run.invite)) ?? null;
-  if (notOurs) {
-    runs[key] = { ...run, state: "refused", why: notOurs };
-    writeRuns(authDir, runs);
-    return notOurs;
-  }
   runs[key] = run;
+  if (notOurs === TAKE_UNCONFIRMED) {
+    run.relaunch ??= { fails: 0, taken: run.at, untaken: true };
+    const said = unlaunched(authDir, runs, key, notOurs);
+    return run.relaunch.fails < LAUNCH_TRIES ? said : refuseRun(authDir, runs, key, notOurs);
+  }
+  if (notOurs) return refuseRun(authDir, runs, key, notOurs);
+  if (run.relaunch) delete run.relaunch.untaken;
   let treeWhy: string | null;
   try {
-    treeWhy = await prepareTree(authDir, runs, key, worktree);
+    treeWhy =
+      !home && !run.repository
+        ? prepareTemporary(authDir, runs, key)
+        : await prepareTree(authDir, runs, key, worktree);
   } catch {
     treeWhy = "tree_prepare_unverified";
   }
   if (treeWhy) {
-    if (!run.tree) delete runs[key];
+    // A repeat's row stays to tell its case: the queue may not carry the call any more.
+    if (!run.tree && !run.relaunch) delete runs[key];
     else return refuseRun(authDir, runs, key, treeWhy);
     return treeWhy;
   }
-  const uncovered = await coverRefusal(run.worktree, run.realm, run.karta, canon, home);
+  const uncovered = await coverRefusal(run.worktree, run.realm, run.karta, short, home);
   if (uncovered) return refuseRun(authDir, runs, key, uncovered);
   if (gone?.gone) {
     const by = bb

@@ -1,11 +1,12 @@
 // Read-only local demands (graph @nks/nks-dev, nodes #9957, #9958, #8202).
 import { type Answer, type Init } from "../shared/api/door.ts";
-import { listRealms } from "../shared/api/graph.ts";
 import { type InviteQueue, realmInvites } from "../shared/api/orchestra.ts";
 import { myOrders } from "../shared/api/orders.ts";
+import { publicRealm } from "../shared/public-address.ts";
 import { object, type OpenOrder, openOrder, startRow, stopRow } from "./demand-rows.ts";
+import { allRealms } from "./orchestra-names.ts";
 import { ORCHESTRA_SESSION_HEADER, ORCHESTRA_SESSION_ID } from "./orchestra-session.ts";
-import { canonIn, realmIndexOf } from "./realmindex.ts";
+import { realmIndexOf, shortIn } from "./realmindex.ts";
 
 export interface Demands {
   schema_version: 1;
@@ -81,40 +82,47 @@ export async function readDemands(
     error("scope", "outside_boundary");
     return result;
   }
-  // Orders name canonical refs; aliases would silently drop their matching stop rows. A bad
-  // name is that graph's error alone: the other graphs are read (#8202).
+  // Calls and orders name their graph rN; the scope and the errors keep the caller's spelling. A
+  // bad name is that graph's error alone: the other graphs are read (#8202).
   const readable = realms.filter((r) => {
     if (/^@[^/\s]+\/[^/\s]+$/.test(r) || /^r[1-9]\d*$/.test(r)) return true;
     error("scope", "invalid_realm", r);
     return false;
   });
-  let canonicalBoundary = boundary;
-  if (
-    readable.some((r) => !boundary.includes(r)) &&
-    boundary.some((r) => /^r\d+$/i.test(r.trim()))
-  ) {
+  // One spelling on both sides decides by itself; a list is asked only where the spellings differ
+  // or a full name has to be read as rN — a tact, all of whose names are rN, asks none (#15492).
+  const alike = (r: string): boolean =>
+    boundary.every((b) => b.trim().startsWith("@") === r.startsWith("@"));
+  const named = readable.filter((r) => {
+    if (boundary.includes(r) || !alike(r)) return true;
+    error("scope", "outside_boundary", r);
+    return false;
+  });
+  /** rN → the caller's own spelling, one per graph. */
+  const inside = new Map<string, string>();
+  if (named.every((r) => publicRealm(r) && boundary.includes(r)))
+    for (const r of named) inside.set(r, r);
+  else {
     if (!base || !token) {
       error("connection", "unavailable");
       return result;
     }
     try {
-      const index = realmIndexOf(
-        items(await get(token, (i) => listRealms(base, { limit: LIMIT }, i))),
-      );
-      canonicalBoundary = boundary.map((r) =>
-        /^r\d+$/i.test(r.trim()) ? (canonIn(index, r) ?? r) : r,
-      );
+      const index = realmIndexOf(items(await allRealms(base, (door) => get(token, door))));
+      const held = new Set(boundary.map((r) => shortIn(index, r)));
+      for (const name of named) {
+        const realm = shortIn(index, name);
+        if (!realm) error("scope", "realm_unknown", name);
+        else if (!held.has(realm)) error("scope", "outside_boundary", name);
+        else if (!inside.has(realm)) inside.set(realm, name);
+      }
     } catch (e) {
       error("scope", code(e));
       return result;
     }
   }
-  const inside = readable.filter((r) => {
-    if (canonicalBoundary.includes(r)) return true;
-    error("scope", "outside_boundary", r);
-    return false;
-  });
-  if (!inside.length) return result;
+  const graphs = [...inside.keys()];
+  if (!graphs.length) return result;
   if (!base || !token) {
     error("connection", "unavailable");
     return result;
@@ -123,13 +131,13 @@ export async function readDemands(
     invited &&
     (invited.base !== base ||
       invited.token !== token ||
-      invited.responses.length !== inside.length ||
-      inside.some((realm) => invited.responses.filter((r) => r.realm === realm).length !== 1))
+      invited.responses.length !== graphs.length ||
+      graphs.some((realm) => invited.responses.filter((r) => r.realm === realm).length !== 1))
   ) {
     error("invites", "invalid_snapshot");
     return result;
   }
-  for (const realm of inside) {
+  for (const [realm, name] of inside) {
     if (gone?.gone) {
       error("caller", "gone");
       return result;
@@ -142,7 +150,7 @@ export async function readDemands(
       const rows = items(body).map((v) => startRow(v, realm));
       result.start.push(...rows);
     } catch (e) {
-      error("invites", code(e), realm);
+      error("invites", code(e), name);
     }
   }
   let since = 0;
@@ -154,7 +162,7 @@ export async function readDemands(
       if (!Array.isArray(body.items)) throw new Error("invalid_items");
       const rows: unknown[] = body.items;
       if (!rows.length) return result;
-      const projected = rows.map((v) => stopRow(v, inside)).filter((v) => v !== null);
+      const projected = rows.map((v) => stopRow(v, graphs)).filter((v) => v !== null);
       owned?.push(...rows.map(openOrder));
       result.stop.push(...projected);
       const next = body.next_since;

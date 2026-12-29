@@ -58,11 +58,14 @@ export async function launchExec(
   if (!execHost(host)) return "exec_host_unverified";
   const runtime = await execRuntime();
   if (!runtime) return "exec_runtime_unverified";
-  const checkouts = await orcaCheckouts();
-  const local = typeof checkouts === "string" ? null : checkouts(r.repository);
-  if (!local || "code" in local) return "exec_checkout_unverified";
-  const source = realpathSync(local.path);
-  if (!r.tree && source !== realpathSync(r.worktree)) return "exec_checkout_unverified";
+  let source = "";
+  if (!r.tree?.temporary) {
+    const checkouts = await orcaCheckouts();
+    const local = typeof checkouts === "string" ? null : checkouts(r.repository);
+    if (!local || "code" in local) return "exec_checkout_unverified";
+    source = realpathSync(local.path);
+    if (!r.tree && source !== realpathSync(r.worktree)) return "exec_checkout_unverified";
+  }
   if (
     realpathSync(r.worktree) !== r.worktree ||
     !/^[A-Za-z0-9_./-]+$/.test(bridge) ||

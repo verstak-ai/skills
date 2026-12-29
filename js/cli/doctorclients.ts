@@ -24,6 +24,7 @@ import {
 import { readDsh, readPi } from "./clientpackages.ts";
 import {
   claudeStorePackage,
+  LINK_PROGRAMS,
   OPEN_CODE_PROGRAM,
   type Program,
   programStands,
@@ -91,11 +92,7 @@ const CLIENTS: Client[] = [
   {
     id: "antigravity",
     title: "Antigravity",
-    program: {
-      commands: ["agy", "antigravity"],
-      mac: ["Antigravity.app"],
-      win: ["Programs/Antigravity/Antigravity.exe"],
-    },
+    program: LINK_PROGRAMS.antigravity,
     read: readAntigravity,
     session: named(isAntigravityClient),
   },
@@ -124,11 +121,7 @@ const CLIENTS: Client[] = [
   {
     id: "cursor",
     title: "Cursor",
-    program: {
-      commands: ["cursor", "cursor-agent"],
-      mac: ["Cursor.app"],
-      win: ["Programs/cursor/Cursor.exe"],
-    },
+    program: LINK_PROGRAMS.cursor,
     read: readCursor,
     session: named((n) => /cursor/i.test(n)),
     guessed: true,
@@ -136,11 +129,7 @@ const CLIENTS: Client[] = [
   {
     id: "windsurf",
     title: "Windsurf",
-    program: {
-      commands: ["windsurf"],
-      mac: ["Windsurf.app"],
-      win: ["Programs/Windsurf/Windsurf.exe"],
-    },
+    program: LINK_PROGRAMS.windsurf,
     read: readWindsurf,
     session: named((n) => /windsurf/i.test(n)),
     guessed: true,

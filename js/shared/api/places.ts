@@ -30,7 +30,11 @@ export interface StopAnswer {
   [k: string]: unknown;
 }
 
-/** POST /places/v1/standings/{id}/stop — the stop order. */
+/** What a 410 says of the seat itself; any other 410 is the lost result of a repeat (#15410). */
+const SEAT_OVER = new Set<unknown>(["standing_already_ended", "standing_gone", "standing_ended"]);
+
+/** POST /places/v1/standings/{id}/stop — the stop order. An answer naming no order (`id` absent)
+ * is still the order laid: it is found by its seat. */
 export async function stopStanding(
   base: string,
   id: string,
@@ -45,8 +49,7 @@ export async function stopStanding(
       .json()
       .catch(() => null)) as StopAnswer | null;
     const rule = problem?.errors?.[0]?.rule ?? problem?.code;
-    if (res.status === 410 && rule !== "standing_gone" && rule !== "standing_ended")
-      throw new Error("stop_result_unconfirmed");
+    if (res.status === 410 && !SEAT_OVER.has(rule)) throw new Error("stop_result_unconfirmed");
     if (res.status === 409 && (rule === "request_in_flight" || res.headers.has("retry-after")))
       throw new Error("request_in_flight");
   }
@@ -55,12 +58,12 @@ export async function stopStanding(
     if (
       !row ||
       seatKey(row) !== id ||
-      !orderKey(row) ||
+      (row.order_seq !== undefined && !orderKey(row)) ||
       row.holder_gen !== body.holder_gen ||
       row.kind !== "stop"
     )
       throw new Error("stop_receipt_mismatch");
-    res.json = async () => ({ ...row, id: orderKey(row) });
+    res.json = async () => ({ ...row, id: orderKey(row) || undefined });
   }
   return res;
 }
@@ -114,13 +117,15 @@ export interface MyStanding {
   ended_cause?: unknown;
 }
 
-/** GET /places/v1/me/standings?standing={id} — the account's seat by its id. */
+/** GET /places/v1/me/standings?standing=sN&realm=rN — the account's seat by its id: the query
+ * names the graph itself, the header alone is refused 422 (#15404). */
 export function myStanding(
   base: string,
   id: string,
   init: Init,
 ): Promise<Answer<Listed<MyStanding> | null>> {
-  const url = `${areaRoot(base, "places")}/me/standings?standing=s${seatFields(id).standing_seq}`;
+  const { realm, standing_seq } = seatFields(id);
+  const url = `${areaRoot(base, "places")}/me/standings?standing=s${standing_seq}&realm=${realm}`;
   return ask(url, "GET", scope(id, init));
 }
 
@@ -150,7 +155,7 @@ export function seatHoldsOf(v: unknown, id: string): SeatHolds | "gone" | null {
   return { cases: h.cases, lines: h.open_lines.length, asked: h.asked_of.length };
 }
 
-/** GET /places/v1/me/standings?status=active&standing={id}&holds=true — by the account's key. */
+/** GET /places/v1/me/standings?status=active&standing=sN&realm=rN&holds=true — by the account's key. */
 export function seatHolds(
   base: string,
   id: string,
@@ -159,6 +164,7 @@ export function seatHolds(
   const q = new URLSearchParams({
     status: "active",
     standing: `s${seatFields(id).standing_seq}`,
+    realm: seatFields(id).realm,
     holds: "true",
   });
   const url = `${areaRoot(base, "places")}/me/standings?${q}`;

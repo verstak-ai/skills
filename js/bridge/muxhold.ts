@@ -11,6 +11,7 @@ import {
   EVERY,
   holdEarly,
   newSub,
+  noteSeat,
   type SeatScope,
   seatsFor,
   type Sub,
@@ -79,6 +80,7 @@ export function holdChannel(o: HoldOptions): Holder {
       onGone(0);
     },
     send: (text, sent) => (s.fallback ? s.fallback.send(text, sent) : pulseFrom(m, s, text, sent)),
+    seat: (key, gen) => (s.fallback ? s.fallback.seat(key, gen) : noteSeat(s, key, gen)),
     get alive() {
       return s.fallback ? s.fallback.alive : !s.closed;
     },

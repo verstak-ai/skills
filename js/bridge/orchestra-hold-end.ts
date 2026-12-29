@@ -11,7 +11,7 @@ import {
   keyOf,
 } from "./holdrecord.ts";
 import type { Run } from "./orchestra-runs.ts";
-import { sameRealm } from "./realms.ts";
+import { otherRealm } from "./realms.ts";
 import { localSocketAlive } from "./sweep.ts";
 
 /** A pass reads spawned holds at most once, and only when needed. */
@@ -20,12 +20,18 @@ export function holdSnapshot(): () => HoldRecord[] {
   return () => (records ??= holdRecordsWhere((h) => !!h.spawned_for));
 }
 
+/** The seat stands in the run's graph. The record writes @owner/slug, the row rN, and the daemon's
+ * own passes run in no session, where neither spelling was learnt: the seat's public address in
+ * the record decides; without one only a graph surely another refuses (#15492). */
+const ofGraph = (h: HoldRecord, realm: string): boolean =>
+  h.binding ? h.binding.realm === realm : !otherRealm(h.realm, realm);
+
 export function holdOf(r: Run, records: () => HoldRecord[] = holdSnapshot()) {
   const found = records().filter(
     (h) =>
       typeof h.realm === "string" &&
       h.spawned_for?.realm === r.realm &&
-      sameRealm(h.realm, r.realm) &&
+      ofGraph(h, r.realm) &&
       String(h.spawned_for.room) === r.room &&
       h.spawned_for?.invite === (r.pair ?? r.invite),
   );

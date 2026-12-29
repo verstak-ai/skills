@@ -14,14 +14,17 @@ import {
   noteClaimReceipt,
   noteClaimSeat,
 } from "./claimseat.ts";
+import { CFG } from "./config.ts";
 import { structuredOf } from "./fields.ts";
-import { isCanonRealm, resolveShortRealm, shortRealm } from "./realms.ts";
+import { resolveShortRealm, shortRealm } from "./realms.ts";
 import { refusalOf } from "./refusal.ts";
 import { secretaryRetry } from "./secretary-seat.ts";
 import {
   claimRefusal,
   hasLaunchSource,
+  inCallRealm,
   launchBasis,
+  launchPair,
   needsLaunchShort,
   noteBbRefusal,
   parseBridgeSpawn,
@@ -55,34 +58,42 @@ export function launchAdmission(msg: JsonRpcMessage): JsonRpcMessage | null {
     return null;
   try {
     if (a.spawned_for === null || isEmptySpawnPlaceholder(a.spawned_for)) delete a.spawned_for;
-    if (isCanonRealm(a.realm) && !shortRealm(a.realm)) {
+    // A name without its rN yet — @owner/slug or a bare slug — is compared once resolved, below.
+    if (typeof a.realm === "string" && a.realm.trim() && !shortRealm(a.realm)) {
       if (a.spawned_for !== undefined) parseSpawn(a.spawned_for, "r1");
       validateLaunchEnv();
       if (!stand && a.action !== "register" && (a.spawned_for !== undefined || hasLaunchSource(a)))
         throw new Error(words(SPAWNED_FOR).connect());
       return null;
     }
-    const basis = launchBasis(a);
+    const basis = launchPair(a);
     if (basis && !stand && a.action !== "register") throw new Error(words(SPAWNED_FOR).connect());
-    if (basis) a.spawned_for = wirePair(basis);
+    // Another graph than the launch's is refused where the stand or the register resolves its
+    // graph (below), behind the personal-graph fence: that one names what is really wrong (#13173).
+    if (basis && inCallRealm(basis, a)) a.spawned_for = wirePair(basis);
     return null;
   } catch (e) {
     return refused(msg.id, (e as Error).message);
   }
 }
 
-/** Resolve @owner/slug → rN when needed and validate/remember a stand launch pair before connect. */
+/**
+ * Validate/remember a stand launch pair before connect. The root comes with its rN learnt
+ * (mind-realm.ts withShortKnown). `cold` — a satellite whose graph is not known as rN yet: it finds
+ * the api by its caller's inbox (satellite.ts, #12113), so the pair is judged again after that,
+ * still before connect.
+ */
 export async function resolveStandLaunch(
   a: Record<string, unknown>,
   realm: string,
   list: () => Promise<string | null>,
-): Promise<{ basis?: ReturnType<typeof launchBasis>; error?: string }> {
-  if (realm.startsWith("@") && !shortRealm(realm) && needsLaunchShort(a))
+): Promise<{ basis?: ReturnType<typeof launchBasis>; error?: string; cold?: boolean }> {
+  if (CFG.satellite && realm.startsWith("@") && !shortRealm(realm) && needsLaunchShort(a))
     await resolveShortRealm(realm, list);
   try {
     return { basis: launchBasis({ ...a, realm }) };
   } catch (e) {
-    return { error: (e as Error).message };
+    return { error: (e as Error).message, cold: CFG.satellite && !shortRealm(realm) };
   }
 }
 
@@ -92,7 +103,8 @@ export async function resolveRegisterLaunch(
   list: () => Promise<string | null>,
 ): Promise<string | null> {
   if (typeof ch.realm !== "string") return null;
-  if (ch.realm.startsWith("@") && !shortRealm(ch.realm)) await resolveShortRealm(ch.realm, list);
+  if (!shortRealm(ch.realm) && (ch.realm.startsWith("@") || needsLaunchShort(ch)))
+    await resolveShortRealm(ch.realm, list);
   try {
     const basis = launchBasis(ch);
     if (basis) {

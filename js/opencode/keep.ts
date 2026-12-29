@@ -335,7 +335,7 @@ export function createKeeper<S extends KeptSlot>(doors: KeeperDoors<S>): Keeper<
       const seen = new Set<string>();
       for (const e of entries) {
         if (stopped) break;
-        if (e.child || !e.session || seen.has(e.session)) continue;
+        if (e.child || e.waitForTurn || !e.session || seen.has(e.session)) continue;
         seen.add(e.session);
         if (doors.ended(e.session) || !(await doors.exists(e.session)) || doors.ended(e.session))
           continue;

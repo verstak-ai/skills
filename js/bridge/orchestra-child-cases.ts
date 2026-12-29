@@ -100,6 +100,28 @@ export async function childWake(
   }
 }
 
+/** What a new sleep keeps of the child cases read before it. */
+export const childCursors = ({ dormant: d }: Run) => ({
+  ...(d?.children ? { children: d.children } : {}),
+  ...(d?.children_since ? { children_since: d.children_since } : {}),
+});
+
+/** The clocks of this machine (the sleep) and of the server (the entry) may differ so much. */
+const SKEW_MS = 60_000;
+
+/** Where the reading of a case with no cursor begins: past what was written by `since`, short of a
+ * word whose body has not come. An entry of no known moment, or too near the sleep to tell, is not
+ * passed: a word heard twice is better than one lost. */
+export function passedBy(entries: CaseEntry[], since: string | undefined): number | null {
+  const until = Date.parse(since ?? "") - SKEW_MS;
+  let passed: number | null = null;
+  for (const e of entries) {
+    if (e.at === null || !(e.at <= until) || e.body_pending) break;
+    passed = e.n;
+  }
+  return passed;
+}
+
 async function readWake(base: string, token: string, r: Run): Promise<ChildWake | null> {
   const own = await ownChildren(base, token, r);
   if (!own || !r.dormant) return null;
@@ -119,7 +141,8 @@ async function readWake(base: string, token: string, r: Run): Promise<ChildWake 
       { realm: c.realm, room: c.id },
       known?.cursor ?? 0,
     );
-    const got = judgeChild(entries, callSeats(r), known ? known.cursor : null);
+    const from = known ? known.cursor : passedBy(entries, r.dormant.children_since);
+    const got = judgeChild(entries, callSeats(r), from);
     if ("wake" in got) {
       wake ??= { room: key, entry: got.wake };
       // Not passed until a continuation is launched on it: `last` 0 has it read again.

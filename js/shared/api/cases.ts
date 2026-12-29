@@ -160,7 +160,9 @@ export function openChildren(
 ): Promise<Answer<ChildCase[] | null>> {
   const q = new URLSearchParams({ parent, status: "open", limit: "200" });
   return read(`${areaRoot(base, "cases")}/rooms?${q}`, "GET", init, (v) => {
-    const p = rowOf(rowOf(v)?.parent);
+    const page = rowOf(v);
+    if (page && page.parent == null) return null; // the filter is unknown there (childCasesOf)
+    const p = rowOf(page?.parent);
     if (!p || p.realm !== new Headers(init.headers).get("x-nks-realm") || p.seq !== Number(parent))
       throw new Error("child_parent_mismatch");
     return childCasesOf(v);

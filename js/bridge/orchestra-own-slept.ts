@@ -16,6 +16,7 @@ export interface Slept {
   rooms: Run["rooms"];
   n: Run["n"];
   idle_due: Run["idle_due"];
+  seat_unread: Run["seat_unread"];
   treeExit: string | undefined;
   closed: Run["closed"];
   process_end: Run["process_end"];
@@ -37,6 +38,7 @@ export function sleptOf(run: Run): Slept | undefined {
     rooms: run.rooms,
     n: run.n,
     idle_due: run.idle_due,
+    seat_unread: run.seat_unread,
     treeExit: run.tree?.exit,
     closed: run.closed,
     process_end: run.process_end,
@@ -58,6 +60,7 @@ export function restoreSlept(run: Run, slept: Slept, why: string): void {
   run.rooms = slept.rooms;
   run.n = slept.n;
   run.idle_due = slept.idle_due;
+  run.seat_unread = slept.seat_unread;
   run.closed = slept.closed ?? run.closed;
   run.process_end = slept.process_end ?? run.process_end;
   if (run.tree) run.tree.exit = slept.treeExit ?? run.tree.exit;
@@ -83,4 +86,5 @@ export function freshLife(run: Run): void {
   delete run.rooms;
   delete run.n;
   delete run.idle_due;
+  delete run.seat_unread;
 }

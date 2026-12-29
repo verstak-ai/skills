@@ -4,7 +4,7 @@
 // A name the list does not resolve comes back as given: the plugin keeps it uncompared.
 import { ID_PREFIX, method, tool } from "../delivery/index.ts";
 import { realmList } from "./call.ts";
-import { canonicalRealm } from "./realms.ts";
+import { canonicalRealm, resolveShortRealm } from "./realms.ts";
 import { type JsonRpcMessage } from "./types.ts";
 
 /** The id prefix of the thin bridge's own graph list call (thin.ts). */
@@ -29,12 +29,17 @@ export function localRealmList(msg: JsonRpcMessage): Promise<JsonRpcMessage> | n
   }));
 }
 
-/** `method("realm") {realm}` → `{realm}`: @owner/slug where known, else the name as given. */
+/**
+ * `method("realm") {realm}` → `{realm}`: @owner/slug where known, else the name as given.
+ * With `short: true` — `{realm, short}` too: the public rN a launch pair is compared by
+ * (#15405); null — the list does not name it.
+ */
 export function localRealm(msg: JsonRpcMessage): Promise<JsonRpcMessage> | null {
   if (msg?.method !== method("realm")) return null;
-  return canonicalRealm(msg.params?.realm, realmList).then((realm) => ({
+  const asked = msg.params?.short === true;
+  return canonicalRealm(msg.params?.realm, realmList).then(async (realm) => ({
     jsonrpc: "2.0",
     id: msg.id,
-    result: { realm },
+    result: { realm, ...(asked ? { short: await resolveShortRealm(realm, realmList) } : {}) },
   }));
 }

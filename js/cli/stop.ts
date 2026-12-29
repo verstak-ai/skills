@@ -104,6 +104,9 @@ export async function runStop(argv: string[]): Promise<void> {
   const seat = pick(snap.sessions, target, realm);
   if (typeof seat === "string") return fail(seat);
   const p = seat.place;
+  // A bare slug the graph list never resolved is matched with no rN of hello: that is the why.
+  if (!p.standing_id && !/^@|^r\d+$/.test(p.realm))
+    return fail(sw().unnamedGraph(`${p.name} (${p.realm})`, p.realm));
   if (!p.standing_id) return fail(sw().noId(p.name));
   // The key is the seat's server's, never the machine's choice: another server's seat gets its own.
   const server = seat.session.server;

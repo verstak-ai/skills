@@ -14,7 +14,7 @@ import { heldPlaces, standingIdIn } from "./hold.ts";
 import { H } from "./holdstate.ts";
 import { headers, TIMEOUT_MS } from "./orderack.ts";
 import { rememberModel, seatModelOf } from "./placefields.ts";
-import { apiRealm, sameRealm } from "./realms.ts";
+import { sameRealm } from "./realms.ts";
 import { rememberedPlace, standingIdOf } from "./standing.ts";
 import { log } from "./streams.ts";
 import { state } from "./transport.ts";
@@ -35,14 +35,14 @@ const seatOf = (id: string): Seat => {
   return s;
 };
 
-async function patch(id: string, url: string, realm: string, model: string): Promise<boolean> {
+async function patch(id: string, url: string, model: string): Promise<boolean> {
   try {
     const res = await patchStanding(
       apiBase(url),
       id,
       { model },
       {
-        headers: { ...headers(), "x-nks-realm": apiRealm(realm) },
+        headers: headers(), // the seat's graph — by its own address (places.ts)
         signal: AbortSignal.timeout(TIMEOUT_MS),
       },
     );
@@ -54,7 +54,7 @@ async function patch(id: string, url: string, realm: string, model: string): Pro
   }
 }
 
-async function drain(id: string, realm: string): Promise<void> {
+async function drain(id: string): Promise<void> {
   const s = seatOf(id);
   const url = H.currentUrl;
   if (s.busy || !url) return;
@@ -63,7 +63,7 @@ async function drain(id: string, realm: string): Promise<void> {
     while (s.want && (s.owed || s.want !== s.confirmed)) {
       const m = s.want;
       s.owed = false;
-      if (!(await patch(id, url, realm, m))) break; // refused or lost: the next tick or register tries
+      if (!(await patch(id, url, m))) break; // refused or lost: the next tick or register tries
       s.confirmed = m;
     }
   } finally {
@@ -80,7 +80,7 @@ export async function followSeatModel(model: unknown, realm: string): Promise<vo
   if (want === s.want && !s.owed && want === s.confirmed) return;
   s.want = want;
   rememberModel(want);
-  await drain(id, realm);
+  await drain(id);
 }
 
 /** The seat calls that name the model. */
@@ -116,10 +116,10 @@ export function seatCallModel(args: Record<string, unknown>, reply: JsonRpcMessa
   const sent = seatModelOf(args.model);
   const seat = sent ? heldSeatOf(args, reply) : null;
   if (!seat) return;
-  const { id, realm } = seat;
+  const { id } = seat;
   const s = seatOf(id);
   s.confirmed = sent;
   if (!s.want || sent === s.want) return;
   s.owed = true;
-  void drain(id, realm).catch(() => {});
+  void drain(id).catch(() => {});
 }

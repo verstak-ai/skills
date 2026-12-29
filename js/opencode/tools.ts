@@ -33,7 +33,7 @@ import { revokeAsLauncher } from "./release.ts";
 import { createRelist } from "./relist.ts";
 import { toldAside, wireNotes } from "./replynotes.ts";
 import { OwnedSlots, type Reservation } from "./reserve.ts";
-import { canonOf, refused, type SeatAnswer } from "./rootseat-by.ts";
+import { canonOf, refused, type SeatAnswer, shortOf } from "./rootseat-by.ts";
 import { createSeatLife, explicitHeld } from "./rootseat-tools.ts";
 import { createRulesBridge } from "./rulesbridge.ts";
 import { childWriteRefusal, createRunEnds, declaresAction, readsOnly } from "./runends.ts";
@@ -55,7 +55,7 @@ export async function setupTools(
   flushUsage: (session: string) => Promise<void> = async () => {},
   closed: Closed = () => false,
   halted: Halted = async () => null,
-  launchBasis: SpawnBasis = () => undefined,
+  launchBasis: SpawnBasis = async () => undefined,
   claiming: (session: string) => boolean = () => false,
   verifyClaim: (session: string, args: Record<string, unknown>, result: unknown) => void = () => {},
   evidenceFor: (session: string) => unknown = () => undefined,
@@ -361,7 +361,8 @@ export async function setupTools(
     // turn (#13942); the launch line's own service move fails by the throw its prompt hook reads.
     let held: string | undefined;
     try {
-      held = launchBasis(sessionID, name, args, !!slot.holding, listedCollabOnly(state.listed));
+      const [on, short] = [() => !!slot.holding, (realm: string) => shortOf(slot, realm)];
+      held = await launchBasis(sessionID, name, args, on, short, listedCollabOnly(state.listed));
     } catch (e) {
       if (service) throw e;
       return refused(e);

@@ -7,6 +7,7 @@ import type { OpenOrder } from "./demand-rows.ts";
 import { terminateBbNoSeat } from "./orchestra-bb-proc.ts";
 import { dshTerminate } from "./orchestra-dsh-proc.ts";
 import { ownTag } from "./orchestra-headless.ts";
+import { caseNo } from "./orchestra-legacy-row.ts";
 import { orcaClose } from "./orchestra-orca.ts";
 import { type Held, noHeld, sayHeld } from "./orchestra-reap-held.ts";
 import type { Run } from "./orchestra-runs.ts";
@@ -25,6 +26,8 @@ export async function expireLaunches(
   for (const r of Object.values(runs))
     if (r.state === "launched" && now - Date.parse(r.at) > RAISE_WINDOW_MS) {
       if (gone?.gone) break;
+      // The tape named its seat, only not whole: it stands. A client gone needs no such care.
+      if (r.seat_unread && !r.tree?.exit && !r.exec?.exit) continue;
       if (r.dsh) {
         // No seat stood: our own process ends; its observed exit frees the slot (#10777).
         if (r.dsh.terminated || r.dsh.signalled || r.dsh.exit) continue;
@@ -78,10 +81,10 @@ export async function closeEnded(
         continue;
       }
       const kept = await held(r.terminal);
-      sayHeld(said, r, kept, (why) => w().leadRow(r.realm, r.room, r.invite, why), "ended");
+      sayHeld(said, r, kept, (why) => w().leadRow(r.realm, caseNo(r), r.invite, why), "ended");
       if (kept) continue;
       r.closed = await close(r.terminal, r.runtime);
-      said.push(w().leadRow(r.realm, r.room, r.invite, `ended, ${r.closed}`));
+      said.push(w().leadRow(r.realm, caseNo(r), r.invite, `ended, ${r.closed}`));
     }
   return said;
 }

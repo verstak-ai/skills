@@ -5,7 +5,7 @@
 // agent nor the platform sees it. A satellite lives for its errand and has none.
 import { SPAWNED_FOR_ENV } from "../delivery/index.ts";
 import { envOf, scoped } from "../shared/scope.ts";
-import { spawnJson } from "../shared/spawned-for.ts";
+import { legacySpawn, spawnJson } from "../shared/spawned-for.ts";
 import { foreignThread, ownThread } from "./bbrun.ts";
 import { harnessName } from "./client.ts";
 import { CFG } from "./config.ts";
@@ -19,6 +19,9 @@ export interface Talk {
 function launchKey(): string | null {
   const env = foreignThread() ? undefined : envOf(SPAWNED_FOR_ENV);
   if (!env) return null;
+  // A launch of an earlier build keeps the key that build laid (#15408): it stays on this disk.
+  const legacy = legacySpawn(env);
+  if (legacy) return `run:${legacy.room}/${legacy.invite}`;
   try {
     const p = spawnJson(env);
     return p ? `run:${p.realm}/${p.room}/${p.invite}` : null;

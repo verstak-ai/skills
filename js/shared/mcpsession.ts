@@ -1,6 +1,7 @@
 // One short MCP session under the bridge's own key, outside any harness session: initialize,
 // calls by name, close (graph @nks/nks-dev, nodes #9325, #9174). `prepare` reads the graph
 // with it; the daemon's orchestrator reads the human's launcher descriptions (#5042).
+import { addressHeader, addressVersion } from "./api/public-version.ts";
 import { namedFetch } from "./http.ts";
 import { journeyPing } from "./journey.ts";
 
@@ -72,6 +73,7 @@ export function mcpSession(
           accept: "application/json, text/event-stream",
           authorization: `Bearer ${token}`,
           "mcp-protocol-version": MCP_PROTOCOL,
+          [addressHeader]: addressVersion,
           ...(sid ? { "mcp-session-id": sid } : {}),
         },
         body: JSON.stringify({ jsonrpc: "2.0", ...body }),
@@ -121,7 +123,11 @@ export function mcpSession(
     /** The session ended on the server too (graph @nks/nks-dev, node #9174); a refusal — no matter. */
     close: async (): Promise<void> => {
       if (!sid) return;
-      const headers = { authorization: `Bearer ${token}`, "mcp-session-id": sid };
+      const headers = {
+        authorization: `Bearer ${token}`,
+        "mcp-session-id": sid,
+        [addressHeader]: addressVersion,
+      };
       await through(() =>
         namedFetch(url, { method: "DELETE", headers, signal: AbortSignal.timeout(TIMEOUT_MS) }),
       )

@@ -1,5 +1,4 @@
 import { ID_PREFIX, SESSION_CHANGE } from "../delivery/index.ts";
-import { requirePublicVersion } from "../shared/api/service.ts";
 import { withFieldsAsked } from "../shared/fields.ts";
 import { namedFetch } from "../shared/http.ts";
 import { words } from "../shared/lang.ts";
@@ -12,13 +11,12 @@ import {
   answered as windowAnswered,
   DOWN_HTTP,
   downHttp,
-  failed,
-  NEVER_LEFT,
   retryAfterMs,
 } from "./downwindow.ts";
-import { closedUnder, DownError, errorCode, errorMessage, UpstreamError } from "./errors.ts";
+import { closedUnder, DownError, errorMessage, UpstreamError } from "./errors.ts";
 import { boundByHandshake } from "./handshake.ts";
 import { withHintsAsked } from "./hints.ts";
+import { networkFailure } from "./netfailure.ts";
 import { loginPublished } from "./oauth/flow.ts";
 import { guardOracleDispatch, OracleCancelled } from "./oracle-engine-cancel.ts";
 import { awaitPreinitialize } from "./preinitialize.ts";
@@ -31,11 +29,11 @@ import { closeSession, noteOpened } from "./sessionclose.ts";
 import { hearLater } from "./statusheard.ts";
 import { loadStore, saveServerCache } from "./store.ts";
 import { debug, emit, log } from "./streams.ts";
-import { TLS_REFUSALS } from "./tls-refusals.ts";
 import { heardListChanged, isListChanged } from "./toolsync.ts";
 import { serviceSession, transportHeaders } from "./transport-headers.ts";
 import { type JsonRpcMessage } from "./types.ts";
 import { unnamedSeatRefusal } from "./unnamed.ts";
+import { agreeVersion } from "./versiongate.ts";
 
 // -------------------------------------------------- streamable HTTP client
 
@@ -262,7 +260,6 @@ async function postOnceInner(
   const gate = admit();
   if (gate.refused) throw new DownError(null, UpstreamError.NOT_SENT, false, gate.waitMs);
   const isInit = msg?.method === "initialize";
-  if (isInit) await requirePublicVersion(CFG.serverUrl);
   if (isInit && state.sessionId) {
     // An initialize opens a session and never rides one (the MCP spec): the id
     // of a session the server has closed makes every repeat of it a 404
@@ -271,10 +268,13 @@ async function postOnceInner(
     log("initialize under a held session — sent without it");
     void letGo("the harness re-initialized");
   }
+  // Behind the letting go: a handshake the network refuses still leaves the harness's old session.
+  if (isInit) await agreeVersion(CFG.serverUrl, gate.knock);
   // The session this request is sent under, kept apart from state: a sibling
   // call may be re-initializing while this one is in flight, and a 404 that
   // comes back after state.sessionId was cleared is still THIS session dying.
-  const sentSession = state.sessionId;
+  // An initialize rides none, whatever a sibling opened while the version was asked.
+  const sentSession = isInit ? null : state.sessionId;
   if (sentSession) headers["mcp-session-id"] = sentSession;
   if (state.protocolVersion) headers["mcp-protocol-version"] = state.protocolVersion;
   boundByHeader = isInit ? standingHeader() : null;
@@ -315,40 +315,7 @@ async function postOnceInner(
       gate.knock.release();
       throw e;
     }
-    const err = e as { name?: string };
-    const timedOut = err.name === "TimeoutError";
-    // Node says only «fetch failed» and keeps the cause in cause.code; the code
-    // is what tells a dead DNS from a refused port from a reset, so it rides the text.
-    const code = errorCode(e);
-    const message = errorMessage(e);
-    const tls = TLS_REFUSALS.has(code ?? "");
-    const reason = timedOut
-      ? `no answer within ${reqTimeoutMs}ms`
-      : (code && !message.includes(code) ? `${message} (${code})` : message) +
-        (tls
-          ? " — the server's certificate is not trusted on this machine (a corporate TLS " +
-            "inspection?); give the bridge the organisation's CA in NODE_EXTRA_CA_CERTS"
-          : "");
-    // A connection that was never established carries nothing: the server never
-    // saw the call. A timeout is the opposite — the request was on the wire and
-    // only the answer is missing, so the write may well have landed (NEVER_LEFT, downwindow.ts).
-    const neverLeft = !timedOut && (tls || NEVER_LEFT.has(code ?? ""));
-    // A timeout already spent the whole deadline: repeating it multiplies the
-    // wait, so only a connection that failed outright is worth another knock —
-    // and not a certificate refusal, which fails the same way every time.
-    const outcome = neverLeft ? UpstreamError.NOT_SENT : UpstreamError.UNKNOWN;
-    const again = !timedOut && !tls;
-    // A connection shut under the request, or a timeout, does not say the server is down:
-    // an idle keep-alive the server closed fails the same way (#6630), and the call's own
-    // repeat serves it (#4664) — no window opens for it. The window opens when nothing
-    // answered at all: a connection that was never established (below), the front line's
-    // 502/503/504 (downwindow.ts).
-    const down = neverLeft && !tls;
-    if (!down) {
-      gate.knock.release();
-      throw new UpstreamError(`upstream unreachable: ${reason}`, "network", null, outcome, again);
-    }
-    throw new DownError(`upstream unreachable: ${reason}`, outcome, again, failed(gate.knock, 0));
+    throw networkFailure(e, gate.knock, reqTimeoutMs);
   }
   noteServerDate(res);
   if (DOWN_HTTP.has(res.status)) {

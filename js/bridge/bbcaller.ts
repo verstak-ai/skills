@@ -6,6 +6,7 @@ import { tool } from "../delivery/index.ts";
 import { ownThread } from "./bbrun.ts";
 import { CFG } from "./config.ts";
 import { noteAsk, noteHeld, noteLeft } from "./orchestra-bb-parents.ts";
+import { shortRealm } from "./realms.ts";
 import type { JsonRpcMessage } from "./types.ts";
 
 export const seatHeld = (address: string | null): void => {
@@ -15,7 +16,8 @@ export const seatLeft = (address: string | null | undefined): void => {
   if (address) noteLeft(CFG.authDir, address, ownThread());
 };
 
-const CASE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** A case by its number in the graph: 1317, #1317, №1317. */
+const CASE_NO = /^[#№]?\s*([1-9]\d*)$/;
 
 /** The roles an invite names: `#931`, a list of them in a string or an array. */
 const kartasOf = (v: unknown): number[] =>
@@ -23,8 +25,8 @@ const kartasOf = (v: unknown): number[] =>
     .map((s) => Number(/^\s*#?(\d+)\s*$/.exec(s)?.[1]))
     .filter((n) => n > 0);
 
-/** `addresses` — the session's seats. A case named by its number in the graph is not the queue's
- * case id: such a call is judged by who held the address at its moment. */
+/** `addresses` — the session's seats. A case is its number in its graph, as the queue names it
+ * (#15405); a call whose graph's rN is not known is judged by who held the address at its moment. */
 export function noteInvite(
   msg: JsonRpcMessage,
   reply: JsonRpcMessage,
@@ -33,8 +35,9 @@ export function noteInvite(
   const a = msg.params?.arguments ?? {};
   if (msg.params?.name !== tool("case") || a.action !== "invite") return;
   if (reply.error || reply.result?.isError) return;
-  const room = String(a.room ?? "").trim();
+  const room = CASE_NO.exec(String(a.room ?? "").trim())?.[1];
+  const realm = shortRealm(a.realm);
   const kartas = kartasOf(a.karta);
-  if (CASE_ID.test(room) && kartas.length && addresses.length)
-    noteAsk(CFG.authDir, addresses, ownThread(), room, kartas);
+  if (room && realm && kartas.length && addresses.length)
+    noteAsk(CFG.authDir, addresses, ownThread(), room, kartas, realm);
 }

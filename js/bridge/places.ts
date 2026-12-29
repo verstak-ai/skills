@@ -6,7 +6,7 @@
 import { LOGGERS, PLACES } from "../delivery/index.ts";
 import { type Frame } from "../shared/channel.ts";
 import { words } from "../shared/lang.ts";
-import { addressed, seatKey, standingKey } from "../shared/public-address.ts";
+import { addressed, caseAddress, seatKey, standingKey } from "../shared/public-address.ts";
 import { runIn, type Scope, scoped } from "../shared/scope.ts";
 import { ownPidAlive } from "../shared/seam-entrance.ts";
 import type { SpawnedFor } from "../shared/spawned-for.ts";
@@ -264,6 +264,7 @@ export function dropExtra(
   detachBbWake(p.door);
   p.door.close();
   if (forget) {
+    if (p.door.standingId) H.holder?.seat(p.door.standingId, null); // the next hello may lack it
     dropHoldRecord(key);
     state.places = state.places.filter((s) => keyOfPlace(s) !== key);
   }
@@ -289,6 +290,7 @@ const all = (primary: Place | null): Place[] => [...(primary ? [primary] : []), 
  */
 export function learnFromHello(hello: Frame | null, primary: Place | null): void {
   const listed = Array.isArray(hello?.standings) ? hello.standings : [];
+  H.channelSeq = hello?.channel_seq ?? null;
   for (const p of all(primary)) {
     const same = listed.filter(
       (e) =>
@@ -365,8 +367,14 @@ export function routeFrame(
   if (!fits) return { door: primary.door };
   if (fits.length === 1) return { door: fits[0].door };
   const id = typeof frame.to_standing_id === "string" ? frame.to_standing_id : "";
+  if (frame.type === "message") {
+    const room = caseAddress(frame.room).replace("|", " №");
+    const from = String(frame.provenance?.from_standing ?? "");
+    const whom = `${id || "—"}${frame.to_standing ? ` (${frame.to_standing})` : ""}`;
+    return { door: null, note: words(PLACES).unheld(from, room, whom, JSON.stringify(frame)) };
+  }
   return {
-    door: frame.type === "message" ? null : primary.door,
+    door: primary.door,
     note: words(PLACES).unmatched(
       String(frame.id ?? "?"),
       id || "—",

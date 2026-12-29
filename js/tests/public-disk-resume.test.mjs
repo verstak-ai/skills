@@ -246,6 +246,8 @@ test("prepareDiskResume persists client_key + previous and verifyResumeReceipt r
       client_key: attempt.payload.client_key,
       session_id: "new-session-2",
       previous: attempt.payload.previous,
+      server: serverUrl,
+      pid: process.pid,
     });
 
     // Server mismatch and invalid binding are refused before any socket work.

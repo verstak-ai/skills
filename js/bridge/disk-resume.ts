@@ -1,13 +1,11 @@
 // (graph @nks/nks-dev, node #15447) Cold disk resume over WS: persist client_key + previous
 // before subscribe, verify hello.resume, and atomically commit updated .hold records.
-import { linkSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-
 import { channelTokenOf } from "../shared/api/channel.ts";
 import type { Frame, HoldOptions, ResumeRequest, ResumeSeat } from "../shared/channel.ts";
 import { positiveSeq, publicRealm, seatKey } from "../shared/public-address.ts";
 import { parseSpawn, wirePair } from "../shared/spawned-for.ts";
 import { channelSessionOf, noteChannelSession } from "./channelnamed.ts";
+import { CFG } from "./config.ts";
 import { type ChannelHoldEntry, verifyResumeReceipt } from "./disk-resume-verify.ts";
 import {
   type HoldRecord,
@@ -18,6 +16,7 @@ import {
   writeHoldRecord,
 } from "./holdrecord.ts";
 import { operationKey } from "./operation-key.ts";
+import { closeReturn, dropRequest, saveReceipt, saveRequest } from "./resume-files.ts";
 
 export { type ChannelHoldEntry, verifyResumeReceipt };
 
@@ -31,6 +30,8 @@ export class ResumeRefusedError extends Error {
 
 export interface DiskResumeAttempt {
   kind: "disk-resume";
+  home: string;
+  server: string;
   payload: ResumeRequest;
   session: string | null;
   entries: ChannelHoldEntry[];
@@ -70,14 +71,12 @@ function toPreviousSeat(rec: HoldRecord): ResumeSeat | null {
   }
 }
 
-/** Collect all live seats of the channel, persist client_key + previous before subscribe (#15447). */
-export function prepareDiskResume(
+/** All live seats of the channel with their former bindings, in the request's order (#15447). */
+export function channelEntries(
   primaryKey: string,
   primaryRec: HoldRecord,
   serverUrl: string,
-  home: string,
-  session: string | null,
-): DiskResumeAttempt {
+): ChannelHoldEntry[] {
   if (!primaryRec.binding || primaryRec.server !== serverUrl)
     throw new Error("unconfirmed_channel_transfer");
   const channelSeq = primaryRec.binding.channel_seq;
@@ -101,27 +100,30 @@ export function prepareDiskResume(
     seen.add(sid);
     entries.push({ key, rec, prev });
   }
-  entries.sort(
+  return entries.sort(
     (a, b) =>
       realmNum(a.prev.realm) - realmNum(b.prev.realm) || a.prev.standing_seq - b.prev.standing_seq,
   );
+}
+
+/** Persist client_key + previous of the whole channel before subscribe (#15447). */
+export function prepareDiskResume(
+  primaryKey: string,
+  primaryRec: HoldRecord,
+  serverUrl: string,
+  home: string,
+  session: string | null,
+): DiskResumeAttempt {
+  const entries = channelEntries(primaryKey, primaryRec, serverUrl);
   const previous = entries.map((e) => e.prev);
+  const channelSeq = previous[0].channel_seq;
   const client_key = operationKey(home, serverUrl, "disk-resume", session, channelSeq, previous);
-  const recordPath = join(home, "operation-keys", `${client_key}.resume.json`);
-  const persisted = JSON.stringify({ client_key, session_id: session, previous });
-  const tmpPath = join(home, "operation-keys", `.tmp-${client_key}-${process.pid}.resume.json`);
-  writeFileSync(tmpPath, persisted, { flag: "wx", mode: 0o600, flush: true });
-  try {
-    linkSync(tmpPath, recordPath);
-  } catch (e) {
-    if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
-  } finally {
-    unlinkSync(tmpPath);
-  }
-  if (readFileSync(recordPath, "utf8") !== persisted)
+  if (!saveRequest(home, { client_key, server: serverUrl, session_id: session, previous }))
     throw new ResumeRefusedError("idempotency_key_reused");
   return {
     kind: "disk-resume",
+    home,
+    server: serverUrl,
     payload: { client_key, previous },
     session,
     entries,
@@ -142,27 +144,36 @@ export function commitDiskResume(
   const token = channelTokenOf(url) ?? "";
   const prevChannel = token ? channelSessionOf(token) : null;
   if (token) noteChannelSession(token, session);
+  const { client_key } = attempt.payload;
   const written: ChannelHoldEntry[] = [];
+  const undo = (): false => {
+    if (token) noteChannelSession(token, prevChannel);
+    for (const e of written) restoreHoldRecord(e.key, e.rec);
+    return false;
+  };
+  // Durable before the first record: a death between two of them is finished by the next start
+  // (resume-files.ts), else mixed generations would be refused for good.
+  const seats = attempt.entries.map((e) => ({
+    key: e.key,
+    previous: e.prev,
+    holder_gen: nextGens.get(seatKey(e.prev)) as number,
+  }));
+  saveReceipt(attempt.home, { client_key, server: attempt.server, seats });
   for (const entry of attempt.entries) {
     const holder_gen = nextGens.get(seatKey(entry.prev));
-    if (!positiveSeq(holder_gen) || !entry.rec.binding) {
-      if (token) noteChannelSession(token, prevChannel);
-      for (const e of written) restoreHoldRecord(e.key, e.rec);
-      return false;
-    }
-    writeHoldRecord(entry.key, {
+    if (!positiveSeq(holder_gen) || !entry.rec.binding) return undo();
+    const rec = {
       ...entry.rec,
       binding: { ...entry.rec.binding, holder_gen },
       channel_session: session ?? undefined,
       left: false,
-    });
-    if (readHoldRecord(entry.key, true)?.binding?.holder_gen !== holder_gen) {
-      if (token) noteChannelSession(token, prevChannel);
-      for (const e of written) restoreHoldRecord(e.key, e.rec);
-      return false;
-    }
+    };
+    writeHoldRecord(entry.key, rec, CFG.satellite); // a satellite returns by its pause's record
+    // The receipt stays on a disk that refused a record: the next start finishes it.
+    if (readHoldRecord(entry.key, true)?.binding?.holder_gen !== holder_gen) return undo();
     written.push(entry);
   }
+  closeReturn(attempt.home, client_key);
   attempt.completed = true;
   return true;
 }
@@ -176,6 +187,8 @@ export function resumeHoldHooks(
     resume: () => (resume.completed || resume.refused ? null : resume.payload),
     onResumeRefused: (code) => {
       resume.refused = code;
+      // The server's own refusal ends the request; a hello that did not match it proves nothing.
+      if (code !== "resume_receipt_mismatch") dropRequest(resume.home, resume.payload.client_key);
       onRefused(code);
     },
   };

@@ -564,6 +564,30 @@ async function probeCatalogue(t, repo, authDir, restricted) {
   assert.ok(!okOracle.result?.isError);
   assert.equal(receivedOracle.length, 1);
   assert.equal(receivedOracle[0].client_context?.graph, "@nks/nks-dev");
+  // The harness is asked intention / text / provenance; the wire keeps what / why (#15557).
+  const oracle = listed.result.tools.find((x) => x.name === "verstak_oracle");
+  assert.deepEqual(Object.keys(oracle.inputSchema.properties).slice(0, 3), [
+    "intention",
+    "text",
+    "provenance",
+  ]);
+  const okPublic = await call("tools/call", {
+    name: "verstak_oracle",
+    arguments: { intention: "Start task", text: "Area overview", provenance: "session start" },
+  });
+  assert.ok(!okPublic.result?.isError);
+  assert.equal(receivedOracle[1].what, "Area overview");
+  assert.equal(receivedOracle[1].why, "Start task");
+  for (const [args, said] of [
+    [{ text: "Area overview" }, /only text came/],
+    [{ provenance: "session start" }, /purpose of the request is not named/],
+    [{ intention: "a", text: "b", why: "c", what: "d" }, /pairs do not match/],
+  ]) {
+    const refused = await call("tools/call", { name: "verstak_oracle", arguments: args });
+    assert.equal(refused.result?.isError, true);
+    assert.match(refused.result.content[0].text, said);
+  }
+  assert.equal(receivedOracle.length, 2, "a refused call sends nothing");
   if (restricted) assert.equal(initHeaders[0]?.caps, "graph,case,oracle,collab");
   // The pinned core opens an independent, unfiltered stand-slice session for
   // mediator context; only the harness session advertises its capabilities.

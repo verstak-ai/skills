@@ -125,7 +125,12 @@ export function takeSpool(
 export function sayStray(raw: string, frame: Frame | null, p: Place): boolean {
   const to = strayOf(frame, p);
   if (!to) return false;
-  const text = words(HANDOFF).strayFrame(String(frame?.id ?? "?"), to, p.door.key, raw);
+  sayNote(words(HANDOFF).strayFrame(String(frame?.id ?? "?"), to, p.door.key, raw), p);
+  return true;
+}
+
+/** A note to the doer: the main seat's watchdogs and the notification client. */
+export function sayNote(text: string, p: Place): void {
   log(text);
   const ev: ChannelEvent = { kind: "note", text };
   p.door.broadcast(ev);
@@ -134,7 +139,6 @@ export function sayStray(raw: string, frame: Frame | null, p: Place): boolean {
     method: "notifications/message",
     params: { level: "info", logger: LOGGERS.channel, data: ev },
   });
-  return true;
 }
 
 export const handoffsSettled = (): Promise<void> => Promise.all([...pending]).then(() => undefined);

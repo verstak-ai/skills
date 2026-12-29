@@ -1,11 +1,27 @@
 // (graph @nks/nks-dev, node #15408) Verify the stored identity before admitting a socket.
 import { channelTokenOf } from "../shared/api/channel.ts";
 import type { Frame } from "../shared/channel.ts";
-import { heldSeat, positiveSeq, seatKey } from "../shared/public-address.ts";
+import { heldSeat, positiveSeq, publicRealm, seatKey } from "../shared/public-address.ts";
 import { parseSpawn, sameSpawn } from "../shared/spawned-for.ts";
 import { noteChannelSession } from "./channelnamed.ts";
 import { type HoldRecord, readHoldRecord, writeHoldRecord } from "./holdrecord.ts";
 import { sameRealm } from "./realms.ts";
+
+/** The binding a connect or register receipt names whole; anything less proves none. */
+export function receiptBinding(
+  seat:
+    | { realm?: unknown; standing_seq?: unknown; channel_seq?: unknown; holder_gen?: unknown }
+    | null
+    | undefined,
+): HoldRecord["binding"] {
+  const { realm, standing_seq, channel_seq, holder_gen } = seat ?? {};
+  return publicRealm(realm) &&
+    positiveSeq(standing_seq) &&
+    positiveSeq(channel_seq) &&
+    positiveSeq(holder_gen)
+    ? { realm, standing_seq, channel_seq, holder_gen }
+    : undefined;
+}
 
 export function bindingOf(rec: HoldRecord, hello: Frame): HoldRecord["binding"] {
   const candidates = hello.standings?.filter(
@@ -40,7 +56,10 @@ export function bindingOf(rec: HoldRecord, hello: Frame): HoldRecord["binding"] 
         return;
       }
     } else if (s.spawned_for != null) {
-      return;
+      if (old) return;
+      // A seat just taken by connect keeps the launch it was stood for: hello names its pair, and a
+      // record that proves nothing yet learns it (confirmBinding).
+      parseSpawn(s.spawned_for, s.realm);
     }
   } catch {
     return;
@@ -51,6 +70,12 @@ export function bindingOf(rec: HoldRecord, hello: Frame): HoldRecord["binding"] 
     channel_seq: s.channel_seq,
     holder_gen: s.holder_gen,
   };
+}
+
+/** The launch hello names for the bound seat; bindingOf has parsed it. */
+function pairIn(hello: Frame, at: NonNullable<HoldRecord["binding"]>): HoldRecord["spawned_for"] {
+  const s = hello.standings?.find((x) => seatKey(x) === seatKey(at));
+  return s?.spawned_for == null ? undefined : parseSpawn(s.spawned_for, at.realm);
 }
 
 export function confirmBinding(
@@ -67,6 +92,11 @@ export function confirmBinding(
   const token = channelTokenOf(url);
   if (token && session !== undefined) noteChannelSession(token, session);
   if (!rec.binding || (session !== undefined && rec.channel_session !== (session ?? undefined)))
-    writeHoldRecord(key, { ...rec, binding, channel_session: session ?? undefined });
+    writeHoldRecord(key, {
+      ...rec,
+      binding,
+      spawned_for: rec.spawned_for ?? pairIn(hello, binding),
+      channel_session: session ?? undefined,
+    });
   return true;
 }

@@ -8,6 +8,7 @@ import { hostname } from "node:os";
 
 import { BRIDGE_NAME, SERVER_LOCALE } from "../delivery/index.ts";
 import { lang } from "../shared/lang.ts";
+import { seatArgs } from "../shared/public-address.ts";
 import { scoped } from "../shared/scope.ts";
 import { VERSION } from "../shared/version.ts";
 import { ownThread } from "./bbrun.ts";
@@ -72,8 +73,9 @@ export function satelliteParent() {
 /** Old pause records leave the caller unknown (#15127). */
 export function restoreSatelliteParent(parent: ReturnType<typeof satelliteParent>): void {
   if (!CFG.satellite) return;
+  // An earlier build kept the caller by the database's own id: it is never sent (#8930).
   if (typeof parent?.address === "string" && typeof parent.id === "string")
-    noteSatelliteOf(parent.address, parent.id);
+    noteSatelliteOf(parent.address, /^r\d+\/s\d+$/.test(parent.id) ? parent.id : null);
   else noteSatelliteOf("", null);
 }
 
@@ -174,7 +176,8 @@ export function placeFields(
     ...(model ? { model } : {}),
     // Seat language (#6080): asked only where the layer names a locale; otherwise the server default decides.
     ...(locale ? { locale } : {}),
-    ...(CFG.satellite && satelliteOfId ? { satellite_of: satelliteOfId } : {}),
+    // The caller by its sN: the tool reads it in the call's graph and refuses rN/sN (#15404).
+    ...(CFG.satellite && satelliteOfId ? { satellite_of: seatArgs(satelliteOfId).standing } : {}),
     attrs: {
       ...extra,
       // What the bridge answers itself: "life" — the server's life_check (lifeanswer.ts).

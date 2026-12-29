@@ -11,6 +11,7 @@ const unseated = (r: Run): boolean =>
   r.state === "launched" &&
   !r.standing_id &&
   !Object.keys(r.seat_claims ?? {}).length &&
+  !r.seat_unread && // the tape named its seat
   !r.dormant &&
   !!(r.dsh || r.bb) &&
   !r.dsh?.terminated &&

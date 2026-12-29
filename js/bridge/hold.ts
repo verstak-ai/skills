@@ -4,8 +4,10 @@
 // One socket per channel, places of several graphs on it (#5838, places.ts).
 // The busy text is written by the doer beside the socket (#4231) and published by the bridge.
 import { statusUrl as deriveStatusUrl } from "../shared/api/channel.ts";
+import { apiBase } from "../shared/api/door.ts";
 import { isDirectWord } from "../shared/channel.ts";
 import { isGraphInbox } from "../shared/graph-inbox.ts";
+import { seatKey } from "../shared/public-address.ts";
 import { deliveryKeys, isLifeCheck, noteSeen } from "../shared/seen.ts";
 import type { SpawnedFor } from "../shared/spawned-for.ts";
 import { socketPathOf } from "../shared/standings.ts";
@@ -201,8 +203,23 @@ export function addPlace(
 export const standingIdIn = (realm: string): string | null =>
   (extraIn(realm)?.door ?? H.door)?.standingId ?? null;
 
-/** The register receipt names both the place and its current holder. */
+/**
+ * The launch a register receipt names for a seat this connection's hello named without one: connect
+ * opens the seat, register gives it its launch, and the hello may come between the two. The
+ * confirmed hello is completed by it, so what it says is the seat as the server has it now.
+ */
+export function noteLaunchReceipt(id: string, gen: number, pair: unknown): void {
+  const at = H.hello?.standings?.findIndex(
+    (s) => seatKey(s) === id && s.holder_gen === gen && s.spawned_for == null,
+  );
+  if (pair == null || !H.hello?.standings || at === undefined || at < 0) return;
+  const standings = H.hello.standings.map((s, i) => (i === at ? { ...s, spawned_for: pair } : s));
+  H.hello = { ...H.hello, standings };
+}
+
+/** The register receipt names both the place and its current holder; the open channel carries it from now. */
 export function noteStandingId(realm: string, id: string | null, gen: number): void {
+  if (id) H.holder?.seat(id, gen);
   const d =
     extraIn(realm)?.door ??
     (state.standing && !otherRealm(realm, state.standing.realm) ? H.door : null);
@@ -255,7 +272,7 @@ export function releaseStanding(
   }
   const busy = keepBusy ? null : H.currentStatusUrl;
   letGo(H.holder, handover ? (key ?? null) : null, reason, busy, spillNative); // before eviction (#6586)
-  Object.assign(H, { holder: null, proven: false }); // no holder — no proven hearing
+  Object.assign(H, { holder: null, proven: false, hello: null }); // no holder — no proven hearing
   for (const w of [...H.helloWaiters]) w(null); // no hello will come from a released socket
   if (H.door) detachBbWake(H.door);
   if (!keepBeside) seatLeft(H.door?.address);
@@ -275,8 +292,10 @@ export function holdStanding(
   if (url === H.currentUrl && key === H.currentKey && H.holder?.alive) return key;
   // Another name: the old place's record is dropped, else a cwd resume would raise it (#5140); the same place again: places beside stay on the channel (#5838).
   const same = !!H.currentKey && H.currentKey === key;
-  // Ordinary connect has no transfer proof (#15408). Keep the socket and its queue.
-  if (same && H.currentUrl && H.currentUrl !== url) throw new Error("unconfirmed_channel_transfer");
+  // Another service address is a transfer, and a connect has no proof of it (#15408): keep the socket
+  // and its queue. A new secret of the same service is the seat's own reopening (#4917).
+  if (same && H.currentUrl && apiBase(H.currentUrl) !== apiBase(url))
+    throw new Error("unconfirmed_channel_transfer");
   const previous = same && bbWakePossible(key) ? H.door : null;
   const replay = previous?.unmarkedMessages() ?? [];
   releaseStanding(holdWords().newSocket(), !!H.currentKey && H.currentKey !== key, same);
@@ -322,7 +341,7 @@ export function parkStanding(reason: string): string | null {
   letGo(H.holder, null, reason);
   H.holder = null;
   // A left seat awaits no hello: a drop's wait (expectHello) is not the return's (heardOnReturn).
-  Object.assign(H, { parked: true, unheard: false, proven: false });
+  Object.assign(H, { parked: true, unheard: false, proven: false, hello: null });
   for (const d of doors()) detachBbWake(d); // left: nothing to wake until the return
   standingLog(`parked ${H.currentKey}: ${reason}`);
   const text = holdWords().parked(reason);
@@ -333,7 +352,7 @@ export function parkStanding(reason: string): string | null {
 /** The socket reopens on the same address: hearing comes from this opening's hello, not an old one in the ring (#5036 §4, deaf.ts). */
 function expectHello(): void {
   closeOnDrop(); // nothing goes out until the next hello's orders read (ordergate.ts)
-  Object.assign(H, { unheard: true, proven: false });
+  Object.assign(H, { unheard: true, proven: false, hello: null });
   for (const d of doors())
     d.ring.splice(0, d.ring.length, ...d.ring.filter((r) => r.frame?.type !== "hello"));
 }
@@ -371,7 +390,7 @@ function deliverTo(d: Door, raw: string, frame: Frame | null, full: Frame | null
   // hello goes into every door's ring: a watchdog attaching later must see the proof of holding.
   const hello = full?.type === "hello";
   for (const x of hello ? doors() : [d]) x.push(text, full);
-  if (hello) Object.assign(H, { unheard: false, deafKey: null, proven: true }); // hearing proven
+  if (hello) Object.assign(H, { unheard: false, deafKey: null, proven: true, hello: full }); // hearing proven
   if (hello) for (const w of [...H.helloWaiters]) w(full);
   const ev = frameEvent(text, full, seenPath);
   const msg = full?.type === "message" && !again ? full : null;

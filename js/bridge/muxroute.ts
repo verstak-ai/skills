@@ -6,6 +6,7 @@ import { CHANNEL } from "../delivery/index.ts";
 import { statusUrl } from "../shared/api/channel.ts";
 import { addressVersion } from "../shared/api/public-version.ts";
 import { type Frame, holdSocket } from "../shared/channel.ts";
+import { lostSeats } from "../shared/channel-wire.ts";
 import { words } from "../shared/lang.ts";
 import {
   heldSeat,
@@ -155,6 +156,8 @@ export function createMux(url: string, onSocket?: (s: Sub) => void): Mux {
     const named = f.standings ?? [];
     const ref = typeof f.ref === "string" ? f.ref : positiveSeq(f.ref) ? String(f.ref) : s.ref;
     const req = ref ? asked.get(ref) : undefined;
+    const known = { channel: Number(s.channel), seats: s.generations, over: s.over };
+    const lost = Array.isArray(named) ? lostSeats(known, named, s.o.main?.()) : null;
     if (
       f.public_addresses !== addressVersion ||
       !positiveSeq(f.channel_seq) ||
@@ -163,9 +166,7 @@ export function createMux(url: string, onSocket?: (s: Sub) => void): Mux {
       !named.length ||
       named.some((x) => !heldSeat(x, f.channel_seq)) ||
       new Set(named.map(seatKey)).size !== named.length ||
-      [...s.generations].some(
-        ([key, gen]) => !named.some((x) => seatKey(x) === key && x.holder_gen === gen),
-      ) ||
+      !lost ||
       (s.channel && (s.channel !== channel || s.sub === String(f.sub))) ||
       (byChannel.has(channel) && byChannel.get(channel) !== s) ||
       (!s.closed && s.o.confirmHello && !s.o.confirmHello(f, req?.session ?? null))
@@ -183,11 +184,14 @@ export function createMux(url: string, onSocket?: (s: Sub) => void): Mux {
       return void link.send({ type: "unsubscribe", channel_seq: f.channel_seq, sub: f.sub });
     const standings = named.map((x) => standingKey(x.realm, x.standing_seq));
     s.generations = new Map(named.map((x) => [seatKey(x), Number(x.holder_gen)]));
+    s.over.clear();
+    s.left = false;
     delete s.gap;
     // From its hello the subscription earns back its resubscribe after an unasked 1000 (muxends.ts).
     Object.assign(s, { live: true, tries: 0, standings, seats: named.length, helloAt: Date.now() });
     for (const [e, lost] of earlyLines(s, channel)) ticker.put(e, lost);
     link.proven(Number(f.ping_interval_seconds) * 1000);
+    for (const end of lost) s.o.onFrame(JSON.stringify(end), end);
     const seat = asSeatFrame(f);
     s.o.onFrame(seat.raw, seat.frame);
   }
@@ -198,6 +202,7 @@ export function createMux(url: string, onSocket?: (s: Sub) => void): Mux {
     ).then(() => {
       if (s.live && !s.closed && s.gap && s.sub === String(f.sub)) {
         link.send({ type: "unsubscribe", channel_seq: Number(channel), sub: f.sub });
+        s.left = true; // its 1000 answers this unsubscribe, not a server's own close
         again(s);
       }
     });
@@ -209,7 +214,10 @@ export function createMux(url: string, onSocket?: (s: Sub) => void): Mux {
     if (s.ref) asked.delete(s.ref);
     refusedBy(ends, s, code);
   };
-  const closed = (s: Sub, code: number, why: string): void => closedBy(ends, s, code, why);
+  const closed = (s: Sub, code: number, why: string): void => {
+    if (code !== 1000 || !s.left) return closedBy(ends, s, code, why);
+    s.left = false;
+  };
   // A life check of a channel no subscription holds: gone only for a seat the server ended.
   const life = (channel: string, f: Frame): void => lifeOfLetGo(link, channel, f);
   // A tick line refused for its human mark, or not_stored (api 0.218.1): the api names the sub

@@ -56,6 +56,7 @@ function launchHeadless(
         resume: !!slept,
         mark,
         gitDir: sharedGitDir(run.tree.commonDir),
+        temporary: !!run.tree.temporary,
         bridge,
       }),
       events: files.events,

@@ -4,6 +4,7 @@ import { SPAWNED_FOR_ENV } from "../delivery/index.ts";
 import { type Answer } from "../shared/api/door.ts";
 import { listRealms, type RealmsPage } from "../shared/api/graph.ts";
 import { resolveMindListedRealm } from "../shared/mindslice.ts";
+import { ORCHESTRA_WORKTREE_RE } from "../shared/orchestra-folder.ts";
 import { envOf, sessionCwd } from "../shared/scope.ts";
 import { ensureAuth } from "./auth.ts";
 import { realmList } from "./call.ts";
@@ -11,15 +12,24 @@ import { CFG } from "./config.ts";
 import { ledKey } from "./hold.ts";
 import { readHoldRecord } from "./holdrecord.ts";
 import { oracleApiBases } from "./oracle-router.ts";
+import { apiRealmList } from "./realmapi.ts";
 import { realmIndexOf } from "./realmindex.ts";
-import { canonRealm, learnRealm, resolvedRealm, resolveRealms } from "./realms.ts";
+import {
+  canonRealm,
+  learnRealm,
+  learnRealmList,
+  OWN_REALM,
+  resolvedRealm,
+  resolveRealms,
+  resolveShortRealm,
+  shortRealm,
+} from "./realms.ts";
 import { hasRememberedSpawn } from "./spawned-for.ts";
 import { loadStore } from "./store.ts";
+import { log } from "./streams.ts";
 import { usableTokens } from "./tokens.ts";
 
 export type ActorTier = "root" | "subagent" | "spawned_worker";
-
-const ORCHESTRA_WORKTREE_RE = /(?:^|[/\\])\.worktrees[/\\]orchestra-[^/\\]+(?:[/\\]|$)/i;
 
 export const isOrchestraWorktree = (dir?: string): boolean =>
   Boolean(dir && ORCHESTRA_WORKTREE_RE.test(dir));
@@ -99,6 +109,22 @@ async function warmRealmsViaApi(target: string): Promise<RealmKind> {
     }
   }
   return "unknown";
+}
+
+/**
+ * The seat's graph with its rN learnt before it is taken: receipts, hello and the launch's pair
+ * name the graph rN alone (#15404, #15405), and a name without one confirms none of them. A cold
+ * narrow session has neither the settings tools nor a channel address yet (#13212): `realmList`
+ * leaves the list unread there, and the api is asked where the mediators ask it. A satellite
+ * learns its graph from the caller's inbox (satellite.ts); "mind" goes as given.
+ */
+export async function withShortKnown(realm: string): Promise<string> {
+  if (CFG.satellite || !realm || realm === OWN_REALM || shortRealm(realm)) return realm;
+  if (await resolveShortRealm(realm, realmList)) return canonRealm(realm);
+  const api = await apiRealmList(oracleApiBases());
+  if ("text" in api) learnRealmList(api.text);
+  else log(`graph list unread where the mediators ask it: ${api.why}`);
+  return canonRealm(realm);
 }
 
 export async function realmKind(raw: unknown): Promise<RealmKind> {

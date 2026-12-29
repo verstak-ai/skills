@@ -88,7 +88,7 @@ export async function readOpenOrders(
   await Promise.allSettled(running);
   let floor = start;
   for (const o of read) {
-    if (typeof o.seq !== "number" || !settled(o.id)) break;
+    if (typeof o.seq !== "number" || !settled(base, o.id)) break;
     floor = Math.max(floor, o.seq);
   }
   if (floor > start) writeSince(base, floor);

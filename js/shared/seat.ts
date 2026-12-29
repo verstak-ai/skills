@@ -9,8 +9,8 @@ export interface SeatKey {
 
 /**
  * A seat its bridge could not revoke, as a revoke by hand names it (graph @nks/nks-dev, #11232):
- * a satellite's name repeats in one session (`.sub-1`), so the hand revokes by the seat's id
- * (`channel`) with its role; id null — not known, the name is all there is.
+ * a satellite's name repeats in one session (`.sub-1`), so the hand revokes by the seat's
+ * number (`standing=s<N>` in its graph) with its role; id — its address `rN/sN`; null — not known, the name is all there is.
  */
 export interface LeftSeat extends SeatKey {
   id: string | null;

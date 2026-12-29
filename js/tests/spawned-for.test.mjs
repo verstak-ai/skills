@@ -16,7 +16,7 @@ import {
   resolveStandLaunch,
 } from "../bridge/claimdelivery.ts";
 import { setConfig } from "../bridge/config.ts";
-import { shortRealm } from "../bridge/realms.ts";
+import { resolveShortRealm, shortRealm } from "../bridge/realms.ts";
 import { runStand } from "../bridge/stand.ts";
 import { standTool } from "../bridge/standtool.ts";
 import { state } from "../bridge/transport.ts";
@@ -138,14 +138,16 @@ test("cold @owner/slug launch admission defers short-realm lookup and keeps refu
     assert.equal(connectReply?.result?.isError, true);
     assert.equal(connectReply?.result?.content?.[0]?.text, SPAWNED_FOR.en.connect());
 
-    const resolved = await resolveStandLaunch(
-      { realm: "@org/dev", karta: "#48", spawned_for: { invite: 7, room: ROOM } },
-      "@org/dev",
-      list,
-    );
+    // The stand learns the graph's rN before it judges the pair; without one the pair is refused.
+    const launch = { realm: "@org/dev", karta: "#48", spawned_for: { invite: 7, room: ROOM } };
+    const cold = await resolveStandLaunch(launch, "@org/dev", list);
+    assert.equal(cold.error, SPAWNED_FOR.en.invalid());
+    assert.ok(!cold.cold, "only a satellite judges the pair again later");
+
+    assert.equal(await resolveShortRealm("@org/dev", list), "r5");
+    const resolved = await resolveStandLaunch(launch, "@org/dev", list);
     assert.equal(resolved.error, undefined);
     assert.deepEqual(resolved.basis, { realm: "r5", invite: 7, room: ROOM });
-    assert.equal(shortRealm("@org/dev"), "r5");
 
     const missing = await resolveStandLaunch(
       { realm: "@org/missing", karta: "#48", spawned_for: { invite: 7, room: ROOM } },

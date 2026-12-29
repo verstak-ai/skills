@@ -3,7 +3,9 @@ import { closeSync, existsSync, fstatSync, lstatSync, openSync, unlinkSync } fro
 import { join } from "node:path";
 
 import { seatHeldLive } from "./orchestra-bb-idle.ts";
+import { legacyRow } from "./orchestra-legacy-row.ts";
 import { readRuns, type Run, runIdentity, writeRuns } from "./orchestra-runs.ts";
+import { removeTemporary } from "./orchestra-temporary.ts";
 import { evictReproducibleBuildCaches } from "./orchestra-tree-caches.ts";
 import {
   directory,
@@ -17,6 +19,7 @@ import {
 import { sameTreePath } from "./orchestra-tree-path.ts";
 import { clientGone, keepProof } from "./orchestra-tree-proof.ts";
 import { recheckDue, recheckKept } from "./orchestra-tree-recheck.ts";
+import { OPERATION } from "./orchestra-tree-types.ts";
 
 /** Ended — or a dsh launch refused by its own exit before any session (#10777). */
 const over = (r: Run): boolean =>
@@ -34,6 +37,7 @@ export async function cleanupTree(
   const r = runs[key],
     t = r.tree;
   if (!t || t.state === "removed") return null;
+  if (legacyRow(r)) return "tree_address_unproven";
   if (t.state !== "ready") return t.why ?? "tree_cleanup_unverified";
   if (!over(r) || !clientGone(r) || r.closed !== "client_exited" || !t.exit)
     return "tree_client_unverified";
@@ -61,10 +65,14 @@ export async function cleanupTree(
     return why;
   };
   if (!current()) return "tree_superseded";
+  if (t.temporary) {
+    const why = removeTemporary(authDir, runs, key);
+    return why ? retain(why) : null;
+  }
   if (platform === "win32") return retain("tree_clean_win32_unverified");
   if (
     !t.identity ||
-    !/^op_[A-Za-z0-9_-]{22}$/.test(t.operation) ||
+    !OPERATION.test(t.operation) ||
     !r.worktree ||
     !sameTreePath(t.path, r.worktree) ||
     !sameTreePath(t.path, join(t.source, ".worktrees", `orchestra-${t.operation}`)) ||
@@ -140,7 +148,8 @@ export async function cleanupEndedTrees(
   runs: Record<string, Run>,
   now = Date.now(),
 ): Promise<void> {
-  for (const [key, r] of Object.entries(runs))
+  // A row under its former address is nobody's proven launch: its tree is left as it lies (#15497).
+  for (const [key, r] of Object.entries(runs).filter(([, x]) => !legacyRow(x)))
     if (r.tree?.state === "ready" && over(r)) {
       const why = await cleanupTree(authDir, runs, key);
       if (why) r.why = why;

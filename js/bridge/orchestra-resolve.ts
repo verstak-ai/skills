@@ -9,6 +9,7 @@ import { homeOf } from "./orchestra-raise-gates.ts";
 import { markHolds } from "./orchestra-reap-absent.ts";
 import { askedProfile } from "./orchestra-run-mode.ts";
 import { LIVE, type Run } from "./orchestra-runs.ts";
+import { temporaryMatches } from "./orchestra-temporary.ts";
 
 type Row = Record<string, unknown>;
 const text = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim() : null);
@@ -80,11 +81,12 @@ export function resolveInvite(
     // role never blocks a launch the description can make (#10598).
     if (candidates.some((l) => l.homes !== undefined)) {
       const repository = text(source.repository);
-      candidates = candidates.filter(
+      const matched = candidates.filter(
         (l) =>
           homeOf(l, String(source.realm), Number(source.karta)) ||
           (repository && (reach ? reach(l, repository) : !!l.checkouts[repository])),
       );
+      if (matched.length || repository) candidates = matched;
       if (!candidates.length) return { code: "launcher_missing" };
     }
     // A single description can still explain an explicit invalid offer precisely; never replace it.
@@ -136,7 +138,11 @@ export function resolveInvite(
   const asked = askedProfile(source.capabilities, own, harness);
   if ("code" in asked) return asked;
   // A role with a home in the description is raised there: the call needs no repository (#10598).
-  if (!text(source.repository) && !homeOf(own, String(source.realm), Number(source.karta)))
+  if (
+    !missing(source.repository) &&
+    !text(source.repository) &&
+    !homeOf(own, String(source.realm), Number(source.karta))
+  )
     return { code: own.clone ? "clone_refused (no_repository)" : "no_checkout" };
   // A row whose terminal the local Orca calls gone holds no slot (#11685, orchestra-reap-absent.ts);
   // nor does a row whose process has ended, whatever its state (#12863).
@@ -150,3 +156,14 @@ export function resolveInvite(
 
 export const holdsSlot = (r: Run): boolean =>
   LIVE.includes(r.state) && !markHolds(r) && !processGone(r);
+
+/** Registry rows store an absent repository as the empty string, unlike queue rows. */
+export function resolveStored(
+  key: string,
+  r: Run,
+  ls: Launchers,
+  runs: Record<string, Run>,
+): ReturnType<typeof resolveInvite> {
+  if (r.tree?.temporary && !temporaryMatches(key, r)) return { code: "tree_identity_unverified" };
+  return resolveInvite({ ...r, repository: r.repository || null }, ls, runs);
+}

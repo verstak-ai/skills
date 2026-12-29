@@ -15,7 +15,7 @@ import { DEAD_TOKEN_CODES, EVICTED_CODE, type Frame, type Holder } from "../shar
 import { positiveSeq, seatKey } from "../shared/public-address.ts";
 import { after, mineOf, obj, seatIs, str } from "../shared/room-fields.ts";
 import { roomKind } from "../shared/room-kinds.ts";
-import { currentScope, runIn, type Scope } from "../shared/scope.ts";
+import { bindScope, currentScope, runIn, type Scope } from "../shared/scope.ts";
 import { type SessionSnapshot } from "../shared/snapshot.ts";
 import { spoolFilePathOf } from "../shared/standings.ts";
 import { forgetThread } from "./bbparkrows.ts";
@@ -23,7 +23,12 @@ import { CFG } from "./config.ts";
 import { endOutcome } from "./dshparkhand.ts";
 import { carryParked, frameOrder } from "./dshparkstop.ts";
 import { reportEnd } from "./endreport.ts";
-import { dropOwnHoldRecord, readHoldRecord, writeHoldRecord } from "./holdrecord.ts";
+import {
+  channelSession,
+  dropOwnHoldRecord,
+  readHoldRecord,
+  writeHoldRecord,
+} from "./holdrecord.ts";
 import { holdChannel } from "./muxhold.ts";
 import { windowEnd } from "./orderack.ts";
 import { ANSWER_WINDOW_MS } from "./orderjournal.ts";
@@ -78,6 +83,7 @@ const NO_HOLDER: Holder = {
   close() {},
   handOff() {},
   send: () => false,
+  seat() {},
   alive: false,
   heardAt: 0,
 };
@@ -205,6 +211,8 @@ function openPark(p: Park, path: string): void {
   const open = (): Holder =>
     holdChannel({
       url: p.url,
+      // The channel stays its session's: another name would raise the holder's generation (#15447).
+      sessionId: bindScope(channelSession),
       onFrame: (raw) => onRaw(p, path, raw),
       onDeadToken: (code) => ended(p, path, goneWord(code)),
       onStopped: () => ended(p, path, "stopped"),

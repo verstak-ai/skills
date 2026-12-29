@@ -23,7 +23,7 @@ export async function dshCheckout(
   own: Launcher,
   spec: DshSpec | HeadlessSpec,
   row: Row,
-  canon: (name: string) => Promise<string | null>,
+  short: (name: string) => Promise<string | null>,
 ): Promise<{ worktree: string; repository: string } | { code: string }> {
   const refused = ownGate(spec, String(row.model).trim());
   if (refused) return refused;
@@ -31,9 +31,10 @@ export async function dshCheckout(
     karta = Number(row.karta);
   const repository = String(row.repository ?? "").trim();
   const home = homeOf(own, realm, karta);
-  const stood = await stoodCheckouts(own, realm, repository, canon);
+  if (!home && !repository) return { repository, worktree: "" };
+  const stood = await stoodCheckouts(own, realm, repository, short);
   const worktree = checkoutFor(own, repository, stood, home);
   if (typeof worktree !== "string") return worktree;
-  const uncovered = await coverRefusal(worktree, realm, karta, canon, !!home);
+  const uncovered = await coverRefusal(worktree, realm, karta, short, !!home);
   return uncovered ? { code: uncovered } : { worktree, repository };
 }

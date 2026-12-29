@@ -16,6 +16,7 @@ import {
   setRevokingOwn,
   standingIdIn,
 } from "./hold.ts";
+import { receiptBinding } from "./hold-binding.ts";
 import { keyOf, noteStoodAt } from "./holdrecord.ts";
 import { H, stoppedInMove } from "./holdstate.ts";
 import { holdWords } from "./holdwords.ts";
@@ -42,6 +43,12 @@ const hideAddresses = (text: string): string =>
   text
     .replace(new RegExp(SOCKET_RE.source, "g"), words(ABSORB).socketHidden())
     .replace(new RegExp(STATUS_RE.source, "g"), words(ABSORB).statusHidden());
+
+/** The channel address a connect or mint reply names; none — null. */
+export function socketIn(reply: JsonRpcMessage): string | null {
+  const socket = SOCKET_RE.exec(replyText(reply))?.[0];
+  return socket ? trim(socket) : null;
+}
 
 /**
  * A connect/mint reply passed through the bridge: hold its socket and append what
@@ -70,7 +77,14 @@ export function absorbChannelReply(msg: JsonRpcMessage, reply: JsonRpcMessage): 
   const statusUrl = status ? trim(status) : deriveStatusUrl(url);
   // Answered after the run's end: nobody is left to listen, no socket opens (runend.ts).
   const late =
-    !!state.standing && lateSeat(state.standing, url, statusUrl, connectSeat?.seat_id ?? null);
+    !!state.standing &&
+    lateSeat(
+      state.standing,
+      url,
+      statusUrl,
+      connectSeat?.seat_id ?? null,
+      receiptBinding(connectSeat),
+    );
   if (!late) {
     // A connect onto another place than the held one is a stand on it: its era is now (case №954).
     // The same place again (a pause's re-arm, a repeat) keeps its era; a return does not come here.
@@ -115,9 +129,12 @@ function names(a: Record<string, unknown>, s: Standing): boolean {
     );
   }
   const asked = typeof a.standing === "string" ? a.standing.trim() : "";
+  // The seat's number in its graph, s<N> (graph @nks/nks-dev, node #15404).
+  const number = standingIdIn(s.realm)?.split("/")[1];
   const own =
     asked === "" ||
     asked === "mine" ||
+    asked === number ||
     asked === (s.name ?? "") ||
     asked.endsWith(`:${s.name ?? ""}`);
   return own && normKarta(a.karta ?? s.karta) === normKarta(s.karta); // "#931" too (#6987)

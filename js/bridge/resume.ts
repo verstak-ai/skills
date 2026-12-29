@@ -5,14 +5,16 @@
 // A bridge leading another seat never takes a foreign record: it would kill the led one.
 import { envName, LOGGERS, method } from "../delivery/index.ts";
 import { envOf, scoped, sessionCwd } from "../shared/scope.ts";
-import { besideBack, registerRecord } from "./besideback.ts";
+import { registerBack } from "./besideback.ts";
 import { listens, nameOf, readBoard, undelivered } from "./board.ts";
 import { boardRead } from "./boardread.ts";
 import { short } from "./call.ts";
+import { seedJoined } from "./caseexit.ts";
 import { CFG } from "./config.ts";
 import { joinNeighbourOnReplay } from "./conversationjoin.ts";
 import { type DiskResumeAttempt, prepareDiskResume, ResumeRefusedError } from "./disk-resume.ts";
 import { reclaimPark } from "./dshpark.ts";
+import { freeLegacy, legacyWord, ofEarlierBuild, provable, returnEarlier } from "./earlierbuild.ts";
 import { liveHearing, localHolder } from "./hearing.ts";
 import {
   awaitHello,
@@ -47,9 +49,10 @@ import { returnToStanding } from "./leave.ts";
 import { THIN_RESUME_ID } from "./lostplaces.ts";
 import { adoptMark } from "./personmark.ts";
 import { restoreSatelliteParent } from "./placefields.ts";
-import { type RegisterMove, registerMove } from "./ratelimit.ts";
+import { registerMove } from "./ratelimit.ts";
 import { learnRealm } from "./realms.ts";
 import { MAIN_SEAT } from "./registergate.ts";
+import { finishReturn } from "./resume-repeat.ts";
 import { recordsFor, type ResumeSelector } from "./resumepick.ts";
 import { resumeWords } from "./resumewords.ts";
 import { seatProof } from "./seatproof.ts";
@@ -95,16 +98,19 @@ export async function resumeFromDisk(
   const key = keyOf(realm, karta, name);
   const rec = readHoldRecord(key);
   if (!rec) return null;
-  if (!rec.binding || rec.server !== CFG.serverUrl) throw new Error("unconfirmed_channel_transfer");
   if (holdsKey(key)) return null;
+  if (!provable(rec) || !rec.binding) return null; // an earlier build's: the seat is taken by connect
   if (anotherLaunch(key, rec, { realm, karta }, sessionOfBridge())) return null;
   const led = ledKey();
   if (led && led !== key) return null;
   if (await localSocketAlive(localSocketPathOf(key))) return null;
   const session = channelSession();
+  const { serverUrl, authDir } = CFG;
+  const arrival = prepareTransferArrival(key, rec, serverUrl, authDir, session);
+  // What an earlier process left of this return is finished first; no answer to it — no own request.
+  if (!arrival && !(await finishReturn(key, serverUrl, authDir, session))) return null;
   const attempt: DiskResumeAttempt | TransferArrivalAttempt =
-    prepareTransferArrival(key, rec, CFG.serverUrl, CFG.authDir, session) ??
-    prepareDiskResume(key, rec, CFG.serverUrl, CFG.authDir, session);
+    arrival ?? prepareDiskResume(key, readHoldRecord(key) ?? rec, serverUrl, authDir, session);
   if (rec.binding.realm && rec.realm.startsWith("@")) learnRealm(rec.binding.realm, rec.realm);
   adoptMark(rec);
   const prev = state.standing;
@@ -148,14 +154,6 @@ export const resumeFromDiskOrRefusal = (realm: string, karta: string | number, n
     throw e;
   });
 
-/** Register the returned seat, then the seats beside it (#7602); "" — stopped, resumeBy says it. */
-async function registerBack(rec: HoldRecord, move: RegisterMove): Promise<string> {
-  const { r, waitS } = await registerRecord(rec, move, MAIN_SEAT);
-  if (!r || r.isError) return r ? resumeWords.registerRefused(short(r.text)) : "";
-  await besideBack(rec.url, rec, move); // the seats beside are the same move (#7439, #11030)
-  return waitS > 0 ? `register, ${resumeWords.registerWaited(waitS)}` : "register";
-}
-
 /**
  * Take the own seat the same way as the stand tool by its name (standwire.ts passes it
  * here so imports do not close a loop): returns the answer's first line.
@@ -164,24 +162,6 @@ type TakeOwn = (rec: HoldRecord, cwd: string | undefined) => Promise<string>;
 const T: { takeOwn: TakeOwn | null } = { takeOwn: null };
 export function wireTakeOwn(fn: TakeOwn): void {
   T.takeOwn = fn;
-}
-
-/** Word on earlier-build records without a session: returned by name, not by directory. */
-export const legacyWord = (names: string[]): string =>
-  names.map((n) => resumeWords.legacy(n)).join("; ");
-
-/**
- * Earlier-build seats to offer back: not held by a live bridge of another session (#6594);
- * a call with a held name would give attribution without hearing.
- */
-async function freeLegacy(recs: HoldRecord[]): Promise<string[]> {
-  const free: string[] = [];
-  for (const r of recs) {
-    const key = keyOf(r.realm, r.karta, r.name);
-    if (!holdsKey(key) && (await localSocketAlive(localSocketPathOf(key)))) continue;
-    free.push(r.name);
-  }
-  return free;
 }
 
 export interface ResumeOutcome {
@@ -308,11 +288,25 @@ export async function resumeBy(
     const proven = ownRecord(rec) || (key === led && !rec.session);
     let back: { word: string; pending: number } | null;
     let registered: string | null;
+    const declined: { not: string; live?: true }[] = [];
+    // The living thin bridge asks by the key of the seat it held itself; one of the former builds
+    // names no session with it. A record of another named session is out already (resumepick.ts).
+    const own = proven || joinNeighbour;
     try {
       ({ back, registered } = await withSpoolHeld(async () => {
+        if (ofEarlierBuild(rec)) {
+          const e = await returnEarlier(rec, own, move);
+          if ("back" in e) return ((e.back.word += await busyBack(rec)), e);
+          declined.push(e);
+          return { back: null, registered: null };
+        }
         const b = await resumeFromDisk(rec.realm, rec.karta, rec.name);
         if (b) restoreSatelliteParent(rec.satelliteParent);
-        return { back: b, registered: b && register ? await registerBack(rec, move) : null };
+        if (b) seedJoined(rec.cases); // a run ended before its register is back leaves them too (#6573)
+        return {
+          back: b,
+          registered: b && register ? await registerBack(rec, move, MAIN_SEAT) : null,
+        };
       }));
     } catch (e) {
       if (e instanceof ResumeRefusedError)
@@ -322,6 +316,11 @@ export async function resumeBy(
     // The return met the owner's 4001 — before the hello or during register's 429 wait: no return.
     const stop = stoppedOutcome(before, key);
     if (stop) return stop;
+    if (declined.length) {
+      skipped.push(declined[0].not);
+      if (declined[0].live) elsewhere.push(key);
+      continue;
+    }
     if (!back) {
       const kept = readHoldRecord(key);
       skipped.push(kept ? resumeWords.noHello(key) : resumeWords.stale(key));

@@ -242,6 +242,14 @@ export function restoreHoldRecord(key: string, rec: HoldRecord): void {
     log(`hold record not restored: ${(e as Error).message}`);
   }
 }
+/** The holder's generation alone, confirmed by the server for a return this process did not make
+ * (resume-files.ts): the rest of the record stays another session's as it was. */
+export function amendHoldRecord(key: string, holder_gen: number): void {
+  const rec = onDisk(key);
+  if (!rec?.binding) return;
+  const next = { ...rec, binding: { ...rec.binding, holder_gen } };
+  writeOwned(holdFilePathFor(key), JSON.stringify(next) + "\n");
+}
 /** Mark the place record left by the holder (leave) or clear the mark (return). */
 export function markLeft(key: string, on: boolean): void {
   const r = readHoldRecord(key);

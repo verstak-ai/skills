@@ -98,9 +98,8 @@ export function applyRegistered(authDir: string, proof: RegisterProof | null): b
     const known =
       r.seat_claims?.[proof.seat]?.holder_gen ??
       (r.standing_id === proof.seat ? r.holder_gen : undefined);
-    if (!positiveSeq(proof.holder_gen) || (known !== undefined && known !== proof.holder_gen))
-      return false;
-    r.holder_gen = proof.holder_gen;
+    // A greater generation is the seat's next holder — this session's own return (#15447).
+    if (!positiveSeq(proof.holder_gen) || proof.holder_gen < (known ?? 0)) return false;
   }
   if (!canBindSeat(r)) {
     const what = "seat" in proof ? `seat ${proof.seat}` : proof.unknown;
@@ -114,6 +113,7 @@ export function applyRegistered(authDir: string, proof: RegisterProof | null): b
       !r.foreign_stop
     ) {
       r.standing_id = proof.seat;
+      r.holder_gen = proof.holder_gen;
       markDue(r);
       log(`late registration for ${proof.key} (${what}): the ended row binds it, its revoke due`);
       writeRuns(authDir, runs);
@@ -122,8 +122,10 @@ export function applyRegistered(authDir: string, proof: RegisterProof | null): b
     log(`late registration for ${proof.key} (${what}): the row is ${r.state} — not bound`);
     return false;
   }
-  if ("seat" in proof) bindSeat(r, proof.seat);
-  else if (r.dsh) r.dsh.bind_unknown = proof.unknown;
+  if ("seat" in proof) {
+    bindSeat(r, proof.seat);
+    r.holder_gen = proof.holder_gen; // over the claim's: not lesser, as judged above
+  } else if (r.dsh) r.dsh.bind_unknown = proof.unknown;
   writeRuns(authDir, runs);
   return true;
 }

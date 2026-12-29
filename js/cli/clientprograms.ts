@@ -22,6 +22,24 @@ export interface Program {
 
 export const OPEN_CODE_PROGRAM: Program = { commands: ["opencode"], mac: ["OpenCode.app"] };
 
+export const LINK_PROGRAMS = {
+  antigravity: {
+    commands: ["agy", "antigravity"],
+    mac: ["Antigravity.app"],
+    win: ["Programs/Antigravity/Antigravity.exe"],
+  },
+  cursor: {
+    commands: ["cursor", "cursor-agent"],
+    mac: ["Cursor.app"],
+    win: ["Programs/cursor/Cursor.exe"],
+  },
+  windsurf: {
+    commands: ["windsurf"],
+    mac: ["Windsurf.app"],
+    win: ["Programs/Windsurf/Windsurf.exe"],
+  },
+};
+
 function appRoots(): string[] {
   const named = process.env[APPS_ENV];
   if (named !== undefined) return named.split(delimiter).filter(Boolean);

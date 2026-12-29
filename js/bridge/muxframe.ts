@@ -36,13 +36,15 @@ export function routeFrame(raw: string, r: FrameRoutes): void {
   }
   const channel = positiveSeq(f.channel_seq) ? String(f.channel_seq) : "";
   if (!channel) return log(`dispatcher: a ${String(f.type)} frame without a channel — dropped`);
-  const current = r.byChannel.get(channel);
-  if (current && (!positiveSeq(f.sub) || String(f.sub) !== current.sub))
-    return log("dispatcher: stale subscription");
+  // A refused line is about the sub it went under, a former one too, and may name none
+  // (not_subscribed): its marks are found by that sub (muxmarks.ts), never lost as stale.
   if (f.type === "error") {
     log(`dispatcher: ${channel} refused a frame: ${String(f.code)}`);
     return r.rowRefused(channel, f);
   }
+  const current = r.byChannel.get(channel);
+  if (current && (!positiveSeq(f.sub) || String(f.sub) !== current.sub))
+    return log("dispatcher: stale subscription");
   // The answer to a tact's busy line (#2287) has no author and no body: the bridge's, never the
   // agent's turn (#9320) — the tool reply already names the trimming (statuspost.ts).
   const s = r.byChannel.get(channel);

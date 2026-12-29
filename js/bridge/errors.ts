@@ -4,7 +4,8 @@ export const NOT_SENT = "not-sent";
 export const UNKNOWN = "unknown";
 export type Outcome = typeof NOT_SENT | typeof UNKNOWN;
 
-export type UpstreamKind = "network" | "auth" | "session" | "http";
+/** `version` — the server does not speak the agreed address format (versiongate.ts). */
+export type UpstreamKind = "network" | "auth" | "session" | "http" | "version";
 
 export class UpstreamError extends Error {
   static readonly NOT_SENT: typeof NOT_SENT = NOT_SENT;

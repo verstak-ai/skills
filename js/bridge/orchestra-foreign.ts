@@ -29,6 +29,27 @@ const SKEW_MS = 60_000;
 const sinceStop = (r: Run, v: Record<string, unknown>): boolean =>
   Date.parse(String(v.issued_at ?? "")) >= Date.parse(r.stopping_at ?? r.at) - SKEW_MS;
 
+/** The reasons an order of ours was laid under, by what the row calls them (orchestra-quench.ts,
+ * exec-exit.ts). */
+const LAID: Record<string, string[]> = {
+  no_join: ["composition_empty"],
+  client_exited: ["client_exited", "other"],
+};
+
+/** An order an earlier build laid for this row, read under its public id for the first time
+ * (#15497): the row takes the id, else its own stop would read as another hand's. */
+function nameOwnOrder(r: Run, id: string, v: Record<string, unknown>): boolean {
+  const own = r.unnamed_orders;
+  if (!own || r.orders?.includes(id)) return false;
+  const reasons = own.reasons.flatMap((x) => LAID[x] ?? [x]);
+  if (!reasons.includes(String(v.reason_code))) return false;
+  if (!(Date.parse(String(v.issued_at ?? "")) <= Date.parse(own.until) + SKEW_MS)) return false;
+  r.orders = [...(r.orders ?? []), id];
+  // The stop the row waits for is the last one it sent.
+  if (r.order_id && sinceStop(r, v)) r.order_id = id;
+  return true;
+}
+
 const cursorFile = (authDir: string): string => join(seamRunDir(authDir), "orchestra-orders.json");
 
 function readSince(authDir: string): number {
@@ -121,11 +142,19 @@ export async function foreignStops(
         const state = String(v.state);
         const open = OPEN.has(state);
         const seatRun = seatRuns.get(seat);
+        const was = seatRun?.order_id;
         if (!id || !seat || !Number.isSafeInteger(v.holder_gen)) {
           held ??= since;
           continue;
         }
-        if (seatRun && seatRun.holder_gen !== v.holder_gen) continue;
+        if (seatRun && nameOwnOrder(seatRun, id, v) && stopping.delete(`o:${was}`))
+          stopping.set(`o:${seatRun.order_id}`, seatRun);
+        // The seat's present holder is the run's, known to the row or not yet (#15447). An order
+        // for a former one is no word on this run — unless the run laid it itself.
+        const gen = Number(v.holder_gen);
+        if (seatRun && gen < (seatRun.holder_gen ?? 0)) {
+          if (seatRun.order_id !== id && !seatRun.orders?.includes(id)) continue;
+        } else if (seatRun) seatRun.holder_gen = gen;
         if (id && seatRun && !seatRun.orders?.includes(id)) {
           seatRun.foreign_stop ??= { id, state, at: new Date().toISOString() };
           if (seatRun.dsh && seatRun.state === "stopping" && seatRun.tree?.exit) {

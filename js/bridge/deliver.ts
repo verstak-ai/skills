@@ -53,6 +53,7 @@ import { localLeave } from "./leave.ts";
 import { localTransfer } from "./local-transfer.ts";
 import { isMediatorCall, runMediatorCall } from "./mediators.ts";
 import { refuseDelegatedMindWrite } from "./mind-fence.ts";
+import { withShortKnown } from "./mind-realm.ts";
 import { annotateToolList } from "./moment.ts";
 import { narrowToolList, outsideSetRefusal } from "./narrow.ts";
 import * as oracleCancel from "./oracle-engine-cancel.ts";
@@ -263,7 +264,7 @@ async function deliverOne(
         hasId && msg.method === "tools/call" && msg.params?.name === tool("channel");
       const takes = onChannel && ["connect", "mint", "register"].includes(String(ch.action));
       if (!isMediatorCall(msg) && (await refuseDelegatedMindWrite(msg))) return;
-      if (takes && ch.realm != null) ch.realm = await seatRealm(ch.realm);
+      if (takes && ch.realm != null) ch.realm = await withShortKnown(await seatRealm(ch.realm));
       else if (onChannel) await resolveAgainstLed(ch.realm);
       if (takes && ch.action === "register") {
         const badLaunch = await resolveRegisterLaunch(ch, realmList);

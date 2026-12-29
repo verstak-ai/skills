@@ -7,6 +7,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { type Frame } from "../shared/channel.ts";
+import { seatKey } from "../shared/public-address.ts";
 import { standingsDirOf } from "../shared/standings.ts";
 import { realmList, resolveAgainstLed, short } from "./call.ts";
 import { harnessName } from "./client.ts";
@@ -30,6 +31,7 @@ import {
   shortRealm,
 } from "./realms.ts";
 import { registerByCall } from "./registergate.ts";
+import { resumeWords } from "./resumewords.ts";
 import { standingLog } from "./store.ts";
 import { log } from "./streams.ts";
 
@@ -65,8 +67,7 @@ const listedAs = (hello: Frame | null, rec: HoldRecord, primary: HoldRecord) =>
 /** The record's seat id from hello — its graph, role and name, exactly one with an id; null — not known. */
 function idFromHello(hello: Frame | null, rec: HoldRecord, primary: HoldRecord): string | null {
   const fits = listedAs(hello, rec, primary).filter((e) => sameRealm(e.realm, rec.realm));
-  const id = fits.length === 1 ? fits[0]?.standing_id : null;
-  return typeof id === "string" && id ? id : null;
+  return fits.length === 1 ? seatKey(fits[0]) || null : null;
 }
 
 /**
@@ -115,6 +116,28 @@ export const registerRecord = (rec: HoldRecord, move: RegisterMove, seat: MoveSe
     move,
     seat,
   );
+
+/**
+ * Register the returned main seat, then the seats beside it (#7602), one move (#7439, #11030); a
+ * refused register brings none of them. The answer's line; "" — stopped, the return says it.
+ */
+export async function registerBack(
+  rec: HoldRecord,
+  move: RegisterMove,
+  seat: MoveSeat,
+): Promise<string> {
+  const { r, waitS } = await registerRecord(rec, move, seat);
+  if (!r || r.isError) return r ? resumeWords.registerRefused(short(r.text)) : "";
+  await besideBack(rec.url, rec, move);
+  return waitS > 0 ? `register, ${resumeWords.registerWaited(waitS)}` : "register";
+}
+
+/** The same for a main seat the stand tool brought back by name, `former` — its record. */
+export async function besideFormer(former: HoldRecord | null, move: RegisterMove): Promise<void> {
+  if (!former || CFG.satellite || !besideRecords(former.url, former).length) return;
+  await awaitHello(4000); // a connect's hello may still be on its way: it names the seats
+  await besideBack(former.url, former, move);
+}
 
 /**
  * Register again the seats beside the main seat just returned from disk at `url`; the

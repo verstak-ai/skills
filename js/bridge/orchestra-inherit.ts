@@ -55,7 +55,7 @@ export function inheritCall(
       // The platform names no profile of its own: without the ended run's one its replacement
       // would rise broad and nobody would hear of it (#14720).
       ...(heir.bb_capabilities ? { capabilities: heir.bb_capabilities } : {}),
-      repository: source.repository ?? heir.repository,
+      repository: source.repository ?? (heir.repository || null),
       author: heir.author ?? null,
       ...(heir.author_user_seq ? { author_user_seq: heir.author_user_seq } : {}),
       ...(parent ? { bb_parent: parent } : {}),

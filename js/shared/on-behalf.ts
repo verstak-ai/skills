@@ -1,12 +1,13 @@
 // The human a companion seat's record speaks for comes from the sign the server sets, never
 // from the body (graph @nks/nks-dev, nodes #11690, #9385; shape — #48, case №6109 [345]–[349]).
 // A record's payload is its line's fields, in the socket frame and in history alike:
-// fields.on_behalf_of = {person: {id, handle}, karta?, seq?, name?, realm} — handle without "@",
-// null without one; karta/seq/name only when the person holds a role in the case's graph.
+// fields.on_behalf_of = {person: {user_seq, handle}, seq?, name?, realm} — handle without "@",
+// null without one; the account by its number (#8930); seq/name only when the person holds a role in the case's graph.
 // A forward is kind said with fields.relays_word true (and by_word_of). A signature-looking
 // line in the text names no one.
 import { ROOM } from "../delivery/index.ts";
 import { words } from "./lang.ts";
+import { positiveSeq } from "./public-address.ts";
 import { obj } from "./room-fields.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -28,13 +29,13 @@ export interface Sign {
 
 const text = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
 
-/** Line fields → the sign; a person needs a non-empty string handle or id, else no sign. */
+/** Line fields → the sign; a person needs a non-empty string handle or a number, else no sign. */
 function signIn(fields: unknown): Sign | null {
   const f = obj(fields);
   const sign = obj(f.on_behalf_of);
   const person = obj(sign.person);
   const handle = personTag(text(person.handle));
-  const id = text(person.id);
+  const id = positiveSeq(person.user_seq) ? String(person.user_seq) : "";
   if (!handle && !id) return null;
   return { handle, id, name: text(sign.name), relays: f.relays_word === true };
 }

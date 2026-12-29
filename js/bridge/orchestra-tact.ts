@@ -3,11 +3,12 @@
 // that lies on disk beside the flag. The doors live under the api BESIDE THE CHANNEL (apiBase
 // of shared/channel.ts) — a live probe against nks-api 0.130.12 confirmed: the mcp server url
 // does not name them, the channel address does; the daemon hands the base in, discovered from
-// its live sessions or the hold records on disk (daemon.ts). The realm's own spelling rides
-// the REST path, URL-encoded — every noncanonical spelling of a live place resolves as the api
-// reads it (orchestra-scope.ts, #8200) — a live place's graph never vanishes by its record's
-// spelling (#8202, word [27] of №1260). A graph that does not resolve or read is that graph's
-// failure alone, never an empty composition: it is named, its cursor does not move, its stop
+// its live sessions or the hold records on disk (daemon.ts). The boundary's names are translated
+// to rN once, here (orchestra-names.ts, #15492): rN rides the REST path and is what the act
+// compares; the full name is the cursor's key and what the person reads. Every spelling of a
+// live place resolves as the api reads it (orchestra-scope.ts, #8200) — a live place's graph
+// never vanishes by its record's spelling (#8202, word [27] of №1260). A graph that does not
+// resolve or read is that graph's failure alone, never an empty composition: it is named, its cursor does not move, its stop
 // orders do not go out, and every fully read graph of the same tact is led as usual (#8202).
 // Raising and extinguishing act on the reads before the cursors move — orchestra-lead.ts,
 // handed in as `act`.
@@ -22,7 +23,7 @@ import {
   type OrchestraWords,
 } from "../delivery/index.ts";
 import { type Answer, type Init } from "../shared/api/door.ts";
-import { listRealms } from "../shared/api/graph.ts";
+import type { RealmsPage } from "../shared/api/graph.ts";
 import {
   type InviteQueue,
   type RaisedSignal,
@@ -36,9 +37,15 @@ import { autoPermitted } from "./orchestra-auto.ts";
 import type { TactInvites } from "./orchestra-demands.ts";
 import type { OrchestraAnswer } from "./orchestra-door.ts";
 import { healthHeader, machineAdmitted } from "./orchestra-health.ts";
-import { resolveBoundary, type TactFailure } from "./orchestra-scope.ts";
+import {
+  allRealms,
+  type BoundaryNames,
+  boundaryNames,
+  type ShortName,
+  shortNames,
+} from "./orchestra-names.ts";
+import type { TactFailure } from "./orchestra-scope.ts";
 import { ORCHESTRA_SESSION_HEADER, ORCHESTRA_SESSION_ID } from "./orchestra-session.ts";
-import { canonIn, type RealmIndex, realmIndexOf } from "./realmindex.ts";
 
 const w = (): OrchestraWords => words(ORCHESTRA);
 /** The raised door's own cap (#6010): ?limit ≤ 200. */
@@ -76,16 +83,19 @@ interface TactState {
 }
 /** What a tact read of the descriptions: `cards`, `read` — only when it did. */
 export type Reading = Pick<TactState, "cards" | "read" | "hanging">;
+export type TactNames = BoundaryNames & { unread: (realm: string) => boolean };
 /** The leading half of a tact (orchestra-lead.ts): acts on the reads before the cursors move;
  * a caller gone mid-act stops it before its next launch or stop order (#8202). `hold` — the
  * act did not take the tape in, so its cursors stay where they lay; `held` — the graphs it did
- * not lead, whose cursors stay; `cards` — among `said`, the refused descriptions. `failed` — the graphs the tact did not read: no stop there. */
+ * not lead, whose cursors stay; `cards` — among `said`, the refused descriptions. Every graph it
+ * is given is rN; `names` translates by the list this tact read, and its `unread` tells a row of
+ * a graph the tact did not read or could not name: no step touches it. */
 export type TactAct = (
   reads: TactRead[],
   boundary: string[],
-  gone?: { gone: boolean },
-  invited?: TactInvites,
-  failed?: string[],
+  gone: { gone: boolean } | undefined,
+  invited: TactInvites,
+  names: TactNames,
 ) => Promise<{ said: string[]; hold?: boolean; held?: TactFailure[] } & Reading>;
 function readTactState(authDir: string): TactState {
   try {
@@ -132,22 +142,19 @@ export async function getJson<T>(
   return res.json();
 }
 
-/** The boundary in full addresses as the api reads its names; the rest named with their codes. */
+/** The boundary as rN, by the names as the api reads them; the rest named with their codes. */
 export function tactBoundary(
   base: string,
   token: string | null,
   realms: string[],
   own: () => Promise<string | null> = async () => null,
-): Promise<{ realms: string[]; failed: TactFailure[] }> {
-  return resolveBoundary(
-    realms,
-    () =>
-      token
-        ? getJson(token, (i) => listRealms(base, { limit: LIMIT }, i))
-        : Promise.reject(new Error("no_key")),
-    own,
-  );
+): Promise<BoundaryNames> {
+  return boundaryNames(realms, realmList(base, token), own);
 }
+
+/** The account's whole graph list; read anew by every call of the function it gives. */
+export const realmList = (base: string, token: string | null) => (): Promise<RealmsPage | null> =>
+  token ? allRealms(base, (door) => getJson(token, door)) : Promise.reject(new Error("no_key"));
 
 /** Keeps beside the cursors the failure set last told to the notified role, or why it was not. */
 export function noteNotified(authDir: string, told: { key: string } | TactState["unsent"]): void {
@@ -159,17 +166,9 @@ export function noteNotified(authDir: string, told: { key: string } | TactState[
   writeFileSync(cursorsFile(authDir), JSON.stringify(state) + "\n", { mode: 0o600 });
 }
 
-/** rN → @owner/slug by the same realm list, read once on first need; unknown or unread — null. */
-export function realmCanon(base: string, token: string): (name: string) => Promise<string | null> {
-  let index: Promise<RealmIndex | null> | undefined;
-  return async (name) => {
-    index ??= getJson(token, (i) => listRealms(base, { limit: LIMIT }, i))
-      .then((page) => (page ? realmIndexOf(page.items) : null))
-      .catch(() => null);
-    const got = await index;
-    return got ? canonIn(got, name) : null;
-  };
-}
+/** A graph's name → rN by the same realm list, read once on first need; unknown or unread — null. */
+export const realmShort = (base: string, token: string | null): ShortName =>
+  shortNames(realmList(base, token));
 
 /** The raised tape of one realm from a cursor — the re-check before an end reads it too. */
 export async function readTape(
@@ -246,26 +245,28 @@ export async function stepTact(
   own?: () => Promise<string | null>,
 ): Promise<OrchestraAnswer> {
   if (!base) return { ok: false, said: w().stepNoApi() };
-  const scope = await tactBoundary(base, token, realms, own);
-  const failed: TactFailure[] = [...scope.failed];
+  // Read and compared as rN; `failed`, the cursors' keys and what is said — in full names.
+  const names = await tactBoundary(base, token, realms, own);
+  const { full, realms: boundary } = names;
+  const failed: TactFailure[] = [...names.failed];
+  const unread = (realm: string): boolean => failed.some((f) => f.realm === full(realm));
   const state = readTactState(authDir);
   const reads: TactRead[] = [];
   const auto = !dry && autoPermitted(authDir);
   const liveDir = dry ? undefined : authDir;
   const health =
-    token && scope.realms.length && !gone?.gone && auto ? await healthHeader(authDir) : undefined;
-  for (const realm of scope.realms) {
+    token && boundary.length && !gone?.gone && auto ? await healthHeader(authDir) : undefined;
+  for (const realm of boundary) {
     // The caller's refusal was already spoken: a tact that outlives its caller commits
     // nothing — between realms and again before the write, the cursors stay where they lay
     // (#8202; the refusal of a left caller is final, №1317 [19]).
     if (gone?.gone) return { ok: false, said: w().stepGone() };
     try {
       if (!token) throw new Error("no_key");
-      reads.push(
-        await readRealm(base, token, realm, state.realms[realm]?.cursor ?? null, liveDir, health),
-      );
+      const since = (state.realms[full(realm)] ?? state.realms[realm])?.cursor ?? null;
+      reads.push(await readRealm(base, token, realm, since, liveDir, health));
     } catch (e) {
-      failed.push({ realm, code: (e as Error).message });
+      failed.push({ realm: full(realm), code: (e as Error).message });
     }
   }
   if (gone?.gone) return { ok: false, said: w().stepGone() };
@@ -273,17 +274,18 @@ export async function stepTact(
     act && reads.length
       ? await act(
           reads,
-          scope.realms,
+          boundary,
           gone,
           {
             base,
             token: token ?? "",
             responses: reads.map((r) => ({ realm: r.realm, body: r.inviteResponse })),
           },
-          failed.map((f) => f.realm),
+          { ...names, unread: (realm) => unread(realm) || names.doubtful(realm) },
         )
       : { said: [] };
-  for (const h of lead.held ?? []) if (!failed.some((f) => f.realm === h.realm)) failed.push(h);
+  for (const h of lead.held ?? [])
+    if (!unread(h.realm)) failed.push({ realm: full(h.realm), code: h.code });
   const failures = failed.map((f) => w().stepReadError(f.realm, f.code));
   if (dry)
     return { ok: !lead.hold && !failed.length, said: [...failures, ...lead.said].join("\n") };
@@ -296,8 +298,8 @@ export async function stepTact(
   const at = new Date().toISOString();
   if (!left && !lead.hold)
     for (const r of reads)
-      if (!failed.some((f) => f.realm === r.realm))
-        state.realms[r.realm] = {
+      if (!unread(r.realm))
+        state.realms[full(r.realm)] = {
           cursor: r.cursor,
           at,
           invites: r.invites,
@@ -311,7 +313,7 @@ export async function stepTact(
     return { ok: false, said: w().doorError((e as Error).message) };
   }
   if (left) return { ok: false, said: w().stepGone() };
-  const passed = reads.filter((r) => !failed.some((f) => f.realm === r.realm));
+  const passed = reads.filter((r) => !unread(r.realm));
   return {
     ok: !failed.length,
     said: [
@@ -320,7 +322,7 @@ export async function stepTact(
             w().step(
               passed
                 .map((r) =>
-                  w().tactRealm(r.realm, r.invites, r.signals.length, causesOf(r.signals)),
+                  w().tactRealm(full(r.realm), r.invites, r.signals.length, causesOf(r.signals)),
                 )
                 .join("; "),
             ),

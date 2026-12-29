@@ -11,11 +11,10 @@ export async function refuseRun(
   r.state = "refused";
   r.why = why;
   writeRuns(authDir, runs);
+  if (!r.tree) return why; // refused before anything was laid
   const kept = await removeUnlaunched(authDir, runs, key);
-  if (r.tree) {
-    r.tree.state = kept ? "retained" : "removed";
-    if (kept) r.tree.why = kept;
-  }
+  r.tree.state = kept ? "retained" : "removed";
+  if (kept) r.tree.why = kept;
   writeRuns(authDir, runs);
   return kept ? `${why}, ${kept}` : why;
 }

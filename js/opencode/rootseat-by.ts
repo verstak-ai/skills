@@ -54,6 +54,19 @@ export async function canonOf(slot: Pick<Slot, "bridge">, realm: string): Promis
   }
 }
 
+/** The graph's public rN as the serving bridge names it (#15405); an unknown name — as given. */
+export async function shortOf(slot: Pick<Slot, "bridge">, realm: string): Promise<string> {
+  try {
+    const opts = { timeoutMs: REALM_MS, service: true };
+    const r = (await slot.bridge.request(method("realm"), { realm, short: true }, opts)) as {
+      short?: unknown;
+    };
+    return typeof r?.short === "string" && short(r.short) ? r.short : realm;
+  } catch {
+    return realm;
+  }
+}
+
 /**
  * The slot's held seat against the graph and the role: same — the seat is theirs; not same —
  * another seat; null — a spelling not to be compared. One spelling short and the other not:

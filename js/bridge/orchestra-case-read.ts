@@ -43,6 +43,8 @@ export interface CaseEntry {
   /** The entry's number in the case — the journal's own numbering. */
   n: number;
   kind: string;
+  /** When it was made, by the server's clock (epoch ms); null — the entry names no moment. */
+  at: number | null;
   to_standing_id: string | null;
   to_karta_node_id: string | null;
   in_reply_to: number | null;
@@ -95,6 +97,7 @@ function entryOf(v: unknown, realm: unknown): CaseEntry {
   return {
     n,
     kind,
+    at: Date.parse(text(e.at) ?? "") || null,
     to_standing_id: seatKey(e.to_standing) || null,
     to_karta_node_id: role(e.to_karta_seq),
     in_reply_to: number(e.in_reply_to),

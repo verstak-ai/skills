@@ -16,8 +16,12 @@ export const HALT_WAIT_MS = Number(process.env[envName("ORDER_HALT_MS")]) || 20_
 export const SILENT = "harness_silent";
 const CODE = /^[a-z][a-z0-9_]{0,63}$/;
 
-/** Orders waiting for their harness's answer: null — executed, a code — refused with it. */
-const waiting = new Map<string, (code: string | null) => void>();
+/**
+ * Orders of this session waiting for its harness's answer: null — executed, a code — refused with
+ * it. By session: another session of the daemon may stop by an order of the same number of another
+ * server, and its harness answers for itself alone.
+ */
+const W = scoped(() => ({ waiting: new Map<string, (code: string | null) => void>() }));
 
 /** Per-session hook-based halt state (Antigravity PreInvocation + Stop hook, #11537). */
 const hookHalt = scoped(() => ({
@@ -91,7 +95,7 @@ export function confirmHookStop(terminationReason?: string): boolean {
   if (terminationReason !== "TERMINAL_CUSTOM_HOOK") return false;
   const stop = hookHalt.stopped;
   if (!stop?.delivered || !stop.order) return false;
-  const done = waiting.get(stop.order);
+  const done = W.waiting.get(stop.order);
   if (!done) return false;
   done(null);
   return true;
@@ -106,6 +110,7 @@ export const confirmsHalts = (): boolean =>
  * given: the answer comes back over the harness's pipe, never earlier.
  */
 export function awaitHalt(order: string, ms = HALT_WAIT_MS): Promise<string | null> {
+  const { waiting } = W;
   return new Promise((resolve) => {
     const t = setTimeout(() => done(SILENT), ms);
     t.unref?.();
@@ -124,7 +129,7 @@ export function localHalted(msg: JsonRpcMessage): Promise<JsonRpcMessage> | null
   const p = obj(msg.params);
   const order = typeof p.order === "string" ? p.order : "";
   const code = typeof p.code === "string" && CODE.test(p.code) ? p.code : "harness_refused";
-  const done = waiting.get(order);
+  const done = W.waiting.get(order);
   done?.(p.ok === true ? null : code);
   return Promise.resolve({ jsonrpc: "2.0", id: msg.id, result: { taken: !!done } });
 }

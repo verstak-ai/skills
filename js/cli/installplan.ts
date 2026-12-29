@@ -1,16 +1,16 @@
 // Where the installation would write (#14570, #14651, @nks/nks-dev): what the person reads before they
 // agree, so every place outside the delivery's own directory is named. A part that will not be
 // touched has no line. Only looks, takes no lock.
-import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
 import { opencodePluginPath } from "../bridge/homelay.ts";
 import { autoPlace } from "../bridge/orchestra-auto.ts";
+import { linkRoots } from "../bridge/skilllinks.ts";
 import { setupPathOf } from "../bridge/update.ts";
 import { homeBridgePath } from "../shared/home.ts";
 import { readHomeLedger } from "../shared/homeledger.ts";
-import { harnessRoots, sharedSkillRoot } from "../shared/skillroots.ts";
+import { sharedSkillRoot } from "../shared/skillroots.ts";
 import { authDirFromEnv } from "../shared/standings.ts";
 import { type Surroundings } from "./commandstep.ts";
 import { opencodeStands, opencodeUntouched, orchestraFlagPlace, rolesDir } from "./installsteps.ts";
@@ -39,15 +39,7 @@ export function installPlan(
       "roles",
       [rolesDir(), ...(opencodeStands() ? [join(homedir(), ".config", "opencode", "agents")] : [])],
     ],
-    [
-      "skills",
-      [
-        sharedSkillRoot(),
-        ...harnessRoots()
-          .filter((h) => h.lay && existsSync(h.home))
-          .map((h) => h.skills),
-      ],
-    ],
+    ["skills", [sharedSkillRoot(), ...linkRoots().map((h) => h.skills)]],
     ["orchestra", o.orchestra ? [] : [orchestraFlagPlace()]],
     ["auto", o.auto ? [autoPlace(authDirFromEnv())] : []],
   ];

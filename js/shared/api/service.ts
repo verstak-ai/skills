@@ -10,12 +10,33 @@ export function serviceVersion(
 ): Promise<Answer<{ version?: string; public_addresses?: string }>> {
   return ask(apiBase(socketUrl) + "/version", "GET", init);
 }
+/** How long the version may keep a session from opening. */
+export const VERSION_MS = 5000;
+
+/** The server answered, and not with the agreed format; its status says a refusal from a server down. */
+export class WrongVersion extends Error {
+  readonly status: number;
+  readonly retryAfter: string | null;
+  readonly body: string;
+  constructor(status: number, retryAfter: string | null, body: string) {
+    super("public_addresses_required");
+    this.status = status;
+    this.retryAfter = retryAfter;
+    this.body = body;
+  }
+}
+
 export async function requirePublicVersion(url: string): Promise<void> {
   const response = await serviceVersion(url, {
     headers: { "cache-control": "no-cache, no-store" },
     redirect: "error",
-    signal: AbortSignal.timeout(5000),
+    signal: AbortSignal.timeout(VERSION_MS),
   });
-  const version = response.ok ? await response.json().catch(() => null) : null;
-  if (version?.public_addresses !== addressVersion) throw new Error("public_addresses_required");
+  if (!response.ok) {
+    const body = await response.text().catch(() => "");
+    throw new WrongVersion(response.status, response.headers.get("retry-after"), body);
+  }
+  const version = await response.json().catch(() => null);
+  if (version?.public_addresses !== addressVersion)
+    throw new WrongVersion(response.status, null, "");
 }

@@ -6,14 +6,14 @@ import { stampOrigin } from "./complete.ts";
 import { commitDiskResume, type DiskResumeAttempt, resumeHoldHooks } from "./disk-resume.ts";
 import type { ChannelEvent, Door } from "./door.ts";
 import { notify } from "./doorout.ts";
-import { takeSpool } from "./handoff.ts";
+import { sayNote, takeSpool } from "./handoff.ts";
 import { confirmBinding } from "./hold-binding.ts";
 import { channelSession, dropOwnHoldRecord } from "./holdrecord.ts";
-import { drainWhenFree, E, type Frame, H } from "./holdstate.ts";
+import { drainWhenFree, E, type Frame, H, returnEnded } from "./holdstate.ts";
 import { deadWord, holdWords } from "./holdwords.ts";
 import { routeNamed, withSeatRealm } from "./lifeseat.ts";
 import { holdChannel } from "./muxhold.ts";
-import { learnFromHello, type Place } from "./places.ts";
+import { learnFromHello, type Place, strayOf } from "./places.ts";
 import { standingLog } from "./store.ts";
 import { log } from "./streams.ts";
 import { commitTransferArrival, type TransferArrivalAttempt } from "./transfer-arrival.ts";
@@ -41,6 +41,7 @@ export function openHolder(
   H.holder = holdChannel(
     bindAll<HoldOptions>({
       url,
+      main: () => H.door?.standingId,
       sessionId: () => channelSession(),
       ...resumeHoldHooks(diskResume, (code) => {
         log(`disk resume refused for ${key}: ${code}`);
@@ -58,9 +59,17 @@ export function openHolder(
           }
           return ok;
         }
-        return confirmBinding(key, url, hello, session);
+        if (!confirmBinding(key, url, hello, session)) return false;
+        // The hello names every seat: those beside are bound to a new address of the channel by it too.
+        for (const d of deps.doors()) if (d.key !== key) confirmBinding(d.key, url, hello, session);
+        return true;
       },
       onDropped: deps.expectHello,
+      // A seat beside comes back after the main one: its frame waits for that, not refused (#7602).
+      settled: (frame) => {
+        const primary = deps.held();
+        return primary && strayOf(frame, primary) ? returnEnded() : undefined;
+      },
       onFrame: function onFrame(raw, frame) {
         const full = stampOrigin(frame);
         if (full?.type === "life_check") return E.life?.(full);
@@ -74,7 +83,13 @@ export function openHolder(
         }
         if (full?.type === "hello") learnFromHello(full, primary);
         const { door: d, note } = routeNamed(full?.type === "hello" ? null : full, primary);
-        if (!d) return false;
+        if (!d) {
+          // A seat beside may still come back (#7602): its frame waits. Otherwise the frame has no seat
+          // here — said once and confirmed, so the seats held go on hearing (#15406).
+          if (note && H.spoolHeld > 0) return false;
+          if (note) sayNote(note, primary);
+          return true;
+        }
         if (note) {
           log(note);
           d.broadcast({ kind: "note", text: note });
@@ -85,7 +100,7 @@ export function openHolder(
       },
       onEvicted: (code) => {
         standingLog(`evicted ${key}: close ${code}`);
-        H.evictedKey = key;
+        Object.assign(H, { evictedKey: key, hello: null });
         for (const d of deps.doors()) seatLeft(d.address);
         dropOwnHoldRecord(key, url);
         E.next?.(key, url, code);

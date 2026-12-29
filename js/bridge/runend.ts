@@ -23,7 +23,7 @@ import { END_EVENTS, type EndEvent, reportEnd } from "./endreport.ts";
 import { endOnWord } from "./endword.ts";
 import { localSocketPathOf, releaseStanding, standingIdIn } from "./hold.ts";
 import { keepHoldRecord } from "./holdkeep.ts";
-import { dropHoldRecord, readHoldRecord, sessionOfBridge } from "./holdrecord.ts";
+import { dropHoldRecord, type HoldRecord, readHoldRecord, sessionOfBridge } from "./holdrecord.ts";
 import { H } from "./holdstate.ts";
 import { holdLate } from "./latehold.ts";
 import { leavingLine, released } from "./muxhold.ts";
@@ -112,8 +112,11 @@ export function closeRun(
     // leaves the seat to the ordinary path, never to nobody (PR #1096 review).
     // A live neighbour of the conversation that joined the seat takes it over: no sleep (#14878).
     const key = H.currentKey;
-    const heir = now || CFG.satellite || paused || handover ? null : heirOf(key);
+    // A replacement may live outside this daemon. Only release the old transport (#14879).
+    const replaced = !now && !CFG.satellite && !paused && !handover && H.door?.superseded;
+    const heir = now || CFG.satellite || paused || handover || replaced ? null : heirOf(key);
     const park =
+      !replaced &&
       !heir &&
       !now &&
       !CFG.satellite &&
@@ -123,7 +126,7 @@ export function closeRun(
       parkable() &&
       parkHeld();
     if (park) log(`${why}: the seat parked: its run or bb thread sleeps (#13573, #14829)`);
-    const restart = !now && !!bbThread() && !park;
+    const restart = !now && !replaced && !!bbThread() && !park;
     if (restart && !CFG.satellite && !handover)
       log(
         `${why} under bb thread ${bbThread()} without the harness's end — a transport restart, the seat is kept`,
@@ -133,7 +136,8 @@ export function closeRun(
     // A satellite's end is its death, as the harness's word is: a seat answered late goes at once (lateSeat).
     R.late = mortal && !now ? "window" : (CFG.satellite || mortal) && !paused ? "now" : "hold";
     const dying = mortal && !!H.currentKey;
-    const own = dying ? ownPlaces() : [];
+    // The replacement owns only the main seat. A seat beside it still needs its death window.
+    const own = dying ? ownPlaces().filter((s) => !replaced || seatKeyOf(s) !== key) : [];
     // Platform ids before the release forgets the doors: the stop's ended[] names seats by them.
     const ids = new Map(own.map((s) => [seatKeyOf(s), standingIdIn(s.realm)]));
     R.ids = [...satIds.values(), ...ids.values()].filter((id): id is string => !!id);
@@ -147,10 +151,10 @@ export function closeRun(
         : null;
     // A satellite keeps no hold record; others keep it with the term counted from now (graph
     // @nks/nks-dev, node #6649) — the agent's end too, until its revoke is confirmed.
-    if (!CFG.satellite) keepHoldRecord();
+    if (!CFG.satellite && !replaced) keepHoldRecord();
     const eras = new Map(own.map((s) => [seatKeyOf(s), recordAt(seatKeyOf(s))]));
     // On the dispatcher the cleared busy line goes in the tact before the unsubscribe (#8620 v11).
-    const line = addr && closing ? leavingLine(addr.url) : "none";
+    const line = addr && closing && !replaced ? leavingLine(addr.url) : "none";
     // A paused seat keeps its busyness even if nobody takes the handover socket.
     // The end at once (the harness's word, a satellite's end) is the agent's: its watchdogs
     // open no turn more (the end gate, #11359); a death window's end is not known yet. Which
@@ -168,7 +172,7 @@ export function closeRun(
       : await endSatellite(places, satSocket, event ?? "subagent_ended", satIds);
     if (CFG.satellite && !paused)
       releaseSatelliteClaims(end.failed.length > 0 || end.probably.length > 0);
-    const status = addr?.url ?? null;
+    const status = replaced ? null : (addr?.url ?? null);
     // The end awaited its exits: a seat another bridge of this home took meanwhile is not ended
     // and its record not touched — the death window's guard (notHeldAgain); one of another
     // machine is kept by the stop by this socket's token (endword.ts, #9232).
@@ -212,17 +216,19 @@ export async function nextRunAfterEnd(): Promise<void> {
  * listen. The agent died while it was in flight: the seat joins the death window, which ends it
  * by that socket's token; a satellite's goes the same way at once — it has no window, its end is
  * its death; a run keeping its seats keeps this one in the hold record. `id` — the seat's
- * platform id from the reply. false — the run goes on: hold it as ever.
+ * platform id from the reply, `binding` — the reply's own receipt of it. false — the run goes on:
+ * hold it as ever.
  */
 export function lateSeat(
   seat: Standing,
   socket: string,
   status: string | null,
   id: string | null,
+  binding?: HoldRecord["binding"],
 ): boolean {
   if (!R.run || !R.late) return false;
   if (R.late === "hold") {
-    holdLate(seat, socket, status);
+    holdLate(seat, socket, status, binding);
     return true;
   }
   const key = seatKeyOf(seat);

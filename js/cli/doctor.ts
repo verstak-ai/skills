@@ -32,6 +32,7 @@ import {
   PLUGIN_FILE,
   PLUGIN_NAME,
 } from "../delivery/index.ts";
+import { addressHeader, addressVersion } from "../shared/api/public-version.ts";
 import { repoAgentsBudgetWarning, repoContractWarning } from "../shared/covercontract.ts";
 import { homeBridgePath } from "../shared/home.ts";
 import { namedFetch } from "../shared/http.ts";
@@ -131,6 +132,7 @@ async function serverReport(): Promise<void> {
       headers: {
         "content-type": "application/json",
         accept: "application/json, text/event-stream",
+        [addressHeader]: addressVersion,
       },
       body: JSON.stringify({ jsonrpc: "2.0", id: "doctor", method: "ping" }),
       signal: AbortSignal.timeout(10_000),
@@ -166,6 +168,7 @@ async function patReport(): Promise<void> {
         "content-type": "application/json",
         accept: "application/json, text/event-stream",
         authorization: `Bearer ${CFG.pat}`,
+        [addressHeader]: addressVersion,
       },
       body: JSON.stringify({
         jsonrpc: "2.0",

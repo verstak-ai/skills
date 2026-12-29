@@ -15,11 +15,8 @@ const shorts = scoped(() => new Map<string, string>()); // @owner/slug → rN
 const R = scoped(() => ({ listing: null as Promise<boolean> | null })); // one list read in flight for all waiters
 
 const CANON_RE = /@[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+/;
-const CANON_EXACT_RE = /^@[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const SHORT_RE = /^r[1-9]\d*$/;
 const trimmed = (r: unknown): string => String(r ?? "").trim();
-
-export const isCanonRealm = (r: unknown): boolean => CANON_EXACT_RE.test(trimmed(r));
 
 /** The wire short id rN when known for this graph; otherwise null. */
 export function shortRealm(r: unknown): string | null {
@@ -91,16 +88,6 @@ export function learnRealmList(text: string): void {
     slugs.set(slug, [...new Set([...(slugs.get(slug) ?? []), c])]);
   }
   for (const [slug, cs] of slugs) if (cs.length === 1) learnRealm(slug, cs[0]);
-}
-
-/**
- * The graph a direct api call carries — path, query, X-NKS-Realm (case №1571 [82]–[89]): the
- * api reads @owner/slug, a UUID and the numeric short id, not rN. A known rN goes as its
- * @owner/slug, an unknown one as its number; MCP tools are the server's to translate.
- */
-export function apiRealm(r: unknown): string {
-  const c = canonRealm(r);
-  return c.startsWith("@") ? c : (/^r(\d+)$/i.exec(c)?.[1] ?? c);
 }
 
 /** The caller's own personal graph: the one bare name that stays bare (#8677). */

@@ -99,6 +99,7 @@ export async function bindOwnSeats(
 export function bindSeat(r: Run, seat: string): boolean {
   if (!canBindSeat(r)) return false;
   const claim = r.seat_claims?.[seat];
+  if (r.standing_id !== seat) delete r.holder_gen; // the former seat's says nothing of this one
   r.standing_id = seat;
   if (claim) {
     const { n, rooms, sat, idle_due } = claim;

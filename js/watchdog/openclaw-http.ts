@@ -42,6 +42,14 @@ function redactSnippet(raw: string, token: string): string {
 
 const isRetryableStatus = (s: number): boolean => s === 408 || s === 429 || s >= 500;
 
+/**
+ * A 409 that says the same item is still being taken (#15410): its rule, or a Retry-After — wait and
+ * repeat under the same key. A bare 409 is the hook's refusal of the item, like any other 4xx: the
+ * repeat would carry the same key and body and meet the same answer.
+ */
+const inFlight = (res: Response, body: string): boolean =>
+  res.status === 409 && (res.headers.has("retry-after") || /\brequest_in_flight\b/.test(body));
+
 export class OpenClawDeliverer {
   private readonly opts: DelivererOptions;
   private readonly queue: QueueItem[] = [];
@@ -193,8 +201,9 @@ export class OpenClawDeliverer {
           return;
         }
         if (this.stopped) return;
-        const snippet = redactSnippet(await res.text().catch(() => ""), this.opts.token);
-        if (isRetryableStatus(res.status)) {
+        const said = await res.text().catch(() => "");
+        const snippet = redactSnippet(said, this.opts.token);
+        if (isRetryableStatus(res.status) || inFlight(res, said)) {
           const wait = retryAfterMs(res, this.opts.retryMs, this.opts.maxRetryMs) ?? delay;
           this.opts.note(wd().openClawRetry(`HTTP ${res.status}`, wait));
           await this.sleep(wait);

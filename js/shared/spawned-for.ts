@@ -27,6 +27,30 @@ export const launchSuffix = (pair: SpawnedFor): string =>
     .digest("hex")
     .slice(0, 12)}`;
 
+/** The launch pair as a build before public addresses named it: the case by the database's own id
+ * (#15408). It is only compared here, never sent or said (#8930). */
+export interface LegacyPair {
+  room: string;
+  invite: number;
+}
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** A launch environment in that build's form; null — any other text. */
+export function legacySpawn(text: string): LegacyPair | null {
+  try {
+    const { room, invite } = JSON.parse(text) as Record<string, unknown>;
+    return typeof room === "string" && UUID.test(room) && Number.isSafeInteger(invite)
+      ? { room: room.toLowerCase(), invite: invite as number }
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The mark that build ended a launch's seat name with, since 8.27.0 (#12942): launchSuffix then. */
+export const legacyMark = (room: string, invite: number): string =>
+  createHash("sha256").update(`${room.toLowerCase()}|${invite}`).digest("hex").slice(0, 12);
+
 /** Empty placeholder emitted by strict JSON-schema tool callers ({invite: 0, room: ""}; #13197). */
 export function isEmptySpawnPlaceholder(value: unknown): boolean {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;

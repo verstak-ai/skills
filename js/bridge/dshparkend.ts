@@ -22,7 +22,7 @@ import {
   unpark,
 } from "./dshpark.ts";
 import { handSeat } from "./dshparkhand.ts";
-import { doors, standingIdIn } from "./hold.ts";
+import { doors, localSocketPathOf, standingIdIn } from "./hold.ts";
 import { H } from "./holdstate.ts";
 import { parkedHarness } from "./orchestra-dsh-cases.ts";
 import { isOrchestraLaunch } from "./orchestra-launch.ts";
@@ -30,6 +30,7 @@ import { DUE, handEnd } from "./orchestra-own-revoke.ts";
 import { readRuns, type Run } from "./orchestra-runs.ts";
 import { sameRealm } from "./realms.ts";
 import { launchPairOf } from "./spawned-for.ts";
+import { localSocketAlive } from "./sweep.ts";
 import { state } from "./transport.ts";
 
 const OVER = new Set<Run["state"]>(["ended", "refused", "no_seat"]);
@@ -118,10 +119,19 @@ export async function settleParks(runs: Record<string, Run>): Promise<void> {
  * holder ended its hold — the code the sleep ends with, and no own revoke follows (a hand's end);
  * a dropped connection only loses the park, its words stay counted on the row; else null.
  */
-export function parkGone(r: Run): string | null {
+export async function parkGone(r: Run): Promise<string | null> {
   const park = r.dsh || r.bb ? parkOf(r.standing_id) : undefined;
   if (park && !park.gone) touchPark(park.standing);
   if (!park?.gone || !r.standing_id || !r.dormant) return null;
+  // A park has no local listener. A live one at its key belongs to a returning bridge.
+  if (park.gone === "evicted") {
+    const returned = await localSocketAlive(localSocketPathOf(park.key));
+    if (parkOf(r.standing_id) !== park) return null;
+    if (returned) {
+      unpark(r.standing_id, "its session returned to it", false);
+      return null;
+    }
+  }
   const words = unpark(r.standing_id, "its hold ended", park.gone !== "dropped");
   if (park.gone === "dropped") {
     if (words) r.dormant = { ...r.dormant, seat_words: (r.dormant.seat_words ?? 0) + words };

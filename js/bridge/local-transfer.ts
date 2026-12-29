@@ -44,7 +44,7 @@ async function run(phase: unknown) {
   )
     return refused();
   const plan = operatorPlan();
-  const hello = [...door.ring].reverse().find((r) => r.frame?.type === "hello")?.frame;
+  const { hello } = H; // apart from the door's ring: twenty frames later it is no longer there
   if (
     !hello ||
     hello.public_addresses !== addressVersion ||

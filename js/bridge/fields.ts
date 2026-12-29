@@ -22,6 +22,8 @@ export interface Seat {
   /** `@handle:name` or a bare name; absent on the unnamed seat of a human without a handle. */
   standing?: string;
   listening?: boolean;
+  /** How the seat hears: `socket`, or `receiver` — a person's, with no `listening` of its own. */
+  delivery?: string;
   /** api status: `active` | `revoked` | `expired`. */
   state?: string;
   /** undelivered frames */
@@ -140,8 +142,11 @@ export function boardField(sc: unknown): { seats: Seat[]; folded: number } | nul
   const folded = (sc as Obj).folded;
   // No standing key (or an empty one) is the unnamed seat of a human without a handle — a
   // lawful row without an address (MCP 0.159.0), not a broken board.
+  // A person's receiver hears by no socket: its row names no `listening` (observed, MCP 0.184.2).
   const whole = list.every(
-    (s) => typeof s.karta_seq === "number" && typeof s.listening === "boolean",
+    (s) =>
+      typeof s.karta_seq === "number" &&
+      (typeof s.listening === "boolean" || s.delivery === "receiver"),
   );
   if (!whole || !is.num(folded)) return fallback(`${tool("channel")} list`, sc);
   return { seats: list, folded: typeof folded === "number" ? folded : 0 };

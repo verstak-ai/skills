@@ -5,9 +5,10 @@ import { isDeepStrictEqual } from "node:util";
 
 import { run } from "./orchestra-orca.ts";
 import { readRuns, type Run, runKey } from "./orchestra-runs.ts";
+import { temporaryMatches } from "./orchestra-temporary.ts";
 import { sameTreePath, treeMetadataPath, treePath } from "./orchestra-tree-path.ts";
 import { savedInTrunk } from "./orchestra-tree-saved.ts";
-import type { RunTree, TreeIdentity } from "./orchestra-tree-types.ts";
+import { OPERATION, type RunTree, type TreeIdentity } from "./orchestra-tree-types.ts";
 
 export { sameTreePath, treeMetadataPath } from "./orchestra-tree-path.ts";
 
@@ -119,6 +120,16 @@ export async function readyTree(
   execute: Git = git,
 ): Promise<boolean> {
   const t = r.tree;
+  if (t?.temporary)
+    return (
+      !source &&
+      t.state === "ready" &&
+      r.state === "preparing" &&
+      !r.exec &&
+      !r.closed &&
+      temporaryMatches(key, r) &&
+      isDeepStrictEqual(readRuns(authDir)[key], r)
+    );
   if (
     !t ||
     t.state !== "ready" ||
@@ -126,7 +137,7 @@ export async function readyTree(
     r.exec ||
     r.closed ||
     !t.identity ||
-    !/^op_[A-Za-z0-9_-]{22}$/.test(t.operation) ||
+    !OPERATION.test(t.operation) ||
     !OID.test(t.baseOID) ||
     key !== runKey(r.realm, r.room, r.invite) ||
     t.realm !== r.realm ||
