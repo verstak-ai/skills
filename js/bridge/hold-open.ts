@@ -16,6 +16,7 @@ import { holdChannel } from "./muxhold.ts";
 import { learnFromHello, type Place } from "./places.ts";
 import { standingLog } from "./store.ts";
 import { log } from "./streams.ts";
+import { commitTransferArrival, type TransferArrivalAttempt } from "./transfer-arrival.ts";
 import { state } from "./transport.ts";
 
 export interface OpenDeps {
@@ -33,20 +34,32 @@ export function openHolder(
   url: string,
   key: string,
   deps: OpenDeps,
-  resume?: DiskResumeAttempt,
+  resume?: DiskResumeAttempt | TransferArrivalAttempt,
 ): void {
+  const diskResume = resume?.kind === "disk-resume" ? resume : undefined;
+  const transfer = resume?.kind === "transfer-arrival" ? resume : undefined;
   H.holder = holdChannel(
     bindAll<HoldOptions>({
       url,
       sessionId: () => channelSession(),
-      ...resumeHoldHooks(resume, (code) => {
+      ...resumeHoldHooks(diskResume, (code) => {
         log(`disk resume refused for ${key}: ${code}`);
         deps.releaseStanding(holdWords().resumeFailed(), false);
       }),
-      confirmHello: (hello, session) =>
-        resume && !resume.completed
-          ? commitDiskResume(resume, url, hello, session ?? null)
-          : confirmBinding(key, url, hello, session),
+      confirmHello: (hello, session) => {
+        if (diskResume && !diskResume.completed)
+          return commitDiskResume(diskResume, url, hello, session ?? null);
+        if (transfer && !transfer.completed) {
+          const ok = commitTransferArrival(transfer, url, hello, session ?? null);
+          if (!ok) {
+            transfer.refused = "unconfirmed_channel_transfer";
+            log(`transfer arrival hello mismatch for ${key}`);
+            queueMicrotask(() => deps.releaseStanding(holdWords().resumeFailed(), false));
+          }
+          return ok;
+        }
+        return confirmBinding(key, url, hello, session);
+      },
       onDropped: deps.expectHello,
       onFrame: function onFrame(raw, frame) {
         const full = stampOrigin(frame);

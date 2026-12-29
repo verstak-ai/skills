@@ -11,7 +11,7 @@ import { boardRead } from "./boardread.ts";
 import { short } from "./call.ts";
 import { CFG } from "./config.ts";
 import { joinNeighbourOnReplay } from "./conversationjoin.ts";
-import { prepareDiskResume, ResumeRefusedError } from "./disk-resume.ts";
+import { type DiskResumeAttempt, prepareDiskResume, ResumeRefusedError } from "./disk-resume.ts";
 import { reclaimPark } from "./dshpark.ts";
 import { liveHearing, localHolder } from "./hearing.ts";
 import {
@@ -62,6 +62,7 @@ import { standingLog } from "./store.ts";
 import { emit, log } from "./streams.ts";
 import { afterResume } from "./suspend.ts";
 import { localSocketAlive } from "./sweep.ts";
+import { prepareTransferArrival, type TransferArrivalAttempt } from "./transfer-arrival.ts";
 import { state } from "./transport.ts";
 import { type JsonRpcMessage } from "./types.ts";
 
@@ -100,7 +101,10 @@ export async function resumeFromDisk(
   const led = ledKey();
   if (led && led !== key) return null;
   if (await localSocketAlive(localSocketPathOf(key))) return null;
-  const attempt = prepareDiskResume(key, rec, CFG.serverUrl, CFG.authDir, channelSession());
+  const session = channelSession();
+  const attempt: DiskResumeAttempt | TransferArrivalAttempt =
+    prepareTransferArrival(key, rec, CFG.serverUrl, CFG.authDir, session) ??
+    prepareDiskResume(key, rec, CFG.serverUrl, CFG.authDir, session);
   if (rec.binding.realm && rec.realm.startsWith("@")) learnRealm(rec.binding.realm, rec.realm);
   adoptMark(rec);
   const prev = state.standing;

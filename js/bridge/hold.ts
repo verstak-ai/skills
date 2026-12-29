@@ -49,6 +49,7 @@ import { heldProof } from "./seatproof.ts";
 import { launchPairOf } from "./spawned-for.ts";
 import { standingLog } from "./store.ts";
 import { log } from "./streams.ts";
+import type { TransferArrivalAttempt } from "./transfer-arrival.ts";
 import { type Standing, state } from "./transport.ts";
 
 export type { ChannelEvent } from "./door.ts";
@@ -268,7 +269,7 @@ export function releaseStanding(
 export function holdStanding(
   url: string,
   statusUrl?: string | null,
-  resume?: DiskResumeAttempt,
+  resume?: DiskResumeAttempt | TransferArrivalAttempt,
 ): string {
   const key = keyFor();
   if (url === H.currentUrl && key === H.currentKey && H.holder?.alive) return key;

@@ -30,6 +30,7 @@ export class ResumeRefusedError extends Error {
 }
 
 export interface DiskResumeAttempt {
+  kind: "disk-resume";
   payload: ResumeRequest;
   session: string | null;
   entries: ChannelHoldEntry[];
@@ -119,7 +120,14 @@ export function prepareDiskResume(
   }
   if (readFileSync(recordPath, "utf8") !== persisted)
     throw new ResumeRefusedError("idempotency_key_reused");
-  return { payload: { client_key, previous }, session, entries, completed: false, refused: null };
+  return {
+    kind: "disk-resume",
+    payload: { client_key, previous },
+    session,
+    entries,
+    completed: false,
+    refused: null,
+  };
 }
 
 /** Verify hello.resume and atomically commit all channel .hold records with the new holder_gen. */
