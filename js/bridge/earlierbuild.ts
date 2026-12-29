@@ -125,7 +125,12 @@ export async function returnEarlier(
   const mine = (e: BoardEntry): boolean =>
     e.karta === normKarta(karta) && nameOf(e.address) === name;
   let bd = await read();
-  if (bd?.entries.some((e) => mine(e) && doubted(e))) bd = await secondReading(bd, key, read);
+  if (bd?.entries.some((e) => mine(e) && doubted(e))) {
+    bd = await secondReading(bd, key, read);
+    // A bridge of this machine may have stood there during the pause: its socket says so first.
+    if (!holdsKey(key) && (await localSocketAlive(localSocketPathOf(key))))
+      return { not: resumeWords.liveBridge(key), live: true };
+  }
   if (!bd) return { not: `${resumeWords.boardUnread(short(said))}; ${byStand}` };
   const { entries } = bd;
   const at = entries.filter(mine);

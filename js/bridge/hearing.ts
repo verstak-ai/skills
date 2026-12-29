@@ -194,7 +194,11 @@ export async function askedHearing(
   const heard = boardHearing(bd, karta, name);
   const doubt = bd?.entries.some((e) => ofSeat(e, karta, name) && doubted(e));
   if (!turns || !bd || heard !== "free" || !doubt) return heard;
-  return boardHearing(await secondReading(bd, name, read), karta, name);
+  const both = await secondReading(bd, name, read);
+  // A session of this machine may have stood there during the pause: its socket says so first.
+  const now = await heldLocally(realm, karta, name, cwd);
+  if (now) return now === "other" ? "other" : "free";
+  return boardHearing(both, karta, name);
 }
 
 /**

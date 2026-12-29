@@ -123,7 +123,7 @@ export async function chooseSeat(
   const hearing = boardHearing(both, ask.karta, seat.name);
   if (hearing === "unknown")
     return { refusal: sw().boardCount(both.declared ?? 0, both.entries.length) };
-  if (hearing === "other") return choose(ask, both);
-  const mine = both.entries.find((e) => ofSeat(e, ask.karta, seat.name));
-  return { ...seat, entries: both.entries, mine };
+  // Free by both readings too: a session of this machine may have stood there during the pause —
+  // its local socket and record say so before the board does.
+  return choose(ask, both);
 }
