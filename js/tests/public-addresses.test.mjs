@@ -97,6 +97,7 @@ test("the mediators' service refusing a seat drops the secretary, a launch refus
 
 test("register retries once when the session cannot pass a token to the mediator service", () => {
   const args = { secretary: "auto", name: "runner" };
+  // English MCP 0.186.1 over stdio, request number normalized (graph @nks/nks-dev, node #15629).
   const text =
     'Error: verstak_channel action="register": nothing was registered — this session holds no token of its own to hand the mediator service, so the call was not sent; the other tools of this server answer as before. [request_seq=1]';
   assert.ok(
