@@ -82,6 +82,9 @@ function clockNotice(kind: "card_unanswered" | "line_due", f: ClockNoticeFacts):
 }
 
 export interface FrameTextWords {
+  secretary: (recipient?: number) => string;
+  sourceEntry: (realm: string, room: number, entry: number) => string;
+  sourceWord: (realm: string, standing: string, message: number) => string;
   /** A server clock notice (an unanswered card, a line past due) as one line of facts. */
   clockNotice: (kind: "card_unanswered" | "line_due", facts: ClockNoticeFacts) => string;
   /** The server marked the card a repeat; n — its repeat number, null — not given. */
@@ -134,6 +137,11 @@ export interface FrameTextWords {
 export const FRAME_TEXT: Readonly<Record<Lang, FrameTextWords>> = {
   en: {
     clockNotice: (kind, facts) => clockNotice(kind, facts),
+    secretary: (recipient) =>
+      recipient ? `Secretary (service) for role #${recipient}` : "Secretary (service)",
+    sourceEntry: (realm, room, entry) => `Reply in ${realm}, case #${room}, to entry [${entry}].`,
+    sourceWord: (realm, standing, message) =>
+      `Reply in ${realm} to ${standing} with in_reply_to=${message}.`,
     cardRepeat: (n) => `card repeated: ${n ?? "repeat number unknown"}`,
     openCards: (count, oldest, malformed = false, legacy = false) =>
       `${legacy ? "unanswered cards" : "your unanswered cards"}: ${count ?? "unknown"}${oldest ? `; the oldest since ${oldest}` : ""}${malformed ? " (my_open_cards unreadable)" : ""}`,

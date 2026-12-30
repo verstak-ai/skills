@@ -80,9 +80,12 @@ export function noteServerSecretary(
   }
 }
 
+export const secretaryAddress = (place: Seat): string | null =>
+  S.screenedBySeat.get(seatKey(place))?.id ?? null;
+
 /** True when `place` (or any held seat in this session) is confirmed screened by the house secretary. */
 export function isServerScreened(place?: Seat | null): boolean {
-  if (place) return Boolean(S.screenedBySeat.get(seatKey(place))?.id);
+  if (place) return Boolean(secretaryAddress(place));
   for (const entry of S.screenedBySeat.values()) {
     if (entry.id) return true;
   }
@@ -116,8 +119,8 @@ function extractEchoedSecretary(args: Seat, structured: unknown): string | null 
 }
 
 /**
- * Settle the answer to a `register` carrying `args.secretary`:
- * when accepted, records any echoed secretary UUID (or clears it when `args.secretary === null`);
+ * An existing assignment can be echoed even without a new request (#15718).
+ * Record its public address (or clear it when `args.secretary === null`);
  * when refused for `secretary` (older server or house endpoint not yet deployed), strips
  * `args.secretary`, remembers `S.refused`, and returns `true` so `registergate` retries once without it.
  */
@@ -128,7 +131,6 @@ export function settleSecretary(
   text: string,
   rule?: string,
 ): boolean {
-  if (args.secretary === undefined) return false;
   if (ok) {
     const echoed = extractEchoedSecretary(args, structured);
     if (echoed !== undefined) noteServerSecretary(args, echoed);
