@@ -9,7 +9,7 @@ import { seatLives } from "./orchestra-bb-idle.ts";
 import { archiveEndedBb, wakeBb } from "./orchestra-bb-proc.ts";
 import { type CaseEntry, readCaseHistory, readCaseStatus } from "./orchestra-case-read.ts";
 import { judgeShare } from "./orchestra-case-share.ts";
-import { childTold, childWake, noteChildren } from "./orchestra-child-cases.ts";
+import { childCursors, childTold, childWake, noteChildren } from "./orchestra-child-cases.ts";
 import * as auto from "./orchestra-dormant-auto.ts";
 import {
   judgeCallShare,
@@ -33,7 +33,7 @@ import type { Launchers } from "./orchestra-launcher-types.ts";
 import { markDue } from "./orchestra-own-revoke.ts";
 import { passOn, type ReturnPass } from "./orchestra-pass.ts";
 import { homeLine } from "./orchestra-raise-gates.ts";
-import { resolveInvite } from "./orchestra-resolve.ts";
+import { resolveStored } from "./orchestra-resolve.ts";
 import { PASSING_READS, roleRefusal } from "./orchestra-role.ts";
 import { runBriefMode } from "./orchestra-run-mode.ts";
 import { readRuns, type Run, runIdentity } from "./orchestra-runs.ts";
@@ -77,7 +77,7 @@ export async function goDormant(
       cursor: Math.max(r.invite, r.dormant?.cursor ?? 0),
       seats,
       share_pending: true,
-      ...(r.dormant?.children ? { children: r.dormant.children } : {}),
+      ...childCursors(r),
       ...(exitFrom ? { exit_from: exitFrom } : {}),
     };
     return true;
@@ -86,9 +86,9 @@ export async function goDormant(
   try {
     // A dsh run sleeps whatever its calling case says: the platform's composition signal retires
     // it (orchestra-dsh-cases.ts, #5042).
-    if (!caseLed(r) && (await readCaseStatus(base, token, r.room)) !== "open")
+    if (!caseLed(r) && (await readCaseStatus(base, token, r)) !== "open")
       return (judgeShare(r, false, "case closed"), false);
-    read = await readCaseHistory(base, token, r.room);
+    read = await readCaseHistory(base, token, r);
   } catch (e) {
     if (r.foreign_stop) return false;
     return sleepOnError(e);
@@ -175,7 +175,7 @@ export async function goDormant(
     ...(karta ? { karta } : {}),
     asks,
     ...(seen.length ? { seen } : {}),
-    ...(r.dormant?.children ? { children: r.dormant.children } : {}),
+    ...childCursors(r),
     ...auto.dormantAutoFields(r, read.entries, seats),
   };
   return true;
@@ -254,7 +254,7 @@ async function stepSleeps(
       continue;
     }
     // The parked seat's hold ended by a hand (dshparkend.ts, #13573): the sleep ends with it.
-    const byHand = parkGone(r);
+    const byHand = await parkGone(r);
     if (byHand) {
       r.state = "ended";
       r.why = byHand;
@@ -266,7 +266,7 @@ async function stepSleeps(
     let claimed: boolean;
     try {
       // A closed calling case ends no dsh sleep: the composition signal does (#5042).
-      if (!caseLed(r) && (await readCaseStatus(base, token, r.room)) !== "open") {
+      if (!caseLed(r) && (await readCaseStatus(base, token, r)) !== "open") {
         r.state = "ended";
         r.why = "dormant_case_closed";
         out.push(w().leadRow(r.realm, r.room, r.invite, r.why));
@@ -286,7 +286,7 @@ async function stepSleeps(
         await readCaseHistory(
           base,
           token,
-          r.room,
+          r,
           unestablished ? Math.max(0, r.invite - 1) : (sleep.cursor ?? 0),
         )
       ).entries;
@@ -343,7 +343,7 @@ async function stepSleeps(
         )
       : null;
     const wake = "end" in verdict ? null : wakeOf(r, wakeN, child, now);
-    if (!wake && !("end" in verdict) && (await auto.escalateUnfinished(base, token, r)))
+    if (!wake && !("end" in verdict) && (await auto.escalateUnfinished(authDir, base, token, r)))
       out.push(w().leadRow(r.realm, r.room, r.invite, r.why ?? "unfinished_turn_stalled"));
     if (wake && seatLives(r)) {
       if (wakeN !== null) r.dormant = { ...r.dormant, cursor: wakeN };
@@ -380,7 +380,7 @@ async function stepSleeps(
       }
       if (!r.author) {
         try {
-          const history = await readCaseHistory(base, token, r.room, Math.max(0, r.invite - 1));
+          const history = await readCaseHistory(base, token, r, Math.max(0, r.invite - 1));
           r.author =
             history.entries.find((e) => e.n === r.invite && e.kind === "invite")?.author ??
             undefined;
@@ -423,7 +423,7 @@ async function stepSleeps(
         out.push(w().leadRow(r.realm, r.room, r.invite, roleWhy));
         continue;
       }
-      const resolved = resolveInvite({ ...r }, ls, runs);
+      const resolved = resolveStored(key, r, ls, runs);
       if ("code" in resolved) {
         r.why = resolved.code;
         if (resolved.code !== "limit_reached") r.state = "ended";

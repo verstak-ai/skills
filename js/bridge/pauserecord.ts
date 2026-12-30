@@ -3,6 +3,7 @@
 // `suspend` — the harness's word (suspend.ts), the return awaited within the pause window;
 // `handover` — a daemon handover while the thin bridge lives (daemon.ts): if the bridge
 // goes or dies in the handover window nobody returns, and runend.ts ends the run.
+import { seatFields } from "../shared/public-address.ts";
 import { scoped } from "../shared/scope.ts";
 import { joinedCases } from "./caseexit.ts";
 import { harnessName } from "./client.ts";
@@ -56,6 +57,12 @@ export function pauseRecord(kind: PauseKind): string | null {
   const s = state.standing;
   const { currentKey: key, currentUrl: url, currentStatusUrl: statusUrl } = H;
   if (!CFG.satellite || !s?.name || !key || !url) return null;
+  // Read now, the door goes with the pause: without it no return proves the seat (#15447).
+  const { standingId: id, holderGen: holder_gen } = H.door ?? {};
+  const binding =
+    id && holder_gen && H.channelSeq
+      ? { ...seatFields(id), channel_seq: H.channelSeq, holder_gen }
+      : undefined;
   const write = () => {
     const at = P.turned ?? { url, statusUrl };
     const cases = joinedCases();
@@ -74,6 +81,7 @@ export function pauseRecord(kind: PauseKind): string | null {
         session: sessionOfBridge() ?? undefined,
         satelliteParent: satelliteParent(),
         cases,
+        binding,
       },
       true,
     );

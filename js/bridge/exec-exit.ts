@@ -1,11 +1,11 @@
 // Observing the exact exec client is independent of automatic raising (#9256).
-import { createHash } from "node:crypto";
-
 import { stopStanding } from "../shared/api/places.ts";
+import { positiveSeq } from "../shared/public-address.ts";
 import { settleParks } from "./dshparkend.ts";
 import { execExited } from "./exec-client-exit.ts";
 import { execBound, importAttempt } from "./exec-launch.ts";
-import { bindExecRaised } from "./exec-raised.ts";
+import { bindExecRaised, exitBoundary } from "./exec-raised.ts";
+import { operationKey } from "./operation-key.ts";
 import { archiveEndedBb, observeBb } from "./orchestra-bb-proc.ts";
 import { readCaseHistory, readCaseStatus } from "./orchestra-case-read.ts";
 import { goDormant } from "./orchestra-dsh-dormant.ts";
@@ -16,19 +16,17 @@ import { endHung } from "./orchestra-headless-hang.ts";
 import { stopUnserved } from "./orchestra-headless-order.ts";
 import { bindOwnSeats } from "./orchestra-headless-seat.ts";
 import { holdSnapshot, retryOldHold } from "./orchestra-hold-end.ts";
+import { legacyRow } from "./orchestra-legacy-row.ts";
+import { bindLegacyRuns, ledRuns } from "./orchestra-legacy-runs.ts";
 import { endOwnSeat } from "./orchestra-own-end.ts";
 import { handEnd, revokeDue } from "./orchestra-own-revoke.ts";
 import { processEnd } from "./orchestra-process-end.ts";
 import type { SeatHolder } from "./orchestra-reap-held.ts";
 import { LIVE, readRuns, type Run, runIdentity, writeRuns } from "./orchestra-runs.ts";
 import { opencodeSleepable } from "./orchestra-sleepable.ts";
+import { realmShort } from "./orchestra-tact.ts";
 import { cleanupEndedTrees } from "./orchestra-tree-clean.ts";
 
-export const exitClientId = (r: Run): string =>
-  `orchestra-${createHash("sha256")
-    .update(`${runIdentity(r)}|client_exited`)
-    .digest("hex")
-    .slice(0, 32)}`;
 export { execPending } from "./exec-pending.ts";
 
 /** Process exit is persisted before networking. For an exec client neither 410 nor timeout is
@@ -44,7 +42,8 @@ export async function observeExec(
   settle: () => Promise<void> = async () => {},
 ): Promise<void> {
   await settle();
-  let runs = readRuns(authDir);
+  // A row whose public address is not proven is led by no step here (#15497).
+  let runs = ledRuns(authDir);
   // A headless run's seat is the one a bridge of its own tree holds, not the pair's (#12904).
   if (await bindOwnSeats(runs, holders)) writeRuns(authDir, runs);
   for (const [key, r] of Object.entries(runs)) {
@@ -103,7 +102,8 @@ export async function observeExec(
   if (await archiveEndedBb(over)) writeRuns(authDir, terminal);
   await cleanupEndedTrees(authDir, readRuns(authDir));
   if (!base || !token) return;
-  runs = readRuns(authDir);
+  const legacy = await bindLegacyRuns(authDir, base, token, realmShort(base, token));
+  runs = ledRuns(authDir);
   const realms = [
     ...new Set(
       Object.values(runs)
@@ -113,19 +113,26 @@ export async function observeExec(
   ];
   try {
     await bindExecRaised(authDir, base, token, realms);
-    const latest = readRuns(authDir);
+    const latest = ledRuns(authDir);
     await foreignStops(authDir, base, token, latest);
     writeRuns(authDir, latest);
     await settle();
-    const beforeExit = readRuns(authDir);
-    await finishExits(authDir, base, token, boundary);
+    const beforeExit = ledRuns(authDir);
+    // The rows name their graphs rN, the boundary — as its places were stood (#15492).
+    const inside = boundary && (await exitBoundary(base, token, boundary, beforeExit));
+    await finishExits(authDir, base, token, inside);
     // Ended rows whose seat is still ours: the one own revoke (orchestra-own-revoke.ts, #12941).
-    const ended = readRuns(authDir);
+    const ended = ledRuns(authDir);
     const records = holdSnapshot();
     for (const [key, r] of Object.entries(ended)) {
       // A retry laid by finishExits waits for the next pass, rather than retrying the same
       // uncertain event twice in one observer pass (#14726).
       if (r.own_revoke === "due" && beforeExit[key]?.own_revoke !== "due") continue;
+      // An ended row left under its former address: no order can name its seat.
+      if (legacyRow(r)) {
+        if (r.own_revoke === "due" && legacy.read.size) r.own_revoke = "seat_address_unproven";
+        continue;
+      }
       retryOldHold(r, handEnd(r), records);
       if (await revokeDue(base, token, r, records)) writeRuns(authDir, ended);
     }
@@ -134,8 +141,11 @@ export async function observeExec(
     writeRuns(authDir, ended);
     if (await archiveEndedBb(ended)) writeRuns(authDir, ended);
     await cleanupEndedTrees(authDir, readRuns(authDir));
-  } catch {
-    process.stderr.write("exec_observer_graph_unreadable\n");
+  } catch (e) {
+    // A name nobody translated is told by its own code; any other read — by the pass alone.
+    const why = (e as Error).message;
+    const named = why.startsWith("exec_realm_") ? ` (${why})` : "";
+    process.stderr.write(`exec_observer_graph_unreadable${named}\n`);
   }
 }
 
@@ -176,8 +186,8 @@ export async function guardUnseatedBbCleanExit(
   )
     return "proceed";
   try {
-    if ((await readCaseStatus(base, token, r.room)) !== "open") return "proceed";
-    const { entries } = await readCaseHistory(base, token, r.room, Math.max(0, r.invite - 1));
+    if ((await readCaseStatus(base, token, r)) !== "open") return "proceed";
+    const { entries } = await readCaseHistory(base, token, r, Math.max(0, r.invite - 1));
     const invitedRole = entries.find((e) => e.n === r.invite)?.to_karta_node_id ?? null;
     const after = entries.filter((e) => e.n > r.invite);
     const joinedAt = new Map<string, number>();
@@ -217,7 +227,7 @@ async function finishExits(
   token: string,
   boundary?: string[],
 ): Promise<void> {
-  const runs = readRuns(authDir);
+  const runs = ledRuns(authDir);
   for (const [key, r] of Object.entries(runs)) {
     if (
       LIVE.includes(r.state) &&
@@ -317,11 +327,29 @@ async function finishExits(
       const latest = readRuns(authDir)[key];
       if (!latest || runIdentity(latest) !== before) continue;
       const seat = r.standing_id;
+      const gen = r.holder_gen;
+      if (!positiveSeq(gen)) throw new Error("holder_generation_required");
+      // An order is known by its key in whatever state (#7518): the stop past our finished ones is
+      // another order. An answer that was lost left none here, so its repeat keeps the key.
+      const finished = r.orders?.length ? [r.orders.length] : [];
       const stop = (reason_code: string) =>
         stopStanding(
           base,
           seat,
-          { reason_code, client_id: exitClientId(r) },
+          {
+            reason_code,
+            holder_gen: gen,
+            client_key: operationKey(
+              authDir,
+              base,
+              runIdentity(r),
+              seat,
+              gen,
+              "exit",
+              reason_code,
+              ...finished,
+            ),
+          },
           {
             redirect: "error",
             headers: {

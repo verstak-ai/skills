@@ -18,7 +18,7 @@ import { keepDir, takeDirsBack } from "./homewriter.ts";
 import { type SkillManifest } from "./skillcatchup-manifest.ts";
 import { onDisk } from "./skillfetch.ts";
 import { dropFromLegacy, readLegacyLock } from "./skilllegacy.ts";
-import { dropLinks, layLinks } from "./skilllinks.ts";
+import { dropLinks, layLinks, linkRoots } from "./skilllinks.ts";
 import { clearStages, newStage, type Stranded } from "./skillpark.ts";
 import { planSkills, setVersion } from "./skillplan.ts";
 import { filesOf, stageSkill, swap } from "./skillstage.ts";
@@ -95,10 +95,14 @@ export function apply(root: string, release: Release | null, platform: string): 
       done.removed.push(name);
       done.reread ||= texts;
     }
+    const roots = release ? linkRoots() : [];
     for (const name of release?.manifest.names ?? []) {
       const r = skills[name];
-      if (r && !done.edited.includes(name))
-        skills[name] = { ...r, links: layLinks(root, name, r, stage, platform) };
+      if (r && !done.edited.includes(name)) {
+        const { links, changed } = layLinks(root, name, r, stage, platform, roots);
+        skills[name] = { ...r, links };
+        done.updated ||= changed;
+      }
     }
   } finally {
     done.stranded = clearStages(root);
@@ -107,7 +111,7 @@ export function apply(root: string, release: Release | null, platform: string): 
   const moved = done.written.length + done.removed.length > 0;
   // Nobody was told of a broken laying, and what it had changed is unknown to the one that ends it.
   const ended = skillsUnfinished(ledger);
-  done.updated = moved || ended;
+  done.updated ||= moved || ended;
   done.reread ||= ended;
   const same = !moved && !done.adopted.length;
   // Level by content: the record keeps the release it names, and nothing is written.

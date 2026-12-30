@@ -22,14 +22,15 @@ import { throughReturn } from "./transport.ts";
  */
 export function boardRead(
   realm: string,
-  karta: string | number,
+  karta: string | number | null, // null — every role of the graph
   why: string,
   call = false,
 ): Promise<Answer> {
-  log(`board read (${why}): ${realm} role ${karta}`);
+  log(`board read (${why}): ${realm} role ${karta ?? "any"}`);
   let gone = false;
   const read = (): Promise<Answer> => {
-    if (!gone) return callTool(tool("channel"), { action: "list", realm, karta });
+    const role = karta === null ? {} : { karta };
+    if (!gone) return callTool(tool("channel"), { action: "list", realm, ...role });
     log(`board read (${why}) not sent: its call was answered meanwhile`);
     const value: Answer = { isError: true, text: "board read not sent: its call was answered" };
     return Promise.reject(new Unsent({ value }));

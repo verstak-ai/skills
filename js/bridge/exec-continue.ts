@@ -13,6 +13,8 @@ import { bearBy } from "./orchestra-birth.ts";
 import { ORCA_BINS } from "./orchestra-orca.ts";
 import type { ReturnPass } from "./orchestra-pass.ts";
 import type { Run } from "./orchestra-run-types.ts";
+import { runKey } from "./orchestra-runs.ts";
+import { temporaryMatches } from "./orchestra-temporary.ts";
 
 export type ServerState = "alive" | "gone" | "unknown";
 export interface OcTerminal {
@@ -50,6 +52,8 @@ async function raiseTerminal(
   if (!/^ses_[A-Za-z0-9]+$/.test(session) || !SAFE.test(r.worktree)) return "exec_path_unsupported";
   const runtime = await execRuntime();
   if (!runtime) return "exec_runtime_unverified";
+  if (r.tree?.temporary && !temporaryMatches(runKey(r.realm, r.room, r.invite), r))
+    return "tree_identity_unverified";
   const made = await bearBy(
     pass,
     ORCA_BINS,

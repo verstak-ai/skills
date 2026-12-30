@@ -337,9 +337,9 @@ test("uninstall --purge warns that the bridge's whole directory goes, a file of 
 });
 
 test("launch and recovery preserve the invitation and distinguish retry from an uncertain launch", () => {
-  const hint = ORCHESTRA.en.bbStandBrief("/work dir", '{"invite":42,"room":"abc"}');
+  const hint = ORCHESTRA.en.bbStandBrief("/work dir", '{"invite":42,"room":23}');
   assert.match(hint, /cwd="\/work dir"/);
-  assert.match(hint, /spawned_for=\{"invite":42,"room":"abc"\}/);
+  assert.match(hint, /spawned_for=\{"invite":42,"room":23\}/);
   const a = ORCHESTRA_AUTO.en;
   assert.match(a.unfinishedContinue("abc", "build", 2), /abc.*build.*2/);
   assert.match(a.dueContinue("abc", "deadline"), /abc.*deadline/);

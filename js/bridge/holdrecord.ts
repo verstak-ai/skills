@@ -5,9 +5,12 @@
 import { mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
+import { channelTokenOf } from "../shared/api/channel.ts";
 import { currentScope, envOf, scoped } from "../shared/scope.ts";
 import { HARNESS_SESSION_ENV } from "../shared/seam.ts";
+import type { SpawnedFor } from "../shared/spawned-for.ts";
 import { baseFilePathOf, HOLD_RECORD_MAX_AGE_MS, holdFilePathOf } from "../shared/standings.ts";
+import { channelSessionOf } from "./channelnamed.ts";
 import { CFG } from "./config.ts";
 import { sameConversation, type Talk, talkOver } from "./conversation.ts";
 import { writeOwned } from "./doorfiles.ts";
@@ -21,6 +24,7 @@ export function keyOf(realm: string, karta: string | number, name: string): stri
 }
 
 export interface HoldRecord extends Talk {
+  binding?: { realm: string; standing_seq: number; channel_seq: number; holder_gen: number };
   realm: string;
   karta: string | number;
   name: string;
@@ -56,7 +60,7 @@ export interface HoldRecord extends Talk {
   /** place base: the name the bridge derived this beside place from (`name.N`); the primary's own name (#6706) */
   base?: string;
   /** The launch pair the seat was stood for (#12863): another launch never returns it from disk. */
-  spawned_for?: { invite: number; room: string };
+  spawned_for?: SpawnedFor;
   /** Root's service seat (#7972): only a service stand sets it; an explicit stand clears it. */
   provisional?: boolean;
   /**
@@ -187,6 +191,7 @@ export function writeHoldRecord(
   try {
     const was = onDisk(key);
     const session = H.session ?? rec.session ?? (was?.url === rec.url ? was.session : undefined);
+    const ownChannel = channelSessionOf(channelTokenOf(rec.url) ?? "");
     const left = rec.left ?? was?.left === true;
     // Via rename: a reader in another process (sweep, resume, the plugin) never meets the file
     // truncated mid-write — the sweep erases an unreadable record.
@@ -198,8 +203,8 @@ export function writeHoldRecord(
         conversation_also: undefined,
         ...talkOver(rec.conversation ? rec : was?.url === rec.url ? was : null, session ?? null),
         session: session ?? undefined,
-        channel_session:
-          rec.channel_session ?? (was?.url === rec.url ? was.channel_session : undefined),
+        // #5067: a new process never inherits channel_session from an existing .hold on disk.
+        channel_session: ownChannel ?? (was?.url === rec.url ? undefined : rec.channel_session),
         left: left || undefined,
         provisional:
           rec.provisional ??
@@ -216,6 +221,7 @@ export function writeHoldRecord(
         person_tracked:
           rec.person_tracked ?? (was?.url === rec.url ? was.person_tracked : undefined),
         spawned_for: rec.spawned_for ?? (was?.url === rec.url ? was.spawned_for : undefined),
+        binding: rec.binding ?? (was?.url === rec.url ? was.binding : undefined),
         server: CFG.serverUrl,
         at,
       }) + "\n",
@@ -235,6 +241,14 @@ export function restoreHoldRecord(key: string, rec: HoldRecord): void {
   } catch (e) {
     log(`hold record not restored: ${(e as Error).message}`);
   }
+}
+/** The holder's generation alone, confirmed by the server for a return this process did not make
+ * (resume-files.ts): the rest of the record stays another session's as it was. */
+export function amendHoldRecord(key: string, holder_gen: number): void {
+  const rec = onDisk(key);
+  if (!rec?.binding) return;
+  const next = { ...rec, binding: { ...rec.binding, holder_gen } };
+  writeOwned(holdFilePathFor(key), JSON.stringify(next) + "\n");
 }
 /** Mark the place record left by the holder (leave) or clear the mark (return). */
 export function markLeft(key: string, on: boolean): void {

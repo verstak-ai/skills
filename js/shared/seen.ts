@@ -9,12 +9,12 @@ import { appendFileSync, readFileSync, renameSync, writeFileSync } from "node:fs
 import { addressedToMine } from "./addressed.ts";
 import { type Frame } from "./channel.ts";
 import { graphFolds, isGraphInbox } from "./graph-inbox.ts";
-
 /**
  * How many marks the memory keeps: a day of a seat's traffic plus the whole queue the
  * platform resends after reconnecting (#5831, #5828). A mark is one appended line; the
  * file is rewritten to its tail once per SEEN_SLACK new marks.
  */
+import { caseAddress, deliveryKey, positiveSeq, publicRealm } from "./public-address.ts";
 export const SEEN_KEEP = 5000;
 export const SEEN_SLACK = 1000;
 
@@ -40,26 +40,30 @@ const evOf = (v: unknown): string =>
  */
 export function eventKeyOf(frame: Frame | null | undefined): string {
   const via = frame?.provenance?.via;
-  if (via === "room") return evOf(frame?.event_id);
+  const realm = via === "room" ? objOf(frame?.room).realm : frame?.realm;
+  const event = (v: unknown) => (publicRealm(realm) && positiveSeq(v) ? evOf(`${realm}|${v}`) : "");
+  if (via === "room") return event(frame?.event_id);
   if (via !== "graph") return "";
   const body = frame?.body;
   if (!body || typeof body !== "object" || Array.isArray(body)) return "";
-  return evOf((body as Record<string, unknown>).event_id);
+  return event((body as Record<string, unknown>).event_id);
 }
 
 /**
- * Case record mark `rec:<room.id>|<entry_id>` — the record's contract key on the wire, the same
+ * Case record mark by graph, case, entry and transition, the same
  * on every copy of one record (graph @nks/nks-dev, node #11359). "" for a frame outside a case
- * or without room.id, a frame with event_id (its event is its key), a server card repeat
+ * or without a case address, a frame with event_id (its event is its key), a server card repeat
  * (repeat: true stays intentional) and a two-phase body.
  */
 export function recordKeyOf(frame: Frame | null | undefined): string {
   if (!frame || frame.type !== "message" || frame.repeat === true || eventKeyOf(frame)) return "";
   const f = frame as Record<string, unknown>;
-  const room = idOf(objOf(f.room).id);
+  const room = caseAddress(f.room);
   const line = objOf(f.line);
   const entry = idOf(f.entry_id ?? line.entry_id);
-  return room && entry && line.kind !== "body" ? `rec:${room}|${entry}` : "";
+  return room && entry && line.kind !== "body"
+    ? `rec:${room}|${entry}|${idOf(line.kind ?? f.event_kind)}`
+    : "";
 }
 
 const objOf = (v: unknown): Record<string, unknown> =>
@@ -88,7 +92,7 @@ const asText = (frame: Frame): boolean => addressedToMine(frame);
  * as a count marks only its id.
  */
 export function deliveryKeys(frame: Frame | null | undefined, named = false): string[] {
-  const id = typeof frame?.id === "string" ? frame.id : "";
+  const id = deliveryKey(frame);
   const ev = frame && asText(frame) ? eventKeyOf(frame) : "";
   const mark = ev && frame?.stale === true ? `evs:${ev.slice(3)}` : ev;
   const retired = (frame && !named && asText(frame) ? (graphMarks.get(frame) ?? []) : []).map(

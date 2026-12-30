@@ -48,8 +48,8 @@ export async function readHeld(
     (r.state === "dormant" ? !r.held.until || r.held.until > now : !r.held.key);
   if (settled) return r.held ?? null;
   try {
-    const open = (await readCaseStatus(base, token, r.room)) === "open";
-    const { entries } = open ? await readCaseHistory(base, token, r.room) : { entries: [] };
+    const open = (await readCaseStatus(base, token, r)) === "open";
+    const { entries } = open ? await readCaseHistory(base, token, r) : { entries: [] };
     r.held = { mark, ...heldShare(entries, callSeats(r), now) };
     return r.held;
   } catch (e) {

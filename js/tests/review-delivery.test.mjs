@@ -133,7 +133,7 @@ test("runtime prompts and descriptions carry no maintainer node refs, no maintai
 });
 
 test("English runtime words say case #N; input matching still accepts both # and numero references", () => {
-  assert.match(ORACLE_WORDS.en.provenance(), /case #N/);
+  assert.match(ORACLE_WORDS.en.showRefs(), /case #N/);
   assert.match(SECRETARY_WORDS.en.room(), /case #N/);
 
   // Input side: the numero sign stays a accepted case-reference form (the server prints it).

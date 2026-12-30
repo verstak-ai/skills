@@ -16,6 +16,7 @@
 // the window again is kept again. A process that exits with closes kept says so: the server
 // ends those sessions by its own term.
 import { envName } from "../delivery/index.ts";
+import { addressHeader, addressVersion } from "../shared/api/public-version.ts";
 import { namedFetch } from "../shared/http.ts";
 import { currentScope, runIn, type Scope, scoped } from "../shared/scope.ts";
 import { CFG } from "./config.ts";
@@ -59,8 +60,8 @@ const note = (line: string): void => {
 };
 
 /** A session id the server issued, said as its close is: open and close pair up by the log (#9174). */
-export function noteOpened(id: string): void {
-  note(`opened upstream session ${id}`);
+export function noteOpened(_id: string): void {
+  note("opened server session");
 }
 
 /** Close a session upstream — on this session's server, under its scope; the leave awaits it. */
@@ -86,20 +87,18 @@ const gated = (c: Close): Promise<void> =>
     if (CFG.serverUrl !== c.server)
       return Promise.resolve(unsent(c.s.id, "its session's scope is gone"));
     return throughGate(c.server, () => send(c), "open").catch((e: unknown) =>
-      e instanceof DownError
-        ? keep(c)
-        : note(`closing upstream session ${c.s.id}: ${errorMessage(e)}`),
+      e instanceof DownError ? keep(c) : note(`closing server session: ${errorMessage(e)}`),
     );
   });
 
 function keep(c: Close): void {
   if (!kept.size) process.once("exit", leftUnsent);
   kept.set(keyOf(c), c);
-  note(`closing upstream session ${c.s.id} (${c.why}): kept — the server is down for the machine`);
+  note(`closing server session (${c.why}): kept — the server is down for the machine`);
 }
 
-const unsent = (id: string, why: string): void =>
-  note(`closing upstream session ${id}: not sent (${why}) — the server ends it by its own term`);
+const unsent = (_id: string, why: string): void =>
+  note(`closing server session: not sent (${why}) — the server ends it by its own term`);
 
 function leftUnsent(): void {
   for (const c of kept.values()) unsent(c.s.id, "the process ended");
@@ -120,7 +119,10 @@ async function send(c: Close): Promise<void> {
   const { s, why } = c;
   // A window standing, or lapsed and waiting for its probe: the close is no knock of its own.
   if (loadDown()) return keep(c);
-  const headers: Record<string, string> = { "mcp-session-id": s.id };
+  const headers: Record<string, string> = {
+    "mcp-session-id": s.id,
+    [addressHeader]: addressVersion,
+  };
   if (s.token) headers.authorization = `Bearer ${s.token}`;
   if (s.protocolVersion) headers["mcp-protocol-version"] = s.protocolVersion;
   let outcome: string;
@@ -139,5 +141,5 @@ async function send(c: Close): Promise<void> {
     const timedOut = (e as { name?: string })?.name === "TimeoutError";
     outcome = timedOut ? `no answer within ${CLOSE_MS}ms` : errorMessage(e);
   }
-  note(`closing upstream session ${s.id} (${why}): ${outcome}`);
+  note(`closing server session (${why}): ${outcome}`);
 }

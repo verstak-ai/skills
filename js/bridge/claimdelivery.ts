@@ -1,7 +1,12 @@
 // Launch admission precedes automatic replay or any taking path (#9959).
 import { SPAWNED_FOR, tool } from "../delivery/index.ts";
 import { words } from "../shared/lang.ts";
-import { isEmptySpawnPlaceholder, parseSpawn, spawnReceipt } from "../shared/spawned-for.ts";
+import {
+  isEmptySpawnPlaceholder,
+  parseSpawn,
+  spawnReceipt,
+  wirePair,
+} from "../shared/spawned-for.ts";
 import {
   claimIdentity,
   claimReceipt,
@@ -9,10 +14,24 @@ import {
   noteClaimReceipt,
   noteClaimSeat,
 } from "./claimseat.ts";
+import { CFG } from "./config.ts";
 import { structuredOf } from "./fields.ts";
+import { resolveShortRealm, shortRealm } from "./realms.ts";
 import { refusalOf } from "./refusal.ts";
 import { secretaryRetry } from "./secretary-seat.ts";
-import { claimRefusal, launchBasis, noteBbRefusal, refuseClaim } from "./spawned-for.ts";
+import {
+  claimRefusal,
+  hasLaunchSource,
+  inCallRealm,
+  launchBasis,
+  launchPair,
+  needsLaunchShort,
+  noteBbRefusal,
+  parseBridgeSpawn,
+  refuseClaim,
+  rememberBasis,
+  validateLaunchEnv,
+} from "./spawned-for.ts";
 import { replyText, seatIsGone } from "./standing.ts";
 import { emit } from "./streams.ts";
 import { state } from "./transport.ts";
@@ -29,6 +48,8 @@ export function launchAdmission(msg: JsonRpcMessage): JsonRpcMessage | null {
   if (msg.method !== "tools/call") return null;
   const a = msg.params?.arguments;
   const channel = msg.params?.name === tool("channel");
+  if (channel && a?.action === "register" && Object.hasOwn(a, "previous"))
+    return refused(msg.id, "unconfirmed_channel_transfer");
   const blocked = claimRefusal();
   if (blocked && !(channel && ["revoke", "close"].includes(String(a?.action))))
     return refused(msg.id, blocked);
@@ -37,12 +58,62 @@ export function launchAdmission(msg: JsonRpcMessage): JsonRpcMessage | null {
     return null;
   try {
     if (a.spawned_for === null || isEmptySpawnPlaceholder(a.spawned_for)) delete a.spawned_for;
-    const basis = launchBasis(a);
+    // A name without its rN yet — @owner/slug or a bare slug — is compared once resolved, below.
+    if (typeof a.realm === "string" && a.realm.trim() && !shortRealm(a.realm)) {
+      if (a.spawned_for !== undefined) parseSpawn(a.spawned_for, "r1");
+      validateLaunchEnv();
+      if (!stand && a.action !== "register" && (a.spawned_for !== undefined || hasLaunchSource(a)))
+        throw new Error(words(SPAWNED_FOR).connect());
+      return null;
+    }
+    const basis = launchPair(a);
     if (basis && !stand && a.action !== "register") throw new Error(words(SPAWNED_FOR).connect());
-    if (basis) a.spawned_for = basis;
+    // Another graph than the launch's is refused where the stand or the register resolves its
+    // graph (below), behind the personal-graph fence: that one names what is really wrong (#13173).
+    if (basis && inCallRealm(basis, a)) a.spawned_for = wirePair(basis);
     return null;
   } catch (e) {
     return refused(msg.id, (e as Error).message);
+  }
+}
+
+/**
+ * Validate/remember a stand launch pair before connect. The root comes with its rN learnt
+ * (mind-realm.ts withShortKnown). `cold` — a satellite whose graph is not known as rN yet: it finds
+ * the api by its caller's inbox (satellite.ts, #12113), so the pair is judged again after that,
+ * still before connect.
+ */
+export async function resolveStandLaunch(
+  a: Record<string, unknown>,
+  realm: string,
+  list: () => Promise<string | null>,
+): Promise<{ basis?: ReturnType<typeof launchBasis>; error?: string; cold?: boolean }> {
+  if (CFG.satellite && realm.startsWith("@") && !shortRealm(realm) && needsLaunchShort(a))
+    await resolveShortRealm(realm, list);
+  try {
+    return { basis: launchBasis({ ...a, realm }) };
+  } catch (e) {
+    return { error: (e as Error).message, cold: CFG.satellite && !shortRealm(realm) };
+  }
+}
+
+/** Resolve @owner/slug → rN and validate/remember a raw channel(register) launch pair. */
+export async function resolveRegisterLaunch(
+  ch: Record<string, unknown>,
+  list: () => Promise<string | null>,
+): Promise<string | null> {
+  if (typeof ch.realm !== "string") return null;
+  if (!shortRealm(ch.realm) && (ch.realm.startsWith("@") || needsLaunchShort(ch)))
+    await resolveShortRealm(ch.realm, list);
+  try {
+    const basis = launchBasis(ch);
+    if (basis) {
+      rememberBasis(ch, basis);
+      ch.spawned_for = wirePair(basis);
+    }
+    return null;
+  } catch (e) {
+    return (e as Error).message;
   }
 }
 
@@ -90,7 +161,11 @@ export function claimResult(
   if (a.action !== "register" || !a.spawned_for) return reply;
   let m = reply;
   if (!m.error && !m.result?.isError) {
-    const receipt = spawnReceipt(structuredOf(m), parseSpawn(a.spawned_for), claimIdentity(a));
+    const receipt = spawnReceipt(
+      structuredOf(m),
+      parseBridgeSpawn(a.spawned_for, a.realm),
+      claimIdentity(a),
+    );
     if (receipt) noteClaimReceipt(a, receipt);
     else m = refused(reply.id, words(SPAWNED_FOR).echo());
   } else {

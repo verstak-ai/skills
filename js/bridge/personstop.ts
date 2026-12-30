@@ -7,7 +7,6 @@ import { apiBase } from "../shared/api/door.ts";
 import { revokeStanding } from "../shared/api/places.ts";
 import { seatKeyOf } from "./deadseat.ts";
 import { headers, TIMEOUT_MS } from "./orderack.ts";
-import { apiRealm } from "./realms.ts";
 import { log } from "./streams.ts";
 import { type Standing } from "./transport.ts";
 
@@ -27,7 +26,7 @@ export async function endByPerson(
     }
     try {
       const res = await revokeStanding(base, id, {
-        headers: { ...headers(), "x-nks-realm": apiRealm(s.realm) },
+        headers: headers(), // the seat's address carries its graph (shared/api/places.ts)
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });
       if (res.ok || res.status === 410) ended.push(id);

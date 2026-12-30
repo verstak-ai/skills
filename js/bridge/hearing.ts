@@ -15,6 +15,7 @@ import { boardRead } from "./boardread.ts";
 import { type AskedHearing, realmList, resolveAgainstLed } from "./call.ts";
 import { harnessName } from "./client.ts";
 import { CFG } from "./config.ts";
+import { doubted, secondReading } from "./freeproof.ts";
 import { ReturnLater } from "./gatestay.ts";
 import {
   doors,
@@ -166,7 +167,8 @@ async function heldLocally(
  * the stand tool does (separate.ts): the directory named by the call, else the standing's or
  * the session's; a former bridge of this session is its own though the board reads it
  * listening (graph @nks/nks-dev, node #6702). `call` — a call in hand waits: its board read is
- * not held at the gate past ~20 s, ReturnLater goes up to the call (gatestay.ts).
+ * not held at the gate past ~20 s, ReturnLater goes up to the call (gatestay.ts). `turns` — the
+ * answer lets a connect turn the seat's socket: "free" only by two readings (freeproof.ts).
  */
 export async function askedHearing(
   realm: string,
@@ -174,17 +176,29 @@ export async function askedHearing(
   name: string,
   cwd: string = H.standCwd ?? sessionCwd(),
   call = false,
+  turns = false,
 ): Promise<AskedHearing> {
   const local = await heldLocally(realm, karta, name, cwd);
   if (local === "other") return "other";
   if (local === "session") return "free";
   // A return: the gate (boardread.ts).
   const why = `hearing of ${name || "the seat"} not proven`;
-  const b = await boardRead(realm, karta, why, call).catch((e: unknown) => {
-    if (e instanceof ReturnLater) throw e;
-    return null;
-  });
-  return boardHearing(b && !b.isError ? readBoard(b) : null, karta, name);
+  const read = async (): Promise<Board | null> => {
+    const b = await boardRead(realm, karta, why, call).catch((e: unknown) => {
+      if (e instanceof ReturnLater) throw e;
+      return null;
+    });
+    return b && !b.isError ? readBoard(b) : null;
+  };
+  const bd = await read();
+  const heard = boardHearing(bd, karta, name);
+  const doubt = bd?.entries.some((e) => ofSeat(e, karta, name) && doubted(e));
+  if (!turns || !bd || heard !== "free" || !doubt) return heard;
+  const both = await secondReading(bd, name, read);
+  // A session of this machine may have stood there during the pause: its socket says so first.
+  const now = await heldLocally(realm, karta, name, cwd);
+  if (now) return now === "other" ? "other" : "free";
+  return boardHearing(both, karta, name);
 }
 
 /**
@@ -204,7 +218,8 @@ export async function rawSeatRefusal(msg: JsonRpcMessage): Promise<string | null
   const agent = unresolvedAgent(karta, action);
   if (agent) return agent;
   if (ledHere(realm, karta, name)) return null;
-  const hearing = await askedHearing(realm, karta, name, undefined, true);
+  // register turns no socket: whoever listens keeps listening.
+  const hearing = await askedHearing(realm, karta, name, undefined, true, action !== "register");
   if (hearing === "free") return null;
   const seat = keyOf(realm, karta, name);
   const w = words(HEARING);

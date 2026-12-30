@@ -32,7 +32,7 @@ import { heldBy, type SeatHolder } from "./orchestra-reap-held.ts";
 import { noteRegistered, settleRegistrations } from "./orchestra-register-settle.ts";
 import { orchestraStatus } from "./orchestra-status.ts";
 import { switchOrchestra } from "./orchestra-switch.ts";
-import { realmCanon, stepTact } from "./orchestra-tact.ts";
+import { realmShort, stepTact } from "./orchestra-tact.ts";
 import { openOrchestraWatch } from "./orchestra-watch.ts";
 import { onRegistered } from "./register-hook.ts";
 
@@ -110,7 +110,7 @@ export function orchestraServe(authDir: string, net?: OrchestraNet): OrchestraSe
         return roots && [...(readOrchestraFlag(authDir)?.realms ?? []), ...roots];
       },
       () => readOrchestraFlag(authDir)?.on === true,
-      realmCanon(net?.base() ?? "", net?.token() ?? ""),
+      realmShort(net?.base() ?? "", net?.token() ?? ""),
     );
   // One tact at a time: the timer's and a caller's step never interleave their launches.
   let tacting: Promise<unknown> = Promise.resolve();
@@ -188,7 +188,7 @@ export function orchestraServe(authDir: string, net?: OrchestraNet): OrchestraSe
   return async (op, realms, gone, extra) => {
     const only = extra?.only === undefined ? undefined : parseOnly(extra.only);
     if (only === null || (only && ((op !== "step" && op !== "plan") || realms.length !== 1)))
-      return { ok: false, said: "only_requires_step_UUID/invite_and_one_realm" };
+      return { ok: false, said: "only_requires_step_case/invite_and_one_realm" };
     if (only && op === "step") {
       const next = tacting.then(async () => {
         if (isLeaving()) return { ok: false, said: "daemon_leaving" };
@@ -223,7 +223,14 @@ export function orchestraServe(authDir: string, net?: OrchestraNet): OrchestraSe
         boundary,
         gone,
       );
-      return { ok: demands.complete, said: "", demands };
+      return {
+        ok: demands.complete,
+        said: "",
+        demands: {
+          ...demands,
+          start: demands.start.map(({ room, ...row }) => ({ ...row, room_seq: Number(room) })),
+        },
+      };
     }
     if (op === "on" || op === "off") return switchOrchestra(authDir, net, op, realms, extra);
     if (op === "auto") return switchAuto(authDir, net, extra);

@@ -6,7 +6,7 @@ import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 
 import { errorMessage } from "../bridge/errors.ts";
-import { layPlugin, opencodePluginPath, opencodeStands, pluginState } from "../bridge/homelay.ts";
+import { layPlugin, opencodePluginPath, pluginState } from "../bridge/homelay.ts";
 import { asWriter, layFile } from "../bridge/homewriter.ts";
 import { autoPlace as orchestraAutoPlace, readAuto, writeAuto } from "../bridge/orchestra-auto.ts";
 import { autoCommand } from "../bridge/orchestra-auto-words.ts";
@@ -21,12 +21,17 @@ import { words } from "../shared/lang.ts";
 import { sharedSkillRoot } from "../shared/skillroots.ts";
 import { authDirFromEnv } from "../shared/standings.ts";
 import { VERSION } from "../shared/version.ts";
+import { OPEN_CODE_PROGRAM, programStands } from "./clientprograms.ts";
 import { type Done } from "./installsay.ts";
 import { projectHomeRoles } from "./prepareroles.ts";
 import { projectRoot } from "./subagents.ts";
 
 export const rolesDir = (): string => join(homedir(), ".claude", "agents");
 export const orchestraFlagPlace = (): string => join(authDirFromEnv(), "run", "orchestra.json");
+
+/** Before first launch only the program may be present (@nks/nks-dev, #15226). */
+export const opencodeStands = (): boolean =>
+  existsSync(join(homedir(), ".config", "opencode")) || programStands(OPEN_CODE_PROGRAM);
 
 /** OpenCode loads the delivery as a package named in its configuration: a second plugin would double it. */
 function packaged(): string | null {

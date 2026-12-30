@@ -12,9 +12,10 @@ import { unlinkSync } from "node:fs";
 import { addressedToMine } from "../shared/addressed.ts";
 import { apiBase } from "../shared/api/door.ts";
 import { DEAD_TOKEN_CODES, EVICTED_CODE, type Frame, type Holder } from "../shared/channel.ts";
+import { positiveSeq, seatKey } from "../shared/public-address.ts";
 import { after, mineOf, obj, seatIs, str } from "../shared/room-fields.ts";
 import { roomKind } from "../shared/room-kinds.ts";
-import { currentScope, runIn, type Scope } from "../shared/scope.ts";
+import { bindScope, currentScope, runIn, type Scope } from "../shared/scope.ts";
 import { type SessionSnapshot } from "../shared/snapshot.ts";
 import { spoolFilePathOf } from "../shared/standings.ts";
 import { forgetThread } from "./bbparkrows.ts";
@@ -22,7 +23,12 @@ import { CFG } from "./config.ts";
 import { endOutcome } from "./dshparkhand.ts";
 import { carryParked, frameOrder } from "./dshparkstop.ts";
 import { reportEnd } from "./endreport.ts";
-import { dropOwnHoldRecord, readHoldRecord, writeHoldRecord } from "./holdrecord.ts";
+import {
+  channelSession,
+  dropOwnHoldRecord,
+  readHoldRecord,
+  writeHoldRecord,
+} from "./holdrecord.ts";
 import { holdChannel } from "./muxhold.ts";
 import { windowEnd } from "./orderack.ts";
 import { ANSWER_WINDOW_MS } from "./orderjournal.ts";
@@ -60,7 +66,13 @@ export interface Park {
    * order's answer window — nothing else ends the seat meanwhile (dshparkstop.ts). */
   stopUntil?: number;
   /** The seat as the snapshot names it — the `stop` CLI finds a parked seat by it. */
-  seat: { name: string; realm: string; karta: string | number; address?: string };
+  seat: {
+    name: string;
+    realm: string;
+    karta: string | number;
+    address?: string;
+    holder_gen?: number;
+  };
   server: string;
   /** The parking session's scope: its config, grant and order journal carry the stop. */
   scope: Scope;
@@ -71,6 +83,7 @@ const NO_HOLDER: Holder = {
   close() {},
   handOff() {},
   send: () => false,
+  seat() {},
   alive: false,
   heardAt: 0,
 };
@@ -126,13 +139,19 @@ function onRaw(p: Park, path: string, raw: string): void {
   // the conversation, not for a process — one that can be woken is present, a word reaches it. A
   // launcher out of reach changes nothing: two "unknown" in a row would end the seat by silence.
   if (f?.type === "life_check") {
-    const ref = typeof f.ref === "string" ? f.ref : null;
-    if (ref)
+    if (
+      positiveSeq(f.life_seq) &&
+      seatKey(f) === p.standing &&
+      positiveSeq(f.holder_gen) &&
+      f.holder_gen === p.seat.holder_gen
+    )
       p.holder.send(
         JSON.stringify({
           type: "life",
-          standing_id: p.standing,
-          ref,
+          realm: f.realm,
+          standing_seq: f.standing_seq,
+          holder_gen: f.holder_gen,
+          life_seq: f.life_seq,
           state: p.over ? "gone" : "present",
         }),
       );
@@ -141,7 +160,15 @@ function onRaw(p: Park, path: string, raw: string): void {
   // A stop order — ours or a person's: the park is the holder and carries it (dshparkstop.ts).
   if (f?.type === "stop") return carry(p, path, f);
   // The seat already ended by another's hand: nothing to carry.
-  if (f?.type === "standing_ended") return void ended(p, path, "stopped", true);
+  if (f?.type === "standing_ended") {
+    if (
+      seatKey(f) === p.standing &&
+      positiveSeq(f.holder_gen) &&
+      f.holder_gen === p.seat.holder_gen
+    )
+      ended(p, path, "stopped", true);
+    return;
+  }
   spoolFrame(path, raw);
   if (!wakesSeat(f, p.standing, p.beside)) return;
   p.words++;
@@ -152,7 +179,7 @@ function carry(p: Park, path: string, f: Frame): void {
   if (p.gone) return;
   // Another seat's order on a shared channel is none of this park's: no lock, nothing carried.
   const o = frameOrder(f);
-  if (!o || o.standing_id !== p.standing)
+  if (!o || o.standing_id !== p.standing || o.holder_gen !== p.seat.holder_gen)
     return log(`parked seat ${p.key}: a stop frame for another seat or without an order — ignored`);
   // The order's answer window, counted from the frame's receipt or its issue, the later: a frame
   // that came late (a resend after a reconnect, a clock ahead) still locks while it is carried.
@@ -179,12 +206,13 @@ function ended(p: Park, path: string, why: string, close = false): void {
   p.person.gone();
 }
 
-/** Hold the parked seat's channel by the park itself: a person's thread has no other road for a
- * word, so a dropped connection (the machine slept, the server restarted) opens again. */
+/** Keep hearing direct words across transport failures, including on sleeping runs (#15287). */
 function openPark(p: Park, path: string): void {
   const open = (): Holder =>
     holdChannel({
       url: p.url,
+      // The channel stays its session's: another name would raise the holder's generation (#15447).
+      sessionId: bindScope(channelSession),
       onFrame: (raw) => onRaw(p, path, raw),
       onDeadToken: (code) => ended(p, path, goneWord(code)),
       onStopped: () => ended(p, path, "stopped"),
@@ -229,7 +257,7 @@ export function parkSeat(
       (raw) => onRaw(p, path, raw),
       (code) => {
         const why = goneWord(code);
-        if (why === "dropped" && p.person && !p.gone) openPark(p, path);
+        if (why === "dropped" && !p.gone && parks.get(standing) === p) openPark(p, path);
         else ended(p, path, why);
       },
     );

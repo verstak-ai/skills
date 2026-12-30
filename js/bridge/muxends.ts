@@ -5,6 +5,15 @@ import { GAP_MS } from "./muxtick.ts";
 import { log } from "./streams.ts";
 
 const DEAD_SECRET = new Set(["secret_invalid", "secret_dead"]);
+const TERMINAL_RESUME = new Set([
+  "holder_changed",
+  "client_key_required",
+  "resume_invalid",
+  "idempotency_key_reused",
+  "receipt_unavailable",
+  "session_id_invalid",
+  "resume_receipt_mismatch",
+]);
 const REVOKED = 4004; // channel_closed of a revoked seat
 const EXPIRED = 4002; // channel_closed of a subscription the server let lapse
 
@@ -20,6 +29,10 @@ export interface Ends {
 export function refusedBy(e: Ends, s: Sub, code: string): void {
   if (s.closed) return e.end(s);
   if (DEAD_SECRET.has(code)) return e.end(s, () => s.o.onDeadToken(4002));
+  if (TERMINAL_RESUME.has(code)) {
+    log(`dispatcher: subscription refused (${code}) — stopped`);
+    return e.end(s, () => s.o.onResumeRefused?.(code));
+  }
   if (code === "limit_subscriptions") return e.toSocket(s);
   log(`dispatcher: subscription refused (${code}) — again later`);
   e.again(s);

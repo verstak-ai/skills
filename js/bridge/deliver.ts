@@ -1,6 +1,5 @@
 import { NOTICE_MARK, tool } from "../delivery/index.ts";
 import { REPLAY_ID_PREFIX } from "../shared/seam.ts";
-import { parseSpawn } from "../shared/spawned-for.ts";
 import {
   absorbChannelReply,
   absorbCloseReply,
@@ -13,7 +12,7 @@ import { refusedAudience } from "./audience.ts";
 import { ensureAuth } from "./auth.ts";
 import { localAway } from "./away.ts";
 import { ownClient } from "./cacheanswer.ts";
-import { crossPlaceRefusal, resolveAgainstLed, serialized } from "./call.ts";
+import { crossPlaceRefusal, realmList, resolveAgainstLed, serialized } from "./call.ts";
 import { noteCaseRead } from "./caseread.ts";
 import { withPulse } from "./childrenpulse.ts";
 import {
@@ -21,6 +20,7 @@ import {
   refused as refusalReply,
   refuseLaunch,
   refuseUnbound,
+  resolveRegisterLaunch,
 } from "./claimdelivery.ts";
 import { CFG } from "./config.ts";
 import { contextCall, localContextRestored, refuseContext } from "./context-gate.ts";
@@ -50,8 +50,10 @@ import { syncHotConfig } from "./hot-config.ts";
 import { initializeSession } from "./initialize.ts";
 import { returnLaunchSeat } from "./launchreturn.ts";
 import { localLeave } from "./leave.ts";
+import { localTransfer } from "./local-transfer.ts";
 import { isMediatorCall, runMediatorCall } from "./mediators.ts";
 import { refuseDelegatedMindWrite } from "./mind-fence.ts";
+import { withShortKnown } from "./mind-realm.ts";
 import { annotateToolList } from "./moment.ts";
 import { narrowToolList, outsideSetRefusal } from "./narrow.ts";
 import * as oracleCancel from "./oracle-engine-cancel.ts";
@@ -75,7 +77,6 @@ import { deferredReturn, localSeatless } from "./seatlessgate.ts";
 import { withCallOrigin } from "./seatorigin.ts";
 import { localServiceSlice } from "./serviceslice.ts";
 import { refreshSkills } from "./skillrefresh.ts";
-import { rememberBasis } from "./spawned-for.ts";
 import { haltForStage, localStage, withWaiting } from "./stagegate.ts";
 import { noteCall } from "./stageword.ts";
 import { isStandCall } from "./stand.ts";
@@ -124,6 +125,7 @@ export async function deliver(msg: JsonRpcMessage, initialized?: () => void): Pr
   }
 }
 const LOCAL = [
+  localTransfer,
   localStatus,
   localLeave,
   localSuspend,
@@ -261,11 +263,13 @@ async function deliverOne(
       const onChannel =
         hasId && msg.method === "tools/call" && msg.params?.name === tool("channel");
       const takes = onChannel && ["connect", "mint", "register"].includes(String(ch.action));
-      if (takes && ch.action === "register" && ch.spawned_for)
-        rememberBasis(ch, parseSpawn(ch.spawned_for));
       if (!isMediatorCall(msg) && (await refuseDelegatedMindWrite(msg))) return;
-      if (takes && ch.realm != null) ch.realm = await seatRealm(ch.realm);
+      if (takes && ch.realm != null) ch.realm = await withShortKnown(await seatRealm(ch.realm));
       else if (onChannel) await resolveAgainstLed(ch.realm);
+      if (takes && ch.action === "register") {
+        const badLaunch = await resolveRegisterLaunch(ch, realmList);
+        if (badLaunch) return void emit(refusalReply(msg.id, badLaunch));
+      }
       // A satellite bridge moves only its own .sub-N seat.
       const satWord =
         hasId && msg.method === "tools/call" && msg.params?.name === tool("channel")

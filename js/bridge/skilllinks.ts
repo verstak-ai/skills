@@ -4,12 +4,22 @@
 import { lstatSync, mkdirSync, symlinkSync, unlinkSync } from "node:fs";
 import { join, relative } from "node:path";
 
+import { LINK_PROGRAMS, programStands } from "../cli/clientprograms.ts";
 import { type SkillLink, type SkillRecord } from "../shared/skillledger.ts";
 import { harnessRoots, linksOf, realDirectory } from "../shared/skillroots.ts";
 import { treeOf } from "../shared/skilltree.ts";
 import { stageCopy, swap } from "./skillstage.ts";
 
 const isCopy = (l: SkillLink): boolean => l.kind === "copy" && !!l.tree;
+
+/** Plan and apply agree even before a client's first launch (#14823). */
+export const linkRoots = () =>
+  harnessRoots().filter(
+    (h) =>
+      h.lay &&
+      realDirectory(h.skills, true) &&
+      (realDirectory(h.home) || programStands(LINK_PROGRAMS[h.lay])),
+  );
 
 /** Our links and copies of one skill after laying the missing ones; idempotent. */
 export function layLinks(
@@ -18,14 +28,15 @@ export function layLinks(
   record: SkillRecord,
   stage: () => string,
   platform: string,
-): SkillLink[] {
+  roots: ReturnType<typeof linkRoots>,
+) {
   const dest = join(root, name);
+  let changed = false;
   const links = new Map<string, SkillLink>();
-  for (const h of harnessRoots()) {
-    if (!h.lay || !realDirectory(h.home)) continue;
+  for (const h of roots) {
+    if (!realDirectory(h.skills, true)) continue;
     const path = join(h.skills, name);
     const known = record.links.find((l) => l.path === path && isCopy(l));
-    if (lstatSync(h.skills, { throwIfNoEntry: false }) && !realDirectory(h.skills)) continue;
     const there = lstatSync(path, { throwIfNoEntry: false });
     if (there && treeOf(path) === record.tree) {
       // The very bytes of the skill: a copy laid before a break, recorded or not yet.
@@ -37,17 +48,20 @@ export function layLinks(
     if (!there && platform !== "win32") {
       try {
         symlinkSync(relative(h.skills, dest), path, "dir");
+        changed = true;
         continue;
       } catch {
         /* a file system without links: a copy */
       }
     }
     const at = stage();
-    if (swap(at, path, stageCopy(at, dest), [known?.tree]))
+    if (swap(at, path, stageCopy(at, dest), [known?.tree])) {
+      changed = true;
       links.set(path, { path, kind: "copy", tree: record.tree });
+    }
   }
   for (const path of linksOf(root, name)) links.set(path, { path, kind: "link" });
-  return [...links.values()].sort((a, b) => (a.path < b.path ? -1 : 1));
+  return { changed, links: [...links.values()].sort((a, b) => (a.path < b.path ? -1 : 1)) };
 }
 
 /** Take away a removed skill's links, found while it stood, and its copies still as laid. */

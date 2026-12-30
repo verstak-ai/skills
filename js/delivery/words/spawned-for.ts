@@ -25,7 +25,7 @@ export interface SpawnedForWords {
 export const SPAWNED_FOR: Readonly<Record<Lang, SpawnedForWords>> = {
   en: {
     invalid: () =>
-      "spawned_for requires {invite: positive safe integer, room: UUID}; invalid JSON, a duplicate key or conflicting sources. Do not take a seat.",
+      "Supply realm (rN) and spawned_for with positive safe integers for room and invite. Check for invalid JSON, duplicate keys or conflicting sources. Do not take a seat.",
     echo: () =>
       "Register did not confirm the same spawned_for pair. The launch is not confirmed; do not start work.",
     initial: () =>
@@ -37,7 +37,7 @@ export const SPAWNED_FOR: Readonly<Record<Lang, SpawnedForWords>> = {
     unbound: () =>
       "spawned_for: the taken seat is not yet bound to this session again after a passing refusal; the bridge retries before the next call. This call did not run; another seat or a call without the pair does not replace it.",
     schema: () =>
-      "The launch basis: the invitation's number within its case and the case's UUID. Register must confirm the same pair; a refusal is not bypassed with another name or take.",
+      "The launch basis: room is the case number in the graph and invite is the invitation number in that case. Register must confirm the graph and both numbers. On refusal stop; never retry with another name or take.",
     taken: (realm, room, invite, useCollab = false) =>
       useCollab
         ? `You were taken for invitation ${invite} of case ${room} in graph ${realm}: register confirmed the pair. Before any work, enter that case and read its assignment via ${tool("collab")}(realm="${realm}", room="${room}", what="Enter the invited case and read the assignment"); not entered — do not work, and say why.`

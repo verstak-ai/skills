@@ -1,7 +1,7 @@
 ---
 name: oracle
 slash: true
-description: "Default for every session: graph knowledge, personal memory, and reality-verification rules via three-part what / why / provenance inquiries, reality safety net, and escalation to oracle-architect. Triggers: 'through the oracle', 'via verstak_oracle', 'orient via verstak_oracle', 'record via the oracle', 'reality rule via the oracle', verstak_oracle, graph oracle."
+description: "Default for every session: graph knowledge, personal memory, and reality-verification rules via three-part intention / text / provenance inquiries, reality safety net, and escalation to oracle-architect. Triggers: 'through the oracle', 'via verstak_oracle', 'orient via verstak_oracle', 'record via the oracle', 'reality rule via the oracle', verstak_oracle, graph oracle."
 ---
 
 # oracle — graph knowledge, personal memory, and reality rules through `verstak_oracle`
@@ -12,18 +12,20 @@ If a mediator is missing or fails, read `direct`.
 
 Follow a subject through its lifetime. Ask what creates it, what changes or ends it and who uses the result. At each handoff compare what was actually delivered with what the next person needs. Test the missing, late and repeated delivery as well as success. Ask for the strongest contrary evidence and what remains unresolved. Return with the result of that check before relying on the conclusion.
 
-## 1. The three-part inquiry (`what`, `why`, `provenance`)
+## 1. The three-part inquiry (`intention`, `text`, `provenance`)
 
 `verstak_oracle` has no `mode` parameter — state your inquiry in plain domain words across three fields and let the oracle pick the transition:
 
-- **`what`** (*subject*): the domain area, phenomenon, prior decision, open question, reality-verification rule, or proposed change (even when `#N` numbers are known, name the substance — explain what would settle the question).
-- **`why`** (*purpose for your current step*): orient at task start, recover recorded grounds, inspect affected neighbors, design transitions and risks, record a decision/question/reality rule, or reconcile results against reality.
+- **`intention`** (*purpose for your current step*): what you want to achieve now and which decision or next step depends on the answer — orient at task start, recover recorded grounds, inspect affected neighbors, design transitions and risks, record a decision/question/reality rule, or reconcile results against reality. To update memory, say here what is to be kept.
+- **`text`** (*what you have come with*): the question itself, the words, the observation or the material about a domain area, phenomenon, prior decision, open question, reality-verification rule, or proposed change, with its conditions, exceptions and other people's quotes (even when `#N` numbers are known, name the substance — explain what would settle the question).
 - **`provenance`** (*how it is known / witnessed / authorized*):
   - when reading or searching — what you already see (`"observed mismatch in file X"`, `"not yet checked — looking up recorded grounds"`);
   - when recording from code or text — the exact source read (`"inferred from reading <file:line> and node #N"`);
   - when recording a working hypothesis or a pre-run verification rule — state that status explicitly (`"working hypothesis before carrier check"`, `"reality rule defined for carrier <X> before first run"`);
   - when recording an observed fact or reconciling with reality — the executed check, canonical carrier, result, and observation ceiling (`"ran <command>, checked output / channel post / log; ceiling: <what was not observed>"`);
   - when recording a human decision — the exact owner source (`"human word in this session: …"`, `"human answer in channel or case #N"`, or `"standing rule #N"`).
+
+If the tool still shows the former fields, pass `intention` as `why` and `text` as `what`; `provenance` stays. Use one full pair, never a mix.
 
 Optional arguments:
 - **`realm`**: graph address (the full address, `rN`, or `mind`); when omitted, resolved from `.verstak.yaml` or the held seat.
@@ -38,14 +40,14 @@ On timeout or transport failure use the fallback immediately for this task. Chec
 Background bridge hooks catch stray human decisions, not your working context or `provenance`. Call `verstak_oracle` explicitly:
 
 1. **At task start and when entering an unfamiliar area (before edits or decisions)**
-   `verstak_oracle(what="Project area, active reality-verification rules, and open questions around <topic>", why="Starting work — need the area map, prior decisions, and how to verify reality", provenance="not yet checked")`
+   `verstak_oracle(intention="Starting work — need the area map, prior decisions, and how to verify reality", text="Project area, active reality-verification rules, and open questions around <topic>", provenance="not yet checked")`
    Before your first write to the graph or a case, or a watch round, take your role seat once per session via `verstak_stand` (**work** §1); a seat already returned is reused, and a reading session takes none.
 2. **Before asking the user anything potentially recorded, and before touching a neighbor's boundary**
    Ask `verstak_oracle` first whether it was already decided, why it stands as it does, and which neighbor areas or roles your change affects.
 3. **At the moment of every decision, dropped branch, surfaced risk, open question, or user preference**
    Record immediately while the grounds and `provenance` are in front of you — never batch decisions "for the end of the session".
 4. **When a reality-verification rule appears or changes**
-   Whenever a new carrier or way to witness real-world behavior appears (an executable falsifier command, a live staging HTTP response, a published channel post, an external sensor reading, a data query, a log entry), record the reality rule via `verstak_oracle` (`what="Reality verification rule for <carrier>: canonical carrier, falsifier, and observation ceiling"`, `why="Preserve the exact check on this carrier for future changes"`), keeping pre-run rules (`"reality rule defined before run"`) distinct from executed checks (`"verified by running <command/probe>; ceiling: …"`) in `provenance`.
+   Whenever a new carrier or way to witness real-world behavior appears (an executable falsifier command, a live staging HTTP response, a published channel post, an external sensor reading, a data query, a log entry), record the reality rule via `verstak_oracle` (`intention="Preserve the exact check on this carrier for future changes"`, `text="Reality verification rule for <carrier>: canonical carrier, falsifier, and observation ceiling"`), keeping pre-run rules (`"reality rule defined before run"`) distinct from executed checks (`"verified by running <command/probe>; ceiling: …"`) in `provenance`.
 5. **At stage-end reconciliation (before saying "done", "works", or "verified")**
    Pass what changed and the actual verification witness in `provenance`: the oracle checks the result against the area's reality rules, updates touched nodes, and flags any unclosed check or code-to-graph drift.
 
@@ -82,7 +84,7 @@ Built-in harness memory (`MEMORY.md`, `/tmp` notes, conversation summaries) is *
 1. **Local repository convention**: a build command or a local config → `AGENTS.md` or repository config under the project owner's authority; a rule for agents (a branch ritual, an invariant every edit keeps, a trap of the repository) → the project graph via `verstak_oracle`, named as a rule for agents, with the stage of work it is needed at (`branch`, `edit`, `push`, `merge`, `human`, `subagent`, `finish`; none — the session's start): the bridge then gives it at that stage; personal habits go to neither.
 2. **Project fact, decision, transition, risk, server, dated duty, or gotcha** → the project graph via `verstak_oracle`; a fact about a **neighboring area or another project** → that project's graph, addressed to its steward.
 3. **The human's own facts and ways (`realm="mind"`):** confirm ownership first under **minding**. Every agent of the owner — primary session or delegate — uses `verstak_oracle(realm="mind", ...)` for the confirmed owner's personal memory (`show_refs` defaults to `false` in speech to the person; Companion passes `show_refs=true` for links). Direct permissions, account settings, background sync, and Companion instructions (`slice:companion`, changed only by the human directly) stay separate and closed.
-   - **Before reading and writing:** before reading, name the subject and purpose (`what`, `why`); before writing, also state who learned it, from where, under what conditions, and what changed (`provenance`). The oracle checks graph ownership, purpose, and description.
+   - **Before reading and writing:** before reading, name the purpose and subject (`intention`, `text`); before writing, also state who learned it, from where, under what conditions, and what changed (`provenance`). The oracle checks graph ownership, purpose, and description.
    - **Ownership split and strict privacy:** project facts go into the project graph even when the person owns the project alone; what that project means to the person stays in `mind`. Split mixed material before sending; when ownership is uncertain, defer the write. Never disclose personal contents — or even the fact of reading or writing `mind` — in a shared reply, case, journal, project graph, PR, or repository file; project rules and standards always outrank personal preferences.
    - **Personal structure:** in a personal inquiry, locate the area and its relations first, checking prior records and objections before writing. Model each kind cleanly: an area of life or work as a domain boundary; a person the owner knows as a personal record without an account; relationships with people and places through shared actions; a machine or working condition as the means of an action; a portable way of doing a task as a repeatable procedure with its input, steps, and result (with delivery slice labels where it should surface on start); a lesson as an observation with its scope of applicability; a dated obligation as a state of affairs with a due date, and a recurring one as a repeatable procedure; an open question with its addressee and closing criterion; the meaning of another graph locally without cross-graph links.
    - **Updates, retries, and provenance:** link a correction to the prior record, verify by reading back its relations, and check before retrying so you do not create a duplicate. A one-off request never becomes a standing preference; a delegate's own observation may be recorded with its own provenance, while a retelling never carries the owner's will.
@@ -92,7 +94,7 @@ Built-in harness memory (`MEMORY.md`, `/tmp` notes, conversation summaries) is *
 
 When a method, tool description, or mediator fails in practice (a rule was read and still missed the case; a description promised what the surface does not do; a step had no checkable sign), record a reproducible **counterexample** via `verstak_oracle` without dropping your task, by **feedback** (**feedback**) — it first checks the installed edition, so the miss is not one an update already fixed:
 - **Where:** into the tool's own development area if you are working in its graph and a stewarded area exists there; otherwise into the delivery's feedback destination graph named by the user (none named → ask the user, never into an unrelated project graph), asking the oracle to check semantic duplicates first and enrich an existing node rather than minting a second one.
-- **Five parts in `what`:** (1) what concretely happened; (2) verbatim quote of the rule or description that should have governed it; (3) where the miss actually lies; (4) mechanism — why the setup produces it; (5) closing criterion (without prescribing a patch); pass the installed delivery version in `provenance`.
+- **Five parts in `text`:** (1) what concretely happened; (2) verbatim quote of the rule or description that should have governed it; (3) where the miss actually lies; (4) mechanism — why the setup produces it; (5) closing criterion (without prescribing a patch); pass the installed delivery version in `provenance`.
 
 ## 6. Thought quality and natural domain language
 

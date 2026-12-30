@@ -1,18 +1,15 @@
 // The seat's api for `stop` (graph @nks/nks-dev, nodes #7518, #5085; contract — case №669):
 // the key of the seat's own server and the order (or the revoke) under it.
-import { randomUUID } from "node:crypto";
-
 import { ensureAuth } from "../bridge/auth.ts";
 import { CFG } from "../bridge/config.ts";
 import { errorMessage } from "../bridge/errors.ts";
-import { canonIn, realmIndexOf } from "../bridge/realmindex.ts";
-import { apiRealm, OWN_REALM } from "../bridge/realms.ts";
+import { endOperation, operationKey } from "../bridge/operation-key.ts";
 import { loadStore } from "../bridge/store.ts";
 import { STOP_CLI, type StopCliWords } from "../delivery/index.ts";
-import { type Init } from "../shared/api/door.ts";
-import { listRealms } from "../shared/api/graph.ts";
+import { type Init, ruleOf } from "../shared/api/door.ts";
 import { revokeStanding, stopStanding } from "../shared/api/places.ts";
 import { words } from "../shared/lang.ts";
+import { orderKey, positiveSeq, seatFields } from "../shared/public-address.ts";
 import { type PlaceSnapshot } from "../shared/snapshot.ts";
 
 const sw = (): StopCliWords => words(STOP_CLI);
@@ -51,7 +48,7 @@ async function ask(
   realm: string,
   token: string,
   json: boolean,
-): Promise<{ status: number; text: string }> {
+): Promise<{ status: number; text: string; rule: string | null; body: unknown }> {
   const res = await door({
     headers: {
       authorization: `Bearer ${token}`,
@@ -60,60 +57,60 @@ async function ask(
     },
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
-  return { status: res.status, text: (await res.text().catch(() => "")).slice(0, 300) };
+  const rule = res.ok ? null : await ruleOf(res.clone());
+  const text = await res.text().catch(() => "");
+  let body: unknown = null;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    /* an answer without a body is an answer still */
+  }
+  return { status: res.status, text: text.slice(0, 300), rule, body };
 }
 
-/**
- * The seat's graph as the api reads it (case №1571 [82]–[89]): no rN, and a bare slug reaches
- * only the caller's own graph — so both go as @owner/slug from the api's graph list; one the
- * list does not resolve, or a list that does not answer, leaves rN as its number; such a slug —
- * null: the api would read it as the caller's own graph, so nothing is sent.
- */
-async function realmForApi(base: string, token: string, realm: string): Promise<string | null> {
-  const t = realm.trim();
-  if (!t || t.startsWith("@") || t === OWN_REALM) return t;
-  try {
-    const res = await listRealms(
-      base,
-      { limit: 200 },
-      { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(TIMEOUT_MS) },
-    );
-    const page = res.ok ? await res.json() : null;
-    const canon = page ? canonIn(realmIndexOf(page.items), t) : null;
-    if (canon) return canon;
-  } catch {
-    /* the list did not answer: the number below */
-  }
-  return /^r\d+$/i.test(t) ? apiRealm(t) : null;
-}
+/** Whether the api's answer settles the order: 408, 429 and 5xx leave it unknown or not yet judged. */
+const settles = (status: number): boolean => status !== 408 && status !== 429 && status < 500;
+
+/** An order nobody finished yet; an api that names no state has just laid it. */
+const OPEN = new Set(["", "issued", "accepted"]);
 
 /** The order (or the revoke) and its outcome in words; true — the seat goes. */
 export async function stopSeat(p: PlaceSnapshot, id: string, base: string, token: string) {
   const seat = `${p.name} (${p.realm})`;
   try {
-    const realm = await realmForApi(base, token, p.realm);
-    if (realm === null) return { ok: false, said: sw().unnamedGraph(seat, p.realm) };
-    const stop = { reason_code: "person_request", client_id: `stop-${randomUUID()}` };
-    const order = await ask((i) => stopStanding(base, id, stop, i), realm, token, true);
+    const { realm } = seatFields(id);
+    if (p.standing_id !== id || !positiveSeq(p.holder_gen))
+      return { ok: false, said: sw().noId(p.name) };
+    // The key outlives only a lost answer: that gesture is repeated under it (#15410). Once the api
+    // answered, the person's next stop is another gesture and lays another order.
+    const gesture = [base, id, p.holder_gen, "person_request"] as const;
+    const client_key = operationKey(CFG.authDir, ...gesture);
+    const stop = { reason_code: "person_request", client_key, holder_gen: p.holder_gen };
+    const order = await ask((i) => stopStanding(base, id, stop, i), realm, token, true).catch(
+      (e: Error) => {
+        // The api keeps no result under this key any more: no repeat of it will ever name one.
+        if (e.message === "stop_result_unconfirmed") endOperation(CFG.authDir, client_key);
+        throw e;
+      },
+    );
+    if (settles(order.status)) endOperation(CFG.authDir, client_key);
     if (order.status >= 200 && order.status < 300) {
-      let orderId = "";
-      try {
-        const o = JSON.parse(order.text) as { id?: unknown };
-        if (typeof o.id === "string") orderId = o.id;
-      } catch {
-        /* an answer without a body still issued the order */
-      }
+      const orderId = orderKey(order.body);
+      const { state } = (order.body ?? {}) as { state?: unknown };
+      const at = typeof state === "string" ? state : "";
+      if (at === "stopped") return { ok: true, said: sw().gone(seat) };
+      if (!OPEN.has(at)) return { ok: false, said: sw().over(seat, orderId, at) };
       return { ok: true, said: sw().ordered(seat, orderId) };
     }
     if (order.status === 410) return { ok: true, said: sw().gone(seat) };
-    if (order.status === 401)
-      return { ok: false, said: sw().signIn(CFG.serverUrl, `401 ${order.text}`) };
-    if (order.status !== 404)
-      return { ok: false, said: sw().refused(seat, "stop", order.status, order.text) };
+    if (order.status === 401) return { ok: false, said: sw().signIn(CFG.serverUrl, "401") };
+    // No stop route — the seat is revoked instead; a 404 with a rule is the api's word on the seat.
+    if (order.status !== 404 || order.rule)
+      return { ok: false, said: sw().refused(seat, "stop", order.status, "stop_refused") };
     const revoke = await ask((i) => revokeStanding(base, id, i), realm, token, false);
     if (revoke.status >= 200 && revoke.status < 300) return { ok: true, said: sw().revoked(seat) };
     if (revoke.status === 410) return { ok: true, said: sw().gone(seat) };
-    return { ok: false, said: sw().refused(seat, "revoke", revoke.status, revoke.text) };
+    return { ok: false, said: sw().refused(seat, "revoke", revoke.status, "revoke_refused") };
   } catch (e) {
     return { ok: false, said: sw().unreachable(seat, (e as Error).message) };
   }

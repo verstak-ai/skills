@@ -31,7 +31,7 @@ import {
   persistBinding,
   type PrepareMode,
 } from "./preparefiles.ts";
-import { fromGraph } from "./preparegraph.ts";
+import { type Derived, fromGraph, prepareSession } from "./preparegraph.ts";
 import { type Outcome } from "./preparehooks.ts";
 import {
   cleanLegacyClaudeHooks,
@@ -215,8 +215,13 @@ export async function runPrepare(argv: string[]): Promise<void> {
     !!initial.graph &&
     (!initial.holon || !initial.agent_role) &&
     (!!geom.repository || !!geom.subpath || a.ensure);
-  const derived = needLookup
-    ? await fromGraph({
+  const session = needLookup ? await prepareSession() : undefined;
+  const out: Outcome = { done: [], kept: [], left: [] };
+  let derived: Derived = {};
+  let finalData: typeof initial;
+  try {
+    if (session)
+      derived = await fromGraph(session, {
         graph: String(initial.graph),
         repository: geom.repository,
         subpath: geom.subpath,
@@ -225,33 +230,36 @@ export async function runPrepare(argv: string[]): Promise<void> {
         parentRole: geom.parentRole,
         ensure: a.ensure,
         title: f["--name"] ?? deriveFolderTitle(geom.dir),
-      })
-    : {};
-  setLang(lang >= 0 ? argv[lang + 1] : undefined);
-  W = words(PREPARE);
+      });
+    setLang(lang >= 0 ? argv[lang + 1] : undefined);
+    W = words(PREPARE);
 
-  const finalData = mergeBinding(
-    geom.dir,
-    {
-      ...initial,
-      ...derived,
-      ...(initial.agent_role ? { agent_role: initial.agent_role } : {}),
-    },
-    mode,
-    allowUnsupported,
-  );
-  const out: Outcome = { done: [], kept: [], left: [] };
-  if (a.roles && !f["--graph"] && !a.ensure && !existsSync(join(geom.dir, COVER.bindingFile))) {
-    await asWriter(() => projectHomeRoles(rootOrDir, out));
-    return say(json, 0, {
-      repo: rootOrDir,
-      dir: geom.dir,
-      done: out.done,
-      kept: out.kept,
-      left: [],
-    });
+    finalData = mergeBinding(
+      geom.dir,
+      {
+        ...initial,
+        ...derived,
+        ...(initial.agent_role ? { agent_role: initial.agent_role } : {}),
+      },
+      mode,
+      allowUnsupported,
+    );
+    if (a.roles && !f["--graph"] && !a.ensure && !existsSync(join(geom.dir, COVER.bindingFile))) {
+      await asWriter(() => projectHomeRoles(rootOrDir, out));
+      return say(json, 0, {
+        repo: rootOrDir,
+        dir: geom.dir,
+        done: out.done,
+        kept: out.kept,
+        left: [],
+      });
+    }
+    persistBinding(geom, finalData, mode, out);
+    if (session && finalData.graph && finalData.holon && finalData.agent_role && out.done.length)
+      await session.prepared();
+  } finally {
+    await session?.close();
   }
-  persistBinding(geom, finalData, mode, out);
   cleanLegacyClaudeHooks(rootOrDir, ritualsOf(bindingDataToMap(finalData)).on, out);
   cleanOpencodeRituals(rootOrDir, out);
   if (a.roles || !process.env[envName("BRIDGE_NO_UPDATE")]) {

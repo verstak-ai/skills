@@ -75,14 +75,14 @@ export async function pairFor(
   const revoked = await seatRevoked(
     base,
     token,
-    r.room,
+    r,
     r.invite,
     r.dormant?.karta ?? undefined,
     all.includes(r) ? all : [r, ...all],
   );
   if (revoked && revoked !== "seat_revoked") throw new Error(revoked);
   if (revoked) return revoked;
-  const { entries } = await readCaseHistory(base, token, r.room, Math.max(0, r.invite - 1));
+  const { entries } = await readCaseHistory(base, token, r, Math.max(0, r.invite - 1));
   const seats = callSeats(r);
   const own = ownInvite(entries, seats);
   if (own && "claimed" in own) return SHARE_CLAIMED;
@@ -149,7 +149,7 @@ export async function claimedOnPage(
       !seats.includes(e.author_standing_id),
   );
   if (!foreign) return false;
-  const { entries } = await readCaseHistory(base, token, r.room, Math.max(0, r.invite - 1));
+  const { entries } = await readCaseHistory(base, token, r, Math.max(0, r.invite - 1));
   const own = ownInvite(entries, seats);
   return !!own && "claimed" in own;
 }

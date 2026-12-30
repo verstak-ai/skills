@@ -1,8 +1,9 @@
 // What the harness sees of the tool list: the list weighs on every agent request,
 // so the bridge narrows only the harness's copy — the shared reply cache keeps the
-// full list, and the bridge itself still calls any move on the server. Three narrowings:
+// full list, and the bridge itself still calls any move on the server. Four narrowings:
 // downstream `--capabilities` (e.g. `oracle` hiding raw graph tools behind the server's oracle),
-// `--tools a,b,c`, and the channel tool's schema without the bridge's internal seat moves.
+// `--tools a,b,c`, the channel tool's schema without the bridge's internal seat moves, and the
+// oracle tool shown in its public form over the server's list of either form (#15557).
 import { ACTION_LIST_RE, ID_PREFIX, NARROW, ORACLE_WORDS, tool } from "../delivery/index.ts";
 import { SURFACE_CLIENT } from "../shared/clients.ts";
 import { words } from "../shared/lang.ts";
@@ -10,7 +11,12 @@ import { downstreamCapabilityAllows, hasOracle, hasSecretary } from "./capabilit
 import { CFG } from "./config.ts";
 import { harnessAsksFields } from "./fields.ts";
 import { oracleEnginePath } from "./oracle-engine-load.ts";
-import { ORACLE_TOOL_NAME, oracleTool } from "./oracle-tool.ts";
+import {
+  ORACLE_PUBLIC_FIELDS,
+  ORACLE_TOOL_NAME,
+  oraclePublicFields,
+  oracleTool,
+} from "./oracle-tool.ts";
 import { SECRETARY_TOOL_NAME } from "./secretary-tool.ts";
 import { STAND_TOOL_NAME } from "./standtool.ts";
 import { state } from "./transport.ts";
@@ -131,6 +137,48 @@ function channelForHarness(t: Tool): Tool {
   return { ...t, inputSchema: next };
 }
 
+/** The names the call's parts carry on either form; the harness is shown the public three only. */
+const REPLACED = new Set(["what", "why", "intention", "text", "provenance"]);
+/** The server's field a public one stands for when the server's list is the former one. */
+const FORMER: Record<string, string> = { intention: "why", text: "what", provenance: "provenance" };
+
+const objectOf = (v: unknown): Record<string, unknown> =>
+  v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+
+/**
+ * The harness's copy of the oracle tool (graph @nks/nks-dev, #15557): the three public questions
+ * over the server's list of either form — each with the node's words and the constraints of the
+ * server's own field — then every other field as the server described it. The cached reply and
+ * the upstream schemas keep the server's list untouched: the surface check and the gateway's key
+ * support (#13545) read the original.
+ */
+function oracleForHarness(t: Tool): Tool {
+  const schema = t.inputSchema ?? { type: "object" };
+  const props = objectOf(schema.properties) as Record<string, Record<string, unknown>>;
+  const pub = oraclePublicFields();
+  const properties: Record<string, Record<string, unknown>> = {};
+  for (const name of ORACLE_PUBLIC_FIELDS) {
+    const { description: _, ...constraints } = props[name] ?? objectOf(props[FORMER[name]]);
+    properties[name] = { ...constraints, ...pub[name] };
+  }
+  for (const [k, v] of Object.entries(props)) if (!REPLACED.has(k)) properties[k] = v;
+  const mapped = (Array.isArray(schema.required) ? schema.required : []).map((r) => {
+    const name = String(r);
+    return name === "why" ? "intention" : name === "what" ? "text" : name;
+  });
+  // The bridge refuses a pair without both halves, whoever lists the tool (oracle-fields.ts).
+  const required = [
+    "intention",
+    "text",
+    ...mapped.filter((r) => r !== "intention" && r !== "text"),
+  ];
+  return {
+    ...t,
+    description: words(ORACLE_WORDS).description(),
+    inputSchema: { ...schema, properties, required },
+  };
+}
+
 /** The harness's copy of tools/list; the original reply goes to the shared cache untouched. */
 export function narrowToolList(reply: JsonRpcMessage): JsonRpcMessage {
   const tools = reply?.result?.tools;
@@ -147,6 +195,7 @@ export function narrowToolList(reply: JsonRpcMessage): JsonRpcMessage {
       return downstreamCapabilityAllows(name) && (!set || set.has(name));
     })
     .map((t) => (t?.name === tool("channel") ? channelForHarness(t) : t))
+    .map((t) => (t?.name === ORACLE_TOOL_NAME ? oracleForHarness(t) : t))
     .map((t) => (fields || !t || !("outputSchema" in t) ? t : withoutSchema(t)));
   return { ...reply, result: { ...reply.result, tools: shown } };
 }

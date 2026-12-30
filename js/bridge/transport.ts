@@ -1,7 +1,7 @@
-import { ID_PREFIX, SERVER_LOCALE, SESSION_CHANGE } from "../delivery/index.ts";
+import { ID_PREFIX, SESSION_CHANGE } from "../delivery/index.ts";
 import { withFieldsAsked } from "../shared/fields.ts";
 import { namedFetch } from "../shared/http.ts";
-import { lang, words } from "../shared/lang.ts";
+import { words } from "../shared/lang.ts";
 import { scoped } from "../shared/scope.ts";
 import { CAPABILITIES_HEADER, requestTimeoutMs, withCapabilities } from "./capabilities.ts";
 import { noteServerDate } from "./clock.ts";
@@ -11,13 +11,12 @@ import {
   answered as windowAnswered,
   DOWN_HTTP,
   downHttp,
-  failed,
-  NEVER_LEFT,
   retryAfterMs,
 } from "./downwindow.ts";
-import { closedUnder, DownError, errorCode, errorMessage, UpstreamError } from "./errors.ts";
+import { closedUnder, DownError, errorMessage, UpstreamError } from "./errors.ts";
 import { boundByHandshake } from "./handshake.ts";
 import { withHintsAsked } from "./hints.ts";
+import { networkFailure } from "./netfailure.ts";
 import { loginPublished } from "./oauth/flow.ts";
 import { guardOracleDispatch, OracleCancelled } from "./oracle-engine-cancel.ts";
 import { awaitPreinitialize } from "./preinitialize.ts";
@@ -30,10 +29,11 @@ import { closeSession, noteOpened } from "./sessionclose.ts";
 import { hearLater } from "./statusheard.ts";
 import { loadStore, saveServerCache } from "./store.ts";
 import { debug, emit, log } from "./streams.ts";
-import { TLS_REFUSALS } from "./tls-refusals.ts";
 import { heardListChanged, isListChanged } from "./toolsync.ts";
+import { serviceSession, transportHeaders } from "./transport-headers.ts";
 import { type JsonRpcMessage } from "./types.ts";
 import { unnamedSeatRefusal } from "./unnamed.ts";
+import { agreeVersion } from "./versiongate.ts";
 
 // -------------------------------------------------- streamable HTTP client
 
@@ -173,11 +173,12 @@ export const post = async (
   internal = false,
   requestHeaders?: Record<string, string>,
   signal?: AbortSignal,
+  stillBound?: () => boolean,
 ): Promise<void> => {
   if (msg.method !== "initialize" && !unnamedSeatRefusal(msg)) await awaitPreinitialize();
   return withCapabilities(msg, heard, (m, h, caps) =>
     internal
-      ? postOnceInner(m, h, caps, NO_CARRIER, requestHeaders, signal)
+      ? postOnceInner(m, h, caps, NO_CARRIER, requestHeaders, signal, stillBound)
       : postOnce(m, h, caps, requestHeaders, signal),
   );
 };
@@ -202,6 +203,7 @@ async function postOnceInner(
   carrier: { carry: () => boolean; answer: (message: JsonRpcMessage) => void },
   requestHeaders?: Record<string, string>,
   signal?: AbortSignal,
+  stillBound?: () => boolean,
 ): Promise<void> {
   let answered = false;
   // The standing header this initialize is sent with (null — no initialize, or no standing
@@ -246,14 +248,7 @@ async function postOnceInner(
   };
   const unnamed = unnamedSeatRefusal(msg);
   if (unnamed) return void onMessage(unnamed);
-  const headers: Record<string, string> = {
-    "content-type": "application/json",
-    accept: "application/json, text/event-stream",
-    ...requestHeaders,
-  };
-  // The api's prose language follows the session's (shared/lang.ts) where the layer names it.
-  const locale = SERVER_LOCALE[lang()];
-  if (locale) headers["accept-language"] = locale;
+  const headers = transportHeaders(requestHeaders);
   const token = bearer();
   if (token) headers.authorization = `Bearer ${token}`;
   // No grant and a login already out: the server can only answer 401 — say it here.
@@ -270,13 +265,16 @@ async function postOnceInner(
     // of a session the server has closed makes every repeat of it a 404
     // unknown_session — observed for an hour at a time from a harness that
     // re-handshakes a live bridge. Forget it; the next call re-binds the standing.
-    log(`initialize under a held session id (${state.sessionId}) — sent without it`);
+    log("initialize under a held session — sent without it");
     void letGo("the harness re-initialized");
   }
+  // Behind the letting go: a handshake the network refuses still leaves the harness's old session.
+  if (isInit) await agreeVersion(CFG.serverUrl, gate.knock);
   // The session this request is sent under, kept apart from state: a sibling
   // call may be re-initializing while this one is in flight, and a 404 that
   // comes back after state.sessionId was cleared is still THIS session dying.
-  const sentSession = state.sessionId;
+  // An initialize rides none, whatever a sibling opened while the version was asked.
+  const sentSession = isInit ? null : state.sessionId;
   if (sentSession) headers["mcp-session-id"] = sentSession;
   if (state.protocolVersion) headers["mcp-protocol-version"] = state.protocolVersion;
   boundByHeader = isInit ? standingHeader() : null;
@@ -287,9 +285,12 @@ async function postOnceInner(
   const sent = isInit ? { ...msg, params: withHintsAsked(withFieldsAsked(msg.params)) } : msg;
   const reqTimeoutMs = requestTimeoutMs(msg);
   const send = (): Promise<Response> => {
+    if (stillBound && (!stillBound() || !sentSession || sentSession !== state.sessionId))
+      throw new Error("unconfirmed_channel_transfer");
     guardOracleDispatch(msg.id);
     return namedFetch(CFG.serverUrl, {
       method: "POST",
+      ...(stillBound ? { redirect: "error" as const } : {}),
       headers: carrier.carry() ? { ...headers, "x-context-restored": "1" } : headers,
       body: JSON.stringify(sent),
       signal: signal
@@ -314,47 +315,14 @@ async function postOnceInner(
       gate.knock.release();
       throw e;
     }
-    const err = e as { name?: string };
-    const timedOut = err.name === "TimeoutError";
-    // Node says only «fetch failed» and keeps the cause in cause.code; the code
-    // is what tells a dead DNS from a refused port from a reset, so it rides the text.
-    const code = errorCode(e);
-    const message = errorMessage(e);
-    const tls = TLS_REFUSALS.has(code ?? "");
-    const reason = timedOut
-      ? `no answer within ${reqTimeoutMs}ms`
-      : (code && !message.includes(code) ? `${message} (${code})` : message) +
-        (tls
-          ? " — the server's certificate is not trusted on this machine (a corporate TLS " +
-            "inspection?); give the bridge the organisation's CA in NODE_EXTRA_CA_CERTS"
-          : "");
-    // A connection that was never established carries nothing: the server never
-    // saw the call. A timeout is the opposite — the request was on the wire and
-    // only the answer is missing, so the write may well have landed (NEVER_LEFT, downwindow.ts).
-    const neverLeft = !timedOut && (tls || NEVER_LEFT.has(code ?? ""));
-    // A timeout already spent the whole deadline: repeating it multiplies the
-    // wait, so only a connection that failed outright is worth another knock —
-    // and not a certificate refusal, which fails the same way every time.
-    const outcome = neverLeft ? UpstreamError.NOT_SENT : UpstreamError.UNKNOWN;
-    const again = !timedOut && !tls;
-    // A connection shut under the request, or a timeout, does not say the server is down:
-    // an idle keep-alive the server closed fails the same way (#6630), and the call's own
-    // repeat serves it (#4664) — no window opens for it. The window opens when nothing
-    // answered at all: a connection that was never established (below), the front line's
-    // 502/503/504 (downwindow.ts).
-    const down = neverLeft && !tls;
-    if (!down) {
-      gate.knock.release();
-      throw new UpstreamError(`upstream unreachable: ${reason}`, "network", null, outcome, again);
-    }
-    throw new DownError(`upstream unreachable: ${reason}`, outcome, again, failed(gate.knock, 0));
+    throw networkFailure(e, gate.knock, reqTimeoutMs);
   }
   noteServerDate(res);
   if (DOWN_HTTP.has(res.status)) {
     // The server's pause is read from the whole body; only the word keeps it short.
     const body = await res.text().catch(() => "");
     const pause = retryAfterMs(res.headers.get("retry-after"), body);
-    throw downHttp(gate.knock, res.status, body.slice(0, 300), pause);
+    throw downHttp(gate.knock, res.status, "service_unavailable", pause);
   }
   windowAnswered(gate.knock);
   if (res.status === 401) {
@@ -377,15 +345,13 @@ async function postOnceInner(
     if (state.returned === sentSession) state.returned = null;
     throw new UpstreamError("session expired upstream", "session", null, UpstreamError.NOT_SENT);
   }
-  const sid = res.headers.get("mcp-session-id");
+  const sid = serviceSession(res);
   if (sid && (isInit || sentSession === state.sessionId)) {
     if (sid !== state.sessionId && !isInit) {
       // The server turned the session over UNDER this call: whatever it just did
       // ran in a session nobody registered. The reply below carries the mark; the
       // next call re-binds before it goes out.
-      log(
-        `upstream replaced the session mid-call (${state.sessionId} -> ${sid}) — this call may have gone unattributed`,
-      );
+      log("server replaced the session mid-call — this call may have gone unattributed");
     }
     if (sid !== state.sessionId) {
       noteOpened(sid);
@@ -406,12 +372,12 @@ async function postOnceInner(
     return;
   }
   if (!res.ok) {
-    const text = (await res.text().catch(() => "")).slice(0, 300);
+    await res.body?.cancel().catch(() => {});
     // A 4xx is the server judging the request and refusing it — nothing ran. A
     // 5xx is the server falling over, and it may fall AFTER applying: for the
     // caller that is indistinguishable from applied, so say so.
     throw new UpstreamError(
-      `upstream HTTP ${res.status}: ${text}`,
+      `upstream HTTP ${res.status}`,
       "http",
       null,
       res.status < 500 ? UpstreamError.NOT_SENT : UpstreamError.UNKNOWN,
@@ -479,10 +445,7 @@ export async function reinitialize(): Promise<void> {
       );
       const got = result as JsonRpcMessage | null;
       if (!got || got.error) {
-        throw new UpstreamError(
-          `re-initialize refused: ${JSON.stringify(got?.error ?? null)}`,
-          "session",
-        );
+        throw new UpstreamError("re-initialize refused", "session");
       }
       if (got.result?.protocolVersion) state.protocolVersion = got.result.protocolVersion;
       // The answer that was swallowed here used to leave the handshake cache
@@ -490,7 +453,7 @@ export async function reinitialize(): Promise<void> {
       // last — stale the moment the server ships a new version between the two.
       if (got.result) saveServerCache({ init: got.result });
       await post({ jsonrpc: "2.0", method: "notifications/initialized" }, () => {});
-      log(`session re-established (${state.sessionId || "no session id"})`);
+      log("session re-established");
       for (const hook of reinitHooks) void hook();
     } finally {
       reinit.inFlight = null;

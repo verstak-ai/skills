@@ -15,7 +15,7 @@ export interface RoleSpec {
 // A reading role keeps one privacy sentence; the writers' personal-memory rule is theirs alone
 // (case #7119).
 const ask =
-  "- Use `verstak_oracle` for graph work even when other tools are visible. Give one question or change in `what`, its purpose in `why`, sources and limits in `provenance`, and `show_refs: true`. Ask again with returned references for evidence and affected neighbours. Separate plans from observations, refusals from misses.";
+  "- Use `verstak_oracle` for graph work even when other tools are visible. Give the purpose in `intention`, one question or change in `text`, sources and limits in `provenance`, and `show_refs: true`. Ask again with returned references for evidence and affected neighbours. Separate plans from observations, refusals from misses.";
 const reserve = "If a mediator is missing or fails, read `references/direct.md`.";
 const oracle = [
   ask,

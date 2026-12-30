@@ -9,7 +9,6 @@ import { standingIdIn } from "./hold.ts";
 import { H } from "./holdstate.ts";
 import { headers, TIMEOUT_MS } from "./orderack.ts";
 import { satelliteWithoutModel } from "./placefields.ts";
-import { apiRealm } from "./realms.ts";
 import { log } from "./streams.ts";
 
 /** A register that clears a model it is not given; kept() — the clearing refused, said aloud. */
@@ -42,7 +41,7 @@ export async function clearSeatModel(realm: string): Promise<string | null> {
       id,
       { model: null },
       {
-        headers: { ...headers(), "x-nks-realm": apiRealm(realm) },
+        headers: headers(), // the seat's graph — by its own address (places.ts)
         signal: AbortSignal.timeout(TIMEOUT_MS),
       },
     );

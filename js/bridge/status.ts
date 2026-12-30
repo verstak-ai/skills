@@ -28,7 +28,7 @@ import { unheardListenBlock } from "./listen.ts";
 import { EVERY } from "./muxhold.ts";
 import { normKarta, normName } from "./names.ts";
 import { extraIn } from "./places.ts";
-import { sameRealm } from "./realms.ts";
+import { otherRealm, sameRealm } from "./realms.ts";
 import { statusAddress } from "./statusaddr.ts";
 import { publishStatusTo, type StatusOutcome, type StatusTrim, trimNudge } from "./statuspost.ts";
 import { localSocketAlive } from "./sweep.ts";
@@ -193,6 +193,9 @@ export async function publishStatus(
   if (!addr) {
     return { ok: false, body: words(STATUS).notHeld() };
   }
+  // Another graph with no confirmed seat of ours: its line is not the main seat's (#5838).
+  if (!everyPlace && realm && otherRealm(realm, state.standing?.realm) && !extraIn(realm))
+    return { ok: false, body: words(STATUS).noSeatId(realm) };
   // Several seats on the channel and this one's id unknown — the line would land on all.
   // With one seat a line without id lands on it, as before.
   if (!everyPlace && !addr.standingId && heldPlaces().length > 1)

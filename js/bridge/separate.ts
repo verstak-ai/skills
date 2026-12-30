@@ -4,13 +4,16 @@
 // local socket not held by this bridge, or the board listening and no own record of this session.
 import { type Kin, SEPARATE, type SeparateWords } from "../delivery/index.ts";
 import { words } from "../shared/lang.ts";
+import { sameSpawn, type SpawnedFor } from "../shared/spawned-for.ts";
 import { type AskedHearing } from "./call.ts";
 import { returnedKey } from "./conversation.ts";
+import { ResumeRefusedError } from "./disk-resume.ts";
 import { localHolder, unsignedHere } from "./hearing.ts";
 import { holdsStanding, isParked, ledKey, localSocketPathOf, wasEvicted } from "./hold.ts";
 import {
   conversationSeat,
   type HoldRecord,
+  holdRecordsWhere,
   keyOf,
   ownRecord,
   readHoldRecord,
@@ -113,6 +116,20 @@ export function nameKept(realm: string, karta: string): string | null {
   return conversationSeat(fits)?.name ?? null;
 }
 
+/** The seat a launch without a repository stood on under an earlier build's name, which carried a
+ * piece of its directory's UUID (#8930): its continuation returns there, not to a second seat. Told
+ * by the record's launch pair: a released build ended the name by another hash. */
+export function launchKept(realm: string, karta: string, pair: SpawnedFor): string | null {
+  const fits = (r: HoldRecord): boolean =>
+    !r.left &&
+    String(r.karta) === karta &&
+    sameRealm(r.realm, realm) &&
+    !!r.spawned_for &&
+    sameSpawn(r.spawned_for, pair);
+  const live = holdRecordsWhere(fits).find((r) => readHoldRecord(keyOf(r.realm, r.karta, r.name)));
+  return live?.name ?? null;
+}
+
 /** kin — who holds base when the choice is a seat beside (#6976). */
 export type PlaceChoice =
   { name: string; own: boolean; kin?: Kin; note: string | null } | { refusal: string };
@@ -177,7 +194,13 @@ export async function seatFor(
     const at = choice.name;
     if (hearing(at) !== "other" || !(await ownByRecord(realm, karta, at, cwd)))
       return { choice, resumed: null };
-    const resumed = await resumeFromDisk(realm, karta, at);
+    let resumed: Resumed | null;
+    try {
+      resumed = await resumeFromDisk(realm, karta, at);
+    } catch (e) {
+      if (e instanceof ResumeRefusedError) return { choice: { refusal: e.code }, resumed: null };
+      throw e;
+    }
     if (resumed)
       return {
         choice:

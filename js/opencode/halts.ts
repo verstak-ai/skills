@@ -11,11 +11,12 @@
 // the record is loud and rewrites it as lifted, so a reload reads no ban either. Each stop has an
 // id of its own: what a stop has already cut does not count for the next stop over the chain.
 /* eslint-disable @typescript-eslint/no-explicit-any -- the process registry lives on globalThis */
-import { createHash, randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { GLOBAL_PREFIX } from "../delivery/index.ts";
+import { clientKey } from "../shared/client-key.ts";
 
 export interface Halts {
   /**
@@ -154,7 +155,7 @@ export function createHalts(
       .join(" ") || null;
   return {
     stop(session, word, alone = false, full = false) {
-      const id = randomUUID();
+      const id = clientKey();
       stops().add(session);
       ids().set(session, id);
       words().set(session, word);

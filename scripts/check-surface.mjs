@@ -30,7 +30,7 @@ for (const t of ["verstak_bridge", "verstak_oracle", "verstak_collab"]) tools.ad
 // applies the bridge's own layer). The plugin's verstak_bridge takes none.
 const params = {
   verstak_bridge: [],
-  verstak_oracle: ["provenance", "realm", "show_refs", "what", "why"],
+  verstak_oracle: ["intention", "provenance", "realm", "show_refs", "text"],
   verstak_collab: ["provenance", "realm", "room", "show_refs", "what", "why"],
   ...surface.params,
 };

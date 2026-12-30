@@ -18,7 +18,8 @@ export const isMediatorCall = (msg: JsonRpcMessage): boolean =>
 
 export const runMediatorCall = async (msg: JsonRpcMessage): Promise<JsonRpcMessage> => {
   // One key for the call, carried by every resend of it (mediator-outcome.ts, #13545).
-  stampMediatorKey(msg);
+  const refused = stampMediatorKey(msg);
+  if (refused) return refused;
   try {
     if (isSecretaryCall(msg))
       return withPulse(

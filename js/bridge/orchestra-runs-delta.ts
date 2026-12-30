@@ -11,12 +11,18 @@ export function rememberRuns(authDir: string, runs: Runs, existingOnly = false):
   return runs;
 }
 
-/** The registry without the rows of frozen graphs, a delta of its own (#8202): what acts on it
- * never sees those rows, and its writes leave them as they lie on disk. */
-export function withoutRealms(authDir: string, runs: Runs, frozen: Set<string>): Runs {
-  if (!frozen.size) return runs;
-  const view = Object.fromEntries(Object.entries(runs).filter(([, r]) => !frozen.has(r.realm)));
-  return rememberRuns(authDir, view);
+/** The registry without the rows of frozen graphs, and without those `hidden` names, a delta of its
+ * own (#8202): what acts on it never sees those rows, and its writes leave them as they lie on
+ * disk. */
+export function withoutRealms(
+  authDir: string,
+  runs: Runs,
+  frozen: Set<string>,
+  hidden: (r: Run) => boolean = () => false,
+): Runs {
+  const all = Object.entries(runs);
+  const seen = all.filter(([, r]) => !frozen.has(r.realm) && !hidden(r));
+  return seen.length === all.length ? runs : rememberRuns(authDir, Object.fromEntries(seen));
 }
 
 /** Rows lent to a view for reading alone leave it and its baseline together: a write while they
@@ -53,6 +59,7 @@ export const runIdentity = (r: Run): string =>
           r.tree.baseOID,
           r.tree.identity,
           r.tree.incarnation,
+          ...(r.tree.temporary ? [r.tree.temporary] : []),
         ]
       : undefined,
     r.exec

@@ -4,12 +4,14 @@
 // An older server that refuses the `secretary` field triggers one retry without it. Screening is
 // the server's alone: a screened seat gets personal pushes and direct human words, an unscreened
 // one gets every frame, and the bridge delivers either as it came (#14805).
+import { SECRETARY_DOWN_RE } from "../delivery/index.ts";
 import { scoped } from "../shared/scope.ts";
 import { normKarta } from "../shared/seat.ts";
 import { hasSecretary } from "./capabilities.ts";
 import { CFG } from "./config.ts";
 import { seatField } from "./fields.ts";
 import { keyOf } from "./holdrecord.ts";
+import { sameRealm } from "./realms.ts";
 import { log } from "./streams.ts";
 
 type Seat = { realm?: unknown; karta?: unknown; name?: unknown };
@@ -95,41 +97,22 @@ export const secretaryRetry = (
   args.secretary !== undefined &&
   // A launch refusal can name a seat called secretary (#9959).
   !rule?.startsWith("spawned_for_") &&
-  [text, rule].some(
-    (x) =>
-      typeof x === "string" && (/\bsecretary\b/i.test(x) || /\/api\/chat\/collab\/seat\b/i.test(x)),
-  );
+  (SECRETARY_DOWN_RE.test(text) ||
+    [text, rule].some(
+      (x) =>
+        typeof x === "string" &&
+        (/\bsecretary\b/i.test(x) || /\/api\/chat\/collab\/seat\b/i.test(x)),
+    ));
 
-function extractEchoedSecretary(
-  args: Seat,
-  structured: unknown,
-  text: string,
-): string | null | undefined {
-  const sf = seatField(structured, "register") as Record<string, unknown> | undefined;
-  const fromField = sf?.secretary === null ? null : (sf?.secretary ?? sf?.secretary_id);
-  if (typeof fromField === "string" && fromField.trim()) return fromField.trim();
-  if (fromField === null) return null;
-  if (structured && typeof structured === "object") {
-    const top = structured as Record<string, unknown>;
-    const topSecretary = top.secretary === null ? null : (top.secretary ?? top.secretary_id);
-    if (typeof topSecretary === "string" && topSecretary.trim()) return topSecretary.trim();
-    if (topSecretary === null) return null;
-    const standings = (structured as { standings?: unknown }).standings;
-    if (Array.isArray(standings)) {
-      for (const row of standings) {
-        const rec = row as Record<string, unknown> | null;
-        if (String(rec?.karta_seq ?? rec?.karta ?? "") !== normKarta(args.karta)) continue;
-        if (args.name && String(rec?.standing ?? "").replace(/^.*:/, "") !== String(args.name))
-          continue;
-        const val = rec?.secretary;
-        if (typeof val === "string" && val.trim()) return val.trim();
-        return val === null ? null : undefined;
-      }
-      return undefined;
-    }
-  }
-  const m = /\bsecretary(?:_id)?\b["']?\s*[:=]\s*["']?([0-9a-f-]{16,})["']?/i.exec(text);
-  return m?.[1];
+function extractEchoedSecretary(args: Seat, structured: unknown): string | null | undefined {
+  return seatField(
+    structured,
+    "register",
+    (s) =>
+      sameRealm(s.realm, args.realm) &&
+      (s.karta_seq == null || String(s.karta_seq) === normKarta(args.karta)) &&
+      (!args.name || s.standing?.replace(/^.*:/, "") === args.name),
+  )?.secretary;
 }
 
 /**
@@ -147,7 +130,7 @@ export function settleSecretary(
 ): boolean {
   if (args.secretary === undefined) return false;
   if (ok) {
-    const echoed = extractEchoedSecretary(args, structured, text);
+    const echoed = extractEchoedSecretary(args, structured);
     if (echoed !== undefined) noteServerSecretary(args, echoed);
     else if (args.secretary === null) noteServerSecretary(args, null);
     else if (args.secretary === "auto") S.acceptedWithoutEcho.add(seatKey(args));

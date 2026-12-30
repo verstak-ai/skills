@@ -16,13 +16,14 @@ import {
   setRevokingOwn,
   standingIdIn,
 } from "./hold.ts";
+import { receiptBinding } from "./hold-binding.ts";
 import { keyOf, noteStoodAt } from "./holdrecord.ts";
 import { H, stoppedInMove } from "./holdstate.ts";
 import { holdWords } from "./holdwords.ts";
 import { listenBlock } from "./listen.ts";
 import { normKarta } from "./names.ts";
 import { dropExtra, extraIn } from "./places.ts";
-import { otherRealm } from "./realms.ts";
+import { learnRealm, otherRealm } from "./realms.ts";
 import { lateSeat } from "./runend.ts";
 import { rememberedPlace, replyText } from "./standing.ts";
 import { log } from "./streams.ts";
@@ -42,6 +43,12 @@ const hideAddresses = (text: string): string =>
   text
     .replace(new RegExp(SOCKET_RE.source, "g"), words(ABSORB).socketHidden())
     .replace(new RegExp(STATUS_RE.source, "g"), words(ABSORB).statusHidden());
+
+/** The channel address a connect or mint reply names; none — null. */
+export function socketIn(reply: JsonRpcMessage): string | null {
+  const socket = SOCKET_RE.exec(replyText(reply))?.[0];
+  return socket ? trim(socket) : null;
+}
 
 /**
  * A connect/mint reply passed through the bridge: hold its socket and append what
@@ -63,6 +70,9 @@ export function absorbChannelReply(msg: JsonRpcMessage, reply: JsonRpcMessage): 
     // even if the bridge held another before: the label must not lie.
     state.standing = rememberedPlace(a.realm, a.karta, a.name); // normalized, as register does
   }
+  const connectSeat = seatField(structuredOf(reply), a.action);
+  if (connectSeat?.realm && typeof a.realm === "string" && a.realm.trim().startsWith("@"))
+    learnRealm(connectSeat.realm, a.realm.trim());
   const url = trim(socket);
   const statusUrl = status ? trim(status) : deriveStatusUrl(url);
   // Answered after the run's end: nobody is left to listen, no socket opens (runend.ts).
@@ -72,7 +82,8 @@ export function absorbChannelReply(msg: JsonRpcMessage, reply: JsonRpcMessage): 
       state.standing,
       url,
       statusUrl,
-      seatField(structuredOf(reply), a.action)?.seat_id ?? null,
+      connectSeat?.seat_id ?? null,
+      receiptBinding(connectSeat),
     );
   if (!late) {
     // A connect onto another place than the held one is a stand on it: its era is now (case №954).
@@ -118,9 +129,12 @@ function names(a: Record<string, unknown>, s: Standing): boolean {
     );
   }
   const asked = typeof a.standing === "string" ? a.standing.trim() : "";
+  // The seat's number in its graph, s<N> (graph @nks/nks-dev, node #15404).
+  const number = standingIdIn(s.realm)?.split("/")[1];
   const own =
     asked === "" ||
     asked === "mine" ||
+    asked === number ||
     asked === (s.name ?? "") ||
     asked.endsWith(`:${s.name ?? ""}`);
   return own && normKarta(a.karta ?? s.karta) === normKarta(s.karta); // "#931" too (#6987)

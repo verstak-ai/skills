@@ -43,7 +43,8 @@ export async function laySkills(o: LayOptions): Promise<LayResult> {
       return apply(root, { manifest, bytes }, o.platform ?? process.platform);
     });
     if (!done) continue;
-    const byOther = changed && !done.updated;
+    // Repairing links here must not hide another writer's change of the shared set.
+    const byOther = changed && !done.written.length && !done.removed.length;
     const told = { updated: done.updated || byOther, reread: done.reread || byOther };
     return { root, version: o.version, ...done, ...told, byOther };
   }

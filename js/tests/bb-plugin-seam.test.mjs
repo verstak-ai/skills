@@ -23,10 +23,12 @@ const frameOf = (n, body) => {
   const line = { entry_id: n, at, kind: "said", key: "said", author };
   return {
     type: "message",
-    realm: "@o/r",
+    realm: "r5",
     karta_seq: 931,
-    id: `room-msg-${n}`,
-    room: { id: "r-1", seq: 7, zachin: "Roof", realm: "@o/r", status: "open" },
+    frame_seq: n,
+    channel_seq: 2,
+    to: { realm: "r5", standing_seq: 1 },
+    room: { seq: 7, entry_id: n, zachin: "Roof", realm: "r5", status: "open" },
     entry_id: n,
     event_kind: "room.said",
     to_standing: ME,
@@ -45,7 +47,7 @@ test("the bridge's own tell: one case is one line with the call that reads it, t
   assert.match(line, /since="3"/u);
   assert.doesNotMatch(line, /first word|\n|[\u0400-\u04ff]/u);
   const other = frameOf(5, "other word");
-  other.room = { ...other.room, id: "r-2", seq: 8 };
+  other.room = { ...other.room, seq: 8 };
   const two = tellText([{ frames: [frameOf(4, "first word"), other], raw: [] }]);
   assert.match(two, /first word[\s\S]*other word/u);
 });

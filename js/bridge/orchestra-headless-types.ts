@@ -45,6 +45,7 @@ export interface HeadlessLaunch {
   mark: string;
   /** The run's tree's shared git-dir: a sandbox must let its commits in (#10777). */
   gitDir: string | null;
+  temporary?: boolean;
   /** The run's bridge's whole environment (orchestra-headless-bridge.ts `bridgeEnv`): this
    * daemon's auth dir, its server and language, the call's pair — handed through the harness's
    * own channel, never left to what it passes on (Codex, #12905). */

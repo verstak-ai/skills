@@ -9,7 +9,7 @@ import { socketPathOf, spoolFilePathOf } from "../shared/standings.ts";
 import { CFG } from "./config.ts";
 import { type ChannelEvent } from "./door.ts";
 import { formerKeysOf } from "./holdrecord.ts";
-import { E, liveWhenFree } from "./holdstate.ts";
+import { E } from "./holdstate.ts";
 import { onDispatcher } from "./muxhold.ts";
 import { spillHeld } from "./ordergate.ts";
 import { type Place, strayOf } from "./places.ts";
@@ -125,7 +125,12 @@ export function takeSpool(
 export function sayStray(raw: string, frame: Frame | null, p: Place): boolean {
   const to = strayOf(frame, p);
   if (!to) return false;
-  const text = words(HANDOFF).strayFrame(String(frame?.id ?? "?"), to, p.door.key, raw);
+  sayNote(words(HANDOFF).strayFrame(String(frame?.id ?? "?"), to, p.door.key, raw), p);
+  return true;
+}
+
+/** A note to the doer: the main seat's watchdogs and the notification client. */
+export function sayNote(text: string, p: Place): void {
   log(text);
   const ev: ChannelEvent = { kind: "note", text };
   p.door.broadcast(ev);
@@ -133,26 +138,6 @@ export function sayStray(raw: string, frame: Frame | null, p: Place): boolean {
     jsonrpc: "2.0",
     method: "notifications/message",
     params: { level: "info", logger: LOGGERS.channel, data: ev },
-  });
-  return true;
-}
-
-/**
- * A live frame of a seat not held while a return brings the seats beside back waits like the
- * spool (#7602): then it is fed again to its seat's door, or becomes the note if that seat did
- * not come back. True — held.
- */
-export function holdStray(
-  raw: string,
-  frame: Frame | null,
-  primary: () => Place | null,
-  feedAgain: () => void,
-): boolean {
-  const p = primary();
-  if (!p || !strayOf(frame, p)) return false;
-  return liveWhenFree(() => {
-    const now = primary();
-    if (now && !sayStray(raw, frame, now)) feedAgain();
   });
 }
 

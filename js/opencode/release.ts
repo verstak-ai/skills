@@ -10,6 +10,7 @@
 // not a quiet "released".
 import { refusalOf, seatAlreadyOff } from "../bridge/refusal.ts";
 import type { JsonRpcMessage } from "../bridge/types.ts";
+import { seatArgs } from "../shared/public-address.ts";
 import type { Released } from "./leaddoors.ts";
 import { W } from "./leadwords.ts";
 
@@ -39,8 +40,9 @@ export async function revokeAsLauncher(
   // the name — another holder who took the same name since keeps it (#7621, #7505).
   const { standing, ...rest } = args;
   const full = {
-    ...(freed.id ? { ...rest, channel: freed.id } : { ...rest, standing }),
-    ...(args.realm == null && p?.realm ? { realm: p.realm } : {}),
+    ...rest,
+    ...(freed.id ? seatArgs(freed.id) : { standing }),
+    ...(!freed.id && args.realm == null && p?.realm ? { realm: p.realm } : {}),
     ...(args.karta == null && p?.karta ? { karta: p.karta } : {}),
   };
   try {

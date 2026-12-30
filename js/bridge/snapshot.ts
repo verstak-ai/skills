@@ -57,6 +57,7 @@ export function sessionSnapshot(
           karta: standing?.karta,
           primary: p.primary,
           standing_id: door?.standingId ?? undefined,
+          holder_gen: door?.holderGen,
           address: door?.address ?? undefined,
           satellite_of: attrs.satellite_of,
           listening:

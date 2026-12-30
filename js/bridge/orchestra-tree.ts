@@ -1,5 +1,5 @@
 // Detached Git trees, never Orca create or a branch change in the source (#7517).
-import { randomUUID } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 
@@ -54,7 +54,7 @@ export async function prepareTree(
   const parent = join(source, ".worktrees");
   if (!existsSync(parent)) mkdirSync(parent, { mode: 0o700 });
   if (!directory(parent)) return "tree_parent_unverified";
-  const operation = randomUUID();
+  const operation = `op_${randomBytes(16).toString("base64url")}`;
   const path = join(parent, `orchestra-${operation}`);
   if (existsSync(path)) return "tree_path_exists";
   r.tree = {

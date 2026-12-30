@@ -13,20 +13,23 @@ import { isAbsolute } from "node:path";
 
 import { tool } from "../delivery/index.ts";
 import { scoped, sessionCwd } from "../shared/scope.ts";
-import { alive, type BoardEntry, listens, nameOf, readBoard } from "./board.ts";
+import { wirePair } from "../shared/spawned-for.ts";
+import { besideFormer } from "./besideback.ts";
+import { alive, type BoardEntry, nameOf, readBoard } from "./board.ts";
 import {
-  type AskedHearing,
   besideRefusal,
   callTool as call,
   leadsOtherPlace,
   otherPlaceWord,
+  realmList,
   short,
   unresolvedRefusal,
 } from "./call.ts";
+import { resolveStandLaunch } from "./claimdelivery.ts";
+import { ofEarlierBuild } from "./earlierbuild.ts";
 import {
   askedHearing,
   boardHearing,
-  ledHere,
   ofSeat,
   seatKarta,
   seatRealm,
@@ -44,17 +47,19 @@ import {
   standingIdIn,
   wasEvicted,
 } from "./hold.ts";
-import { keyOf, noteSeatBase } from "./holdrecord.ts";
-import { stoppedDuring, stoppedSince, stopsNow } from "./holdstate.ts";
+import { keyOf, readHoldRecord } from "./holdrecord.ts";
+import { stoppedDuring, stoppedSince, stopsNow, withSpoolHeld } from "./holdstate.ts";
 import { knock, resetKnocks } from "./knock.ts";
 import { takeReturnFailed } from "./launchreturn.ts";
 import { heardOnReturn, returnToStanding } from "./leave.ts";
 import { listenBlock, selfHeard } from "./listen.ts";
+import { withShortKnown } from "./mind-realm.ts";
 import { clearingRegister } from "./modelclear.ts";
 import {
   deriveParts,
   fitName,
   git,
+  isRunDir,
   joinName,
   NAME_MAX,
   nameFault,
@@ -67,17 +72,18 @@ import { placeFields, rememberStandModel, type SeatMove } from "./placefields.ts
 import { previousRole } from "./prevrole.ts";
 import * as provisional from "./provisional.ts";
 import { registerMove, seatOfPlace, throughRateLimitAnswer } from "./ratelimit.ts";
-import { otherRealm } from "./realms.ts";
+import { otherRealm, resolveShortRealm, shortRealm } from "./realms.ts";
 import { registerByCall } from "./registergate.ts";
-import { resumeFromDisk, takeLapsed } from "./resume.ts";
+import { takeLapsed } from "./resume.ts";
 import { resumeWords } from "./resumewords.ts";
 import { SATELLITE_TTL_S, satelliteGate, satelliteListenWord, ttlRefused } from "./satellite.ts";
-import { baseOf, nameKept, type Resumed, seatFor, theirsByRecord } from "./separate.ts";
-import { launchBasis, rememberBasis, runWorktreeForBasis } from "./spawned-for.ts";
+import { baseOf, launchKept, nameKept } from "./separate.ts";
+import { rememberBasis, runWorktreeForBasis } from "./spawned-for.ts";
 import { standAgainWord } from "./standagain.ts";
 import { standAnswer } from "./standanswer.ts";
 import { isDirectory } from "./standcwd.ts";
 import { besideHoldsMain, ledIn, refusedWord, releasePrior } from "./standmoves.ts";
+import { chooseSeat } from "./standseat.ts";
 import { standTail } from "./standtail.ts";
 import { connectInMove, heldAddress, registerRefused, stopGuard } from "./standundo.ts";
 import { boardHeaders, guardStand, needRealmKarta, standRealm, sw } from "./standwords.ts";
@@ -94,16 +100,17 @@ const ledName = (): string => state.standing?.name ?? "";
 export { isDirectory, STAND_TOOL_NAME, standTool } from "./standtool.ts";
 export { isStandCall } from "./standwords.ts";
 
-/** Every answer of the stand call passes the stop guard (standundo.ts, #7439). */
+/** Every answer of the stand call passes the stop guard (standundo.ts, #7439); a frame of a seat
+ * beside waits for the whole of it, as in a return from disk (#7602). */
 export const runStand = (msg: JsonRpcMessage): Promise<JsonRpcMessage> =>
   guardStand(msg, () =>
-    stopGuard(msg, async () =>
-      standOnce(await previousRole(msg, provisional.takesProvisional(msg))),
-    ),
+    stopGuard(msg, async () => {
+      const call = await previousRole(msg, provisional.takesProvisional(msg));
+      return withSpoolHeld(() => standOnce(call));
+    }),
   );
 
 async function standOnce(msg: JsonRpcMessage): Promise<JsonRpcMessage> {
-  const basis = launchBasis(msg.params?.arguments ?? {});
   // Busyness on a seat the bridge already holds — the line only (#6509).
   const statusOnly = await standStatusOnly(msg);
   if ("reply" in statusOnly) return statusOnly.reply;
@@ -115,48 +122,54 @@ async function standOnce(msg: JsonRpcMessage): Promise<JsonRpcMessage> {
   let karta = a.karta != null ? normKarta(a.karta) : "";
   const lines: string[] = [];
   let createdHere = false;
-  const done = (isError = false): Promise<JsonRpcMessage> =>
-    standAnswer(msg, lines, realm, basis, isError, createdHere);
+  const fail = (): Promise<JsonRpcMessage> => standAnswer(msg, lines, realm, undefined, true);
   if (!realm || !karta) {
     lines.push(
       needRealmKarta(statusOnly.miss, statusOnly.of) +
         (await standAgainWord(realm, karta, statusOnly.miss)),
     );
-    return done(true);
+    return fail();
   }
   const model = typeof a.model === "string" && a.model.trim() ? a.model : undefined;
   rememberStandModel(model);
   const askedCwd = typeof a.cwd === "string" && a.cwd.trim() ? a.cwd.trim() : undefined;
-  const cwd = askedCwd ?? (runWorktreeForBasis(basis, isDirectory) || sessionCwd());
   if (askedCwd && !isDirectory(askedCwd))
-    return (lines.push(sw().badCwd(askedCwd, !isAbsolute(askedCwd))), done(true));
+    return (lines.push(sw().badCwd(askedCwd, !isAbsolute(askedCwd))), fail());
   const nameNotes: string[] = takeReturnFailed(); // the thread's own return that did not come off
   // An explicit name is taken as is or refused aloud: a silently shortened one addresses ANOTHER
   // seat (#5068). A derived name is cut to the server's limit with a note after the header.
   const asked = normName(a.name);
-  if (asked) {
-    const fault = nameFault(asked);
-    if (fault) {
-      lines.push(sw().badName(asked, fault, NAME_MAX));
-      return done(true);
-    }
-  }
-  realm = await seatRealm(realm); // @owner/slug before any server call (#5838, #8677; hearing.ts)
-  rememberBasis({ realm, karta }, basis);
-  // The owner's role — only on the human's word (owner.ts, #6550 p.2).
+  const fault = asked ? nameFault(asked) : null;
+  if (asked && fault) return (lines.push(sw().badName(asked, fault, NAME_MAX)), fail());
+  // @owner/slug before any server call (#5838, #8677; hearing.ts), its rN with it (mind-realm.ts).
+  realm = await seatRealm(realm);
+  // The owner's role — only on the human's word (owner.ts, #6550 p.2): no graph list is read for it.
   const notOwner = await ownerRefusal(realm, karta);
-  if (notOwner) return (lines.push(notOwner), done(true));
+  if (notOwner) return (lines.push(notOwner), fail());
+  realm = await withShortKnown(realm);
+  let launch = await resolveStandLaunch(a, realm, realmList);
+  if (launch.error && !launch.cold) return (lines.push(launch.error), fail());
+  const done = (isError = false): Promise<JsonRpcMessage> =>
+    standAnswer(msg, lines, realm, launch.basis, isError, createdHere);
+  const cwd = askedCwd ?? (runWorktreeForBasis(launch.basis, isDirectory) || sessionCwd());
   // A subagent's satellite seat (satellite.ts, #6002): only on a satellite bridge, and only it there.
   const gate = await satelliteGate(a, realm, karta, asked);
   if (gate && !gate.ok) return (lines.push(gate.refusal), done(true));
   const sat = gate?.ok ? { name: gate.name, caller: gate.caller } : null;
   if (gate?.ok) realm = gate.realm ?? realm; // resolved by the caller's inbox (realmapi.ts)
   if (gate?.ok) nameNotes.push(...gate.notes);
+  if (sat && realm.startsWith("@") && !shortRealm(realm)) await resolveShortRealm(realm, realmList);
+  if (launch.cold) launch = await resolveStandLaunch(a, realm, realmList);
+  if (launch.error) return (lines.push(launch.error), done(true));
+  const basis = launch.basis;
+  rememberBasis({ realm, karta }, basis);
   const parts = asked || sat ? null : deriveParts(model, cwd);
   const fitted = parts ? fitName(parts) : null;
   const derived = asked || sat ? "" : (fitted?.name ?? "");
+  const launched = basis && isRunDir(cwd) ? launchKept(realm, karta, basis) : null;
   const kept = asked || sat || auto || basis || a.take === true ? null : nameKept(realm, karta);
-  let name = asked || sat?.name || kept || provisional.derivedSeat(derived, auto, basis);
+  let name =
+    asked || sat?.name || launched || kept || provisional.derivedSeat(derived, auto, basis);
   const base = sat ? "" : name; // base of a seat beside: the derived or explicit name (#6706)
   karta = seatKarta(realm, karta, name); // "agent" — the own seat's role, before any check (hearing.ts)
   // The bridge already stands on a separate seat of this name — go there (#5407); take=true calls the name itself.
@@ -198,16 +211,13 @@ async function standOnce(msg: JsonRpcMessage): Promise<JsonRpcMessage> {
   if (led && a.take !== true && !replaces) {
     // Another session listens on the asked seat — no bare take=true advice: own name after a silent probe, another's on the human's word (#6706, #6976).
     // An unread board gives no take=true advice either: the bridge does not know who listens.
-    const hearing = await askedHearing(realm, karta, name, cwd, true); // bounded at the gate
+    const hearing = await askedHearing(realm, karta, name, cwd, true, true); // bounded at the gate
     lines.push(otherPlaceWord(led, keyOf(realm, karta, name), name === ledName(), hearing));
     return done(true);
   }
   // A seat of another graph stands beside on the channel the bridge holds (#5838).
   const noChannel = besideRefusal(realm, "stand");
-  if (noChannel) {
-    lines.push(noChannel);
-    return done(true);
-  }
+  if (noChannel) return (lines.push(noChannel), done(true));
   // take=true off a main seat with seats beside: no channel move is built — refused before connect (#6499).
   const holdsMain = prior ? besideHoldsMain(realm, prior, name) : null;
   if (holdsMain) return (lines.push(holdsMain), done(true));
@@ -224,7 +234,7 @@ async function standOnce(msg: JsonRpcMessage): Promise<JsonRpcMessage> {
       karta,
       name,
       ...here(),
-      ...(basis ? { spawned_for: basis } : {}),
+      ...(basis ? { spawned_for: wirePair(basis) } : {}),
     });
   const { register, kept: modelKept } = clearingRegister(reg, realm); // register keeps a model (#7591)
   // 1. The board — before any change.
@@ -236,49 +246,44 @@ async function standOnce(msg: JsonRpcMessage): Promise<JsonRpcMessage> {
   // Fields or server prose (board.ts, #4514). Controlling moves — rotation and knock —
   // only on a recognized unambiguous form; otherwise an honest refusal.
   const bd = readBoard(board);
-  const { entries, recognized, declared } = bd;
-  let own = entries.filter((e) => ofSeat(e, karta, name));
+  const { recognized, declared } = bd;
+  const own = bd.entries.filter((e) => ofSeat(e, karta, name));
   // The header count disagrees with the parsed lines — who listens is unknown (hearing.ts):
   // no blind rotation; an explicit take=true is the doer's word.
-  const unread = declared != null && declared !== entries.length;
-  const hearing = (n: string): AskedHearing => boardHearing(bd, karta, n);
-  if (!recognized || own.length > 1 || (hearing(name) === "unknown" && a.take !== true)) {
+  const unread = declared != null && declared !== bd.entries.length;
+  const unknown = boardHearing(bd, karta, name) === "unknown";
+  if (!recognized || own.length > 1 || (unknown && a.take !== true)) {
     lines.push(
       !recognized
         ? sw().boardUnknown(short(board.text, 160), ...boardHeaders())
         : own.length > 1
           ? sw().boardAmbiguous(own.length, name, karta)
-          : sw().boardCount(declared ?? 0, entries.length),
+          : sw().boardCount(declared ?? 0, bd.entries.length),
     );
     return done(true);
   }
   // A former bridge of this session holds the name — ours, taken back; another session —
   // stand beside on name.N with hearing; never sign with someone else's seat (#6706).
-  let ownSession = false;
-  let byRecord: Resumed | null = null; // own seat returned by the hold record (seatFor)
   // Base of a seat beside: an explicit seat-beside name — its base, not base.N.N; a derived one is its own base (#6706).
   const root = !base ? "" : asked || kept ? baseOf(realm, karta, base) : base;
-  // A seat of another graph stands by register, which takes no hearing: the seat is chosen the same way.
-  if (base && (a.take !== true || beside) && name === base) {
-    const seat = await seatFor(realm, karta, base, hearing, beside, cwd, root);
-    const choice = seat.choice;
-    byRecord = seat.resumed;
-    if ("refusal" in choice) {
-      lines.push(choice.refusal);
-      return done(true);
-    }
-    name = choice.name;
-    ownSession = choice.own;
-    own = entries.filter((e) => ofSeat(e, karta, name));
-    if (own.length > 1) {
-      lines.push(sw().boardAmbiguous(own.length, name, karta));
-      return done(true);
-    }
-    if (choice.note) nameNotes.push(choice.note);
-  }
-  // Before connect: this choice's base into the record and the base file (#6706).
-  if (base) noteSeatBase(keyOf(realm, karta, name), root);
-  const take = a.take === true || ownSession;
+  const taking = a.take === true;
+  const ask = {
+    realm,
+    karta,
+    name,
+    base,
+    root,
+    taking,
+    beside,
+    satellite: !!sat,
+    cwd,
+    stopsBefore,
+  };
+  const chosen = await chooseSeat(ask, bd);
+  if ("refusal" in chosen) return (lines.push(chosen.refusal), done(true));
+  ({ name } = chosen);
+  const { entries, mine, ownSession, take, reopening, listensElsewhere, fresh, resumed } = chosen;
+  if (chosen.note) nameNotes.push(chosen.note);
   // Seats of the former name standard (host.repo.branch) of the same host and repo are
   // orphans after the move to host.repo.model: cases hold their address, nobody listens. The former name is
   // told by a third part equal to a local branch — otherwise it is a neighbour on another
@@ -299,36 +304,18 @@ async function standOnce(msg: JsonRpcMessage): Promise<JsonRpcMessage> {
     return branches.has(third) && alive(e);
   });
   for (const e of legacy) nameNotes.push(sw().legacy(e.address, realm, karta));
-  if (unread) lines.push(sw().boardCountFound(declared ?? 0, entries.length));
-  const mine = own[0];
+  if (unread) lines.push(sw().boardCountFound(declared ?? 0, bd.entries.length));
 
   // 2. Held socket — register; former own session — connect; another session stands beside (#6706).
   let how: string;
   let heardHere: boolean;
-  // Own seat whose socket the bridge is reopening itself: the board still reads it listening — it is us.
-  const reopening = !sat && !holdsStanding(realm, karta, name) && ledHere(realm, karta, name);
-  const listensElsewhere =
-    !!mine && listens(mine) && !holdsStanding(realm, karta, name) && !reopening;
-  // A bridge raised again under a seat the former bridge of this directory held: the seat
-  // returns from disk, not rotated — same address, hooks and queue (#5061). A board still
-  // reading "listening" was handled above by record, with hearing (seatFor; #6706). A
-  // satellite never returns from disk (satellite.ts); another named session's record is
-  // its seat — only its bridge returns it (#6706).
-  const fresh =
-    !sat &&
-    !take &&
-    !reopening &&
-    !holdsStanding(realm, karta, name) &&
-    !isParked(realm, karta, name) &&
-    !theirsByRecord(keyOf(realm, karta, name));
-  const resumed =
-    byRecord ?? (fresh && !listensElsewhere ? await resumeFromDisk(realm, karta, name) : null);
+  if (resumed && "refusal" in resumed) return (lines.push(resumed.refusal), done(true));
+  // Its record, the earlier build's too (earlierbuild.ts): the seats beside it come back with it (#7602).
+  const rec = resumed || fresh ? readHoldRecord(keyOf(realm, karta, name)) : null;
+  const former = resumed || (rec && ofEarlierBuild(rec)) ? rec : null;
   // The return by record met the owner's 4001: the agent is stopped — the stop word, no connect after it (#7439).
   const stopped = stoppedSince(stopsBefore, keyOf(realm, karta, name));
-  if (stopped) {
-    lines.push(stopped);
-    return done(true);
-  }
+  if (stopped) return (lines.push(stopped), done(true));
   const extra: string[] = []; // lines after the answer's header
   // This bridge held the socket before the call (own register, return from disk): no hello wait.
   let socketBefore = false;
@@ -355,6 +342,7 @@ async function standOnce(msg: JsonRpcMessage): Promise<JsonRpcMessage> {
     const { r, waitS } = await throughRateLimitAnswer(register, move, seat);
     if (!r) return (lines.push(move.stopped() ?? ""), done(true)); // stopped before the register (#7439)
     if (r.isError) return (lines.push(refusedWord("register", r, realm)), done(true));
+    await besideFormer(former, move);
     heardHere = true;
     socketBefore = true;
     // A return does not republish the record's busy line (#6017): a fresh mark would pass old words as current.
@@ -366,10 +354,7 @@ async function standOnce(msg: JsonRpcMessage): Promise<JsonRpcMessage> {
     // the same call again picks a seat beside (#6706).
     await heardOnReturn(); // no hello — the address may have turned: socket released (leave.ts)
     const stoppedBack = stoppedSince(stopsBefore, keyOf(realm, karta, name)); // the return met the owner's 4001
-    if (stoppedBack) {
-      lines.push(stoppedBack);
-      return done(true);
-    }
+    if (stoppedBack) return (lines.push(stoppedBack), done(true));
     if (!holdsStanding(realm, karta, name) && !R.again) {
       R.again = true;
       try {
@@ -426,6 +411,7 @@ async function standOnce(msg: JsonRpcMessage): Promise<JsonRpcMessage> {
       lines.push(await registerRefused(move, r, realm, taken, prior, addr, freshClaim, !!basis));
       return done(true);
     }
+    await besideFormer(former, move);
     resetKnocks(realm, karta, name);
     createdHere = !!taken && !mine && !ownSession && !reopening && !prior;
     heardHere = true;

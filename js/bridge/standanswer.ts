@@ -28,7 +28,7 @@ export async function standAnswer(
   const out = [
     ...(notice ? [notice] : []),
     ...lines,
-    ...(sid && gen ? [`standing_id: ${sid} holder_gen: ${gen}`] : []),
+    ...(sid && gen ? [`standing: ${sid} hook_generation: ${gen}`] : []),
     ...(byDefault ? [byDefault] : []),
   ];
   return {

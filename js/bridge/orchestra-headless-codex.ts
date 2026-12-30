@@ -34,7 +34,8 @@ export const CODEX: HeadlessKind = {
   presetSession: false,
   markFlag: "-c",
   mark: (value) => `${RUN_MARK_KEY}=${toml(value)}`,
-  argv({ spec, found, model, brief, session, resume, mark, gitDir, bridge }) {
+  argv({ spec, found, model, brief, session, resume, mark, gitDir, temporary, bridge }) {
+    const outsideGit = temporary ? ["--skip-git-repo-check"] : [];
     const sandbox = spec.sandbox ?? DEFAULT_SANDBOX;
     // Codex hands its server only the env its config names (#12905): the bridge's whole env —
     // without its server named, the bridge would fall to the default server.
@@ -53,6 +54,7 @@ export const CODEX: HeadlessKind = {
         "exec",
         "resume",
         "--json",
+        ...outsideGit,
         ...modelFlag(model, "-m"),
         "-c",
         `sandbox_mode=${toml(sandbox)}`,
@@ -64,6 +66,7 @@ export const CODEX: HeadlessKind = {
     return [
       "exec",
       "--json",
+      ...outsideGit,
       ...modelFlag(model, "-m"),
       "-s",
       sandbox,

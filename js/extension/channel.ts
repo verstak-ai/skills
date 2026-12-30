@@ -6,14 +6,13 @@
 // into the running turn and raises a turn for an idle agent: `pi.sendMessage(..., { triggerTurn:
 // true })`. Frames come as the standard MCP `notifications/message` with the channel logger;
 // the tools half hands them here as they are.
-import { randomUUID } from "node:crypto";
-
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
 import { type ChannelEvent } from "../bridge/hold.ts";
 import { envName, PLUGIN, PRODUCT } from "../delivery/index.ts";
 import { addressedToMine } from "../shared/addressed.ts";
 import { type Frame } from "../shared/channel.ts";
+import { clientKey } from "../shared/client-key.ts";
 import {
   batchShown,
   batchText,
@@ -136,7 +135,7 @@ export function setupChannel(pi: ExtensionAPI): (params: any) => void {
     const unit = [...aside];
     const out = splitBatch(unit, Infinity, (k) => marks.has(k));
     if (!out.kept.length) return;
-    const token = randomUUID();
+    const token = clientKey();
     graphHandoff = { token, unit, kept: out.kept, keys: out.keys };
     return {
       message: feedMessage(batchText(out.kept), out.kept, { graphInbox: true, receipt: token }),

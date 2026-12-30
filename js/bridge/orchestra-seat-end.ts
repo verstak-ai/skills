@@ -1,6 +1,7 @@
 import { ORCHESTRA } from "../delivery/index.ts";
 import { type MyStanding, myStanding } from "../shared/api/places.ts";
 import { words } from "../shared/lang.ts";
+import { seatKey } from "../shared/public-address.ts";
 import type { Run } from "./orchestra-runs.ts";
 
 /** The cause the api gave an ended seat (`ended_cause`, e.g. order_expired); null — not ended,
@@ -29,8 +30,7 @@ async function seatRow(base: string, token: string, r: Run): Promise<MyStanding 
     const row: unknown = rows[0];
     if (!row || typeof row !== "object" || Array.isArray(row)) return null;
     const item = row as MyStanding;
-    const id = item.id ?? item.standing_id;
-    return (id === undefined || id === r.standing_id) &&
+    return seatKey(item) === r.standing_id &&
       typeof item.ended_at === "string" &&
       Number.isFinite(Date.parse(item.ended_at))
       ? item
@@ -49,19 +49,13 @@ export async function markEndedSeats(
   const said: string[] = [];
   for (const r of Object.values(runs)) {
     if (gone?.gone) break;
-    if (
-      r.state !== "raised" ||
-      r.exec?.exit ||
-      r.tree?.exit ||
-      r.rooms !== 0 ||
-      !r.sat ||
-      !r.standing_id ||
-      r.idle_due ||
-      r.seat_ended
-    )
-      continue;
+    // A seat with a signal not read whole is asked whatever its composition: over, it waits no more.
+    const asked = r.seat_unread ? true : r.rooms === 0 && !!r.sat && !r.idle_due;
+    if (r.state !== "raised" || r.exec?.exit || r.tree?.exit) continue;
+    if (!asked || !r.standing_id || r.seat_ended) continue;
     if ((await seatEnded(base, token, r)) && !gone?.gone) {
       r.seat_ended = true;
+      delete r.seat_unread;
       const w = words(ORCHESTRA);
       said.push(w.leadRow(r.realm, r.room, r.invite, w.seatEnded()));
     }

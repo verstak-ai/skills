@@ -8,7 +8,12 @@ export interface TreeIdentity {
   commonDev: number;
   commonIno: number;
 }
+/** A tree's operation as it was ever named: by this build, or by a random uuid before it (#15408).
+ * It proves nothing alone — the folder must be exactly this operation's. */
+export const OPERATION =
+  /^(?:op_[A-Za-z0-9_-]{22}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
 export interface RunTree {
+  temporary?: { dev: string; ino: string; birth: string };
   operation: string;
   source: string;
   path: string;

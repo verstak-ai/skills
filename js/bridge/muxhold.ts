@@ -11,6 +11,7 @@ import {
   EVERY,
   holdEarly,
   newSub,
+  noteSeat,
   type SeatScope,
   seatsFor,
   type Sub,
@@ -55,7 +56,8 @@ function pulseFrom(m: Mux, s: Sub, text: string, sent?: (at: number) => void): b
     return false;
   }
   // The answer to a life check goes at once, with its channel (lifeanswer.ts): not in the tact.
-  if (f?.type === "life") return m.link.send({ ...f, channel_id: s.channel });
+  if (f?.type === "life")
+    return m.link.send({ ...f, channel_seq: Number(s.channel), sub: Number(s.sub) });
   if (f?.type !== "pulse") return false;
   const { type: _t, ...pulse } = f;
   m.ticker.put({ channel_id: s.channel, pulse }, undefined, sent);
@@ -78,6 +80,7 @@ export function holdChannel(o: HoldOptions): Holder {
       onGone(0);
     },
     send: (text, sent) => (s.fallback ? s.fallback.send(text, sent) : pulseFrom(m, s, text, sent)),
+    seat: (key, gen) => (s.fallback ? s.fallback.seat(key, gen) : noteSeat(s, key, gen)),
     get alive() {
       return s.fallback ? s.fallback.alive : !s.closed;
     },

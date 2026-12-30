@@ -3,6 +3,9 @@
 // subscription's, not the connection's: a frame sent again in a new subscription after a break
 // or a resubscribe is known by its id (the last 1000 ids of the channel).
 import { type Frame, type Holder, type HoldOptions } from "../shared/channel.ts";
+import { presentHolder } from "../shared/channel-wire.ts";
+import { normalizeMessage } from "../shared/complete-message.ts";
+import { addressed, deliveryKey, positiveSeq, seatKey } from "../shared/public-address.ts";
 import { bindScope, currentScope } from "../shared/scope.ts";
 import { channelSession, sessionOfBridge } from "./holdrecord.ts";
 import { type Lost, type TickEntry } from "./muxtick.ts";
@@ -31,6 +34,13 @@ export interface Sub {
   /** From hello: the channel and the server's subscription id. */
   channel: string | null;
   sub: string | null;
+  nextSeq: number;
+  generations: Map<string, number>;
+  /** Seats that ended since the last hello: the next one need not name them. */
+  over: Set<string>;
+  gap?: Frame;
+  /** Unsubscribed by the bridge itself at a gap, to subscribe again: the server's 1000 is awaited. */
+  left?: boolean;
   /** hello came on the current connection. */
   live: boolean;
   /** The holder let it go: unsubscribed or about to be. */
@@ -112,6 +122,9 @@ export function newSub(secret: string, o: HoldOptions): Sub {
     ref: null,
     channel: null,
     sub: null,
+    nextSeq: 1,
+    generations: new Map(),
+    over: new Set(),
     live: false,
     closed: false,
     standings: [],
@@ -128,6 +141,22 @@ export function newSub(secret: string, o: HoldOptions): Sub {
   };
 }
 
+/**
+ * A seat of the live channel by its register receipt (graph @nks/nks-dev, node #15404): hello
+ * names it only on the next subscription. null — it ended: that hello need not name it.
+ */
+export function noteSeat(s: Sub, key: string, gen: number | null): void {
+  if (!s.channel) return; // before the first hello: it names every seat
+  s.standings = s.standings.filter((k) => k !== key);
+  if (gen === null) s.over.add(key);
+  else {
+    s.generations.set(key, gen);
+    s.over.delete(key);
+    s.standings.push(key);
+  }
+  s.seats = s.standings.length;
+}
+
 /** True — the id is new to the subscription and is now remembered. */
 export function firstSeen(s: Sub, id: string): boolean {
   if (s.seen.has(id)) return false;
@@ -138,14 +167,67 @@ export function firstSeen(s: Sub, id: string): boolean {
 
 /** A frame of the subscription to its holder, once by its id; true — it carries a seq to ack. */
 export function deliver(s: Sub, f: Frame): boolean {
+  if (
+    !s.live ||
+    !positiveSeq(f.channel_seq) ||
+    String(f.channel_seq) !== s.channel ||
+    !positiveSeq(f.sub) ||
+    String(f.sub) !== s.sub
+  )
+    return false;
   s.heardAt = Date.now();
-  const id = typeof f.id === "string" ? f.id : "";
-  if (!id || firstSeen(s, id)) {
+  const id = deliveryKey(f);
+  if (f.type === "life_check" || f.type === "standing_ended" || f.type === "stop") {
+    if (!presentHolder(s.generations, f)) return false;
+    if (f.type === "standing_ended") noteSeat(s, seatKey(f), null);
     const seat = asSeatFrame(f);
     if (s.handing) s.handing.onFrame(seat.raw);
     else s.o.onFrame(seat.raw, seat.frame);
+    return false;
   }
-  return typeof f.seq === "number";
+  // Only messages stand in the numbered prefix (#15406): another service word is no gap in it — the
+  // holder judges its type (frametypes.ts, #14554), as on a socket per seat.
+  if (f.type !== "message") {
+    const word = asSeatFrame(f);
+    if (s.handing) s.handing.onFrame(word.raw);
+    else s.o.onFrame(word.raw, word.frame);
+    return false;
+  }
+  if (
+    !positiveSeq(f.seq) ||
+    !id ||
+    // A seat that ended since hello is still the channel's: its last frame is no gap.
+    !(s.standings.includes(seatKey(f.to)) || s.generations.has(seatKey(f.to))) ||
+    f.seq > s.nextSeq ||
+    !addressed(f)
+  ) {
+    if (!s.gap) {
+      s.gap = f;
+      s.o.onNote?.(`mux_gap c${s.channel} sub=${s.sub} seq=${s.nextSeq}`);
+    }
+    return false;
+  }
+  if (f.seq < s.nextSeq) return s.seen.has(id);
+  if (!s.seen.has(id)) {
+    const seat = asSeatFrame(f);
+    try {
+      if (s.handing) s.handing.onFrame(seat.raw);
+      else if (s.o.onFrame(seat.raw, seat.frame) === false) {
+        s.gap = f;
+        return false;
+      }
+    } catch {
+      s.gap = f;
+      s.o.onNote?.("mux_delivery_failed");
+      return false;
+    }
+    if (!s.live || s.closed || s.sub !== String(f.sub) || s.channel !== String(f.channel_seq))
+      return false;
+    firstSeen(s, id);
+  }
+  s.nextSeq++;
+  delete s.gap;
+  return true;
 }
 
 /** Lines given before hello, now that hello named the channel and its seats; `lost` rides on. */
@@ -160,7 +242,6 @@ export function earlyLines(s: Sub, channel: string): [TickEntry, Lost][] {
 /** The frame as a seat's own socket gives it: the connection's labels stripped. */
 export function asSeatFrame(f: Frame): { raw: string; frame: Frame } {
   const { channel_id: _c, sub: _s, seq: _q, ref: _r, ...rest } = f;
-  // A life check's ref is its own (lifeanswer.ts), not the dispatcher's subscribe ref.
-  if (f.type === "life_check") Object.assign(rest, { ref: f.ref });
+  if (f.type === "message") normalizeMessage(rest);
   return { raw: JSON.stringify(rest), frame: rest as Frame };
 }

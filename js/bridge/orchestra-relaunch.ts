@@ -6,7 +6,8 @@
 // withdrawn refuses the row, a full limit waits. After LAUNCH_TRIES failures, or near the api's
 // own return of an unseated take as a new call (10 min, #12746), the row is refused too: its tree
 // goes, its slot is free, the case is told (refuseTaken). An unread bb thread list keeps the
-// row in ambiguity at the bound, as a spawn timeout does.
+// row in ambiguity at the bound, as a spawn timeout does. A call whose take itself was not
+// confirmed (`untaken`) goes the same way from its beginning: take, tree, launch.
 import { ORCHESTRA } from "../delivery/index.ts";
 import { words } from "../shared/lang.ts";
 import { limitedUntil, RATE_LIMIT } from "../shared/provider-limit.ts";
@@ -23,14 +24,16 @@ import { admit, waiting } from "./orchestra-relaunch-admit.ts";
 import { refuseRun } from "./orchestra-relaunch-refuse.ts";
 import { runBriefMode } from "./orchestra-run-mode.ts";
 import { type Run, writeRuns } from "./orchestra-runs.ts";
-import type { Take } from "./orchestra-take.ts";
+import { beginRun } from "./orchestra-start.ts";
+import { type Take, TAKE_UNCONFIRMED } from "./orchestra-take.ts";
 import { LAUNCH_TRIES, TAKE_MS, unlaunched } from "./orchestra-unlaunched.ts";
 
 /** What a fresh raise is judged by, handed to the repeat (orchestra-lead.ts). */
 export interface RelaunchGates {
   ls: Launchers;
   role: (row: Record<string, unknown>) => Promise<string | null>;
-  canon: (name: string) => Promise<string | null>;
+  /** rN of a graph's name (orchestra-names.ts). */
+  short: (name: string) => Promise<string | null>;
   take: Take;
   /** The graphs this tact leads: a row of another one only waits for its term. */
   led: readonly string[];
@@ -53,7 +56,22 @@ const unanswered = (code: string): boolean =>
     "agy_missing",
     "orca_missing",
     "orca_schema_unverified",
+    TAKE_UNCONFIRMED,
   ].includes(code);
+
+/** A repeat outside bb as it went: past its last try the row is refused, begun — its failures go. */
+async function settled(
+  authDir: string,
+  runs: Record<string, Run>,
+  key: string,
+  said: string,
+): Promise<string> {
+  const r = runs[key];
+  if (r.state === "preparing" && r.relaunch && r.relaunch.fails >= LAUNCH_TRIES)
+    return refuseRun(authDir, runs, key, r.why ?? "launch_failed");
+  if (r.state !== "preparing") delete r.relaunch;
+  return said;
+}
 
 async function relaunch(
   authDir: string,
@@ -113,6 +131,25 @@ async function relaunch(
     if (limitedUntil(authDir, r.harness, r.model)) return refuseRun(authDir, runs, key, RATE_LIMIT);
     r.at = new Date().toISOString();
     r.permission = got.pass.permission;
+    if (past.untaken) {
+      const { own, pass, project, source } = got;
+      const run = { ...r, worktree: source };
+      delete run.why;
+      const said = await beginRun(
+        authDir,
+        pass,
+        runs,
+        key,
+        run,
+        own,
+        source,
+        g.short,
+        gone,
+        g.take,
+        project,
+      );
+      return own.harnesses[r.harness].bb ? said : settled(authDir, runs, key, said);
+    }
     // The admission has just found the tree by the row on disk; the launch looks at it again.
     writeRuns(authDir, runs);
     const spec = got.own.harnesses[r.harness].bb;
@@ -121,10 +158,7 @@ async function relaunch(
       return launchBb(authDir, got.pass, runs, key, got.own, spec, got.project ?? "", narrow);
     }
     const outcome = await launchAdmitted(authDir, got.pass, runs, key, got.own, gone);
-    if (r.state === "preparing" && r.relaunch && r.relaunch.fails >= LAUNCH_TRIES)
-      return refuseRun(authDir, runs, key, r.why ?? "launch_failed");
-    if (r.state !== "preparing") delete r.relaunch;
-    return outcome;
+    return settled(authDir, runs, key, outcome);
   }
   // The person's root may come back within the take's term.
   if (got.code === "limit_reached" || got.code === OUTSIDE_DEFAULT) return got.code;

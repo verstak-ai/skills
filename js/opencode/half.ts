@@ -19,9 +19,12 @@ export type SpawnBasis = (
   session: string,
   name: string,
   args: Record<string, unknown>,
-  holding: boolean,
+  /** Read when the pair is judged: a seat may be lost while the graph's rN is asked. */
+  holding: () => boolean,
+  /** The graph's rN by the call's own bridge; unknown — the name as given. */
+  short: (realm: string) => Promise<string>,
   useCollab?: boolean,
-) => string | undefined;
+) => Promise<string | undefined>;
 
 /** The first list answered with graph tools, answered without any, or never (no bridge, stopped). */
 export type Listed = "graph" | "toolless" | "none";

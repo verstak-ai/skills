@@ -16,21 +16,32 @@
 import * as diagnostics from "node:diagnostics_channel";
 
 import { CHANNEL, envName } from "../delivery/index.ts";
-import { serviceVersion } from "./api/service.ts";
+import {
+  ChannelSeats,
+  DEAD_WS_REFUSALS,
+  deadTokenAdvice,
+  frameIn,
+  type HelloStanding,
+  type ResumeRequest,
+  type ResumeSeat,
+  serviceUp,
+  subscribeFrame,
+  TERMINAL_WS_REFUSALS,
+  validDirectHello,
+} from "./channel-wire.ts";
+import { completeMessage, normalizeMessage, shortMessage } from "./complete-message.ts";
 import { namedSocket } from "./http.ts";
 import { words } from "./lang.ts";
+import { seatKey } from "./public-address.ts";
+
+export { deadTokenAdvice, type HelloStanding, type ResumeRequest, type ResumeSeat, serviceUp };
 
 /** The channel where undici (Node's WebSocket) publishes every incoming protocol ping. */
-const PING_CHANNEL = "undici:websocket:ping";
+export const PING_CHANNEL = "undici:websocket:ping";
 /** How many ping intervals a connection may stay silent before it counts as hung. */
-const SILENT_INTERVALS = 3;
-/**
- * Own silence floor: with a 5 s ping three intervals are shorter than a harness's
- * event-loop pause (graph @nks/nks-dev, node #5380).
- */
-const SILENT_FLOOR_MS = Number(process.env[envName("CHANNEL_SILENT_FLOOR_MS")]) || 60_000;
-
-export { PING_CHANNEL, SILENT_FLOOR_MS, SILENT_INTERVALS };
+export const SILENT_INTERVALS = 3;
+/** Own silence floor: shorter intervals trip on a harness's event-loop pause (#5380). */
+export const SILENT_FLOOR_MS = Number(process.env[envName("CHANNEL_SILENT_FLOOR_MS")]) || 60_000;
 
 /** Closes after which the same token never reopens. */
 export const DEAD_TOKEN_CODES = [4002];
@@ -62,21 +73,6 @@ export const FLAP_PAUSES_MS = (
   .split(",")
   .map(Number)
   .filter((n) => Number.isFinite(n) && n > 0);
-
-export async function serviceUp(socketUrl: string): Promise<{ version?: string } | null> {
-  return serviceVersion(socketUrl, { signal: AbortSignal.timeout(5000) })
-    .then((r) => (r.ok ? r.json() : null))
-    .catch(() => null);
-}
-
-/**
- * Advice to the doer on a dead token — one for every holder and code: connect opens
- * even what is gone, while mint on a recreated channel gives 409 (graph @nks/nks-dev,
- * node #5189).
- */
-export function deadTokenAdvice(code: number): string {
-  return words(CHANNEL).deadTokenAdvice(code);
-}
 
 export type FrameOrigin = "platform" | "human" | "sibling" | "peer";
 
@@ -119,17 +115,11 @@ export function isDirectWord(frame: Frame | null | undefined): boolean {
   return origin === "human" || !!p.from_standing || p.from_karta_seq != null;
 }
 
-/** A channel seat in hello (observed on the live server, bridge 6.11.0). */
-export interface HelloStanding {
-  karta_seq?: number;
-  pending?: number;
-  realm?: string;
-  secretary?: string | null;
-  standing?: string;
-  standing_id?: string;
-}
-
 export interface Frame {
+  frame_seq?: number;
+  message_seq?: number;
+  channel_seq?: number;
+  to_standing_seq?: number;
   /** Server snapshot (#10167); read through openCards, never trusted as raw text. */
   my_open_cards?: unknown;
   type?: string;
@@ -172,8 +162,16 @@ export interface Frame {
 
 export interface HoldOptions {
   url: string;
-  /** Every frame: raw text and parsed JSON, if it parsed. */
-  onFrame: (raw: string, frame: Frame | null) => void;
+  confirmHello?: (hello: Frame, session?: string | null) => boolean;
+  /** The main seat: any other missing from a warm hello has ended. Absent — every seat is to stand. */
+  main?: () => string | null | undefined;
+  sessionId?: () => string | null;
+  resume?: () => ResumeRequest | null;
+  onResumeRefused?: (code: string) => void;
+  /** A message of a seat still on its way back: what to wait for before its dispatch (the socket has no ack). */
+  settled?: (frame: Frame) => Promise<void> | undefined;
+  /** Every frame: raw text and parsed JSON. Synchronous; an explicit false leaves a message pending for replay. */
+  onFrame: (raw: string, frame: Frame | null) => unknown;
   /** Dead token: holding is over, no return with the same token. Called once. */
   onDeadToken: (code: number) => void;
   /** Revoked (4001): the seat is gone for good; `reason` — the close reason, "" if none. Called once. */
@@ -201,6 +199,8 @@ export interface Holder {
   handOff(onFrame: (raw: string) => void, onGone: (code: number) => void): void;
   /** Accepted for sending; false — not accepted. `sent` runs only after socket send succeeds. */
   send(text: string, sent?: (at: number) => void): boolean;
+  /** A seat of the open channel by its register receipt; null — it ended, the next hello may lack it (#15404). */
+  seat(key: string, gen: number | null): void;
   /** Whether the socket is alive (open or opening). */
   readonly alive: boolean;
   /** Last sign of the service (ping or frame), epoch ms; 0 — none. An open attempt is not a sign. */
@@ -245,10 +245,23 @@ export function holdSocket(o: HoldOptions): Holder {
     watch = null;
   };
 
+  let seats: ChannelSeats | undefined; // from the last hello on
   function open(): void {
     if (stopped) return;
     const startedAt = Date.now(); // from construction, NOT in onopen — see channel.md
     const sock = namedSocket(o.url);
+    let confirmed: number | undefined;
+    let pending = Promise.resolve();
+    let blocked = false;
+    let sentSession: string | null = null;
+    let sentResume = false;
+    sock.addEventListener("open", () => {
+      if (ws !== sock || stopped) return;
+      sentSession = o.sessionId?.() ?? null;
+      const resume = o.resume?.() ?? null;
+      sentResume = resume !== null;
+      sock.send(JSON.stringify(subscribeFrame(sentSession, resume)));
+    });
     ws = sock;
     stopWatch();
     lastLife = startedAt;
@@ -263,21 +276,78 @@ export function holdSocket(o: HoldOptions): Holder {
     sock.addEventListener("message", (e: MessageEvent) => {
       if (stopped || ws !== sock) return;
       lastLife = heardAt = Date.now();
-      const raw = typeof e.data === "string" ? e.data : words(CHANNEL).binaryFrame();
-      if (handing) return handing.onFrame(raw);
-      let frame: Frame | null = null;
-      if (typeof e.data === "string") {
-        try {
-          frame = JSON.parse(raw) as Frame;
-        } catch {
-          /* not JSON — delivered as is */
+      const frame = frameIn(e.data) as Frame | null;
+      // A frame without an address reaches no seat (graph @nks/nks-dev, node #15405): said, not lost.
+      if (!frame) {
+        if (!handing) o.onNote?.("unreadable_frame");
+        return;
+      }
+      if (!confirmed && frame?.type === "error") {
+        const code = String(frame.code ?? frame.reason ?? "");
+        if (DEAD_WS_REFUSALS.has(code) || TERMINAL_WS_REFUSALS.has(code)) {
+          yieldTo(
+            DEAD_WS_REFUSALS.has(code) ? o.onDeadToken : () => o.onResumeRefused?.(code),
+            DEAD_WS_REFUSALS.has(code) ? 4002 : 1008,
+          );
+          try {
+            sock.close();
+          } catch {}
+          return;
         }
       }
       if (frame?.type === "hello") {
+        const list = Array.isArray(frame.standings) ? frame.standings : [];
+        const lost = seats?.lost(list, o.main?.()) ?? [];
+        if (
+          !validDirectHello(frame, seats, o.main?.()) ||
+          (o.confirmHello && !o.confirmHello(frame, sentSession))
+        ) {
+          if (sentResume) {
+            yieldTo(() => o.onResumeRefused?.("resume_receipt_mismatch"), 1008);
+            try {
+              sock.close(1008, "resume_receipt_mismatch");
+            } catch {}
+            return;
+          }
+          o.onNote?.("public_addresses_required");
+          sock.close();
+          return;
+        }
+        confirmed = frame.channel_seq;
+        seats = new ChannelSeats(confirmed as number, list);
+        for (const f of lost) o.onFrame(JSON.stringify(f), f);
         rolloutTold = false;
         watchLife(Number(frame.ping_interval_seconds) * 1000);
       }
-      o.onFrame(raw, frame && typeof frame === "object" ? frame : null);
+      if (!confirmed || frame.channel_seq !== confirmed) return;
+      const control = ["life_check", "standing_ended", "stop"].includes(String(frame.type));
+      if (control && !seats?.current(frame)) return;
+      if (frame.type === "standing_ended") seats?.note(seatKey(frame), null);
+      if (frame.type === "message") {
+        const part = frame;
+        pending = pending
+          .then(async () => {
+            if (blocked || stopped || ws !== sock) return;
+            const message = shortMessage(part) ? await completeMessage(o.url, part) : part;
+            if (stopped || ws !== sock || gone) return;
+            normalizeMessage(message);
+            if (!handing) await o.settled?.(message); // whose seat it is, the consumer judges by its doors
+            if (stopped || ws !== sock || gone) return;
+            const clean = JSON.stringify(message);
+            if (handing) handing.onFrame(clean);
+            else if (o.onFrame(clean, message) === false) throw new Error("delivery_unconfirmed");
+          })
+          .catch(() => {
+            if (stopped || ws !== sock) return;
+            blocked = true;
+            o.onNote?.("delivery_unconfirmed");
+            sock.close();
+          });
+        return;
+      }
+      const clean = JSON.stringify(frame);
+      if (handing) return handing.onFrame(clean);
+      o.onFrame(clean, frame);
     });
     // A drop at the upgrade gives ONLY error on some runtimes, no close (measured on
     // Node 22): a holder waiting for close alone dies with the empty event loop.
@@ -345,6 +415,11 @@ export function holdSocket(o: HoldOptions): Holder {
       if (code === STOPPED_CODE) return yieldTo((c) => o.onStopped(c, reason), code);
       // Eviction — yield aloud at once, never reopening; passes the fence likewise.
       if (code === EVICTED_CODE) return yieldTo(o.onEvicted ?? o.onDeadToken, code);
+      if (code === 1008 && !confirmed) {
+        if (DEAD_WS_REFUSALS.has(reason)) return yieldTo(o.onDeadToken, 4002);
+        if (TERMINAL_WS_REFUSALS.has(reason) || (sentResume && reason !== "request_in_flight"))
+          return yieldTo(() => o.onResumeRefused?.(reason || "resume_refused"), code);
+      }
       if (gone) return;
       gone = true;
       o.onDropped?.();
@@ -413,6 +488,7 @@ export function holdSocket(o: HoldOptions): Holder {
       sent?.(Date.now());
       return true;
     },
+    seat: (key, gen) => seats?.note(key, gen),
     get alive() {
       return !stopped && !!ws && (ws.readyState === 0 || ws.readyState === 1);
     },

@@ -25,8 +25,7 @@ export const LOGIN: Readonly<Record<Lang, LoginWords>> = {
       `From another device: ${link}\n  code ${code}, valid until ${until}`,
     done: (account) => `Signed in: ${account}`,
     already: (account) => `Already signed in: ${account}`,
-    noTerminal: (command) =>
-      `Nobody is signed in, and this command runs outside a terminal. Run it in a terminal yourself: ${command}`,
+    noTerminal: (command) => `Nobody is signed in. Run it in a terminal yourself: ${command}`,
     tokenRefused: (source) =>
       `The server refused the personal token from ${source}. Replace it, or remove it to sign in through the browser.`,
     declined: () => "The sign-in did not finish: it was declined or its page closed. Run it again.",

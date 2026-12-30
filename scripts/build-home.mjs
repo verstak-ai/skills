@@ -305,7 +305,7 @@ const SKILLS = {
   oracle: {
     slash: true,
     description:
-      "Default for every session: graph knowledge, personal memory, and reality-verification rules via three-part what / why / provenance inquiries, reality safety net, and escalation to oracle-architect. Triggers: 'through the oracle', 'via verstak_oracle', 'orient via verstak_oracle', 'record via the oracle', 'reality rule via the oracle', verstak_oracle, graph oracle.",
+      "Default for every session: graph knowledge, personal memory, and reality-verification rules via three-part intention / text / provenance inquiries, reality safety net, and escalation to oracle-architect. Triggers: 'through the oracle', 'via verstak_oracle', 'orient via verstak_oracle', 'record via the oracle', 'reality rule via the oracle', verstak_oracle, graph oracle.",
   },
   reconcile: {
     description:

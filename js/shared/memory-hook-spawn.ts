@@ -15,6 +15,7 @@ import {
 import { SPAWN_LINE, tool } from "../delivery/protocol.ts";
 import { bridgeRuntime } from "./bridge-runtime.ts";
 import type { Adapter } from "./oracle-evidence.ts";
+import { ORCHESTRA_WORKTREE_RE } from "./orchestra-folder.ts";
 import { envOf } from "./scope.ts";
 
 const defaultAuthDir = (): string =>
@@ -34,7 +35,6 @@ export interface DetachedMemorySyncPayload {
   delegated?: boolean;
 }
 
-const ORCHESTRA_WORKTREE_RE = /(?:^|[/\\])\.worktrees[/\\]orchestra-[^/\\]+(?:[/\\]|$)/i;
 const STAND_TOOL = tool("stand");
 
 function readBytesAt(path: string, start: number, len: number): string {

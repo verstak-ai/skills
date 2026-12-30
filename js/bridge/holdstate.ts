@@ -22,6 +22,8 @@ export const H = scoped(() => ({
   lastGenUrl: null as string | null,
   holderSeq: 0,
   currentStatusUrl: null as string | null,
+  /** the channel's public number from its last hello (#15404) */
+  channelSeq: null as number | null,
   /** key of the place taken from this bridge by close 4000 */
   evictedKey: null as string | null,
   /** told to a client attaching later */
@@ -32,6 +34,8 @@ export const H = scoped(() => ({
   unheard: false,
   /** this opening's hello came: hearing is proven until the socket drops, is left or reopened — the ring may forget the hello (RING) */
   proven: false,
+  /** the connection's last confirmed hello, whole; dropped with the socket (the ring keeps twenty frames) */
+  hello: null as Frame | null,
   /** key of a place whose socket was released but binding remembered, until hello proves hearing (deaf.ts) */
   deafKey: null as string | null,
   /** places of other graphs on the channel at the 4001: the server remembers the binding, no hearing (deaf.ts) */
@@ -43,7 +47,7 @@ export const H = scoped(() => ({
   /** a return from disk brings the seats beside back: the handover spool waits for them (#7602) */
   spoolHeld: 0,
   spoolLater: null as (() => void) | null,
-  /** live frames of a seat beside not back yet, judged after the spool once the return ends */
+  /** live frames of a seat beside not back yet: judged after the spool once the return ends */
   liveLater: [] as (() => void)[],
   /** own revoke in flight (absorb.ts): close 4001 outruns the revoke answer */
   revokingOwn: false,
@@ -63,9 +67,9 @@ export const H = scoped(() => ({
 
 let holderSeqCounter = 0;
 
-/** The hello frame proves holding: from the ring if already here, else awaited up to the timeout. */
+/** The hello frame proves holding: this connection's if already here, else awaited up to the timeout. */
 export function awaitHello(timeoutMs: number): Promise<Frame | null> {
-  const seen = H.door?.ring.find((r) => r.frame?.type === "hello")?.frame ?? null;
+  const seen = H.hello ?? H.door?.ring.find((r) => r.frame?.type === "hello")?.frame ?? null;
   if (seen) return Promise.resolve(seen);
   return new Promise((resolve) => {
     const done = (f: Frame | null): void => {
@@ -183,20 +187,17 @@ export async function withSpoolHeld<T>(fn: () => Promise<T>): Promise<T> {
     if (--H.spoolHeld === 0) {
       const later = [...(H.spoolLater ? [H.spoolLater] : []), ...H.liveLater];
       Object.assign(H, { spoolLater: null, liveLater: [] });
-      for (const fn of later) fn();
+      for (const go of later) go();
     }
   }
 }
+/** The end of the return under way; undefined — none is. */
+export const returnEnded = (): Promise<void> | undefined =>
+  H.spoolHeld > 0 ? new Promise<void>((go) => H.liveLater.push(go)) : undefined;
 /** Drain the spool now, or once the return holding it ends. */
 export function drainWhenFree(drain: () => void): void {
   if (H.spoolHeld > 0) H.spoolLater = drain;
   else drain();
-}
-/** A live frame waits like the spool while a return is held (after it); false — not held, judge now. */
-export function liveWhenFree(judge: () => void): boolean {
-  if (H.spoolHeld === 0) return false;
-  H.liveLater.push(judge);
-  return true;
 }
 
 /** absorb.ts: own revoke in flight; close 4001 is then not a dead token. */

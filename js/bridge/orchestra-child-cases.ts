@@ -63,19 +63,22 @@ export function judgeChild(
   from: number | null,
 ): { wake: number } | { cursor: number } {
   const own = new Set(seats);
-  // First seen: all before the run's own last word there it had known awake. The seat's technical
-  // left is none of its words — a seat going says not that it read what came before it.
-  let cursor =
-    from ??
-    Math.max(
-      0,
-      ...entries
-        .filter((e) => e.kind !== "left" && own.has(e.author_standing_id ?? ""))
-        .map((e) => e.n),
-    );
+  // #15282: inspect the whole tail before choosing the first wake. Even on the first read,
+  // an unrelated later action says nothing about whether this particular word reached us.
+  const handled = new Set<number>();
+  for (const e of entries) {
+    if (e.aborted || e.body_pending || !own.has(e.author_standing_id ?? "")) continue;
+    if (e.in_reply_to === null || e.in_reply_to >= e.n) continue;
+    if (e.kind === "ack" || e.kind === "answer" || e.kind === "ask" || e.kind === "said")
+      handled.add(e.in_reply_to);
+  }
+  let cursor = from ?? 0;
   for (const e of entries) {
     if (e.n <= cursor) continue;
-    if (speaks(e, own)) return e.body_pending ? { cursor } : { wake: e.n };
+    if (speaks(e, own)) {
+      if (e.body_pending) return { cursor };
+      if (!handled.has(e.n)) return { wake: e.n };
+    }
     cursor = e.n;
   }
   return { cursor };
@@ -97,6 +100,28 @@ export async function childWake(
   }
 }
 
+/** What a new sleep keeps of the child cases read before it. */
+export const childCursors = ({ dormant: d }: Run) => ({
+  ...(d?.children ? { children: d.children } : {}),
+  ...(d?.children_since ? { children_since: d.children_since } : {}),
+});
+
+/** The clocks of this machine (the sleep) and of the server (the entry) may differ so much. */
+const SKEW_MS = 60_000;
+
+/** Where the reading of a case with no cursor begins: past what was written by `since`, short of a
+ * word whose body has not come. An entry of no known moment, or too near the sleep to tell, is not
+ * passed: a word heard twice is better than one lost. */
+export function passedBy(entries: CaseEntry[], since: string | undefined): number | null {
+  const until = Date.parse(since ?? "") - SKEW_MS;
+  let passed: number | null = null;
+  for (const e of entries) {
+    if (e.at === null || !(e.at <= until) || e.body_pending) break;
+    passed = e.n;
+  }
+  return passed;
+}
+
 async function readWake(base: string, token: string, r: Run): Promise<ChildWake | null> {
   const own = await ownChildren(base, token, r);
   if (!own || !r.dormant) return null;
@@ -104,20 +129,27 @@ async function readWake(base: string, token: string, r: Run): Promise<ChildWake 
   const now: NonNullable<typeof r.dormant.children> = {};
   let wake: ChildWake | null = null;
   for (const c of own) {
-    const known = before[c.id];
-    if (known && known.last === c.last_entry_id) {
-      now[c.id] = known;
+    const key = `${c.realm}/№${c.id}`;
+    const known = before[key];
+    if (known && known.last && known.last === c.last_entry_id) {
+      now[key] = known;
       continue;
     }
-    const { entries } = await readCaseHistory(base, token, c.id, known?.cursor ?? 0);
-    const got = judgeChild(entries, callSeats(r), known ? known.cursor : null);
+    const { entries } = await readCaseHistory(
+      base,
+      token,
+      { realm: c.realm, room: c.id },
+      known?.cursor ?? 0,
+    );
+    const from = known ? known.cursor : passedBy(entries, r.dormant.children_since);
+    const got = judgeChild(entries, callSeats(r), from);
     if ("wake" in got) {
-      wake ??= { room: c.id, entry: got.wake };
+      wake ??= { room: key, entry: got.wake };
       // Not passed until a continuation is launched on it: `last` 0 has it read again.
-      now[c.id] = { last: 0, cursor: got.wake - 1 };
+      now[key] = { last: 0, cursor: got.wake - 1 };
     } else {
       const pending = entries.some((e) => e.n > got.cursor);
-      now[c.id] = { last: pending ? 0 : c.last_entry_id, cursor: got.cursor };
+      now[key] = { last: pending ? 0 : c.last_entry_id, cursor: got.cursor };
     }
   }
   r.dormant = { ...r.dormant, children: now };

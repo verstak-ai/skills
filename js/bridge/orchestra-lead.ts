@@ -22,6 +22,8 @@ import { foreignStops } from "./orchestra-foreign.ts";
 import { bindOwnSeats } from "./orchestra-headless-seat.ts";
 import { judgedRows, judging, rereadLater } from "./orchestra-judged.ts";
 import type { Launchers } from "./orchestra-launchers.ts";
+import { bindLegacyRuns, unboundRow } from "./orchestra-legacy-runs.ts";
+import type { ShortName } from "./orchestra-names.ts";
 import type { DefaultScope } from "./orchestra-pass.ts";
 import { closeEnded, expireLaunches, foldTape, quench, settleStops } from "./orchestra-quench.ts";
 import { quietRows, raiseRows } from "./orchestra-raise.ts";
@@ -41,11 +43,12 @@ import { roleRefusal } from "./orchestra-role.ts";
 import { readRuns, type Run, syncClosed, writeRuns } from "./orchestra-runs.ts";
 import { takeBackRows, withoutRealms } from "./orchestra-runs-delta.ts";
 import type { TactFailure } from "./orchestra-scope.ts";
+import { SEAT_UNREAD, seatsUntold, wholeSeats } from "./orchestra-seat-whole.ts";
 import {
   type Reading,
   readTape,
-  realmCanon,
   type TactAct,
+  type TactNames,
   type TactRead,
 } from "./orchestra-tact.ts";
 import { takeCall } from "./orchestra-take.ts";
@@ -68,11 +71,11 @@ export function leadAct(
 ): TactAct {
   // Without consent the tape is not folded, so its cursors hold: the signals of our own
   // launches wait for the consent's return instead of being lost (#7514, #8202).
-  return async (reads, boundary, gone, invited, failed) => {
+  return async (reads, boundary, gone, invited, names) => {
     if (!admitted) return { said: [w().leadNotAdmitted()], hold: true };
     const unled: TactFailure[] = [];
     const seen: Reading = {};
-    const said = await lead(reads, boundary, unled, seen, failed ?? [], gone, invited);
+    const said = await lead(reads, boundary, unled, seen, names, invited, gone);
     return { said, held: unled, ...seen };
   };
   async function lead(
@@ -80,31 +83,42 @@ export function leadAct(
     boundary: string[],
     unled: TactFailure[],
     seen: Reading,
-    failed: string[],
+    names: TactNames,
+    invited: TactInvites,
     gone?: { gone: boolean },
-    invited?: TactInvites,
   ): Promise<string[]> {
     flushRefusals(authDir);
     // The leading half's start: the terminal-absent check starts nothing 10 s past it.
     const begun = Date.now();
+    const read = reads.map((r) => r.realm);
+    // An earlier build's rows take their public keys before the tape is folded (#15497).
+    const legacy = await bindLegacyRuns(authDir, base, token, names.short, read, gone);
     const disk = readRuns(authDir);
     let runs = disk;
-    const fold = (skip: Set<string>): void => {
-      for (const r of reads)
-        if (!skip.has(r.realm)) foldTape(r.realm, r.signals as Record<string, unknown>[], runs);
+    const said: string[] = legacy.told();
+    const fold = async (skip: Set<string>): Promise<void> => {
+      for (const { realm, signals } of reads.filter((r) => !skip.has(r.realm)))
+        foldTape(realm, await wholeSeats(base, token, realm, signals, runs), runs);
+      for (const r of seatsUntold(runs))
+        said.push(w().leadRow(r.realm, r.room, r.invite, SEAT_UNREAD));
     };
-    const said: string[] = [];
     try {
       const owned: OpenOrder[] = [];
-      const read = reads.map((r) => r.realm);
       const demands = await readDemands(base, token, read, read, undefined, owned, invited);
       // A graph's own error holds that graph alone (#8202); an error of no graph — the orders,
       // the connection, the snapshot — or no graph left whole leaves nothing to lead.
       for (const e of demands.errors)
         if (e.realm) unled.push({ realm: e.realm, code: `${e.source}:${e.code}` });
-      const unread = new Set([...failed, ...unled.map((h) => h.realm)]);
+      // The graphs of the reads and of the rows that were not read whole; a row whose rN may
+      // belong to a name nobody translated is among them (orchestra-names.ts, #15492).
+      const bad = new Set(unled.flatMap((h) => [h.realm, names.full(h.realm)]));
+      const unread = new Set(
+        [...read, ...boundary, ...Object.values(disk).map((r) => r.realm)].filter(
+          (realm) => bad.has(realm) || names.unread(realm),
+        ),
+      );
       if (demands.errors.some((e) => !e.realm) || unled.length === read.length) {
-        fold(unread);
+        await fold(unread);
         said.push(
           w().leadIncomplete(demands.errors.map((e) => `${e.source}:${e.code}`).join(", ")),
         );
@@ -112,11 +126,18 @@ export function leadAct(
       }
       // A graph not read is frozen for the whole tact: its rows are out of sight of every step
       // below — no expiry, stop, reap, close, cleanup or continuation — and lie as they lay.
-      runs = withoutRealms(authDir, disk, unread);
-      fold(unread);
-      const frozen = Object.entries(disk).filter(([, r]) => unread.has(r.realm));
+      // So is a row whose public address is not proven: no call of it is raised either.
+      runs = withoutRealms(authDir, disk, unread, unboundRow);
+      await fold(unread);
+      const frozen = Object.entries(disk).filter(([, r]) => unread.has(r.realm) || unboundRow(r));
       const led = boundary.filter((r) => !unread.has(r));
       demands.start = demands.start.filter((row) => !unread.has(String(row.realm)));
+      const own = demands.start.filter(legacy.holds);
+      demands.start = demands.start.filter((row) => !own.includes(row));
+      for (const row of own)
+        said.push(
+          w().leadRow(String(row.realm), String(row.room), Number(row.invite), w().legacyHeld()),
+        );
       // An order put between the open-orders read above and this one is absent from `owned`:
       // the run it marks stopping now waits for the next tact's read (review of №4050 [105]).
       // An order naming a frozen seat is read again next tact, not consumed.
@@ -136,6 +157,7 @@ export function leadAct(
         reads.find((r) => r.realm === realm)?.cursor ?? null;
       said.push(
         ...(await quench(
+          authDir,
           base,
           token,
           runs,
@@ -153,7 +175,7 @@ export function leadAct(
       await cleanupEndedTrees(authDir, runs);
       bindParents(authDir, demands.start, runs, seats?.() ?? [], led);
       const area = await scope;
-      const cards = descriptions(authDir, mcpUrl, token, said, seen);
+      const cards = descriptions(authDir, mcpUrl, token, said, seen, names.short);
       const need = !timer || wanted(authDir, demands.start, runs, area, led);
       let launchers: Launchers | null = null;
       if (need || (await registrationDue(authDir)))
@@ -166,7 +188,8 @@ export function leadAct(
           registrationUnread(authDir);
         }
       if (gone?.gone) return said;
-      if (launchers) await raise(demands.start, launchers, runs, area, led, frozen, said, gone);
+      if (launchers)
+        await raise(demands.start, launchers, runs, area, led, frozen, said, names.short, gone);
       else said.push(...quietRows(authDir, demands.start, runs, area));
       seen.hanging = judgedRows(authDir, demands.start, runs).length;
       // The dormant rows take their turn after the new calls: a word in the case wakes the
@@ -203,9 +226,9 @@ export function leadAct(
     led: string[],
     frozen: [string, Run][],
     said: string[],
+    short: ShortName,
     gone?: { gone: boolean },
   ): Promise<void> {
-    const canon = realmCanon(base, token);
     const account = accountOfLaunchers(ls);
     const post = refuseCall(base, token);
     const take = takeCall(base, token);
@@ -221,7 +244,7 @@ export function leadAct(
     const unread = new Set(frozen.map(([, r]) => r.realm));
     try {
       // A launch that never started goes again by its own row, before any new call.
-      const gates = { ls, role, canon, take, led, scope: area };
+      const gates = { ls, role, short, take, led, scope: area };
       said.push(...(await relaunchRuns(authDir, runs, gates, unread, gone)));
       said.push(
         ...(await raiseRows(
@@ -229,7 +252,7 @@ export function leadAct(
           start,
           ls,
           runs,
-          canon,
+          short,
           role,
           area,
           gone,

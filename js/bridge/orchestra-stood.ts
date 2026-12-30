@@ -40,11 +40,11 @@ export async function stoodOf(
   ls: Launchers,
   realm: string,
   repository: string,
-  canon: (name: string) => Promise<string | null>,
+  short: (name: string) => Promise<string | null>,
 ): Promise<(l: Launcher) => CheckoutOf> {
   const found = new Map<Launcher, CheckoutOf>();
   for (const l of ls.own.values())
-    if (l.adapter === "bridge") found.set(l, await stoodCheckouts(l, realm, repository, canon));
+    if (l.adapter === "bridge") found.set(l, await stoodCheckouts(l, realm, repository, short));
   return (l) => found.get(l) ?? (() => ({ code: "no_checkout" }));
 }
 
@@ -54,13 +54,13 @@ export async function stoodCheckouts(
   own: Launcher,
   realm: string,
   repository: string,
-  canon: (name: string) => Promise<string | null>,
+  short: (name: string) => Promise<string | null>,
 ): Promise<CheckoutOf> {
   const none: CheckoutOf = () => ({ code: "no_checkout" });
   if (!repository || own.homes || Object.keys(own.checkouts).length) return none;
   const folders = new Set<string>();
   for (const r of holdRecordsWhere((x) => !!x.cwd && existsSync(x.cwd))) {
-    const graph = r.realm.startsWith("@") ? r.realm : await canon(r.realm);
+    const graph = r.binding?.realm ?? (await short(r.realm));
     if (graph === realm && r.cwd) folders.add(r.cwd);
   }
   const want = hostFolded(repository);

@@ -41,6 +41,9 @@ export interface Run {
     /** The open cases this run's seats opened under the call's case (#14776), by case id: the
      * platform's mark of the last entry seen and our cursor in the case's own numbering. */
     children?: Record<string, { last: number; cursor: number }>;
+    /** The row came from an earlier build, whose cursors named the child cases by ids of the
+     * database: a case with no cursor here is read as passed up to this moment. */
+    children_since?: string;
     /** Entry share could not be read; retry once the journal is available. */
     share_pending?: boolean;
     /** An OpenCode run slept on such a failure before its exit stop: the live state it
@@ -83,6 +86,9 @@ export interface Run {
     bin?: string;
     taken: string;
     unsure?: boolean;
+    /** The take itself was not confirmed (`taken` — its first try): no tree is laid yet, the
+     * repeat takes, lays and launches. */
+    untaken?: boolean;
   };
   /** The bb thread that called this agent, and the title of its own (#14523): local alone, kept
    * for a repeat of the launch and for the platform's call after this run's end. */
@@ -169,12 +175,15 @@ export interface Run {
   /** Original invite author, retained for the same caller gate on a continuation. */
   author?: string;
   /** The original author's account id (#11011), when the invite carried it. */
-  author_user_id?: string;
+  author_user_seq?: number;
   room: string;
   invite: number;
   /** The invite a continuation registers on (#10995): the ownerless invite the call's ended
    * seat left; absent — the call's own invite. The row keeps its key by `invite`. */
   pair?: number;
+  /** The invite the present seat's signals named: a seat of the continuation's new pair takes
+   * the row over once (orchestra-quench.ts foldTape). */
+  seat_pair?: number;
   karta: number;
   launcher: string;
   harness: string;
@@ -200,6 +209,10 @@ export interface Run {
   /** The ids of the run's own stop orders — the call's exit stop and every continuation's.
    * An order naming the seat outside this list is someone else's (#10995 review 4). */
   orders?: string[];
+  /** The own orders of a row an earlier build laid (#15497), whose ids there were not the public
+   * ones: an order on the seat issued no later than `until`, with a reason of ours, is one of
+   * them and gives its public id to `orders` (orchestra-foreign.ts). */
+  unnamed_orders?: { until: string; reasons: string[] };
   /** A foreign stop order on the call's seat, set at its FIRST reading and never erased —
    * not by re-reads, not by a continuation's rollback, not by the registry merge. While it
    * stands there is no sleep and no continuation: the run ends (#10995 review 5). */
@@ -234,10 +247,18 @@ export interface Run {
    * refused_<status>, failed …, no_seat_session — never repeated. */
   own_revoke?: string;
   standing_id?: string;
+  holder_gen?: number;
+  /** The last signal of the call whose seat address is incomplete and is not read whole yet
+   * (orchestra-seat-whole.ts); told — a tact has named it. While it waits, no stop goes by an
+   * empty composition or a missing seat. */
+  seat_unread?: { signal: Record<string, unknown>; told?: boolean };
   /** A headless run's seats the tape named with its pair but not yet proven its own (#12904):
    * by seat id, each with its composition so far. A bridge of the run's own process tree seen
    * holding one binds it as `standing_id` (orchestra-headless-seat.ts); the rest are not ours. */
-  seat_claims?: Record<string, { n?: number; rooms?: number; sat?: boolean; idle_due?: boolean }>;
+  seat_claims?: Record<
+    string,
+    { holder_gen?: number; n?: number; rooms?: number; sat?: boolean; idle_due?: boolean }
+  >;
   n?: number;
   /** Last signal n whose parked empty-composition stop was refused (#14725). */
   park_empty_refused_n?: number;

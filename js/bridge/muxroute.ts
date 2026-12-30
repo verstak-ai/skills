@@ -4,15 +4,25 @@
 // of its id is acked and goes to no one; a frame without a channel — the journal, no one.
 import { CHANNEL } from "../delivery/index.ts";
 import { statusUrl } from "../shared/api/channel.ts";
+import { addressVersion } from "../shared/api/public-version.ts";
 import { type Frame, holdSocket } from "../shared/channel.ts";
+import { lostSeats } from "../shared/channel-wire.ts";
 import { words } from "../shared/lang.ts";
+import {
+  heldSeat,
+  positiveSeq,
+  seatFields,
+  seatKey,
+  standingKey,
+} from "../shared/public-address.ts";
 import { noteChannelSession } from "./channelnamed.ts";
+import { receive } from "./mux-receive.ts";
 import { closedBy, type Ends, refusedBy } from "./muxends.ts";
 import { type FrameRoutes, routeFrame } from "./muxframe.ts";
 import { lifeOfLetGo } from "./muxlifecheck.ts";
 import { createLink, type Link } from "./muxlink.ts";
 import { pauseOf } from "./muxprobe.ts";
-import { asSeatFrame, deliver, earlyLines, holdEarly, type Sub } from "./muxsub.ts";
+import { asSeatFrame, earlyLines, holdEarly, type Sub } from "./muxsub.ts";
 import { createTable, type SubTable } from "./muxtable.ts";
 import { createTicker, type Ticker } from "./muxtick.ts";
 import { namesMark, notStored } from "./personmark.ts";
@@ -33,8 +43,8 @@ export function createMux(url: string, onSocket?: (s: Sub) => void): Mux {
   const table = createTable();
   const { subs, byRef, byChannel, onSockets, active } = table;
   let refs = 0;
-  /** The harness session each subscribe in flight named, by its ref: a refused one is dropped. */
-  const asked = new Map<string, string | null>();
+  /** The harness session and resume flag each subscribe in flight named, by its ref. */
+  const asked = new Map<string, { session: string | null; resume: boolean }>();
   const link: Link = createLink(url, {
     wanted: () => active().length > 0,
     onOpen: () => active().forEach(subscribe),
@@ -46,7 +56,14 @@ export function createMux(url: string, onSocket?: (s: Sub) => void): Mux {
   // A human mark is taken only once its frame is on the wire, never on queuing (personmark.ts).
   const ticker = createTicker(
     (tick) => {
-      if (!link.send(tick)) return false;
+      const entries = tick.entries.map(({ channel_id, standing_id, ...fields }) => ({
+        ...fields,
+        channel_seq: Number(channel_id),
+        sub: Number(byChannel.get(channel_id)?.sub),
+        ...(standing_id ? seatFields(standing_id) : {}),
+      }));
+      if (entries.some((e) => !positiveSeq(e.sub)) || !link.send({ ...tick, entries }))
+        return false;
       for (const e of tick.entries)
         if (e.person_said_at) byChannel.get(e.channel_id)?.markSent(e.person_said_at);
       return true;
@@ -59,15 +76,18 @@ export function createMux(url: string, onSocket?: (s: Sub) => void): Mux {
     s.retry = null;
     if (s.closed || s.fallback) return;
     if (!link.open) return link.connect();
-    s.ref = `r${++refs}`;
+    s.ref = String(++refs);
     byRef.set(s.ref, s);
     const session = s.harness();
-    asked.set(s.ref, session); // committed for the channel only once its hello accepts it
+    const resume = s.o.resume?.() ?? null;
+    asked.set(s.ref, { session, resume: resume !== null }); // committed only once hello accepts it
     link.send({
       type: "subscribe",
+      public_addresses: addressVersion,
       secret: s.secret,
-      ref: s.ref,
+      ref: refs,
       ...(session ? { session_id: session } : {}),
+      ...(resume ? { resume } : {}),
     });
   }
 
@@ -132,26 +152,60 @@ export function createMux(url: string, onSocket?: (s: Sub) => void): Mux {
   }
 
   function hello(s: Sub, f: Frame): void {
-    const channel = String(f.channel_id);
-    // The subscription is accepted: the harness session it named is the channel's now (#6388).
-    const ref = typeof f.ref === "string" ? f.ref : s.ref;
-    if (ref && asked.has(ref)) noteChannelSession(s.secret, asked.get(ref) ?? null);
-    if (ref) asked.delete(ref);
-    Object.assign(s, { channel, sub: String(f.sub), heardAt: Date.now() });
-    byChannel.set(channel, s);
-    if (s.closed) return void link.send({ type: "unsubscribe", channel_id: channel });
+    const channel = String(f.channel_seq);
     const named = f.standings ?? [];
-    const standings = named.map((x) => x.standing_id ?? "").filter(Boolean);
+    const ref = typeof f.ref === "string" ? f.ref : positiveSeq(f.ref) ? String(f.ref) : s.ref;
+    const req = ref ? asked.get(ref) : undefined;
+    const known = { channel: Number(s.channel), seats: s.generations, over: s.over };
+    const lost = Array.isArray(named) ? lostSeats(known, named, s.o.main?.()) : null;
+    if (
+      f.public_addresses !== addressVersion ||
+      !positiveSeq(f.channel_seq) ||
+      !positiveSeq(f.sub) ||
+      !Array.isArray(named) ||
+      !named.length ||
+      named.some((x) => !heldSeat(x, f.channel_seq)) ||
+      new Set(named.map(seatKey)).size !== named.length ||
+      !lost ||
+      (s.channel && (s.channel !== channel || s.sub === String(f.sub))) ||
+      (byChannel.has(channel) && byChannel.get(channel) !== s) ||
+      (!s.closed && s.o.confirmHello && !s.o.confirmHello(f, req?.session ?? null))
+    ) {
+      if (positiveSeq(f.channel_seq) && positiveSeq(f.sub))
+        link.send({ type: "unsubscribe", channel_seq: f.channel_seq, sub: f.sub });
+      return refused(s, req?.resume ? "resume_receipt_mismatch" : "invalid_public_hello");
+    }
+    // The subscription is accepted: the harness session it named is the channel's now (#6388).
+    if (ref && req) noteChannelSession(s.secret, req.session);
+    if (ref) asked.delete(ref);
+    Object.assign(s, { channel, sub: String(f.sub), nextSeq: 1, heardAt: Date.now() });
+    byChannel.set(channel, s);
+    if (s.closed)
+      return void link.send({ type: "unsubscribe", channel_seq: f.channel_seq, sub: f.sub });
+    const standings = named.map((x) => standingKey(x.realm, x.standing_seq));
+    s.generations = new Map(named.map((x) => [seatKey(x), Number(x.holder_gen)]));
+    s.over.clear();
+    s.left = false;
+    delete s.gap;
     // From its hello the subscription earns back its resubscribe after an unasked 1000 (muxends.ts).
     Object.assign(s, { live: true, tries: 0, standings, seats: named.length, helloAt: Date.now() });
     for (const [e, lost] of earlyLines(s, channel)) ticker.put(e, lost);
     link.proven(Number(f.ping_interval_seconds) * 1000);
+    for (const end of lost) s.o.onFrame(JSON.stringify(end), end);
     const seat = asSeatFrame(f);
     s.o.onFrame(seat.raw, seat.frame);
   }
 
   function frame(s: Sub, f: Frame, channel: string): void {
-    if (deliver(s, f)) link.send({ type: "ack", channel_id: channel, sub: f.sub, seq: f.seq });
+    void receive(s, f, (part) =>
+      link.send({ type: "ack", channel_seq: Number(channel), sub: part.sub, seq: part.seq }),
+    ).then(() => {
+      if (s.live && !s.closed && s.gap && s.sub === String(f.sub)) {
+        link.send({ type: "unsubscribe", channel_seq: Number(channel), sub: f.sub });
+        s.left = true; // its 1000 answers this unsubscribe, not a server's own close
+        again(s);
+      }
+    });
   }
 
   const ends: Ends = { end, again, toSocket };
@@ -160,7 +214,10 @@ export function createMux(url: string, onSocket?: (s: Sub) => void): Mux {
     if (s.ref) asked.delete(s.ref);
     refusedBy(ends, s, code);
   };
-  const closed = (s: Sub, code: number, why: string): void => closedBy(ends, s, code, why);
+  const closed = (s: Sub, code: number, why: string): void => {
+    if (code !== 1000 || !s.left) return closedBy(ends, s, code, why);
+    s.left = false;
+  };
   // A life check of a channel no subscription holds: gone only for a seat the server ended.
   const life = (channel: string, f: Frame): void => lifeOfLetGo(link, channel, f);
   // A tick line refused for its human mark, or not_stored (api 0.218.1): the api names the sub
@@ -169,8 +226,8 @@ export function createMux(url: string, onSocket?: (s: Sub) => void): Mux {
   // again (muxmarks.ts, personmark.ts).
   function rowRefused(channel: string, f: Frame): void {
     if (!notStored(f.code, f.reason) && !namesMark(f.code, f.reason, f.message)) return;
-    const sub = typeof f.sub === "string" ? f.sub : undefined;
-    const seat = typeof f.standing_id === "string" && f.standing_id ? f.standing_id : undefined;
+    const sub = positiveSeq(f.sub) ? String(f.sub) : undefined;
+    const seat = standingKey(f.realm, f.standing_seq) || undefined;
     const marks = ticker.markRefused(channel, sub, seat);
     byChannel.get(channel)?.markPending(marks, String(f.code ?? ""));
   }
@@ -178,8 +235,7 @@ export function createMux(url: string, onSocket?: (s: Sub) => void): Mux {
 
   // As a 4000 from the server: «another holds the channel» — the holding session named.
   function refuseTwice(s: Sub, held: Sub): void {
-    const sid = held.sessionId();
-    const text = words(CHANNEL).twice(sid ? `${held.scope} (${sid})` : held.scope);
+    const text = words(CHANNEL).twice(held.scope);
     log(`dispatcher: ${text}`);
     Object.assign(s, { closed: true, live: false });
     // After holdChannel has returned its holder: the word finds the holding as a 4000 would.
@@ -205,7 +261,7 @@ export function createMux(url: string, onSocket?: (s: Sub) => void): Mux {
       s.closed = true;
       if (s.live && s.channel) {
         ticker.flushChannel(s.channel);
-        link.send({ type: "unsubscribe", channel_id: s.channel });
+        link.send({ type: "unsubscribe", channel_seq: Number(s.channel), sub: Number(s.sub) });
       }
       if (!s.live && !(s.ref && byRef.has(s.ref))) end(s);
       else if (!active().length) link.idle();

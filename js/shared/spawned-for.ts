@@ -1,23 +1,55 @@
-// Launch identity, not a case number (graph @nks/nks-dev, #9959, #6576).
+// Launch identity (graph @nks/nks-dev, node #15405).
 import { createHash } from "node:crypto";
 
 import { SPAWN_LINE, SPAWNED_FOR } from "../delivery/index.ts";
 import { words } from "./lang.ts";
+import { heldSeat, standingKey } from "./public-address.ts";
 import { seatName } from "./seat.ts";
 
 export interface SpawnedFor {
+  realm: string;
   invite: number;
-  room: string;
+  room: number;
+}
+export const wirePair = ({ room, invite }: SpawnedFor) => ({ room, invite });
+export function launchEnvelope(realm: string, room: string, invite: number) {
+  const pair = parseSpawn({ room: Number(room), invite }, realm);
+  if (String(pair.room) !== room) return invalid();
+  return { realm, spawned_for: wirePair(pair) };
 }
 export const sameSpawn = (a: SpawnedFor, b: SpawnedFor): boolean =>
-  a.invite === b.invite && a.room === b.room;
+  a.realm === b.realm && a.invite === b.invite && a.room === b.room;
 
 /** What ends the seat name of a session raised for this call (bridge/provisional.ts, #12942). */
 export const launchSuffix = (pair: SpawnedFor): string =>
   `.run-${createHash("sha256")
-    .update(`${pair.room.toLowerCase()}|${pair.invite}`)
+    .update(`${pair.realm}|${pair.room}|${pair.invite}`)
     .digest("hex")
     .slice(0, 12)}`;
+
+/** The launch pair as a build before public addresses named it: the case by the database's own id
+ * (#15408). It is only compared here, never sent or said (#8930). */
+export interface LegacyPair {
+  room: string;
+  invite: number;
+}
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** A launch environment in that build's form; null — any other text. */
+export function legacySpawn(text: string): LegacyPair | null {
+  try {
+    const { room, invite } = JSON.parse(text) as Record<string, unknown>;
+    return typeof room === "string" && UUID.test(room) && Number.isSafeInteger(invite)
+      ? { room: room.toLowerCase(), invite: invite as number }
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The mark that build ended a launch's seat name with, since 8.27.0 (#12942): launchSuffix then. */
+export const legacyMark = (room: string, invite: number): string =>
+  createHash("sha256").update(`${room.toLowerCase()}|${invite}`).digest("hex").slice(0, 12);
 
 /** Empty placeholder emitted by strict JSON-schema tool callers ({invite: 0, room: ""}; #13197). */
 export function isEmptySpawnPlaceholder(value: unknown): boolean {
@@ -36,18 +68,21 @@ const invalid = (): never => {
   throw new Error(words(SPAWNED_FOR).invalid());
 };
 
-export function parseSpawn(value: unknown): SpawnedFor {
+export function parseSpawn(value: unknown, realm: unknown): SpawnedFor {
   if (!value || typeof value !== "object" || Array.isArray(value)) return invalid();
   const a = value as Record<string, unknown>;
   if (
     Object.keys(a).length !== 2 ||
     !Number.isSafeInteger(a.invite) ||
     Number(a.invite) <= 0 ||
-    typeof a.room !== "string" ||
-    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(a.room)
+    typeof realm !== "string" ||
+    !/^r[1-9]\d*$/.test(realm) ||
+    !Number.isSafeInteger(Number(realm.slice(1))) ||
+    !Number.isSafeInteger(a.room) ||
+    Number(a.room) <= 0
   )
     return invalid();
-  return { invite: a.invite as number, room: a.room.toLowerCase() };
+  return { realm, invite: a.invite as number, room: a.room as number };
 }
 
 export function spawnJson(text: string): SpawnedFor {
@@ -63,11 +98,12 @@ function spawnLine(text: string, role: boolean): { pair: SpawnedFor; karta?: num
     );
     if (keys.length !== new Set(keys).size) return invalid();
     const v = JSON.parse(text) as Record<string, unknown>;
-    if (!role || !v || typeof v !== "object" || !Object.hasOwn(v, "karta"))
-      return { pair: parseSpawn(v) };
-    const { karta, ...pair } = v;
-    if (!Number.isSafeInteger(karta) || Number(karta) <= 0) return invalid();
-    return { pair: parseSpawn(pair), karta: karta as number };
+    const { karta, realm, spawned_for, ...extra } = v;
+    if (Object.keys(extra).length) return invalid();
+    const pair = parseSpawn(spawned_for, realm);
+    if (karta === undefined) return { pair };
+    if (!role || !Number.isSafeInteger(karta) || Number(karta) <= 0) return invalid();
+    return { pair, karta: karta as number };
   } catch {
     return invalid();
   }
@@ -140,9 +176,12 @@ export interface SpawnIdentity {
   name?: string;
 }
 export interface SpawnReceipt {
-  seat_id: string;
+  channel_seq: number;
+  holder_gen: number;
+  realm: string;
+  standing_seq: number;
   standing: string;
-  spawned_for: SpawnedFor;
+  spawned_for: ReturnType<typeof wirePair>;
 }
 
 /** MCP 0.139 register receipt: select identity first, then compare the pair (#9959). */
@@ -168,15 +207,16 @@ export function spawnReceipt(
       (v) =>
         !v ||
         typeof v !== "object" ||
-        typeof v.seat_id !== "string" ||
-        !v.seat_id ||
+        !heldSeat(v) ||
+        "seat_id" in v ||
         typeof v.standing !== "string" ||
         !seatName(v.standing),
     )
   )
     return null;
   const matches = seats.filter((v) => {
-    if (identity.seat_id) return v.seat_id === identity.seat_id;
+    if (v.realm !== expected.realm) return false;
+    if (identity.seat_id) return standingKey(v.realm, v.standing_seq) === identity.seat_id;
     if (identity.standing) return v.standing === identity.standing;
     return seatName(v.standing as string) === identity.name;
   });
@@ -185,9 +225,16 @@ export function spawnReceipt(
   if (identity.standing && v.standing !== identity.standing) return null;
   if (identity.name && seatName(v.standing as string) !== identity.name) return null;
   try {
-    const pair = parseSpawn(v.spawned_for);
+    const pair = parseSpawn(v.spawned_for, v.realm);
     return sameSpawn(pair, expected)
-      ? { seat_id: v.seat_id as string, standing: v.standing as string, spawned_for: pair }
+      ? {
+          realm: pair.realm,
+          channel_seq: v.channel_seq as number,
+          holder_gen: v.holder_gen as number,
+          standing_seq: v.standing_seq as number,
+          standing: v.standing as string,
+          spawned_for: wirePair(pair),
+        }
       : null;
   } catch {
     return null;

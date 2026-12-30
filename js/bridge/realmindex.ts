@@ -33,6 +33,18 @@ export function canonIn(index: RealmIndex, name: string): string | null {
   return hits.length === 1 ? hits[0] : null;
 }
 
+/** rN of a graph the list names, by rN or @owner/slug; the letters' case decides only between two
+ * graphs that differ by it alone. A bare slug is no name here: whose it is, the caller knows. */
+export function shortIn(index: RealmIndex, name: string): string | null {
+  const t = name.trim();
+  const n = /^r([1-9]\d*)$/i.exec(t);
+  if (n) return index.byShort.has(Number(n[1])) ? `r${n[1]}` : null;
+  const known = [...index.byShort].filter(([seq]) => Number.isSafeInteger(seq) && seq > 0);
+  const alike = known.filter(([, canon]) => canon.toLowerCase() === t.toLowerCase());
+  const hit = alike.find(([, canon]) => canon === t) ?? (alike.length === 1 ? alike[0] : null);
+  return hit ? `r${hit[0]}` : null;
+}
+
 /** As the api reads a name: @owner/slug as is, rN by its short_id, a bare slug — only the own
  * account's graph of that slug (own: the handle without "@"); none, or no own handle — null. */
 export function ownCanonIn(index: RealmIndex, name: string, own: string | null): string | null {

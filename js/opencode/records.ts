@@ -8,6 +8,8 @@ export interface Home {
 }
 
 export interface LostEntry {
+  /** Read-time hint only: another BB process wrote this root's marker. */
+  waitForTurn?: boolean;
   session: string;
   dir: string | null;
   key: string | null;

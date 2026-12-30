@@ -18,6 +18,8 @@ export interface StopWords {
    * before the act, true — its outcome); the stop is executed anyway, the outcome goes once, unrepeated.
    */
   orderJournalRefused: (order: string, outcome: boolean) => string;
+  /** To the human: outcomes of an earlier build's orders went undelivered; n — how many, no numbers named (#8930). */
+  orderOfEarlierBuild: (n: number) => string;
 }
 
 const WHO_EN: Record<StopWho, string> = {
@@ -35,5 +37,8 @@ export const STOP: Readonly<Record<Lang, StopWords>> = {
       `stop order ${order}: the journal on disk did not take the ${outcome ? "outcome" : "order"} — ` +
       `the stop is executed all the same, ${outcome ? "the outcome" : "the outcome without accepted"} ` +
       `is sent once, not repeated after a bridge restart; check the grant directory (orders/)`,
+    orderOfEarlierBuild: (n) =>
+      `the outcome of a stop order taken by the bridge's earlier build was not delivered to the server (orders — ${n}): ` +
+      `the server takes no former numbers, it is not repeated; an order still open there comes again under its new number`,
   },
 };

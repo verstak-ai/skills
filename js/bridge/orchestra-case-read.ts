@@ -9,6 +9,7 @@
 // must not move — without since a one-seat account would read from that seat's cursor instead.
 import { caseHistory, caseOf, type CaseView } from "../shared/api/cases.ts";
 import { type Answer, type Init, ruleOf } from "../shared/api/door.ts";
+import { positiveSeq, publicRealm, seatKey } from "../shared/public-address.ts";
 import { ORCHESTRA_SESSION_HEADER, ORCHESTRA_SESSION_ID } from "./orchestra-session.ts";
 
 /** The raised door's own cap (#6010); the case door shares it. */
@@ -42,6 +43,8 @@ export interface CaseEntry {
   /** The entry's number in the case — the journal's own numbering. */
   n: number;
   kind: string;
+  /** When it was made, by the server's clock (epoch ms); null — the entry names no moment. */
+  at: number | null;
   to_standing_id: string | null;
   to_karta_node_id: string | null;
   in_reply_to: number | null;
@@ -83,22 +86,24 @@ const record = (v: unknown): Record<string, unknown> =>
   v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
 const field = (v: unknown, k: string): string | null => text(record(v)[k]);
 
-function entryOf(v: unknown): CaseEntry {
+function entryOf(v: unknown, realm: unknown): CaseEntry {
   if (!v || typeof v !== "object" || Array.isArray(v)) throw new Error("invalid_entry");
   const e = v as Record<string, unknown>;
   const n = number(e.id);
   const kind = text(e.kind);
   if (!n || !kind) throw new Error("invalid_entry");
   const p = record(e.payload);
+  const role = (n: unknown) => (publicRealm(realm) && positiveSeq(n) ? `${realm}#${n}` : null);
   return {
     n,
     kind,
-    to_standing_id: text(e.to_standing_id),
-    to_karta_node_id: text(e.to_karta_node_id),
+    at: Date.parse(text(e.at) ?? "") || null,
+    to_standing_id: seatKey(e.to_standing) || null,
+    to_karta_node_id: role(e.to_karta_seq),
     in_reply_to: number(e.in_reply_to),
-    author_standing_id: text(e.author_standing_id),
-    author_karta_node_id: text(e.author_karta_node_id),
-    author_user_id: text(e.author_user_id),
+    author_standing_id: seatKey(e.author_standing) || null,
+    author_karta_node_id: role(e.author_karta_seq),
+    author_user_id: positiveSeq(e.author_user_seq) ? String(e.author_user_seq) : null,
     author: text(e.author),
     key: field(e.line, "key"),
     verdict: field(e.line, "verdict"),
@@ -106,16 +111,16 @@ function entryOf(v: unknown): CaseEntry {
     body_pending: e.body_pending === true,
     aborted: e.aborted === true,
     reason: text(p.reason),
-    karta_id: field(p.karta, "id"),
-    by_user: field(p.by, "user"),
-    by_standing: field(p.by, "id"),
+    karta_id: role(record(p.karta).seq),
+    by_user: positiveSeq(record(p.by).user_seq) ? String(record(p.by).user_seq) : null,
+    by_standing: seatKey(p.by) || null,
     // Only the shape LAB writes — a non-empty id string; any other shape counts as absent.
-    satellite_of: text(p.satellite_of),
+    satellite_of: seatKey(p.satellite_of) || null,
     ended_by: text(p.ended_by),
     ended_reason: text(p.ended_reason),
     harness_event: text(p.harness_event),
     cause: text(p.cause),
-    gone_standing: text(p.gone_standing),
+    gone_standing: seatKey(p.gone_standing) || null,
   };
 }
 
@@ -124,7 +129,7 @@ export function parseCasePage(body: unknown): { entries: CaseEntry[]; cursor: nu
   if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error("history_not_page");
   const page = body as { items?: unknown; cursor?: unknown };
   if (!Array.isArray(page.items)) throw new Error("history_not_list");
-  const entries = page.items.map(entryOf);
+  const entries = page.items.map((v) => entryOf(v, record(body).realm));
   if (typeof page.cursor !== "number" || !Number.isSafeInteger(page.cursor) || page.cursor < 0)
     throw new Error("invalid_cursor");
   return { entries, cursor: page.cursor };
@@ -141,10 +146,16 @@ export function openOrClosed(view: CaseView | null): "open" | "closed" {
 
 /** The case journal from a cursor, page by page until the page comes back empty with the
  * cursor unmoved; the answer's cursor is the last covered entry's number. */
+type CaseRef = { realm: string; room: string };
+function scopedCase(i: Init, { realm, room }: CaseRef): Init {
+  if (!publicRealm(realm) || !positiveSeq(Number(room)) || String(Number(room)) !== room)
+    throw new Error("invalid_case_address");
+  return { ...i, headers: { ...i.headers, "x-nks-realm": realm } };
+}
 export async function readCaseHistory(
   base: string,
   token: string,
-  room: string,
+  ref: CaseRef,
   since?: number,
 ): Promise<{ entries: CaseEntry[]; cursor: number }> {
   if (since !== undefined && (!Number.isSafeInteger(since) || since < 0))
@@ -153,9 +164,12 @@ export async function readCaseHistory(
   const out: CaseEntry[] = [];
   for (;;) {
     const since = cursor;
-    const page = parseCasePage(
-      await caseGet(token, (i) => caseHistory(base, room, { since, limit: LIMIT }, i)),
+    const body = await caseGet(token, (i) =>
+      caseHistory(base, ref.room, { since, limit: LIMIT }, scopedCase(i, ref)),
     );
+    if (body.realm !== ref.realm || body.room_seq !== Number(ref.room))
+      throw new Error("case_address_mismatch");
+    const page = parseCasePage(body);
     if (!page.entries.length) return { entries: out, cursor };
     if (page.cursor <= cursor) throw new Error("history_stalled");
     out.push(...page.entries);
@@ -167,7 +181,7 @@ export async function readCaseHistory(
 export async function readCaseStatus(
   base: string,
   token: string,
-  room: string,
+  ref: CaseRef,
 ): Promise<"open" | "closed"> {
-  return openOrClosed(await caseGet(token, (i) => caseOf(base, room, i)));
+  return openOrClosed(await caseGet(token, (i) => caseOf(base, ref.room, scopedCase(i, ref))));
 }

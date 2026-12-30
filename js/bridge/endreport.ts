@@ -10,6 +10,7 @@
 // ws_token_not_current ends nothing; another 403 or 422 is the api's refusal: logged, no repeat.
 import { type ChannelEvent, channelTokenOf, postChannelEvent } from "../shared/api/channel.ts";
 import { apiBase } from "../shared/api/door.ts";
+import { seatKey } from "../shared/public-address.ts";
 import { channelSessionOf } from "./channelnamed.ts";
 import { endedOf, ruleOf, type Stop } from "./deadstop.ts";
 import { seatsEnded } from "./muxlifecheck.ts";
@@ -82,7 +83,7 @@ const legacyBases = new Set<string>();
 const idsOf = (body: string, key: "waiting"): string[] => {
   try {
     const v = (JSON.parse(body) as Record<string, unknown>)?.[key];
-    return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+    return Array.isArray(v) ? v.map(seatKey).filter(Boolean) : [];
   } catch {
     return [];
   }
@@ -141,7 +142,7 @@ async function post(
     return { how: "unknown", why: (e as Error).message, ended: [], waiting: [] };
   }
   const text = (await res.text().catch(() => "")).trim();
-  const why = `${res.status} ${text.slice(0, 120)}`;
+  const why = String(res.status);
   if (res.ok) {
     log(`the end (${said}) reported by the socket's token: ${why}`);
     const ended = endedOf(text);
@@ -150,7 +151,7 @@ async function post(
     for (const id of [...ended, ...waiting]) forgetSeat(id);
     if (!ended.length && !waiting.length && session)
       log(
-        `the end (${said}) selected no seat of harness session ${session} — its seats lapse by liveness`,
+        `the end (${said}) selected no seat of the harness session — its seats lapse by liveness`,
       );
     seatsEnded(ended); // only these are gone: a seat another live channel carries is spared
     return { how: "stopped", why, ended, waiting };

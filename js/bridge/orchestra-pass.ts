@@ -28,24 +28,25 @@ export interface ReturnPass extends LaunchPass {
 /** Where a new agent is raised while only the default switched the orchestrator on; null — the
  * person's word: the whole boundary, a card's callers and all. */
 export type DefaultScope = {
-  /** The graphs as they are now, in full addresses; null — the person gave their word since. */
+  /** The graphs as they are now, as rN — as the calls name theirs; null — the person gave their
+   * word since. */
   open: () => string[] | null;
 } | null;
 
-/** `roots` — the graphs where a root of the person's lives now, as written; its short names are
- * resolved here once: one first seen later waits for the next tact. `on` — switched off since,
- * nobody new is raised anywhere. */
+/** `roots` — the graphs where a root of the person's lives now, as written; the names are
+ * resolved to rN here once: one first seen later waits for the next tact. `on` — switched off
+ * since, nobody new is raised anywhere. */
 export async function defaultScope(
   roots: () => string[] | null,
   on: () => boolean,
-  canon: (name: string) => Promise<string | null>,
+  short: (name: string) => Promise<string | null>,
 ): Promise<DefaultScope> {
   const first = roots();
   if (!first) return null;
   const known = new Map<string, string | null>();
-  for (const r of first) if (!r.startsWith("@")) known.set(r, await canon(r));
+  for (const r of first) known.set(r, await short(r));
   const open = (): string[] | null =>
-    on() ? (roots()?.flatMap((r) => (r.startsWith("@") ? r : (known.get(r) ?? []))) ?? null) : [];
+    on() ? (roots()?.flatMap((r) => known.get(r) ?? []) ?? null) : [];
   return { open };
 }
 

@@ -7,11 +7,16 @@ import { clockNoticeFrame, number, rec, text, timestamp } from "./clock-notices.
 import { words } from "./lang.ts";
 
 export interface OpenCard {
-  room: { id: string; number: number; realm: string };
+  room: { seq: number; realm: string };
   entry_id: number;
   key: string;
   asked_at: string;
-  asker: { standing_id: string | null; standing: string | null; karta_seq: number | null };
+  asker: {
+    realm: string | null;
+    standing_seq: number | null;
+    standing: string | null;
+    karta_seq: number | null;
+  };
 }
 
 export interface OpenCards {
@@ -54,19 +59,25 @@ function card(value: unknown): OpenCard | null {
   const c = rec(value);
   const r = rec(c.room);
   const a = rec(c.asker); // the very object when asker is one: `c.asker !== a` below — none
-  const [id, num, realm] = [text(r.id), number(r.number), text(r.realm)];
+  const [num, realm] = [number(r.seq), text(r.realm)];
   const [entry, key, at] = [number(c.entry_id), text(c.key), timestamp(c.asked_at)];
-  const standing_id = orNull(a.standing_id, text);
+  const standing_seq = orNull(a.standing_seq, number);
   const standing = orNull(a.standing, text);
   const karta_seq = orNull(a.karta_seq, number);
-  if (!id || !num || !realm || !entry || !key || !at || c.asker !== a) return null;
-  if (standing_id === undefined || standing === undefined || karta_seq === undefined) return null;
+  if (!num || !realm || !entry || !key || !at || c.asker !== a) return null;
+  if (
+    standing_seq === undefined ||
+    (standing_seq && !text(a.realm)) ||
+    standing === undefined ||
+    karta_seq === undefined
+  )
+    return null;
   return {
-    room: { id, number: num, realm },
+    room: { seq: num, realm },
     entry_id: entry,
     key,
     asked_at: at,
-    asker: { standing_id, standing, karta_seq },
+    asker: { realm: text(a.realm), standing_seq, standing, karta_seq },
   };
 }
 
@@ -100,7 +111,7 @@ export const openCardsText = (frame: Frame): string => {
   for (const c of cards?.items ?? [])
     lines.push(
       T.openCard({
-        room: caseRealm(`№${c.room.number}`, c.room.realm),
+        room: caseRealm(`№${c.room.seq}`, c.room.realm),
         entry: c.entry_id,
         key: c.key,
         standing: c.asker.standing,

@@ -3,6 +3,7 @@
 import { existsSync } from "node:fs";
 
 import { type Run, writeRuns } from "./orchestra-runs.ts";
+import { removeTemporary } from "./orchestra-temporary.ts";
 import { type Git, git, inspectTree, treeContent } from "./orchestra-tree-check.ts";
 
 /** null — the tree is gone, the row stays the caller's to settle; else why the tree was kept. */
@@ -15,8 +16,9 @@ export async function removeUnlaunched(
 ): Promise<string | null> {
   const r = runs[key],
     t = r.tree;
-  if (!t || t.state !== "ready" || !t.identity || r.terminal || r.exec)
-    return "tree_drop_unverified";
+  if (!t || t.state !== "ready" || r.terminal || r.exec) return "tree_drop_unverified";
+  if (t.temporary) return removeTemporary(authDir, runs, key);
+  if (!t.identity) return "tree_drop_unverified";
   if (platform === "win32") {
     t.state = "retained";
     t.why = "tree_clean_win32_unverified";

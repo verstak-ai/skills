@@ -6,8 +6,10 @@
 import { LOGGERS, PLACES } from "../delivery/index.ts";
 import { type Frame } from "../shared/channel.ts";
 import { words } from "../shared/lang.ts";
+import { addressed, caseAddress, seatKey, standingKey } from "../shared/public-address.ts";
 import { runIn, type Scope, scoped } from "../shared/scope.ts";
 import { ownPidAlive } from "../shared/seam-entrance.ts";
+import type { SpawnedFor } from "../shared/spawned-for.ts";
 import { seatHeld, seatLeft } from "./bbcaller.ts";
 import { ownThread } from "./bbrun.ts";
 import { attachBbWake, detachBbWake } from "./bbwake.ts";
@@ -20,6 +22,7 @@ import { harnessWorks } from "./harnessworks.ts";
 import {
   dropHoldRecord,
   formerKeysOf,
+  type HoldRecord,
   keyOf,
   readHoldRecord,
   writeHoldRecord,
@@ -27,7 +30,7 @@ import {
 import { H, handoverReason } from "./holdstate.ts";
 import { normKarta, normName } from "./names.ts";
 import type { SeatHolder } from "./orchestra-reap-held.ts";
-import { canonRealm, learnRealm, sameRealm } from "./realms.ts";
+import { sameRealm } from "./realms.ts";
 import { noteServerSecretary } from "./secretary-seat.ts";
 import { standingLog } from "./store.ts";
 import { emit } from "./streams.ts";
@@ -131,18 +134,27 @@ export function rememberPlace(s: Standing): void {
   state.places.push(s);
 }
 
-function writeRecord(p: Place, ch: Channel, status?: string): void {
+function writeRecord(
+  p: Place,
+  ch: Channel,
+  status?: string,
+  binding?: HoldRecord["binding"],
+  spawnedFor?: SpawnedFor,
+): void {
   const s = p.standing;
+  const prev = readHoldRecord(p.door.key);
   writeHoldRecord(p.door.key, {
     realm: s.realm,
     karta: s.karta,
     name: s.name ?? "",
     url: ch.url,
     statusUrl: ch.statusUrl,
-    status: status ?? readHoldRecord(p.door.key)?.status,
-    cwd: ch.cwd ?? readHoldRecord(p.door.key)?.cwd,
+    status: status ?? prev?.status,
+    cwd: ch.cwd ?? prev?.cwd,
     client: harnessName(),
     key: p.door.key,
+    ...(binding ? { binding } : {}),
+    ...(spawnedFor ? { spawned_for: spawnedFor } : {}),
   });
 }
 
@@ -167,10 +179,16 @@ export function addExtra(
   ch: Channel,
   hooks: DoorHooks,
   primaryAddress: string | null = null,
+  binding?: HoldRecord["binding"],
+  spawnedFor?: SpawnedFor,
 ): string {
   const key = keyOfPlace(s);
   const have = extras.get(key);
-  if (have) return key;
+  if (have) {
+    if (binding && !readHoldRecord(key, true)?.binding)
+      writeRecord(have, ch, undefined, binding, spawnedFor);
+    return key;
+  }
   // Another seat of the same graph replaces the old one: one seat per graph is already checked.
   for (const p of extraPlaces())
     if (sameRealm(p.standing.realm, s.realm))
@@ -181,7 +199,7 @@ export function addExtra(
   door.open();
   attachBbWake(door);
   extras.set(key, place);
-  writeRecord(place, ch);
+  writeRecord(place, ch, undefined, binding, spawnedFor);
   standingLog(`held ${key} beside the channel`);
   const seat = { realm: s.realm, karta: String(s.karta), name: s.name ?? "" };
   // A thin bridge of an earlier build knows the seat by its earlier key: its loss is lifted by it.
@@ -246,6 +264,7 @@ export function dropExtra(
   detachBbWake(p.door);
   p.door.close();
   if (forget) {
+    if (p.door.standingId) H.holder?.seat(p.door.standingId, null); // the next hello may lack it
     dropHoldRecord(key);
     state.places = state.places.filter((s) => keyOfPlace(s) !== key);
   }
@@ -263,7 +282,6 @@ export function dropAllExtras(reason: string, forget: boolean, own = false, ende
 
 const nameOfAddress = (a: unknown): string => (typeof a === "string" ? a.replace(/^.*:/, "") : "");
 const all = (primary: Place | null): Place[] => [...(primary ? [primary] : []), ...extraPlaces()];
-const unresolved = (realm: string): boolean => !canonRealm(realm).startsWith("@");
 
 /**
  * hello lists the channel's seats {realm, standing, standing_id, karta_seq}: each
@@ -272,27 +290,26 @@ const unresolved = (realm: string): boolean => !canonRealm(realm).startsWith("@"
  */
 export function learnFromHello(hello: Frame | null, primary: Place | null): void {
   const listed = Array.isArray(hello?.standings) ? hello.standings : [];
+  H.channelSeq = hello?.channel_seq ?? null;
   for (const p of all(primary)) {
     const same = listed.filter(
       (e) =>
-        nameOfAddress(e.standing) === (p.standing.name ?? "") &&
+        (p.door.standingId
+          ? standingKey(e.realm, e.standing_seq) === p.door.standingId
+          : nameOfAddress(e.standing) === (p.standing.name ?? "")) &&
         (e.karta_seq == null || String(e.karta_seq) === String(p.standing.karta)),
     );
     const mine = same.filter((e) => sameRealm(e.realm, p.standing.realm));
-    const e =
-      mine.length === 1
-        ? mine[0]
-        : unresolved(p.standing.realm) && same.length === 1
-          ? same[0]
-          : null;
+    const e = mine.length === 1 ? mine[0] : null;
     if (!e) continue;
-    if (e.realm && unresolved(p.standing.realm)) learnRealm(p.standing.realm, e.realm);
-    if (typeof e.standing_id === "string" && e.standing_id) p.door.standingId = e.standing_id;
+    const id = standingKey(e.realm, e.standing_seq);
+    if (id && (!p.door.standingId || p.door.standingId === id)) p.door.standingId = id;
+    p.door.holderGen = e.holder_gen;
     if (typeof e.standing === "string" && e.standing) {
       p.door.address = e.standing;
       p.door.addressDerived = false;
     }
-    noteServerSecretary(p.standing, typeof e.secretary === "string" ? e.secretary : null, true);
+    noteServerSecretary(p.standing, seatKey(e.secretary) || null, true);
   }
   for (const p of all(primary)) seatHeld(p.door.address); // whose calls they are (#14523)
 }
@@ -301,6 +318,10 @@ export function learnFromHello(hello: Frame | null, primary: Place | null): void
 function fitsOf(frame: Frame, places: Place[]): Place[] | null {
   const id = typeof frame.to_standing_id === "string" ? frame.to_standing_id : "";
   const byId = id ? places.find((p) => p.door.standingId === id) : undefined;
+  if (frame.type === "message") {
+    if (!addressed(frame, true) || seatKey(frame.to) !== id) return [];
+    return byId ? [byId] : [];
+  }
   if (byId) return [byId];
   const to = nameOfAddress(frame.to_standing);
   if (!id && !to && frame.realm == null && frame.karta_seq == null) return null;
@@ -341,11 +362,17 @@ export function routeFrame(
     standingLog(`frame ${String(frame?.id ?? "?")} for ended seat ${to} not given`);
     return { door: null };
   }
-  if (!frame || !extras.size) return { door: primary.door };
+  if (!frame || (!extras.size && frame.type !== "message")) return { door: primary.door };
   const fits = fitsOf(frame, all(primary));
   if (!fits) return { door: primary.door };
   if (fits.length === 1) return { door: fits[0].door };
   const id = typeof frame.to_standing_id === "string" ? frame.to_standing_id : "";
+  if (frame.type === "message") {
+    const room = caseAddress(frame.room).replace("|", " №");
+    const from = String(frame.provenance?.from_standing ?? "");
+    const whom = `${id || "—"}${frame.to_standing ? ` (${frame.to_standing})` : ""}`;
+    return { door: null, note: words(PLACES).unheld(from, room, whom, JSON.stringify(frame)) };
+  }
   return {
     door: primary.door,
     note: words(PLACES).unmatched(

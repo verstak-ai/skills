@@ -6,6 +6,7 @@ export interface PlaceSnapshot {
   primary: boolean;
   /** The platform's seat id (hello, register) — the `stop` subcommand addresses the seat by it. */
   standing_id?: string;
+  holder_gen?: number;
   /** The seat's address @handle:name — `stop @handle:name` checks the owner by it. */
   address?: string;
   satellite_of?: string;
@@ -100,6 +101,7 @@ export function safePlace(v: unknown): PlaceSnapshot {
     primary: p.primary === true,
     listening: p.listening === true,
     ...(typeof p.standing_id === "string" ? { standing_id: p.standing_id } : {}),
+    ...(typeof p.holder_gen === "number" ? { holder_gen: p.holder_gen } : {}),
     ...(typeof p.address === "string" && p.address ? { address: p.address } : {}),
     ...(typeof p.satellite_of === "string" ? { satellite_of: p.satellite_of } : {}),
     ...(typeof p.orchestra === "boolean" ? { orchestra: p.orchestra } : {}),

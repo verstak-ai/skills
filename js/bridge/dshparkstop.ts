@@ -8,6 +8,7 @@
 // its grant, its order journal.
 import { apiBase } from "../shared/api/door.ts";
 import { type Frame } from "../shared/channel.ts";
+import { orderKey, positiveSeq, seatKey } from "../shared/public-address.ts";
 import { reportHoldEnd } from "./endreport.ts";
 import { answerOutcome, type Order, sendAck, windowEnd } from "./orderack.ts";
 import { isTerminal, type OrderEntry, readOrder, writeOrder } from "./orderjournal.ts";
@@ -18,13 +19,14 @@ const str = (v: unknown): string => (typeof v === "string" ? v : "");
 
 /** The order a stop frame carries, as stoporder.ts reads it; null — not one. */
 export function frameOrder(f: Frame): Order | null {
-  const id = str(f.order_id);
-  const standing = str(f.standing_id);
-  if (!id || !standing) return null;
+  const id = orderKey(f);
+  const standing = seatKey(f);
+  if (!id || !standing || !positiveSeq(f.holder_gen)) return null;
   const span = f.ack_window_seconds;
   return {
     id,
     standing_id: standing,
+    holder_gen: f.holder_gen,
     reason_code: str(f.reason_code),
     by: str(f.by),
     issued_at: str(f.issued_at),
@@ -43,15 +45,16 @@ export async function carryParked(
     log(`parked seat ${standing}: a stop frame for another seat or without an order — ignored`);
     return null;
   }
-  const known = readOrder(o.id);
+  const base = apiBase(url);
+  const known = readOrder(base, o.id);
   if (known && isTerminal(known.state)) {
     await answerOutcome(known);
     return known;
   }
-  const base = apiBase(url);
   const at = Date.now();
   const entry: OrderEntry = {
     id: o.id,
+    holder_gen: o.holder_gen,
     standing,
     state: "accepted",
     base,
@@ -61,11 +64,11 @@ export async function carryParked(
     until: windowEnd(o, at),
   };
   // accepted first, never overtaken by the outcome (orderack.ts).
-  if (writeOrder(entry)) await sendAck(base, o.id, "accepted");
+  if (writeOrder(entry)) await sendAck(entry);
   await reportHoldEnd(url, o.by || "other");
   const end: OrderEntry = { ...entry, state: "stopped", reason: "parked_seat" };
   standingLog(`stop order ${o.id} for ${standing}: stopped (parked_seat)`);
   if (writeOrder(end)) await answerOutcome(end);
-  else await sendAck(base, o.id, "stopped", "parked_seat");
+  else await sendAck(end);
   return end;
 }

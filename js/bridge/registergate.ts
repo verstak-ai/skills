@@ -8,7 +8,9 @@
 // arguments or a 409 retry (racedOpening) outside this file.
 import { ID_PREFIX, tool } from "../delivery/index.ts";
 import { type Answer, callTool } from "./call.ts";
+import { prepareTransfer } from "./channel-transfer.ts";
 import { claimResult } from "./claimdelivery.ts";
+import { CFG } from "./config.ts";
 import { endedSince } from "./endedseats.ts";
 import { givingWay, Unsent } from "./giveway.ts";
 import { H } from "./holdstate.ts";
@@ -31,6 +33,70 @@ import { type JsonRpcMessage } from "./types.ts";
  * the guard register-gate.test.mjs fails on MAIN_SEAT elsewhere.
  */
 export const MAIN_SEAT: MoveSeat = Object.freeze({ id: null, main: true });
+
+/** Stage a transfer through the same gate as registration. Never implicitly take another seat. */
+export async function transferRegistration(
+  move: RegisterMove,
+  seat: MoveSeat,
+  previous: Parameters<typeof prepareTransfer>[0]["previous"],
+  standing: string,
+  karta: string,
+  destination: string,
+  operatorPlan?: Parameters<typeof prepareTransfer>[0]["operatorPlan"],
+  stillHeld: () => boolean = () => true,
+) {
+  const session = state.sessionId;
+  const server = CFG.serverUrl;
+  const current = () =>
+    !!session &&
+    state.sessionId === session &&
+    state.standingSession === session &&
+    server === CFG.serverUrl &&
+    stillHeld() &&
+    !gateShut(move, seat) &&
+    !H.parked &&
+    seatIdOf(seat) === `${previous.realm}/s${previous.standing_seq}`;
+  const key = registerKey(previous.realm, karta, standing.replace(/^.*:/, ""));
+  return prepareTransfer({
+    home: CFG.authDir,
+    server,
+    destination,
+    operatorPlan,
+    previous,
+    standing,
+    karta,
+    current,
+    register: (args) =>
+      returning<unknown>(
+        move,
+        seat,
+        key,
+        async () => {
+          if (!current()) return null;
+          const id = `${ID_PREFIX}bridge-transfer-${++state.reinitCounter}`;
+          let result: unknown = null;
+          await post(
+            {
+              jsonrpc: "2.0",
+              id,
+              method: "tools/call",
+              params: { name: tool("channel"), arguments: { ...args, action: "register" } },
+            },
+            (m) => {
+              if (m.id === id && !m.error && !m.result?.isError)
+                result = m.result?.structuredContent;
+            },
+            true,
+            undefined,
+            undefined,
+            current,
+          );
+          return result;
+        },
+        () => null,
+      ),
+  });
+}
 
 /** Raw register replies refused by the person_said_at they carried (personmark.ts settleMark). */
 const markRefused = new WeakSet<object>();

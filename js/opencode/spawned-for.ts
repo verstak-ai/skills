@@ -3,12 +3,14 @@
 import { SPAWNED_FOR, tool } from "../delivery/index.ts";
 import { isStrictEmptyStatusSeating, unset } from "../shared/busyargs.ts";
 import { words } from "../shared/lang.ts";
+import { publicRealm } from "../shared/public-address.ts";
 import {
   isEmptySpawnPlaceholder,
   mergeSpawn,
   parseSpawn,
   sameSpawn,
   spawnReceipt,
+  wirePair,
 } from "../shared/spawned-for.ts";
 import { spawnAdmission, type SpawnStart } from "./spawn-admission.ts";
 import { createSpawnRetries } from "./spawn-retries.ts";
@@ -16,12 +18,17 @@ import { createSpawnRetries } from "./spawn-retries.ts";
 const targetOf = (args: Record<string, unknown>): string =>
   `${String(args.realm)}#${String(args.karta).replace(/^#/, "")}`;
 
+/** A call that takes a seat. */
+const takes = (name: string, args: Record<string, unknown>): boolean =>
+  name === tool("stand") ||
+  (name === tool("channel") && ["connect", "register", "mint"].includes(String(args.action)));
+
 // A stand that does more than register: it must reach the bridge even on a held seat.
 const STAND_ACTS = ["status", "room", "room_karta", "take", "mute_siblings", "repeat_knock"];
 
 const takenWord = (e: SpawnStart | undefined, useCollab = false): string | null =>
   e?.pair && e.claimed && e.realm && !e.told
-    ? words(SPAWNED_FOR).taken(e.realm, e.pair.room, e.pair.invite, useCollab)
+    ? words(SPAWNED_FOR).taken(e.realm, `№${e.pair.room}`, e.pair.invite, useCollab)
     : null;
 
 export function createSpawnStarts(
@@ -75,7 +82,7 @@ export function createSpawnStarts(
         (typeof args.name === "string" ? args.name : undefined);
       const receipt = r?.isError
         ? null
-        : spawnReceipt(r?.structuredContent, parseSpawn(args.spawned_for), { name });
+        : spawnReceipt(r?.structuredContent, parseSpawn(args.spawned_for, args.realm), { name });
       if (!receipt) {
         const error = new Error(words(SPAWNED_FOR).echo());
         // After the confirmed claim a failed registration again refuses this call only (№4050 [55]).
@@ -107,6 +114,22 @@ export function createSpawnStarts(
     },
     prompt: spawnAdmission(starts, readContext, (pair) => retries.before(pair)),
     /**
+     * A cover and the model name the graph @owner/slug, the pair rN: a taking call with a pair
+     * goes under the rN its bridge gives (`short`), so the two are compared, never guessed.
+     */
+    async named(
+      session: string,
+      name: string,
+      args: Record<string, unknown>,
+      short: (realm: string) => Promise<string>,
+    ): Promise<void> {
+      const { realm, spawned_for: own } = args;
+      const paired = own != null && !isEmptySpawnPlaceholder(own);
+      if (!takes(name, args) || !(paired || starts.get(session)?.pair)) return;
+      if (typeof realm === "string" && realm && !publicRealm(realm))
+        args.realm = await short(realm);
+    },
+    /**
      * The pair onto a taking call; a word instead of the call when this session's seat already
      * holds that pair (`holding` — its bridge still holds a seat): no second registration.
      */
@@ -119,18 +142,14 @@ export function createSpawnStarts(
     ): string | undefined {
       const entry = starts.get(session);
       if (entry?.error) throw entry.error;
-      if (!(
-        name === tool("stand") ||
-        (name === tool("channel") && ["connect", "register", "mint"].includes(String(args.action)))
-      ))
-        return;
+      if (!takes(name, args)) return;
       if (entry?.pending) throw new Error(words(SPAWNED_FOR).initial());
       if (args.spawned_for === null || isEmptySpawnPlaceholder(args.spawned_for)) {
         delete args.spawned_for;
       }
       const target = targetOf(args);
       const explicit = Object.hasOwn(args, "spawned_for")
-        ? parseSpawn(args.spawned_for)
+        ? parseSpawn(args.spawned_for, args.realm)
         : undefined;
       const pair = mergeSpawn(
         explicit,
@@ -152,13 +171,14 @@ export function createSpawnStarts(
         return words(SPAWNED_FOR).held(
           entry.place,
           entry.realm ?? String(args.realm),
-          pair.room,
+          `№${pair.room}`,
           pair.invite,
           useCollab,
         );
       }
       if (entry && !entry.target) entry.target = target;
-      args.spawned_for = pair;
+      if (args.realm !== pair.realm) throw new Error(words(SPAWNED_FOR).invalid());
+      args.spawned_for = wirePair(pair);
     },
     forget(session: string) {
       starts.delete(session);

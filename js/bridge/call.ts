@@ -3,8 +3,8 @@
 import { CALL, SPAWNED_FOR, tool } from "../delivery/index.ts";
 import { words } from "../shared/lang.ts";
 import { rememberMindRealmList } from "../shared/mindslice.ts";
-import { isEmptySpawnPlaceholder } from "../shared/spawned-for.ts";
-import { absorbChannelReply } from "./absorb.ts";
+import { isEmptySpawnPlaceholder, wirePair } from "../shared/spawned-for.ts";
+import { absorbChannelReply, socketIn } from "./absorb.ts";
 import { hasSettings } from "./capabilities.ts";
 import { claimReply } from "./claimdelivery.ts";
 import { launchSeatHeld } from "./claimseat.ts";
@@ -17,8 +17,17 @@ import { normKarta, normName } from "./names.ts";
 import { SEAT_CALLS, seatCallModel } from "./passportmodel.ts";
 import { noteLocaleEcho } from "./placefields.ts";
 import { extraIn } from "./places.ts";
-import { apiRealmList } from "./realmapi.ts";
-import { canonRealm, otherRealm, resolveRealms, unknownRealm, unresolvedWord } from "./realms.ts";
+import { apiRealmList, noteChannelAddress } from "./realmapi.ts";
+import {
+  canonRealm,
+  otherRealm,
+  OWN_REALM,
+  resolvedRealm,
+  resolveRealms,
+  shortRealm,
+  unknownRealm,
+  unresolvedWord,
+} from "./realms.ts";
 import { type Refusal, refusalOf } from "./refusal.ts";
 import { OWN_CALL_PREFIX } from "./repeat.ts";
 import { launchBasis, refuseClaim, rememberBasis } from "./spawned-for.ts";
@@ -69,6 +78,17 @@ export async function realmList(): Promise<string | null> {
   }
   const r = await callTool(tool("realm"), { action: "list" });
   return r.isError ? null : r.text;
+}
+
+/**
+ * A bare slug the graph list did not resolve before connect: hello and register name the graph rN
+ * (#15404), and an unresolved name is never matched with it — the seat would stay deaf. The
+ * connect's own address leads to the api, whose list is read before the socket opens.
+ */
+async function nameGraph(realm: unknown, socket: string | null): Promise<void> {
+  if (!socket || realm === OWN_REALM || shortRealm(realm) || resolvedRealm(realm)) return;
+  noteChannelAddress(socket);
+  await resolveRealms([realm], realmList);
 }
 
 /** Resolves the call's and the led seats' realms to @owner/slug with one realm list. */
@@ -211,12 +231,14 @@ export const callTool = async (
     delete clean.spawned_for;
     args = clean;
   }
-  if (name === tool("channel") && args.action === "register") {
-    const basis = launchBasis(args);
-    rememberBasis(args, basis);
-    if (basis) args = { ...args, spawned_for: basis };
-  }
   try {
+    if (name === tool("channel") && args.action === "register") {
+      if (Object.hasOwn(args, "previous"))
+        return { text: "unconfirmed_channel_transfer", isError: true };
+      const basis = launchBasis(args);
+      rememberBasis(args, basis);
+      if (basis) args = { ...args, spawned_for: wirePair(basis) };
+    }
     return await (name === tool("channel")
       ? takingSeat(args, () => answer(name, args, requestHeaders, signal))
       : answer(name, args, requestHeaders, signal));
@@ -256,7 +278,10 @@ async function answer(
     const ok = !got.error && !got.result?.isError;
     if (ok) noteTaken(args); // the stand call's stop guard (standundo.ts)
     if (args.action === "register") noteStanding(msg, got);
-    if (args.action === "connect") got = absorbChannelReply(msg, got);
+    if (args.action === "connect") {
+      if (ok) await nameGraph(args.realm, socketIn(got));
+      got = absorbChannelReply(msg, got);
+    }
     // The seat's model (#334) — after the seat is held, matched by the answer's own seat.
     if (ok && SEAT_CALLS.has(String(args.action))) seatCallModel(args, got);
   }

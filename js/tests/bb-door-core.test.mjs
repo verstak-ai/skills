@@ -27,7 +27,7 @@ const blob = (text) =>
     .update(`blob ${Buffer.byteLength(text)}\0`)
     .update(text)
     .digest("hex");
-const PARTS = ["bridge", "command", "path", "setup", "roles", "skills"];
+const PARTS = ["bridge", "command", "path", "opencode", "setup", "roles", "skills"];
 
 /**
  * A stand-in GitHub under this tree's version: it serves `served` at the core's address and names
@@ -70,12 +70,15 @@ async function doorScene(t, fn) {
   const files = join(root, "plugin-files");
   mkdirSync(home);
   mkdirSync(files);
+  // Model an installed program before its first launch, with no settings yet.
+  mkdirSync(join(root, "OpenCode.app"));
   const source = await standIn(RELEASE);
   const was = { ...process.env };
   for (const k of Object.keys(process.env)) if (k.startsWith(envName(""))) delete process.env[k];
   Object.assign(process.env, source.env, {
     HOME: home,
     USERPROFILE: home,
+    [envName("DOCTOR_APPS")]: root,
     [envName("BRIDGE_NO_UPDATE")]: "1",
     [envName("BRIDGE_NO_BROWSER")]: "1",
     [envName("ORCHESTRA_DEFAULT")]: "0",

@@ -3,11 +3,10 @@
 // the watchdogs do (watchdog/client.ts). Each frame addressed to the seat becomes ONE
 // message of the live session (where it goes — steer.ts); the rest — hello, status, unaddressed case
 // records — passes by. No bridge and no tools of its own live here.
-import { randomUUID } from "node:crypto";
-
 import { type ChannelEvent } from "../bridge/hold.ts";
 import { CLIENTS, DSH } from "../delivery/index.ts";
 import { addressedToMine } from "../shared/addressed.ts";
+import { clientKey } from "../shared/client-key.ts";
 import { frameToText, markFrame } from "../shared/frame-text.ts";
 import { words } from "../shared/lang.ts";
 import { deliveryKeys, noteSeen, seenIds } from "../shared/seen.ts";
@@ -32,7 +31,7 @@ export interface Hearing {
 /** One next-turn message of the dsh session (the plugin message form, #10776 stage 1). */
 export function turnMessage(text: string): Record<string, unknown> {
   return {
-    id: randomUUID(),
+    id: clientKey(),
     role: "user",
     content: [{ type: "text", text }],
     source: { kind: CLIENTS.dsh },

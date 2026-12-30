@@ -7,6 +7,7 @@ import type { ChildProcess } from "node:child_process";
 import { closeSync, openSync } from "node:fs";
 
 import { envName, SPAWNED_FOR_ENV } from "../delivery/index.ts";
+import { launchEnvelope } from "../shared/spawned-for.ts";
 import { bear, type Withheld } from "./orchestra-birth.ts";
 import { children, exits, type OwnChild, ownKey } from "./orchestra-own-proof.ts";
 import type { LaunchPass } from "./orchestra-pass.ts";
@@ -29,7 +30,7 @@ export async function spawnOwn(
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     ...got.env,
-    [SPAWNED_FOR_ENV]: JSON.stringify({ invite: run.pair ?? run.invite, room: run.room }),
+    [SPAWNED_FOR_ENV]: JSON.stringify(launchEnvelope(run.realm, run.room, run.pair ?? run.invite)),
   };
   // The raised agent's bridge gets neither the raising consent nor the permission.
   delete env[envName("ORCHESTRA")];

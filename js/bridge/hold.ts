@@ -4,36 +4,35 @@
 // One socket per channel, places of several graphs on it (#5838, places.ts).
 // The busy text is written by the doer beside the socket (#4231) and published by the bridge.
 import { statusUrl as deriveStatusUrl } from "../shared/api/channel.ts";
-import { type HoldOptions, isDirectWord } from "../shared/channel.ts";
+import { apiBase } from "../shared/api/door.ts";
+import { isDirectWord } from "../shared/channel.ts";
 import { isGraphInbox } from "../shared/graph-inbox.ts";
-import { bindAll } from "../shared/scope.ts";
+import { seatKey } from "../shared/public-address.ts";
 import { deliveryKeys, isLifeCheck, noteSeen } from "../shared/seen.ts";
+import type { SpawnedFor } from "../shared/spawned-for.ts";
 import { socketPathOf } from "../shared/standings.ts";
 import { seatLeft } from "./bbcaller.ts";
 import { attachBbWake, bbHandover, bbWakePossible, detachBbWake } from "./bbwake.ts";
 import { countedBefore } from "./caseseen.ts";
 import { harnessName, notifiedClient } from "./client.ts";
-import { stampOrigin } from "./complete.ts";
 import { CFG } from "./config.ts";
+import type { DiskResumeAttempt } from "./disk-resume.ts";
 import { type ChannelEvent, Door, type DoorHooks, ENV_KEY } from "./door.ts";
 import { batchOut, frameEvent, keyed, notify } from "./doorout.ts";
 import { isDelivered, redundantCopy } from "./fanout.ts";
 import { unknownType } from "./frametypes.ts";
-import { holdStray, letGo, takeSpool } from "./handoff.ts";
+import { letGo } from "./handoff.ts";
 import { restoreHints } from "./hints.ts";
-import { dropOwnHoldRecord, keyOf, readHoldRecord, writeHoldRecord } from "./holdrecord.ts";
+import { openHolder } from "./hold-open.ts";
 import {
-  closeOnDrop,
-  drainWhenFree,
-  E,
-  type Frame,
-  giveOut,
-  H,
-  handoverReason,
-} from "./holdstate.ts";
-import { deadWord, holdWords } from "./holdwords.ts";
-import { routeNamed, withSeatRealm } from "./lifeseat.ts";
-import { holdChannel } from "./muxhold.ts";
+  dropOwnHoldRecord,
+  type HoldRecord,
+  keyOf,
+  readHoldRecord,
+  writeHoldRecord,
+} from "./holdrecord.ts";
+import { closeOnDrop, type Frame, giveOut, H, handoverReason } from "./holdstate.ts";
+import { holdWords } from "./holdwords.ts";
 import {
   addExtra,
   type Channel,
@@ -41,7 +40,6 @@ import {
   extraIn,
   extraOf,
   extraPlaces,
-  learnFromHello,
   type Place,
   rememberExtraStatus,
   repointExtras,
@@ -53,6 +51,7 @@ import { heldProof } from "./seatproof.ts";
 import { launchPairOf } from "./spawned-for.ts";
 import { standingLog } from "./store.ts";
 import { log } from "./streams.ts";
+import type { TransferArrivalAttempt } from "./transfer-arrival.ts";
 import { type Standing, state } from "./transport.ts";
 
 export type { ChannelEvent } from "./door.ts";
@@ -189,11 +188,15 @@ export function broadcast(ev: ChannelEvent): void {
 export { notify }; // doorout.ts: the way out of a door
 
 /** Stand a place of another graph beside, on the channel the bridge holds (#5838). Null if no channel. */
-export function addPlace(s: Standing): string | null {
+export function addPlace(
+  s: Standing,
+  binding?: HoldRecord["binding"],
+  spawnedFor?: SpawnedFor,
+): string | null {
   const ch = channel();
   const primary = state.standing;
   if (!H.holder?.alive || !ch || !primary || !otherRealm(primary.realm, s.realm)) return null;
-  return addExtra(s, ch, doorHooks, H.door?.address ?? null);
+  return addExtra(s, ch, doorHooks, H.door?.address ?? null, binding, spawnedFor);
 }
 
 /** The platform id of this graph's place, if register, hello or a frame named it. */
@@ -201,15 +204,26 @@ export const standingIdIn = (realm: string): string | null =>
   (extraIn(realm)?.door ?? H.door)?.standingId ?? null;
 
 /**
- * Place id from the register answer (RegisteredSession.standing_id, #5838): frames find
- * the place's door by it, busy finds the place. A new place arrives on the same socket:
- * the service rereads the channel's places on each delivery pass.
+ * The launch a register receipt names for a seat this connection's hello named without one: connect
+ * opens the seat, register gives it its launch, and the hello may come between the two. The
+ * confirmed hello is completed by it, so what it says is the seat as the server has it now.
  */
-export function noteStandingId(realm: string, id: string | null): void {
+export function noteLaunchReceipt(id: string, gen: number, pair: unknown): void {
+  const at = H.hello?.standings?.findIndex(
+    (s) => seatKey(s) === id && s.holder_gen === gen && s.spawned_for == null,
+  );
+  if (pair == null || !H.hello?.standings || at === undefined || at < 0) return;
+  const standings = H.hello.standings.map((s, i) => (i === at ? { ...s, spawned_for: pair } : s));
+  H.hello = { ...H.hello, standings };
+}
+
+/** The register receipt names both the place and its current holder; the open channel carries it from now. */
+export function noteStandingId(realm: string, id: string | null, gen: number): void {
+  if (id) H.holder?.seat(id, gen);
   const d =
     extraIn(realm)?.door ??
     (state.standing && !otherRealm(realm, state.standing.realm) ? H.door : null);
-  if (d && id) d.standingId = id;
+  if (d && id) Object.assign(d, { standingId: id, holderGen: gen });
 }
 
 const held = (): Place | null =>
@@ -258,7 +272,7 @@ export function releaseStanding(
   }
   const busy = keepBusy ? null : H.currentStatusUrl;
   letGo(H.holder, handover ? (key ?? null) : null, reason, busy, spillNative); // before eviction (#6586)
-  Object.assign(H, { holder: null, proven: false }); // no holder — no proven hearing
+  Object.assign(H, { holder: null, proven: false, hello: null }); // no holder — no proven hearing
   for (const w of [...H.helloWaiters]) w(null); // no hello will come from a released socket
   if (H.door) detachBbWake(H.door);
   if (!keepBeside) seatLeft(H.door?.address);
@@ -269,11 +283,19 @@ export function releaseStanding(
 }
 
 /** Take this address and hold it, whatever the previous one was. */
-export function holdStanding(url: string, statusUrl?: string | null): string {
+export function holdStanding(
+  url: string,
+  statusUrl?: string | null,
+  resume?: DiskResumeAttempt | TransferArrivalAttempt,
+): string {
   const key = keyFor();
   if (url === H.currentUrl && key === H.currentKey && H.holder?.alive) return key;
   // Another name: the old place's record is dropped, else a cwd resume would raise it (#5140); the same place again: places beside stay on the channel (#5838).
   const same = !!H.currentKey && H.currentKey === key;
+  // Another service address is a transfer, and a connect has no proof of it (#15408): keep the socket
+  // and its queue. A new secret of the same service is the seat's own reopening (#4917).
+  if (same && H.currentUrl && apiBase(H.currentUrl) !== apiBase(url))
+    throw new Error("unconfirmed_channel_transfer");
   const previous = same && bbWakePossible(key) ? H.door : null;
   const replay = previous?.unmarkedMessages() ?? [];
   releaseStanding(holdWords().newSocket(), !!H.currentKey && H.currentKey !== key, same);
@@ -285,7 +307,8 @@ export function holdStanding(url: string, statusUrl?: string | null): string {
   H.door.open();
   restoreHints(CFG.authDir, key, url); // the same holding's debt, kept by an earlier bridge (hints.ts)
   const s = state.standing;
-  if (s)
+  // #15447: on cold disk resume, never touch .hold before hello.resume is fully verified.
+  if (s && !resume)
     writeHoldRecord(key, {
       status: readHoldRecord(key)?.status,
       realm: s.realm,
@@ -300,9 +323,9 @@ export function holdStanding(url: string, statusUrl?: string | null): string {
       spawned_for: launchPairOf(s),
     });
   const ch = channel();
-  if (same && ch) repointExtras(ch);
+  if (same && ch && !resume) repointExtras(ch);
   if (replay.length) expectHello(); // read orders on the new socket before giving the old debt
-  openHolder(url, key);
+  openHolder(url, key, openDeps, resume);
   for (const d of doors()) attachBbWake(d); // reconnect can also return parked seats beside
   standingLog(`held ${key}${H.standCwd ? ` cwd=${H.standCwd}` : ""}`);
   // The plugin learns holding/place from this event (#5140, #6002), not a local socket; a positive provisional flag is this bridge's promise to honor replacement (#7972).
@@ -318,7 +341,7 @@ export function parkStanding(reason: string): string | null {
   letGo(H.holder, null, reason);
   H.holder = null;
   // A left seat awaits no hello: a drop's wait (expectHello) is not the return's (heardOnReturn).
-  Object.assign(H, { parked: true, unheard: false, proven: false });
+  Object.assign(H, { parked: true, unheard: false, proven: false, hello: null });
   for (const d of doors()) detachBbWake(d); // left: nothing to wake until the return
   standingLog(`parked ${H.currentKey}: ${reason}`);
   const text = holdWords().parked(reason);
@@ -329,7 +352,7 @@ export function parkStanding(reason: string): string | null {
 /** The socket reopens on the same address: hearing comes from this opening's hello, not an old one in the ring (#5036 §4, deaf.ts). */
 function expectHello(): void {
   closeOnDrop(); // nothing goes out until the next hello's orders read (ordergate.ts)
-  Object.assign(H, { unheard: true, proven: false });
+  Object.assign(H, { unheard: true, proven: false, hello: null });
   for (const d of doors())
     d.ring.splice(0, d.ring.length, ...d.ring.filter((r) => r.frame?.type !== "hello"));
 }
@@ -339,7 +362,7 @@ export function resumeStanding(): boolean {
   if (!H.parked || !H.currentUrl || !H.currentKey) return false;
   H.parked = false;
   expectHello();
-  openHolder(H.currentUrl, H.currentKey);
+  openHolder(H.currentUrl, H.currentKey, openDeps);
   for (const d of doors()) attachBbWake(d); // the return: the seat is heard again
   standingLog(`resumed ${H.currentKey}: socket reopened on the same address`);
   return true;
@@ -367,7 +390,7 @@ function deliverTo(d: Door, raw: string, frame: Frame | null, full: Frame | null
   // hello goes into every door's ring: a watchdog attaching later must see the proof of holding.
   const hello = full?.type === "hello";
   for (const x of hello ? doors() : [d]) x.push(text, full);
-  if (hello) Object.assign(H, { unheard: false, deafKey: null, proven: true }); // hearing proven
+  if (hello) Object.assign(H, { unheard: false, deafKey: null, proven: true, hello: full }); // hearing proven
   if (hello) for (const w of [...H.helloWaiters]) w(full);
   const ev = frameEvent(text, full, seenPath);
   const msg = full?.type === "message" && !again ? full : null;
@@ -418,81 +441,13 @@ export function releasedAsOwn(what: string): boolean {
   return false;
 }
 
-// Socket handlers get the opening session's scope explicitly (shared/scope.ts); the runtime
-// need not carry it across events.
-function openHolder(url: string, key: string): void {
-  H.holder = holdChannel(
-    bindAll<HoldOptions>({
-      url,
-      onDropped: expectHello,
-      onFrame: function onFrame(raw, frame) {
-        void Promise.resolve(stampOrigin(frame)).then((full) => {
-          if (full?.type === "life_check") return E.life?.(full); // the bridge answers, no turn (lifeanswer.ts)
-          if (full?.type === "standing_ended") return E.stop?.(key, 0, "", full); // one seat taken off (stophold.ts)
-          if (E.order?.(url, full)) return; // a stop frame is the bridge's, never the agent's (stoporder.ts)
-          const primary = held();
-          if (!primary) return H.door ? deliverTo(H.door, raw, frame, full) : undefined; // socket without a standing (env)
-          if (full?.type === "hello") learnFromHello(full, primary); // hello names the channel's places: their ids and canonical graphs (#5838)
-          if (holdStray(raw, full, held, () => onFrame(raw, frame))) return; // its seat beside is coming back (#7602)
-          // A frame goes to its place's door by to_standing_id; an unmatched one to the primary with a note.
-          const { door: d, note } = routeNamed(full?.type === "hello" ? null : full, primary);
-          if (!d) return E.pulse?.("frame"); // addressed to a seat that ended: to no one (places.ts)
-          if (note) {
-            log(note);
-            d.broadcast({ kind: "note", text: note });
-          }
-          deliverTo(d, raw, frame, withSeatRealm(full, d, primary));
-          E.pulse?.(full?.type === "hello" ? "hello" : "frame");
-          if (full?.type === "hello") drainWhenFree(() => takeSpool(key, held, onFrame)); // the leaving daemon's (#6586), after the seats beside (#7602)
-        });
-      },
-      onEvicted: (code) => {
-        standingLog(`evicted ${key}: close ${code}`);
-        H.evictedKey = key;
-        for (const d of doors()) seatLeft(d.address);
-        dropOwnHoldRecord(key, url); // address rotated: own record is dead, the evictor's stays
-        E.next?.(key, url, code); // the eviction word and the next move: evicted.ts
-      },
-      onStopped: (code, reason) => {
-        if (releasedAsOwn(`close ${code}`)) return;
-        // Anyone else's 4001: the owner stopped the doer (stophold.ts); unwired — released all the same.
-        if (E.stop) E.stop(key, code, reason);
-        else forgetSeat(`close ${code}`);
-      },
-      onDeadToken: (code) => {
-        if (H.resuming > 0) {
-          // Stale hold record, the place is already dead at the platform: a quiet rollback, not
-          // an alarm; the stand tool takes the place anew by connect.
-          log(`hold record for ${key} is dead at the platform (close ${code}) — dropped`);
-          releaseStanding(holdWords().resumeFailed(), true);
-          return;
-        }
-        const text = deadWord(code);
-        log(text);
-        standingLog(`dead ${key}: close ${code}`);
-        const ev: ChannelEvent = { kind: "dead", code, text };
-        broadcast(ev);
-        notify("error", ev);
-        Object.assign(H, { deafKey: key, deadPlaces: [...state.places] }); // binding remembered, no hearing (deaf.ts)
-        releaseStanding(holdWords().tokenDead(), true);
-      },
-      onServiceAlive: (version) => {
-        const text = holdWords().alive(version);
-        log(text);
-        const ev: ChannelEvent = { kind: "alive", version, text };
-        broadcast(ev);
-        notify("warning", ev);
-      },
-      onNote: (text) => {
-        log(text);
-        broadcast({ kind: "note", text });
-      },
-      // Hang: a line waking the agent for the Monitor watchdog; pi and OpenCode show the human a notification that does not wake the agent (#5380).
-      onHung: (text) => {
-        log(text);
-        broadcast({ kind: "note", text });
-        notify("warning", { kind: "note", text });
-      },
-    }),
-  );
-}
+const openDeps = {
+  doors,
+  held,
+  broadcast,
+  expectHello,
+  deliverTo,
+  releaseStanding,
+  forgetSeat,
+  releasedAsOwn,
+};

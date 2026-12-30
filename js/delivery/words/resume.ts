@@ -8,6 +8,12 @@ export interface ResumeWords {
   failed: () => string;
   returnedParked: (pending: number | null) => string;
   legacy: (n: string) => string;
+  /** The record of a seat held on another server; host — its host (#15408). */
+  otherServer: (n: string, host: string) => string;
+  /** The connect of a return by an earlier build's record was refused. */
+  connectRefused: (text: string) => string;
+  /** A seat of an earlier build (a record without a binding, #15447) is taken anew under the same name. */
+  fromEarlier: (pending: number) => string;
   noRecord: (key: string | undefined, cwd: string | undefined) => string;
   rejoin: () => string;
   foreignDir: (foreign: string) => string;
@@ -63,6 +69,12 @@ export const RESUME: Readonly<Record<Lang, ResumeWords>> = {
         : `the return to the seat the bridge had left (frames waiting — ${pending})`,
     legacy: (n) =>
       `there is a seat of an earlier build without a session: ${n} — to bring it back: ${via}(name="${n}")`,
+    otherServer: (n, host) =>
+      `Refused (bridge): the seat ${n} is recorded for another server (${host}), this bridge is not connected to it — nothing was sent. ` +
+      `To bring that seat back — connect the bridge to ${host}; to stand here — ${via} with another name, or with take=true if it must be this one.`,
+    connectRefused: (text) => `connect refused — ${text}`,
+    fromEarlier: (pending) =>
+      `the seat is back by an earlier build's record: taken anew under the same name, its queue and cases with it (frames waiting — ${pending})`,
     noRecord: (key, cwd) =>
       `there is no own hold record ${key ? `with the key ${key}` : `for the directory ${cwd ?? "?"}`}`,
     rejoin: () =>

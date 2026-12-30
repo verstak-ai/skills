@@ -11,6 +11,7 @@
 // hold.ts at load (session.ts).
 import { STOP, type StopWho } from "../delivery/index.ts";
 import { words } from "../shared/lang.ts";
+import { standingKey } from "../shared/public-address.ts";
 import { cutBbWake } from "./bbwake.ts";
 import { type Door } from "./door.ts";
 import { noteCut, WHOLE } from "./endedseats.ts";
@@ -141,7 +142,7 @@ export const holdsSeat = (id: string, framed: boolean, to: Addressed = {}): bool
 
 /** One seat of a live channel taken off (api: standing_ended {standing_id, by | reason}). */
 function seatEnded(key: string, frame: Frame): void {
-  const id = noteEndedSeat(frame.standing_id); // known or not: register moves skip it (endedseats.ts)
+  const id = noteEndedSeat(standingKey(frame.realm, frame.standing_seq));
   const reason =
     typeof frame.by === "string"
       ? `revoked:${frame.by}`

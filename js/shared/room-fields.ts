@@ -1,4 +1,5 @@
 // Room frame fields shared by room-kinds.ts and asks.ts.
+import { seatKey } from "./public-address.ts";
 
 export type Rec = Record<string, unknown>;
 export const obj = (v: unknown): Rec =>
@@ -24,7 +25,7 @@ export const pick = <T extends object>(dict: T, key: string): T[keyof T] | undef
 
 /** Own standing of the frame for the invite key — seat id and address: the key format (#5893 §4.2) is unconfirmed. */
 export const mineOf = (frame: Rec): string[] =>
-  [str(frame.to_standing_id), str(frame.to_standing)].filter(Boolean);
+  [seatKey(frame.to), str(frame.to_standing)].filter(Boolean);
 
 /**
  * Invite of my role (api 0.89.6): the key carries the role node id, line fields carry
@@ -49,11 +50,10 @@ export function myRole(frame: Rec, fields: Rec): boolean {
  */
 export function inviteMine(frame: Rec): boolean {
   const fields = obj(obj(frame.line).fields);
+  if (fields.standing != null) return seatIs(frame, fields.standing) === true;
   const target = after(str(obj(frame.line).key), "invite:");
   if (target && mineOf(frame).includes(target)) return true;
-  const seat = Object.keys(obj(fields.standing)).length > 0 || !!str(fields.standing);
-  const roleId = str(obj(fields.karta).id) || (seat ? "" : target);
-  return (!target || target === roleId) && myRole(frame, fields);
+  return myRole(frame, fields);
 }
 
 /**
@@ -63,17 +63,15 @@ export function inviteMine(frame: Rec): boolean {
  * frame does not say who I am.
  */
 export function seatIs(frame: Rec, ...named: unknown[]): boolean | null {
-  const myId = str(frame.to_standing_id);
+  const myId = seatKey(frame.to);
   const myAddr = str(frame.to_standing);
   if (!myId && !myAddr) return null;
-  const id = named.map((v) => str(obj(v).id)).find(Boolean);
-  if (id && myId) return id === myId;
+  const exact = named.find((v) => "standing_seq" in obj(v) || "id" in obj(v));
+  if (exact) return !!myId && seatKey(exact) === myId;
   // An address may be bare (a seat without a handle, #11011): only the object's id is not one.
-  const addr = named
-    .map((v) => addresseeOf(v)?.addr.filter((a) => a !== str(obj(v).id))[0])
-    .find(Boolean);
+  const addr = named.map((v) => addresseeOf(v)?.addr[0]).find(Boolean);
   if (addr) return addr === myAddr;
-  return id ? false : null;
+  return null;
 }
 
 /**
@@ -88,7 +86,7 @@ export function addresseeOf(v: unknown): { addr: string[]; label: string } | nul
   const handle = str(o.handle).replace(/^@/, "");
   const standing =
     str(o.standing) || (handle ? `@${handle}${str(o.name) ? `:${str(o.name)}` : ""}` : str(o.name));
-  const id = str(o.id);
+  const id = seatKey(o);
   const label = standing || str(o.name) || id;
   const addr = [standing, id].filter(Boolean);
   return addr.length ? { addr, label } : null;

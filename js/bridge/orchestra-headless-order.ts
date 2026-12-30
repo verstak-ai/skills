@@ -12,8 +12,6 @@ import { seatHoldersNow } from "./orchestra-holders.ts";
 import { runProcess } from "./orchestra-own-proof.ts";
 import type { SeatHolder } from "./orchestra-reap-held.ts";
 import { LIVE, readRuns, type Run, runIdentity, writeRuns } from "./orchestra-runs.ts";
-import { sameRealm } from "./realms.ts";
-import { state } from "./transport.ts";
 
 type Outcome = { state: "stopped" | "failed"; reason: string };
 const WAIT_MS = 3_000;
@@ -64,14 +62,10 @@ export async function stopUnserved(r: Run, holders?: () => SeatHolder[]): Promis
 /** Captured before the seat stops: the one live headless run whose seat the order names, as its
  * force stop to run after; null — no such run of this daemon, the order goes as before. */
 export function boundHeadless(standing: string): (() => Promise<Outcome>) | null {
-  const realm = state.standing?.realm;
+  // The seat's address carries its graph (rN/sN): equal addresses are one seat of one graph.
   const found = Object.entries(readRuns(CFG.authDir)).filter(
     ([, r]) =>
-      r.standing_id === standing &&
-      !!r.dsh &&
-      isHeadless(r.harness) &&
-      LIVE.includes(r.state) &&
-      sameRealm(r.realm, realm),
+      r.standing_id === standing && !!r.dsh && isHeadless(r.harness) && LIVE.includes(r.state),
   );
   if (found.length !== 1) return null;
   const [key, run] = found[0];

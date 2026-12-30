@@ -6,7 +6,7 @@ import { realpathSync } from "node:fs";
 import { hostname } from "node:os";
 import { basename, dirname, resolve } from "node:path";
 
-import { NAMES, type NameWords } from "../delivery/index.ts";
+import { NAMES, type NameWords, RUNTIME_PREFIX } from "../delivery/index.ts";
 import { words } from "../shared/lang.ts";
 import { NAME_MAX } from "../shared/satname.ts";
 import { sessionCwd } from "../shared/scope.ts";
@@ -101,13 +101,21 @@ const real = (p: string): string => {
   }
 };
 
+const RUN_DIR = new RegExp(`^${RUNTIME_PREFIX}-[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$`);
+
+/** The private directory of a launch without a repository (orchestra-temporary.ts). */
+export const isRunDir = (cwd: string): boolean => RUN_DIR.test(basename(cwd));
+
 /**
  * Repo name for the session directory; a linked worktree's toplevel is the task dir, so it
  * takes the name from the main copy, a bare repo from origin (graph @nks/nks-dev, node #5108).
+ * A launch's private directory gives the product's name: its own carries the operation's UUID,
+ * and a seat's name is public (#8930).
  */
 export function repoName(cwd: string = sessionCwd()): string {
   const top = git(["rev-parse", "--show-toplevel"], cwd);
   const [gitDir, common] = git(["rev-parse", "--git-dir", "--git-common-dir"], cwd).split("\n");
+  if (isRunDir(top || cwd)) return RUNTIME_PREFIX;
   if (!gitDir || !common || real(resolve(cwd, gitDir)) === real(resolve(cwd, common)))
     return basename(top || cwd);
   const shared = real(resolve(cwd, common));

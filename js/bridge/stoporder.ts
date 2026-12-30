@@ -10,8 +10,10 @@
 import { STOP } from "../delivery/index.ts";
 import { apiBase } from "../shared/api/door.ts";
 import { words } from "../shared/lang.ts";
+import { orderKey, positiveSeq, seatKey } from "../shared/public-address.ts";
 import { noteEndedSeat } from "./endedseats.ts";
 import { broadcast, notify } from "./hold.ts";
+import { doors } from "./hold.ts";
 import { type Frame, whenOrdered } from "./holdstate.ts";
 import {
   answerOutcome,
@@ -23,27 +25,28 @@ import {
 } from "./orderack.ts";
 import { fly } from "./orderflight.ts";
 import { type Read, readOnHello } from "./ordergate.ts";
-import { isTerminal, type OrderEntry, readOrder, writeOrder } from "./orderjournal.ts";
+import { isTerminal, orderAt, type OrderEntry, readOrder, writeOrder } from "./orderjournal.ts";
 import { readOpenOrders } from "./orderread.ts";
 import { heardStop, holdsSeat } from "./stophold.ts";
 import { heldSocket, sayStopEnd, stopOf } from "./stopof.ts";
 import { sleep, standingLog } from "./store.ts";
 import { log } from "./streams.ts";
 
-/** Orders this process is executing or has executed: a second arrival is the same order. */
+/** Orders this process is executing or has executed (orderAt): a second arrival is the same order. */
 const taken = new Set<string>();
 const ACCEPT_CAP_MS = 2000;
 
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
 
 function orderOf(frame: Frame): Order | null {
-  const id = str(frame.order_id);
-  const standing = str(frame.standing_id);
-  if (!id || !standing) return null;
+  const id = orderKey(frame);
+  const standing = seatKey(frame);
+  if (!id || !standing || !positiveSeq(frame.holder_gen)) return null;
   const span = frame.ack_window_seconds;
   return {
     id,
     standing_id: standing,
+    holder_gen: frame.holder_gen,
     reason_code: str(frame.reason_code),
     by: str(frame.by),
     issued_at: str(frame.issued_at),
@@ -68,20 +71,26 @@ async function finish(end: OrderEntry): Promise<void> {
   );
   if (writeOrder(end)) return answerOutcome(end);
   journalRefused(end.id, true);
-  await sendAck(end.base, end.id, end.state, end.reason);
+  await sendAck(end);
 }
 
 async function execute(o: Order, base: string, framed: boolean): Promise<void> {
-  noteEndedSeat(o.standing_id); // held or not yet: a register move under way skips it (endedseats.ts)
-  const known = readOrder(o.id);
+  const known = readOrder(base, o.id);
+  if (known && (known.standing !== o.standing_id || known.holder_gen !== o.holder_gen)) return;
   if (known && isTerminal(known.state)) {
     log(`stop order ${o.id} again — the same outcome ${known.state}, no second stop`);
     return answerOutcome(known);
   }
   // The read lists every seat of the account: one this session does not hold is another's.
-  if (taken.has(o.id) || (!framed && !holdsSeat(o.standing_id, false))) return;
-  taken.add(o.id);
-  return fly(o.id, (f) => carry(o, base, f));
+  const at = orderAt(base, o.id);
+  if (taken.has(at) || (!framed && !holdsSeat(o.standing_id, false))) return;
+  // The seat is held here under another holder: the order is not for this one — its own, or the
+  // read after the next hello, takes it. A seat not held at all is refused (carry).
+  const here = doors().filter((d) => d.standingId === o.standing_id);
+  if (here.length && !here.some((d) => d.holderGen === o.holder_gen)) return;
+  noteEndedSeat(o.standing_id); // held or not yet: a register move under way skips it (endedseats.ts)
+  taken.add(at);
+  return fly(base, o.id, (f) => carry(o, base, f));
 }
 
 async function carry(o: Order, base: string, f: { end: OrderEntry | null }): Promise<void> {
@@ -89,6 +98,7 @@ async function carry(o: Order, base: string, f: { end: OrderEntry | null }): Pro
   const entry: OrderEntry = {
     id: o.id,
     standing: o.standing_id,
+    holder_gen: o.holder_gen,
     state: "accepted",
     base,
     acked: false,
@@ -103,7 +113,7 @@ async function carry(o: Order, base: string, f: { end: OrderEntry | null }): Pro
   // accepted is the order on disk (#7510): not on disk — no accepted, the outcome goes alone.
   const kept = writeOrder(entry);
   if (!kept) journalRefused(o.id, false);
-  const accepted = kept ? sendAck(base, o.id, "accepted") : null;
+  const accepted = kept ? sendAck(entry) : null;
   // An api out of reach does not hold the stop longer than the cap…
   if (accepted) await Promise.race([accepted, sleep(ACCEPT_CAP_MS)]);
   const socket = heldSocket(); // the stop lets the seat go: its token now

@@ -1,10 +1,11 @@
-// `login [--json]`: the person signs in on purpose (graph @nks/nks-dev, node #14646) — the
+// `login [--json]`: the person signs in on purpose (graph @nks/nks-dev, node #14680) — the
 // bridge's own machine-wide login (bridge/oauth/flow.ts): its link in the browser, its code for
 // another device, one login for every bridge of the machine. The command waits for its end and says
 // who came in; who is in already is told so. `--json` prints one event a line for a host that shows
 // the sign-in itself: login (again when the code was renewed), then done or failed. Outside a
 // terminal and without --json there is nobody to ask: exit 3.
 import { type AuthOptions, ensureAuth } from "../bridge/auth.ts";
+import { BB_THREAD_ENV, SESSION_ENV } from "../bridge/bbrun.ts";
 import { CFG, parseArgs, setConfig } from "../bridge/config.ts";
 import { AuthPending, errorMessage } from "../bridge/errors.ts";
 import { loginLive, loginPublished, pendingFlow } from "../bridge/oauth/flow.ts";
@@ -14,7 +15,6 @@ import { setProcessLog } from "../bridge/streams.ts";
 import { usableTokens } from "../bridge/tokens.ts";
 import { COMMAND, LOGIN, type LoginWords, tool } from "../delivery/index.ts";
 import { called } from "../shared/caller.ts";
-import { homeBridgePath } from "../shared/home.ts";
 import { setLang, words } from "../shared/lang.ts";
 import { mcpSession } from "../shared/mcpsession.ts";
 
@@ -132,10 +132,14 @@ export async function runLogin(argv: string[]): Promise<void> {
     }
     const got = await signedIn();
     if ("account" in got) return done(got.account, true);
-    if (!json && !(process.stdin.isTTY && process.stdout.isTTY)) {
+    // A tool shell can allocate a PTY even though nobody can answer there.
+    const agent = [SESSION_ENV, BB_THREAD_ENV, "CODEX_THREAD_ID", "CLAUDECODE"].some((key) =>
+      process.env[key]?.trim(),
+    );
+    if (!json && (agent || !process.stdin.isTTY || !process.stdout.isTTY)) {
       const command = called.byPerson
         ? `${COMMAND} login`
-        : `node ${JSON.stringify(homeBridgePath())} login`;
+        : `node ${JSON.stringify(process.argv[1])} login`;
       return fail("no_terminal", w().noTerminal(command), NO_TERMINAL);
     }
     const landed = await waitLogin(got.rejected, tell);

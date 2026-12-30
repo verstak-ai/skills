@@ -164,8 +164,10 @@ async function setup(ctx: Context): Promise<() => Promise<void>> {
       closed,
       // No channel half — no interrupt: the order's stop is refused, not reported executed.
       (s, signal) => (ch ? ch.halted(s, signal) : Promise.resolve(CHANNEL_DOWN)),
-      (s, name, args, holding, useCollab) =>
-        spawnStarts.apply(s, name, args, holding, useCollab || rites.collabOnly(s)),
+      async (s, name, args, holding, short, useCollab) => {
+        await spawnStarts.named(s, name, args, short);
+        return spawnStarts.apply(s, name, args, holding(), useCollab || rites.collabOnly(s));
+      },
       (s) => spawnStarts.has(s),
       (s, args, result) => spawnStarts.verify(s, args, result),
       (s) => evidence.get(s),

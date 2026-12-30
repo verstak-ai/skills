@@ -97,17 +97,17 @@ export function revokedForRole(
 export async function seatRevoked(
   base: string,
   token: string,
-  room: string,
+  { realm, room }: { realm: string; room: string },
   invite: number,
   knownRole?: string,
   runs: readonly Run[] = [],
 ): Promise<string | null> {
   try {
-    const { entries } = await readCaseHistory(base, token, room, 0);
+    const { entries } = await readCaseHistory(base, token, { realm, room }, 0);
     const call = entries.find((e) => e.n === invite && e.kind === "invite");
     const role = call?.to_karta_node_id ?? knownRole;
     if (!role) return "seat_role_unverified";
-    const relevant = runs.filter((r) => r.room === room);
+    const relevant = runs.filter((r) => r.realm === realm && r.room === room);
     const seats = (r: Run): string[] =>
       [...new Set([...(r.dormant?.seats ?? []), r.standing_id])].filter((s): s is string => !!s);
     // Without the left's own marks, only a clean exit of ours tells our release from a revoke by

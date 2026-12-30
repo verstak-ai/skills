@@ -1,12 +1,13 @@
 // Launch only after the call, checkout and its tree pass the admission gates.
 import { type NarrowBriefMode, ORCHESTRA, SPAWN_LINE } from "../delivery/index.ts";
 import { words } from "../shared/lang.ts";
+import { launchEnvelope } from "../shared/spawned-for.ts";
 import { launchExec } from "./exec-launch.ts";
 import { launchBb } from "./orchestra-bb-proc.ts";
 import { launchBridged } from "./orchestra-headless-run.ts";
 import type { Launcher } from "./orchestra-launchers.ts";
 import { AUTO_WITHDRAWN } from "./orchestra-modes.ts";
-import { launchArgv, orcaLaunch } from "./orchestra-orca.ts";
+import { launchArgv, orcaLaunch, run as orca } from "./orchestra-orca.ts";
 import { bindTerminal } from "./orchestra-orca-bind.ts";
 import { orcaSeesTree } from "./orchestra-orca-seen.ts";
 import { type LaunchPass, OUTSIDE_DEFAULT } from "./orchestra-pass.ts";
@@ -31,10 +32,13 @@ const NOT_STARTED = new Set([
 
 export function launchPrompt(run: Run, own: Launcher, narrow?: NarrowBriefMode): string {
   const home = !!homeOf(own, run.realm, run.karta);
-  const pair = { invite: run.invite, room: run.room, ...(home ? { karta: run.karta } : {}) };
+  const pair = {
+    ...launchEnvelope(run.realm, run.room, run.pair ?? run.invite),
+    ...(home ? { karta: run.karta } : {}),
+  };
   return (
     `${SPAWN_LINE} ${JSON.stringify(pair)} ` +
-    words(ORCHESTRA).brief(run.realm, run.karta, run.room, run.invite, narrow)
+    words(ORCHESTRA).brief(run.realm, run.karta, `№${run.room}`, run.invite, narrow)
   );
 }
 
@@ -64,8 +68,16 @@ export async function launchAdmitted(
       runs,
       key,
       bridged,
-      homeLine(own, run) + words(ORCHESTRA).dshBrief(run.realm, run.karta, run.room, narrow),
+      homeLine(own, run) + words(ORCHESTRA).dshBrief(run.realm, run.karta, `№${run.room}`, narrow),
     );
+  // A retry can precede the first registration. Orca 1.4.312 reuses the folder by path.
+  if (run.tree?.temporary) {
+    const registered = await orca(
+      ["repo", "add", "--kind", "folder", "--path", run.worktree, "--json"],
+      10_000,
+    );
+    if (registered.code !== 0) return refuseRun(authDir, runs, key, "orca_folder_unavailable");
+  }
   if (exec) {
     let outcome: string;
     try {
@@ -80,6 +92,7 @@ export async function launchAdmitted(
     if (outcome === OUTSIDE_DEFAULT || outcome === AUTO_WITHDRAWN)
       return unlaunched(authDir, runs, key, outcome, undefined, false);
     if (!run.exec || run.state === "refused") {
+      if (!run.exec && run.tree?.temporary) return refuseRun(authDir, runs, key, outcome);
       // Failed preflight cannot certify ownership of the tree for removal.
       run.state = "refused";
       run.why = outcome;

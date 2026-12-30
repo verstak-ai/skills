@@ -3,14 +3,23 @@
 // №677): no socket opens in the ended session. The seat goes into its hold record as if held
 // before the end, and the returning session takes it back by the record (resume.ts).
 import { harnessName } from "./client.ts";
-import { keyOf, readHoldRecord, writeHoldRecord } from "./holdrecord.ts";
+import { type HoldRecord, keyOf, readHoldRecord, writeHoldRecord } from "./holdrecord.ts";
 import { H } from "./holdstate.ts";
 import { P, suspended } from "./pauserecord.ts";
 import { log } from "./streams.ts";
 import { type Standing } from "./transport.ts";
 
-/** Keep the late-answered seat for the return: its address in the hold or pause record. */
-export function holdLate(seat: Standing, url: string, statusUrl: string | null): void {
+/**
+ * Keep the late-answered seat for the return: its address in the hold or pause record. No hello
+ * will bind it, so the record takes the binding of the connect's own receipt — without one the
+ * return is refused (disk-resume.ts, #15447).
+ */
+export function holdLate(
+  seat: Standing,
+  url: string,
+  statusUrl: string | null,
+  binding: HoldRecord["binding"],
+): void {
   const key = keyOf(seat.realm, seat.karta, seat.name ?? "");
   if (suspended()) {
     // The pause record follows the address the late re-arm turned (suspend.ts).
@@ -29,6 +38,7 @@ export function holdLate(seat: Standing, url: string, statusUrl: string | null):
       client: harnessName(),
       key,
       left: false,
+      binding,
     });
   }
   log(

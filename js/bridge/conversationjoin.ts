@@ -6,6 +6,8 @@
 // neighbour that joined it, with no sleep between.
 import { ID_PREFIX, method } from "../delivery/index.ts";
 import { inSessionScope, runIn, type Scope, scoped } from "../shared/scope.ts";
+import { wirePair } from "../shared/spawned-for.ts";
+import { realmList } from "./call.ts";
 import { CFG } from "./config.ts";
 import { notify } from "./doorout.ts";
 import { seatRealm } from "./hearing.ts";
@@ -13,7 +15,7 @@ import { ledKey } from "./hold.ts";
 import { conversationSeat, type HoldRecord, keyOf } from "./holdrecord.ts";
 import { normKarta, normName } from "./names.ts";
 import { registerMove, seatOfPlace } from "./ratelimit.ts";
-import { sameRealm } from "./realms.ts";
+import { resolveShortRealm, sameRealm, shortRealm } from "./realms.ts";
 import { registerByCall } from "./registergate.ts";
 import { resumeWords } from "./resumewords.ts";
 import { heldProof } from "./seatproof.ts";
@@ -39,7 +41,7 @@ export async function joinRecord(
   const place = { realm: rec.realm, karta, name: rec.name };
   const r = await registerByCall(registerMove("returns"), seatOfPlace(place, true), {
     ...place,
-    ...(basis ? { spawned_for: basis } : {}),
+    ...(basis ? { spawned_for: wirePair(basis) } : {}),
   });
   if (r.isError) return { ok: false, error: refusedWord("register", r, rec.realm) };
   J.key = key;
@@ -80,7 +82,13 @@ export async function joinSeat(msg: JsonRpcMessage): Promise<JsonRpcMessage | nu
   if (!rec || (normName(a.name) && normName(a.name) !== rec.name)) return null;
   const key = keyOf(rec.realm, rec.karta, rec.name);
   if (!neighbourHolds(key)) return null;
-  const basis = launchBasis(a);
+  if (realm.startsWith("@") && !shortRealm(realm)) await resolveShortRealm(realm, realmList);
+  let basis: ReturnType<typeof launchBasis>;
+  try {
+    basis = launchBasis({ ...a, realm });
+  } catch (e) {
+    return standAnswer(msg, [(e as Error).message], realm, undefined, true, false);
+  }
   const joined = await joinRecord({ realm: rec.realm, karta, name: rec.name }, basis);
   if (!joined.ok) return standAnswer(msg, [joined.error], realm, basis, true, false);
   const head = sw().head(rec.name, karta, realm, "register");

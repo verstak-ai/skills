@@ -23,6 +23,7 @@ import {
 import { envHookCapabilities } from "../shared/hook-client-caps.ts";
 import { wordsIn } from "../shared/lang.ts";
 import { evaluateLifecycleCore } from "../shared/lifecycle-core.ts";
+import { ORCHESTRA_WORKTREE_RE } from "../shared/orchestra-folder.ts";
 import { readRitualCover } from "../shared/ritualcover-read.ts";
 import type { SeamHookRequest, SeamLifecycleHookRequest } from "../shared/seam.ts";
 import { sendHook } from "../shared/seam-hook-client.ts";
@@ -33,7 +34,6 @@ type AgyEvent = "SessionStart" | "PreToolUse" | "PreInvocation" | "PostInvocatio
 
 const SOCKET_TIMEOUT_MS = Number(process.env[envName("AGY_HOOK_TIMEOUT_MS")]) || 300;
 const HOOK_BUILD = `v${VERSION}+agy-hook`;
-const ORCHESTRA_WORKTREE_RE = /(?:^|[/\\])\.worktrees[/\\]orchestra-[^/\\]+(?:[/\\]|$)/i;
 const SUBAGENT_TRANSCRIPT_RE = /(?:^|[/\\])(?:subagents[/\\]|agent-[^/\\]+$)/i;
 
 interface HookInput {

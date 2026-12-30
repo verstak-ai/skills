@@ -9,6 +9,7 @@ export interface Registered {
   realm: string;
   /** The seat's id from the register answer. */
   seat: string;
+  holder_gen: number;
   /** The session's launch pair (spawned_for). */
   pair: SpawnedFor;
   /** The session's thin bridge — its pid, and the session that names it (its birth's key). */

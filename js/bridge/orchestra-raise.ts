@@ -61,7 +61,7 @@ export async function raiseRows(
   start: Row[],
   ls: Launchers,
   runs: Record<string, Run>,
-  canon: (name: string) => Promise<string | null>,
+  short: (name: string) => Promise<string | null>,
   role: (row: Row) => Promise<string | null>,
   /** Only the default switched the orchestrator on: its graphs, and a call that names no launcher of
    * this machine and fits none is passed by without a word (#14646); null — the person's word. */
@@ -129,7 +129,7 @@ export async function raiseRows(
       }
     }
     const stood = homes
-      ? await stoodOf(ls, realm, String(source.repository ?? "").trim(), canon)
+      ? await stoodOf(ls, realm, String(source.repository ?? "").trim(), short)
       : null;
     const reach = (l: Launcher, repository: string): boolean =>
       typeof checkoutFor(
@@ -170,7 +170,7 @@ export async function raiseRows(
         tree,
         runs,
         key,
-        canon,
+        short,
         gone,
         take,
         bbProject,
@@ -184,7 +184,7 @@ export async function raiseRows(
     };
     const offer = own.harnesses[String(row.harness).trim()];
     if (offer.bb) {
-      const got = await bbGate(own, offer.bb, row, canon, bb, (v) => {
+      const got = await bbGate(own, offer.bb, row, short, bb, (v) => {
         if (!bbVersionSaid) {
           bbVersionSaid = true;
           said.push(`bb ${v}`);
@@ -202,7 +202,7 @@ export async function raiseRows(
     if (bridged) {
       // Adapter bridge (#10096, #10777, #12904): the bridge raises dsh or a headless harness
       // itself — Orca is never asked, its checkout neither, and need not be on the machine.
-      const got = await dshCheckout(own, bridged, row, canon);
+      const got = await dshCheckout(own, bridged, row, short);
       if (gone?.gone) break;
       if ("code" in got) await no(got.code);
       else said.push(w().leadRow(realm, room, invite, await start(got.repository, got.worktree)));
@@ -225,6 +225,10 @@ export async function raiseRows(
     }
     const repository = String(row.repository ?? "").trim();
     const home = homeOf(own, realm, Number(row.karta));
+    if (!home && !repository) {
+      said.push(w().leadRow(realm, room, invite, await start(repository, "")));
+      continue;
+    }
     orca = orca === undefined ? await orcaCheckouts() : orca;
     const find = (): ReturnType<typeof checkoutFor> =>
       checkoutFor(
@@ -255,7 +259,7 @@ export async function raiseRows(
       continue;
     }
     cloneFound(authDir, repository);
-    const uncovered = await coverRefusal(worktree, realm, Number(row.karta), canon, !!home);
+    const uncovered = await coverRefusal(worktree, realm, Number(row.karta), short, !!home);
     if (uncovered) {
       await no(uncovered);
       continue;

@@ -207,6 +207,20 @@ export function writeRuns(authDir: string, runs: Record<string, Run>): void {
   if (didWrite) rememberRuns(authDir, runs, true);
 }
 
+/** Rows changed in place, keys included, on the latest registry under its lock and laid by one
+ * replacement of the file: an interrupted write leaves the former one whole. `move` answers whether
+ * anything changed. */
+export function moveRuns(authDir: string, move: (runs: Record<string, Run>) => boolean): void {
+  locked(
+    file(authDir),
+    (owned) => {
+      const f = readFile(authDir);
+      if (move(f.runs)) writeFile(authDir, f, owned);
+    },
+    true,
+  );
+}
+
 export const readClones = (authDir: string): Record<string, CloneRow> => readFile(authDir).clones;
 
 /** One clone row set, or dropped with null; the runs on disk stay as they lie. */

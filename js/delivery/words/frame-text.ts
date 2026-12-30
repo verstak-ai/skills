@@ -6,12 +6,11 @@ import { tool } from "../protocol.ts";
 /** A server clock notice's facts, already checked by the core; null — absent or malformed. */
 export interface ClockNoticeFacts {
   room: number | null;
-  roomId: string | null;
   realm: string | null;
   entry: number | null;
   key: string | null;
   standing: string | null;
-  standingId: string | null;
+  standingAddress: string | null;
   karta: number | null;
   listening: boolean | null;
   lastAct: string | null;
@@ -67,10 +66,10 @@ function clockNotice(kind: "card_unanswered" | "line_due", f: ClockNoticeFacts):
   const unknown = "unknown";
   const flag = (v: boolean | null) => (v === null ? unknown : v ? "yes" : "no");
   const card = kind === "card_unanswered";
-  const ref = `case #${f.room ?? unknown} (id: ${f.roomId ?? unknown}, graph: ${f.realm ?? unknown}) [${f.entry ?? unknown}], key: ${f.key ?? unknown}`;
+  const ref = `case #${f.room ?? unknown} (graph: ${f.realm ?? unknown}) [${f.entry ?? unknown}], key: ${f.key ?? unknown}`;
   const head = `${card ? "card unanswered" : "line due"}: ${ref}`;
   if (card && f.person) return personCard(f, head);
-  const who = `${card ? "addressee" : "holder"}: ${f.standing ?? unknown} (id: ${f.standingId ?? unknown}, role: ${f.karta ?? unknown})`;
+  const who = `${card ? "addressee" : "holder"}: ${f.standing ?? unknown} (role: ${f.karta ?? unknown})`;
   // A card's listening facts are printed only as they arrived: an absent one is no "no".
   const facts = card
     ? [
