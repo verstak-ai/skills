@@ -50,7 +50,7 @@ function casesOf(frames: Frame[]): Frame[][] {
   return [...by.values()];
 }
 
-import { caseAddress } from "./public-address.ts";
+import { caseAddress, positiveSeq } from "./public-address.ts";
 /** Case of the frame: number, opening, graph. */
 export function caseOf(frame: Frame): { room: string; zachin: string; realm: string } | null {
   const f = frame as Rec;
@@ -82,6 +82,8 @@ function userTag(user: unknown): string {
 /** Who speaks — one word from provenance: human, role with seat, sibling, platform. */
 function whoOf(frame: Frame, withPlace: boolean): string {
   const p = frame.provenance ?? {};
+  if (p.from_seat_kind === "service")
+    return T().secretary(positiveSeq(frame.karta_seq) ? frame.karta_seq : undefined);
   const origin = frame.origin ?? classifyOrigin(frame);
   if (origin === "platform") return W().whoPlatform();
   const sign = signOf(frame);

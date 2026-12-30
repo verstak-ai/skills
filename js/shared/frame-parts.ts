@@ -7,7 +7,7 @@ import { clockNoticeText } from "./clock-notices.ts";
 import { collabWords } from "./frame-door.ts";
 import { words } from "./lang.ts";
 import { cardRepeatText } from "./open-cards.ts";
-import { positiveSeq, publicRealm } from "./public-address.ts";
+import { positiveSeq, publicRealm, seatKey } from "./public-address.ts";
 import { need, obj, str } from "./room-fields.ts";
 import { roomKind } from "./room-kinds.ts";
 import { isLifeCheck } from "./seen.ts";
@@ -54,6 +54,19 @@ export const warnedSeat = (frame: Frame): string =>
  * instead of silence, so the reader does not hunt for an address.
  */
 function directWordReply(frame: Frame, origin: FrameOrigin): string {
+  if (frame.provenance?.from_seat_kind === "service") {
+    const { realm, room, entry, from, from_standing, message_seq } = obj(frame.provenance.about);
+    if (!publicRealm(realm)) return "";
+    if (room != null || entry != null)
+      return positiveSeq(room) && positiveSeq(entry) ? T().sourceEntry(realm, room, entry) : "";
+    return positiveSeq(message_seq) &&
+      seatKey(from) &&
+      seatKey(from) !== seatKey(frame.from) &&
+      typeof from_standing === "string" &&
+      /^@\S+$/.test(from_standing)
+      ? T().sourceWord(realm, from_standing, message_seq)
+      : "";
+  }
   if (!isDirectWord({ ...frame, origin })) return "";
   const person = origin === "human";
   const f = frame as Record<string, unknown>;
