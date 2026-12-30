@@ -1,7 +1,7 @@
 // The orchestrator's own account and a call's author (graph @nks/nks-dev, #11011, #5042): the
 // account is identified by public user_seq or handle.
 import { tool } from "../delivery/index.ts";
-import { apiBase } from "../shared/api/door.ts";
+import { apiBase, apiHostBeside } from "../shared/api/door.ts";
 import { whoami } from "../shared/api/people.ts";
 import type { McpSession } from "../shared/mcpsession.ts";
 import { positiveSeq } from "../shared/public-address.ts";
@@ -38,10 +38,14 @@ export function accountId(serverUrl: string, token: string): Promise<string> {
   if ((retryAfter.get(key) ?? 0) > Date.now()) return Promise.resolve("");
   const request = (async () => {
     try {
-      const answer = await whoami(apiBase(serverUrl), {
-        headers: { authorization: `Bearer ${token}` },
-        signal: AbortSignal.timeout(5000),
-      });
+      const ask = (url: string): ReturnType<typeof whoami> =>
+        whoami(apiBase(url), {
+          headers: { authorization: `Bearer ${token}` },
+          signal: AbortSignal.timeout(5000),
+        });
+      let answer = await ask(serverUrl);
+      const beside = answer.status === 404 ? apiHostBeside(serverUrl) : null;
+      if (beside) answer = await ask(beside);
       const id = answer.ok ? await answer.json() : null;
       return id && userNumber(id) ? id : "";
     } catch {

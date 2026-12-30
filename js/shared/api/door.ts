@@ -89,3 +89,14 @@ export function apiBase(socketUrl: string): string {
 export function httpOrigin(socketUrl: string): string {
   return new URL(socketUrl).origin.replace(/^wss:/, "https:").replace(/^ws:/, "http:");
 }
+
+/**
+ * The host of the api where MCP lives on a host of its own: `mcp.<domain>` → `app.<domain>`,
+ * null for any other host. Production splits them, a stand serves both from one.
+ */
+export function apiHostBeside(serverUrl: string): string | null {
+  const url = new URL(serverUrl);
+  if (!url.hostname.startsWith("mcp.")) return null;
+  url.hostname = "app." + url.hostname.slice("mcp.".length);
+  return url.href;
+}

@@ -1,5 +1,5 @@
 # The bridge core, copied from the sibling delivery; refresh with scripts/sync-core.sh.
-commit 79fef4f8fba19f4dd279d7a25c0c044906c5ed28
+commit 890939e682ff86bc354ab952b8d2fbd18bb1dbd3
 16650544b0addf8091d681613fbc8471ecaa27fbccb4e4f99f962b038d7c5628  js/bridge/absorb.ts
 2f41dd76cf2d9fc6adc3f30a2c7d75e978dcfd88a1162c655c6e1fcf17fd8047  js/bridge/addressmark.ts
 21783aa22d8fd4e0d6f5063e7452bb69addde65987ac20bec0bdd8559b2d57c8  js/bridge/agy-hook-host.ts
@@ -198,7 +198,7 @@ b5003b9aff99e838d9a595ae7d70861ed42dc6e3462bf44ed1c3c51609fdb187  js/bridge/orac
 a2a37d680a14fe50748dc5916fe370031e2f90df717044ddf7ec072acaa1130c  js/bridge/oracle-tool.ts
 f1db9800a430e3f040f60105a3d643d3600532ee9cf770641f337c628a758914  js/bridge/oracle.ts
 4583bd0a791c78ad8bccad9225e3b371b314fb371ac5154b6ae567619117f714  js/bridge/orca-stop.ts
-55a59c400909ac4b5903923d107b7b35f01eb4131198a12d73724bdb32213dae  js/bridge/orchestra-account.ts
+d4a6d146a205a1b0e8242f72f69714a84b2eb87b1982dc9c6c98869a1d5b258f  js/bridge/orchestra-account.ts
 f11b02513d9ff1feaeb429d903de005363c5424c9ccd0f9355b0b872bd458326  js/bridge/orchestra-auto-inherit.ts
 d3530edb15b13d6f19cd11e0779bdeb4d15497b8404028b4b6582075ff84e812  js/bridge/orchestra-auto-switch.ts
 fe8eaf9c53e721a04c2674adbbd860b0a586436f4e472b79a583d7d0dc2e2401  js/bridge/orchestra-auto-words.ts
@@ -700,7 +700,7 @@ ac53db130a9f7d21c0df511b3df14cda00853d4688ddf3bc5a070de70f113c8d  js/shared/agy-
 2c33b98b3ec76d15f69992f2bd5eaffb81c0272d228cb01dfa7f1d91d567610d  js/shared/agy-transcript.ts
 d8047b3e3ec84e602ac223e30883a7c96d1b397a75ba41a3be7824a0d0d08302  js/shared/api/cases.ts
 0b1dfd01bd2b2747efac39e19ec3919025e93b2eca08f969df875c200b0f29d9  js/shared/api/channel.ts
-eb73885e822948bf3a1a0fe9358da4ce156fe8f28e1fa501ae2347a4b18f4116  js/shared/api/door.ts
+2cb3ce371a2f50e9b5bfc944936ef25d63da3b3dc463c243ee07312292b86968  js/shared/api/door.ts
 c898c37a5281e7355d48676ef7242c31e0193df160c26a27408117a4d61ecf81  js/shared/api/graph.ts
 c270765428067716f27988a1a88976232259f7bd8c879309b8079670fb19233b  js/shared/api/models.ts
 9c80131350b35917075792edf9af480403b671bd3e2907aa492f07ebf387b4e9  js/shared/api/orchestra.ts
@@ -708,7 +708,7 @@ c270765428067716f27988a1a88976232259f7bd8c879309b8079670fb19233b  js/shared/api/
 cc978cb0391cb00ed4bcb6f3a8df2c38fd3347e98f49c5c3be8348697abf1408  js/shared/api/people.ts
 cfc420473e6c2ffb5925c3016562413c4143dba610dfea880f804992510d040f  js/shared/api/places.ts
 cb0a76fc853ba45a7831ac99c91542f7a98cee2a64439b9007b006f2efc3711c  js/shared/api/public-version.ts
-5fa95f73f7ce8063eedd1e612420e275b45db9aeae009a3ec30e1f4a78323f3c  js/shared/api/service.ts
+09642de0147371962f0a3ca85bff8b399bb5ba398c26f6f4617cd8e9eac993b6  js/shared/api/service.ts
 358d6fb5cb288205725c49d0ed8ba99b74250576082ad19d50ef4a0f9cca801f  js/shared/appserver.ts
 b0eb573e67727b3e66e8d4bec6fb6525d4c9975380900ddc1ce2021f8658d1ad  js/shared/askmemory.ts
 18d719ca89373914233719b7ddb013d71033eb85b980cd6e4a3ccd5bd0de3318  js/shared/asks.ts
