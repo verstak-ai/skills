@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.22.1](https://github.com/verstak-ai/skills/compare/v4.22.0...v4.22.1) (2026-12-30)
+
+
+### Bug Fixes
+
+* identify Secretary notifications and route replies to the original message ([#541](https://github.com/verstak-ai/skills/issues/541)) ([56422a5](https://github.com/verstak-ai/skills/commit/56422a51a4c6c61051aff7d71c759830e474b070))
+
 ## [4.22.0](https://github.com/verstak-ai/skills/compare/v4.21.1...v4.22.0) (2026-12-30)
 
 
