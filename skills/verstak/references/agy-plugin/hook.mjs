@@ -210,7 +210,7 @@ var STAND_LINE_RE = new RegExp(
   `^\\[${STAND_TOOL.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\] `,
   "m"
 );
-var STANDING_REF_RE = /^standing_id:\s*([^\s]+)\s+holder_gen:\s*([0-9a-f]{16})\s*$/m;
+var STANDING_REF_RE = /^standing:\s*(r[1-9]\d*\/s[1-9]\d*)\s+hook_generation:\s*([0-9a-f]{16})\s*$/m;
 var MAX_STANDING_REFS = 8;
 var MAX_PENDING_STEPS = 16;
 var zero = () => ({ input: 0, output: 0, cache_read: 0, cache_write: 0 });
@@ -1401,6 +1401,12 @@ function evaluateLifecycleCore(req, deps = {}) {
   return null;
 }
 
+// js/shared/orchestra-folder.ts
+var ORCHESTRA_WORKTREE_RE = new RegExp(
+  String.raw`(?:^|[/\\])(?:\.worktrees[/\\]orchestra-[^/\\]+|${RUNTIME_PREFIX}-[a-f0-9-]{36})(?:[/\\]|$)`,
+  "i"
+);
+
 // js/shared/seam-hook-client.ts
 import { connect } from "node:net";
 
@@ -1456,12 +1462,11 @@ function sendHook(socketPath, cwd, build, req, timeoutMs) {
 }
 
 // js/delivery/version.ts
-var VERSION = "4.21.1";
+var VERSION = "4.22.0";
 
 // js/cli/agy-hook.ts
 var SOCKET_TIMEOUT_MS = Number(process.env[envName("AGY_HOOK_TIMEOUT_MS")]) || 300;
 var HOOK_BUILD = `v${VERSION}+agy-hook`;
-var ORCHESTRA_WORKTREE_RE = /(?:^|[/\\])\.worktrees[/\\]orchestra-[^/\\]+(?:[/\\]|$)/i;
 var SUBAGENT_TRANSCRIPT_RE = /(?:^|[/\\])(?:subagents[/\\]|agent-[^/\\]+$)/i;
 var passThrough = (event) => event === "Stop" ? { decision: "stop" } : event === "PreToolUse" ? { decision: "allow" } : event === "SessionStart" ? { injectSteps: [] } : { injectSteps: [], terminationBehavior: "" };
 var resolveEvent = (arg, input) => {

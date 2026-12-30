@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.22.0](https://github.com/verstak-ai/skills/compare/v4.21.1...v4.22.0) (2026-12-30)
+
+
+### Features
+
+* address graphs, cases and launches by public numbers instead of internal ids ([#539](https://github.com/verstak-ai/skills/issues/539)) ([64bf7c8](https://github.com/verstak-ai/skills/commit/64bf7c80b7c24c9ae9bebdfcd2de7c77e790e4bc))
+
 ## [4.21.1](https://github.com/verstak-ai/skills/compare/v4.21.0...v4.21.1) (2026-12-27)
 
 
