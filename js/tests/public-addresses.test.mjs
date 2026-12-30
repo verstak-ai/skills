@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { isRunDir, repoName } from "../bridge/names.ts";
-import { secretaryRetry } from "../bridge/secretary-seat.ts";
+import { secretaryRetry, settleSecretary } from "../bridge/secretary-seat.ts";
 import { FRAME_TEXT, PLACES, SECRETARY_WORDS } from "../delivery/index.ts";
 import { wakeLine } from "../shared/wakeparts.ts";
 import { BUILT_BRIDGE } from "./built.mjs";
@@ -93,4 +93,17 @@ test("the mediators' service refusing a seat drops the secretary, a launch refus
     assert.ok(!secretaryRetry({}, text));
   }
   assert.ok(!secretaryRetry(seat, "no such standing: take it with connect"));
+});
+
+test("register retries once when the session cannot pass a token to the mediator service", () => {
+  const args = { secretary: "auto", name: "runner" };
+  const text =
+    'Error: verstak_channel action="register": nothing was registered — this session holds no token of its own to hand the mediator service, so the call was not sent; the other tools of this server answer as before. [request_seq=1]';
+  assert.ok(
+    !secretaryRetry(args, "Refused (403, forbidden): this session holds no token of its own"),
+  );
+  assert.ok(!secretaryRetry(args, text, "spawned_for_mismatch"));
+  assert.ok(settleSecretary(args, false, undefined, text));
+  assert.deepEqual(args, { name: "runner" });
+  assert.ok(!settleSecretary(args, false, undefined, text));
 });
