@@ -1,8 +1,13 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 
+import { isRunDir, repoName } from "../bridge/names.ts";
+import { secretaryRetry } from "../bridge/secretary-seat.ts";
 import { FRAME_TEXT, PLACES, SECRETARY_WORDS } from "../delivery/index.ts";
 import { wakeLine } from "../shared/wakeparts.ts";
 import { BUILT_BRIDGE } from "./built.mjs";
@@ -65,4 +70,27 @@ test("reminders and routing diagnostics omit legacy identifiers", () => {
     assert.ok(!note.includes(id));
     assert.match(note, /@a:runner.*r5/);
   }
+});
+
+test("a launch directory's UUID stays out of the seat's name, before and after git init", (t) => {
+  const home = mkdtempSync(join(tmpdir(), "run-dir-"));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const dir = join(home, `verstak-${randomUUID()}`);
+  mkdirSync(dir);
+  assert.equal(repoName(dir), "verstak");
+  assert.equal(spawnSync("git", ["init", "-q"], { cwd: dir }).status, 0);
+  assert.equal(repoName(dir), "verstak");
+  assert.ok(isRunDir(dir));
+  assert.ok(!isRunDir(join(home, "verstak-skills")));
+});
+
+test("the mediators' service refusing a seat drops the secretary, a launch refusal does not", () => {
+  const seat = { secretary: "auto" };
+  for (const service of ["mediators' service", "mediator service"]) {
+    const text = `register: nothing registered \u2014 the ${service} answered HTTP 400.`;
+    assert.ok(secretaryRetry(seat, text));
+    assert.ok(!secretaryRetry(seat, text, "spawned_for_mismatch"));
+    assert.ok(!secretaryRetry({}, text));
+  }
+  assert.ok(!secretaryRetry(seat, "no such standing: take it with connect"));
 });

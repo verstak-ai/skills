@@ -159,6 +159,7 @@ export async function returnEarlier(
     if (CFG.satellite) writeHoldRecord(key, rec, true, rec.at);
     return { not: `${resumeWords.connectRefused(short(c.text))}; ${byStand}` };
   }
+  restore(rec); // before hello and register: a bridge gone while they wait leaves a marked record
   noteStoodAt(key, rec.stoodAt ?? rec.at); // a return is no new stand: the seat keeps its era
   noteResuming(1);
   const hello = await awaitHello(4000).finally(() => noteResuming(-1));
@@ -166,7 +167,6 @@ export async function returnEarlier(
   const pending = Number(hello.pending) || 0;
   rememberBasis(seat, readHoldRecord(key, true)?.spawned_for);
   const registered = await registerBack(rec, move, seatOfPlace(seat, true));
-  restore(rec);
   seedJoined(rec.cases?.filter((x) => !UUID.test(x.room)));
   if (CFG.satellite) keepSatellite(key, rec);
   log(`standing resumed from disk (${key}) by a new connect: an earlier build's record`);

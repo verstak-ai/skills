@@ -4,6 +4,7 @@
 // An older server that refuses the `secretary` field triggers one retry without it. Screening is
 // the server's alone: a screened seat gets personal pushes and direct human words, an unscreened
 // one gets every frame, and the bridge delivers either as it came (#14805).
+import { SECRETARY_DOWN_RE } from "../delivery/index.ts";
 import { scoped } from "../shared/scope.ts";
 import { normKarta } from "../shared/seat.ts";
 import { hasSecretary } from "./capabilities.ts";
@@ -96,10 +97,12 @@ export const secretaryRetry = (
   args.secretary !== undefined &&
   // A launch refusal can name a seat called secretary (#9959).
   !rule?.startsWith("spawned_for_") &&
-  [text, rule].some(
-    (x) =>
-      typeof x === "string" && (/\bsecretary\b/i.test(x) || /\/api\/chat\/collab\/seat\b/i.test(x)),
-  );
+  (SECRETARY_DOWN_RE.test(text) ||
+    [text, rule].some(
+      (x) =>
+        typeof x === "string" &&
+        (/\bsecretary\b/i.test(x) || /\/api\/chat\/collab\/seat\b/i.test(x)),
+    ));
 
 function extractEchoedSecretary(args: Seat, structured: unknown): string | null | undefined {
   return seatField(

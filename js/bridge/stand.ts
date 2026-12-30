@@ -59,6 +59,7 @@ import {
   deriveParts,
   fitName,
   git,
+  isRunDir,
   joinName,
   NAME_MAX,
   nameFault,
@@ -76,7 +77,7 @@ import { registerByCall } from "./registergate.ts";
 import { takeLapsed } from "./resume.ts";
 import { resumeWords } from "./resumewords.ts";
 import { SATELLITE_TTL_S, satelliteGate, satelliteListenWord, ttlRefused } from "./satellite.ts";
-import { baseOf, nameKept } from "./separate.ts";
+import { baseOf, launchKept, nameKept } from "./separate.ts";
 import { rememberBasis, runWorktreeForBasis } from "./spawned-for.ts";
 import { standAgainWord } from "./standagain.ts";
 import { standAnswer } from "./standanswer.ts";
@@ -165,8 +166,10 @@ async function standOnce(msg: JsonRpcMessage): Promise<JsonRpcMessage> {
   const parts = asked || sat ? null : deriveParts(model, cwd);
   const fitted = parts ? fitName(parts) : null;
   const derived = asked || sat ? "" : (fitted?.name ?? "");
+  const launched = basis && isRunDir(cwd) ? launchKept(realm, karta, basis) : null;
   const kept = asked || sat || auto || basis || a.take === true ? null : nameKept(realm, karta);
-  let name = asked || sat?.name || kept || provisional.derivedSeat(derived, auto, basis);
+  let name =
+    asked || sat?.name || launched || kept || provisional.derivedSeat(derived, auto, basis);
   const base = sat ? "" : name; // base of a seat beside: the derived or explicit name (#6706)
   karta = seatKarta(realm, karta, name); // "agent" — the own seat's role, before any check (hearing.ts)
   // The bridge already stands on a separate seat of this name — go there (#5407); take=true calls the name itself.

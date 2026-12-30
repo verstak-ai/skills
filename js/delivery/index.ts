@@ -15,7 +15,12 @@ export {
 } from "./oracle-surface.ts";
 export { BOARD_FORM, BOARD_HEADER } from "./patterns/board.ts";
 export { CASE_EXIT_CLOSED } from "./patterns/caseexit.ts";
-export { ACTION_LIST_RE, SEAT_GONE_RE, UNATTRIBUTED_RE } from "./patterns/channel.ts";
+export {
+  ACTION_LIST_RE,
+  SEAT_GONE_RE,
+  SECRETARY_DOWN_RE,
+  UNATTRIBUTED_RE,
+} from "./patterns/channel.ts";
 export { SERVER_CHOICE } from "./patterns/config.ts";
 export { COVER } from "./patterns/cover.ts";
 export { NOTICE_MARK } from "./patterns/deliver.ts";
