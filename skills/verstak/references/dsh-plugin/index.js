@@ -496,7 +496,7 @@ var ROLES = [
 var SPAWNED_FOR_ENV = envName("SPAWNED_FOR");
 
 // js/delivery/version.ts
-var VERSION = "4.22.0";
+var VERSION = "4.22.1";
 
 // js/delivery/words/absorb.ts
 var ABSORB = {
@@ -590,6 +590,9 @@ function clockNotice(kind2, f) {
 var FRAME_TEXT = {
   en: {
     clockNotice: (kind2, facts) => clockNotice(kind2, facts),
+    secretary: (recipient) => recipient ? `Secretary (service) for role #${recipient}` : "Secretary (service)",
+    sourceEntry: (realm, room, entry) => `Reply in ${realm}, case #${room}, to entry [${entry}].`,
+    sourceWord: (realm, standing3, message) => `Reply in ${realm} to ${standing3} with in_reply_to=${message}.`,
     cardRepeat: (n) => `card repeated: ${n ?? "repeat number unknown"}`,
     openCards: (count, oldest, malformed = false, legacy = false) => `${legacy ? "unanswered cards" : "your unanswered cards"}: ${count ?? "unknown"}${oldest ? `; the oldest since ${oldest}` : ""}${malformed ? " (my_open_cards unreadable)" : ""}`,
     openCard: (c) => openCard(c),
@@ -3016,6 +3019,13 @@ function tail(frame, withReply) {
 }
 var warnedSeat = (frame) => typeof frame.to_standing === "string" ? frame.to_standing.replace(/^.*:/, "") : "";
 function directWordReply(frame, origin2) {
+  if (frame.provenance?.from_seat_kind === "service") {
+    const { realm, room, entry, from, from_standing, message_seq } = obj(frame.provenance.about);
+    if (!publicRealm(realm)) return "";
+    if (room != null || entry != null)
+      return positiveSeq(room) && positiveSeq(entry) ? T().sourceEntry(realm, room, entry) : "";
+    return positiveSeq(message_seq) && seatKey(from) && seatKey(from) !== seatKey(frame.from) && typeof from_standing === "string" && /^@\S+$/.test(from_standing) ? T().sourceWord(realm, from_standing, message_seq) : "";
+  }
   if (!isDirectWord({ ...frame, origin: origin2 })) return "";
   const person = origin2 === "human";
   const f = frame;
@@ -3399,6 +3409,8 @@ function userTag(user) {
 }
 function whoOf2(frame, withPlace) {
   const p = frame.provenance ?? {};
+  if (p.from_seat_kind === "service")
+    return T2().secretary(positiveSeq(frame.karta_seq) ? frame.karta_seq : void 0);
   const origin2 = frame.origin ?? classifyOrigin(frame);
   if (origin2 === "platform") return W3().whoPlatform();
   const sign = signOf(frame);
@@ -8797,8 +8809,9 @@ function noteServerSecretary(place, rawSecretary, fromHello = false) {
     S6.screenedBySeat.set(key3, { id: null });
   }
 }
+var secretaryAddress = (place) => S6.screenedBySeat.get(seatKey2(place))?.id ?? null;
 function isServerScreened(place) {
-  if (place) return Boolean(S6.screenedBySeat.get(seatKey2(place))?.id);
+  if (place) return Boolean(secretaryAddress(place));
   for (const entry of S6.screenedBySeat.values()) {
     if (entry.id) return true;
   }
@@ -13093,7 +13106,17 @@ function nameWarnedSeat(frame, primary) {
 }
 function withSeatRealm(full, door, primary) {
   const seat3 = [primary, ...extraPlaces()].find((p) => p.door === door);
-  return full?.type === "message" && full.room && !full.realm && seat3 ? { ...full, realm: seat3.standing.realm } : full;
+  if (full?.type !== "message" || !seat3) return full;
+  if (full.room) return full.realm ? full : { ...full, realm: seat3.standing.realm };
+  const kind2 = full.provenance?.from_seat_kind;
+  if (kind2 === "service" || kind2 == null && seatKey(full.from) === secretaryAddress(seat3.standing)) {
+    return {
+      ...full,
+      karta_seq: Number(normKarta(seat3.standing.karta)),
+      provenance: { ...full.provenance, from_seat_kind: "service" }
+    };
+  }
+  return full;
 }
 function routeNamed(frame, primary) {
   nameWarnedSeat(frame, primary);

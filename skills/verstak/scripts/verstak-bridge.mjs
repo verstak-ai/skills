@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 // js/delivery/version.ts
-var VERSION = "4.22.0";
+var VERSION = "4.22.1";
 var BUILD_MARK = "verstak-build";
 var CHANNEL_MARK = "verstak-build:release";
 
@@ -800,6 +800,9 @@ function clockNotice(kind2, f) {
 var FRAME_TEXT = {
   en: {
     clockNotice: (kind2, facts) => clockNotice(kind2, facts),
+    secretary: (recipient) => recipient ? `Secretary (service) for role #${recipient}` : "Secretary (service)",
+    sourceEntry: (realm2, room2, entry) => `Reply in ${realm2}, case #${room2}, to entry [${entry}].`,
+    sourceWord: (realm2, standing3, message) => `Reply in ${realm2} to ${standing3} with in_reply_to=${message}.`,
     cardRepeat: (n) => `card repeated: ${n ?? "repeat number unknown"}`,
     openCards: (count2, oldest, malformed = false, legacy = false) => `${legacy ? "unanswered cards" : "your unanswered cards"}: ${count2 ?? "unknown"}${oldest ? `; the oldest since ${oldest}` : ""}${malformed ? " (my_open_cards unreadable)" : ""}`,
     openCard: (c) => openCard(c),
@@ -7008,6 +7011,13 @@ function tail(frame2, withReply) {
 }
 var warnedSeat = (frame2) => typeof frame2.to_standing === "string" ? frame2.to_standing.replace(/^.*:/, "") : "";
 function directWordReply(frame2, origin2) {
+  if (frame2.provenance?.from_seat_kind === "service") {
+    const { realm: realm2, room: room2, entry, from, from_standing, message_seq } = obj(frame2.provenance.about);
+    if (!publicRealm(realm2)) return "";
+    if (room2 != null || entry != null)
+      return positiveSeq(room2) && positiveSeq(entry) ? T2().sourceEntry(realm2, room2, entry) : "";
+    return positiveSeq(message_seq) && seatKey(from) && seatKey(from) !== seatKey(frame2.from) && typeof from_standing === "string" && /^@\S+$/.test(from_standing) ? T2().sourceWord(realm2, from_standing, message_seq) : "";
+  }
   if (!isDirectWord({ ...frame2, origin: origin2 })) return "";
   const person = origin2 === "human";
   const f = frame2;
@@ -7214,6 +7224,8 @@ function userTag(user) {
 }
 function whoOf2(frame2, withPlace) {
   const p = frame2.provenance ?? {};
+  if (p.from_seat_kind === "service")
+    return T3().secretary(positiveSeq(frame2.karta_seq) ? frame2.karta_seq : void 0);
   const origin2 = frame2.origin ?? classifyOrigin(frame2);
   if (origin2 === "platform") return W2().whoPlatform();
   const sign = signOf(frame2);
@@ -11953,8 +11965,9 @@ function noteServerSecretary(place3, rawSecretary, fromHello = false) {
     S6.screenedBySeat.set(key3, { id: null });
   }
 }
+var secretaryAddress = (place3) => S6.screenedBySeat.get(seatKey2(place3))?.id ?? null;
 function isServerScreened(place3) {
-  if (place3) return Boolean(S6.screenedBySeat.get(seatKey2(place3))?.id);
+  if (place3) return Boolean(secretaryAddress(place3));
   for (const entry of S6.screenedBySeat.values()) {
     if (entry.id) return true;
   }
@@ -11972,7 +11985,6 @@ function extractEchoedSecretary(args, structured) {
   )?.secretary;
 }
 function settleSecretary(args, ok, structured, text11, rule) {
-  if (args.secretary === void 0) return false;
   if (ok) {
     const echoed = extractEchoedSecretary(args, structured);
     if (echoed !== void 0) noteServerSecretary(args, echoed);
@@ -27631,7 +27643,17 @@ function nameWarnedSeat(frame2, primary) {
 }
 function withSeatRealm(full, door, primary) {
   const seat3 = [primary, ...extraPlaces()].find((p) => p.door === door);
-  return full?.type === "message" && full.room && !full.realm && seat3 ? { ...full, realm: seat3.standing.realm } : full;
+  if (full?.type !== "message" || !seat3) return full;
+  if (full.room) return full.realm ? full : { ...full, realm: seat3.standing.realm };
+  const kind2 = full.provenance?.from_seat_kind;
+  if (kind2 === "service" || kind2 == null && seatKey(full.from) === secretaryAddress(seat3.standing)) {
+    return {
+      ...full,
+      karta_seq: Number(normKarta(seat3.standing.karta)),
+      provenance: { ...full.provenance, from_seat_kind: "service" }
+    };
+  }
+  return full;
 }
 function routeNamed(frame2, primary) {
   nameWarnedSeat(frame2, primary);
