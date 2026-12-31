@@ -19,6 +19,7 @@ import { withHintsAsked } from "./hints.ts";
 import { networkFailure } from "./netfailure.ts";
 import { loginPublished } from "./oauth/flow.ts";
 import { guardOracleDispatch, OracleCancelled } from "./oracle-engine-cancel.ts";
+import { notePlanSupport, withPlanAsked } from "./oracle-plan-support.ts";
 import { awaitPreinitialize } from "./preinitialize.ts";
 import { repeatable } from "./repeat.ts";
 import { withRestoredCarrier } from "./restoredmark.ts";
@@ -232,6 +233,7 @@ async function postOnceInner(
       noteSessionChange(state.confirmedSession, answerSession);
       state.confirmedSession = answerSession;
     }
+    if (msg.method === "initialize" && m.id === msg.id) notePlanSupport(m, answerSession);
     if (boundByHeader && msg.id !== undefined && m.id === msg.id) noteBinding(m);
     if (isListChanged(m)) heardListChanged(msg, emit);
     else heard(m);
@@ -282,7 +284,9 @@ async function postOnceInner(
   if (caps) headers[CAPABILITIES_HEADER] = caps;
   // The bridge asks for reply fields and takes hints on every session open, re-opens too
   // (shared/fields.ts, hints.ts).
-  const sent = isInit ? { ...msg, params: withHintsAsked(withFieldsAsked(msg.params)) } : msg;
+  const sent = isInit
+    ? { ...msg, params: withPlanAsked(withHintsAsked(withFieldsAsked(msg.params))) }
+    : msg;
   const reqTimeoutMs = requestTimeoutMs(msg);
   const send = (): Promise<Response> => {
     if (stillBound && (!stillBound() || !sentSession || sentSession !== state.sessionId))

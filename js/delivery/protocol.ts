@@ -59,6 +59,13 @@ export const HALTS_CAPABILITY = `${PRODUCT}/halts`;
 export const STANDING_CAPABILITY = `${PRODUCT}/standing`;
 
 /**
+ * The key by which the bridge asks, in `capabilities.experimental` of its initialize, whether the
+ * gateway takes a plan hint beside an oracle call, and under which the gateway answers with
+ * `{ versions, maxBytes, maxDepth }` (graph @nks/nks-dev, node #15819).
+ */
+export const ORACLE_PLAN_CAPABILITY = `${PRODUCT}/oracle-plan`;
+
+/**
  * `_meta` keys of a tool answer meant only for the bridge (graph @nks/nks-dev, nodes #6751, #7131):
  * hints of the expected move and the moves the call made. The first bridge declares it in the
  * initialize `capabilities.experimental` — so the server takes the nudges out of the answer's text;

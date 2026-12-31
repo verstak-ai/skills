@@ -26,6 +26,7 @@ import { oracleErr } from "./oracle-error.ts";
 import { normalizeOracleFields, type OracleFields } from "./oracle-fields.ts";
 import { confirmedDelegateTarget, preflightDelegatedOracleMind } from "./oracle-guards.ts";
 import { inquiryText } from "./oracle-pendulum.ts";
+import { planHintFor } from "./oracle-plan.ts";
 import { callUpstreamMediator } from "./oracle-schemas.ts";
 import { evidenceFor } from "./oracle-source.ts";
 import { isOracleCall, ORACLE_TOOL_NAME } from "./oracle-tool.ts";
@@ -138,6 +139,8 @@ export async function runOracleCall(
     { ...args, why: upWhy },
     msg.id,
     raw.idempotency_key,
+    () =>
+      planHintFor(msg, trigger, effectiveAuthDir, { what, why: upWhy, provenance, realm: target }),
   );
   if (!reply) return oracleErr(msg.id, words(ORACLE_WORDS).noServer());
   if (personal) return (await handleUpstreamQuotaReply(reply, msg.id, "oracle")) ?? reply;

@@ -17,6 +17,7 @@ import { join } from "node:path";
 
 import { GLOBAL_PREFIX, method, PRODUCT } from "../delivery/index.ts";
 import type { Bridge } from "../shared/bridge-client.ts";
+import { bbNotice } from "./bb-input.ts";
 import { authDir } from "./bridge-io.ts";
 import { checkpoint } from "./hook-context.ts";
 
@@ -64,6 +65,7 @@ export async function personSaid(
   const at = observed.get(key) ?? new Date().toISOString();
   observed.delete(key);
   if (launch !== p.prompt.text || p.metadata?.[CHANNEL_PROMPT] === true) return;
+  if (bbNotice(launch)) return;
   pendingPerson.set(session, at);
   if (!closed) await flushPersonSaid(session, bridge);
 }

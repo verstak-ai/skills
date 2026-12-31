@@ -6,6 +6,7 @@ description: "Assess whether the parts together achieve the intended result. Tri
 # assembly — seeing the pattern and mapping the work
 
 Work through **oracle** and **collab**.
+Run the assembly yourself as a series of quick oracle reads and single writes: an oracle overview does not certify completeness, so name what is unverified `not_established`.
 If a mediator is missing or fails, read `direct`.
 
 Build two pictures. What do people already do together? What quality do they want to achieve, and what stands in the way? Ask the oracle what supported the earlier map and what has since appeared, changed or lost its grounds. If the intent holds, update the affected part. You don't decide when to reassemble: the owner calls for it, says whether the map holds and decides when to redo it. Where the old grouping hides actual dependencies, show the owner where and propose the regrouping.
