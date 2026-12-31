@@ -23,6 +23,8 @@ The code map: what the directory tree does not show by itself. Outside `skills/`
 - The gate scripts in `scripts/` and `.github/workflows/ci.yml` — what each checks: `AGENTS.md`, Commands. `fixtures/surface.json` is the surface snapshot (`scripts/export-surface.mjs`); `scripts/check-outputs-frozen.sh` is wired once the first release ships the outputs.
 - `js/tests/` — black box: they run `dist/dev`, or any copy named by `VERSTAK_BRIDGE_PATH`; `fake-server.mjs` stands in for an OAuth-protected MCP server and answers the consent on the human's behalf. What each suite pins: its header comment and its `REALITY.md` row.
 
+- `bench/evocode/` — the EvoCode-Bench v2 runner's dry qualification: cold sessions over a persisting workspace, leak scan against the hidden grader, per-arm stores at two dose points, a call/token stop, a frozen generation, and a ledger that splits the server path from the local-hint path (unknown spend is `null`, never 0). Dependency-free `.mjs`, mock models only: it has no paid mode. `make test-bench` runs it (part of `make check`); outside `skills/`, so it never ships.
+
 ## Docs and the machine
 - `CLAUDE.md` is a **symlink** to `AGENTS.md`: one file answers every harness; keep it a symlink. `SETUP.md` is read, not fetched to execute.
 - `.claude/agents/` and `.opencode/agents/` — the ten delegation roles (including `oracle-architect` on a `--capabilities oracle` satellite) in each harness, a projection on the machine out of git: each Claude Code file has its own satellite entry and a trigger-shaped `description`; each OpenCode file is pinned to the model the user chose. Their repository lines live in `AGENTS.md`, Role file tails, projected under `## This repo`. `.claude/settings.json` is committed; `settings.local.json` is ignored.
