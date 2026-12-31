@@ -176,7 +176,7 @@ function dispatch(): void {
       break;
     }
     case "oracle-plan":
-      runOraclePlan(rest);
+      void runOraclePlan(rest);
       break;
     case "watchdog":
       runWatchdog(rest);

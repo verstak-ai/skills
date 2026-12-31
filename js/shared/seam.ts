@@ -14,7 +14,7 @@ import { connect, type Socket } from "node:net";
 
 import { ENV_PREFIX, envName, PRODUCT, SHARED_SERVER_ENV } from "../delivery/product.ts";
 import { ID_PREFIX } from "../delivery/protocol.ts";
-import { HARNESS_ENV } from "./harness-env.ts";
+import { HARNESS_ENV, HOME_ENV } from "./harness-env.ts";
 import { SEAM_PROTOCOL } from "./seam-protocol.ts";
 import { type MachineSnapshot } from "./snapshot.ts";
 
@@ -261,10 +261,10 @@ export const patShaOf = (pat: string | null | undefined): string | null =>
   pat ? createHash("sha256").update(pat).digest("hex").slice(0, 16) : null;
 
 // Environment a daemon session needs: everything under the delivery prefix but the
-// token, plugin root, skill lock place (shared/skilllock.ts), proxies and CA certs.
+// token, plugin root, the harnesses' homes, proxies and CA certs.
 const PASS_ENV = new Set([
   "CLAUDE_PLUGIN_ROOT",
-  "XDG_STATE_HOME",
+  ...HOME_ENV,
   "NODE_EXTRA_CA_CERTS",
   "NODE_USE_ENV_PROXY",
   "HTTP_PROXY",
