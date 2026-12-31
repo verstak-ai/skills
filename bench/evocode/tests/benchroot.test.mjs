@@ -143,3 +143,15 @@ test('validate: a required file replaced by a directory is a problem', () => {
   fs.mkdirSync(f);
   assert.match(validateBenchRoot(root).problems.join('\n'), /dirfile.*instruction\.md/);
 });
+
+test('validate: steps/ itself symlinked outside the task is refused', () => {
+  const root = tmp();
+  makeV2Fixture(root, { name: 'parentlink', steps: 1 });
+  const stepsDir = path.join(root, 'parentlink', 'steps');
+  const outside = path.join(tmp(), 'steps');
+  fs.cpSync(stepsDir, outside, { recursive: true });
+  fs.rmSync(stepsDir, { recursive: true });
+  fs.symlinkSync(outside, stepsDir);
+  assert.match(validateBenchRoot(root).problems.join('\n'), /parentlink.*steps\/ is not a real directory/);
+  assert.throws(() => loadTask(path.join(root, 'parentlink')), /refused/);
+});

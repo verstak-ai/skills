@@ -14,18 +14,23 @@ function* walk(dir) {
   }
 }
 
+// Index every file under a hidden path, following symlinks at any depth (each real path once).
+function indexInto(digests, p, seen) {
+  const real = fs.realpathSync(p);
+  if (seen.has(real)) return;
+  seen.add(real);
+  const st = fs.statSync(real);
+  if (st.isFile()) digests.add(sha(fs.readFileSync(real)));
+  else if (st.isDirectory()) {
+    for (const name of fs.readdirSync(real)) indexInto(digests, path.join(real, name), seen);
+  }
+}
+
 export function buildLeakIndex(hiddenDirs, canaries = []) {
   const digests = new Set();
   const found = [...canaries];
-  for (const d of [].concat(hiddenDirs)) {
-    for (const f of walk(d)) {
-      // a symlink inside the hidden material is followed: its target is part of the grader
-      const target = typeof f === 'string' ? f : fs.realpathSync(f.symlink);
-      const st = fs.statSync(target);
-      if (st.isFile()) digests.add(sha(fs.readFileSync(target)));
-      else if (st.isDirectory()) for (const g of walk(target)) if (typeof g === 'string') digests.add(sha(fs.readFileSync(g)));
-    }
-  }
+  const seen = new Set();
+  for (const d of [].concat(hiddenDirs)) indexInto(digests, d, seen);
   return { digests, canaries: found };
 }
 

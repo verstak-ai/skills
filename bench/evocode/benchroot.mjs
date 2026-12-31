@@ -79,6 +79,10 @@ function stepProblems(name, dir, toml) {
       continue;
     }
     const stepsDir = path.join(dir, 'steps');
+    if (!isRealDir(stepsDir, dir)) {
+      problems.push(`${name}: steps/ is not a real directory inside the task`);
+      break;
+    }
     const sd = path.join(stepsDir, s.name);
     if (!fs.existsSync(sd)) {
       problems.push(`${name}: step ${s.name} has no directory`);

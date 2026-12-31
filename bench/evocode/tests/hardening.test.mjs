@@ -164,3 +164,19 @@ test('leak: a hidden grader reached through a symlink is indexed too', async () 
   const r = await runTask(s.args);
   assert.equal(r.status, 'invalid');
 });
+
+test('leak: a symlink met inside a followed hidden symlinked directory is indexed too', async () => {
+  const s = setup();
+  const deep = path.join(s.dir, 'deep');
+  const inner = path.join(s.dir, 'inner');
+  fs.mkdirSync(deep);
+  fs.mkdirSync(inner);
+  fs.writeFileSync(path.join(inner, 'g.txt'), 'DEEP-GRADER-BODY');
+  fs.symlinkSync(path.join(inner, 'g.txt'), path.join(deep, 'g-link.txt'));
+  fs.symlinkSync(deep, path.join(s.dir, 'hidden', 'deep'));
+  s.args.newAgent = () => async ({ workspace }) => {
+    fs.writeFileSync(path.join(workspace, 'copy.txt'), 'DEEP-GRADER-BODY');
+  };
+  const r = await runTask(s.args);
+  assert.equal(r.status, 'invalid');
+});
