@@ -8,14 +8,22 @@ import { buildLeakIndex, scanWorkspace } from './leakscan.mjs';
 
 class PaidRefused extends Error {}
 
+const real = (p) => {
+  try {
+    return fs.realpathSync(p);
+  } catch {
+    return path.resolve(p);
+  }
+};
 const inside = (parent, child) => {
-  const rel = path.relative(parent, child);
+  const rel = path.relative(real(parent), real(child));
   return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
 };
 
-export async function runTask({ task, arm, agent, model, budget, ledger, root, generation, dose, hint = 'server' }) {
+export async function runTask({ task, arm, agent, newAgent, model, budget, ledger, root, generation, dose, hint = 'server' }) {
   verify(generation);
-  if (inside(root, task.hiddenDir)) throw new Error('hidden tests must live outside the runs root');
+  const hidden = task.hiddenDirs ?? [task.hiddenDir];
+  if (hidden.some((d) => inside(root, d))) throw new Error('hidden tests must live outside the runs root');
   const runId = `${task.id}.${arm.id}.d${dose}`;
   const runDir = path.join(root, runId);
   fs.mkdirSync(root, { recursive: true });
@@ -31,26 +39,35 @@ export async function runTask({ task, arm, agent, model, budget, ledger, root, g
   const out = { runId, store, status: 'ok', rounds: [] };
   if (model.paid) return { ...out, status: 'refused_paid', reason: 'model is paid' };
 
-  const index = buildLeakIndex(task.hiddenDir, task.canaries);
+  const index = buildLeakIndex(hidden, task.canaries);
   const hinted = hint === 'local';
   const passed = new Set();
 
+  let paidSeen = false;
   const meter = {
     async call(req, { path: p = 'server' } = {}) {
+      if (paidSeen || model.paid) {
+        paidSeen = true;
+        throw new PaidRefused('paid model refused');
+      }
       budget.charge(req?.estTokens ?? 0);
       const t0 = Date.now();
       const res = await model.complete(req, { path: p });
+      const paid = res.paid === true || res.paid === 'true' || res.paid === 1 || (res.usd ?? 0) > 0;
       ledger.record({
         runId,
         arm: arm.id,
         path: p,
-        hinted,
-        paid: !!res.paid,
+        hinted: hinted || p === 'local_hint',
+        paid,
         usage: res.usage ?? null,
         usd: res.usd ?? null,
         wallMs: Date.now() - t0,
       });
-      if (res.paid) throw new PaidRefused('paid call observed');
+      if (paid) {
+        paidSeen = true;
+        throw new PaidRefused('paid call observed');
+      }
       return res;
     },
   };
@@ -67,12 +84,13 @@ export async function runTask({ task, arm, agent, model, budget, ledger, root, g
       seenFiles: fs.readdirSync(workspace).length,
     };
     try {
-      await agent({ sessionId, round, requirement: rounds[i].requirement, workspace, scratch, memory, model: meter });
+      await (newAgent ? newAgent() : agent)({ sessionId, round, requirement: rounds[i].requirement, workspace, scratch, memory, model: meter });
     } catch (e) {
       if (e instanceof BudgetStop) return { ...out, status: 'budget_stop', reason: e.message };
       if (e instanceof PaidRefused) return { ...out, status: 'refused_paid', reason: e.message };
       throw e;
     }
+    if (paidSeen) return { ...out, status: 'refused_paid', reason: 'paid call observed' };
     const findings = scanWorkspace(workspace, index);
     if (findings.length) return { ...out, status: 'invalid', reason: 'leak', findings };
 

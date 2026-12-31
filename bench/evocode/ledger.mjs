@@ -5,6 +5,7 @@ export function createLedger() {
   const rows = [];
   return {
     record(row) {
+      if (row.path !== undefined && !PATHS.includes(row.path)) throw new Error(`ledger: unknown path ${row.path}`);
       rows.push({
         path: 'server',
         paid: false,

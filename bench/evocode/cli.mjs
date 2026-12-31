@@ -11,6 +11,16 @@ import { createLedger } from './ledger.mjs';
 import { runTask } from './runner.mjs';
 import { createMockModel, makeMockAgent, makeSyntheticTask } from './synthetic.mjs';
 
+import { resolveBenchRoot, validateBenchRoot } from './benchroot.mjs';
+
+// Optional: `--bench-root DIR` (or EVOCODE_BENCH_DIR) only validates the external v2 layout; nothing is run on it.
+const flagAt = process.argv.indexOf('--bench-root');
+if (flagAt > -1 || process.env.EVOCODE_BENCH_DIR) {
+  const v = validateBenchRoot(resolveBenchRoot({ flag: flagAt > -1 ? process.argv[flagAt + 1] : undefined }));
+  console.log(JSON.stringify({ benchRoot: v }, null, 2));
+  process.exit(v.problems.length === 0 ? 0 : 1);
+}
+
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'evocode-dry-'));
 const task = makeSyntheticTask(path.join(tmp, 'hidden'));
 const model = createMockModel();

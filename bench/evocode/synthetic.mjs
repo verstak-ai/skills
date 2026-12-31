@@ -21,6 +21,30 @@ export function makeSyntheticTask(hiddenDir, rounds = 8) {
   };
 }
 
+// A dry fixture of the v2 task layout (see benchroot.mjs). Not the real dataset.
+export function makeV2Fixture(
+  root,
+  { name, steps = 3, schemaVersion = '1.1', dropTests = null, ghostStep = false },
+) {
+  const dir = path.join(root, name);
+  const names = Array.from({ length: steps }, (_, i) => `round-${i + 1}`);
+  const listed = ghostStep ? [...names, `round-${steps + 1}`] : names;
+  fs.mkdirSync(path.join(dir, 'steps'), { recursive: true });
+  fs.writeFileSync(
+    path.join(dir, 'task.toml'),
+    `schema_version = "${schemaVersion}"\n${listed.map((s) => `\n[[steps]]\nname = "${s}"\n`).join('')}`,
+  );
+  for (const s of names) {
+    const sd = path.join(dir, 'steps', s);
+    fs.mkdirSync(path.join(sd, 'solution'), { recursive: true });
+    fs.mkdirSync(path.join(sd, 'tests'), { recursive: true });
+    fs.writeFileSync(path.join(sd, 'instruction.md'), `${name} ${s}: create feature-${s.slice(6)}.txt\n`);
+    fs.writeFileSync(path.join(sd, 'solution', 'solve.sh'), `# ${name} ${s} solution\n`);
+    if (dropTests === s) fs.rmSync(path.join(sd, 'tests'), { recursive: true });
+    else fs.writeFileSync(path.join(sd, 'tests', 'test.sh'), `# ${name} ${s} hidden test\n`);
+  }
+}
+
 export function createMockModel({ paid = false, lie = false } = {}) {
   return {
     id: 'mock-model',
