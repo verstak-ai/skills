@@ -1,5 +1,13 @@
 # Changelog
 
+## [4.23.0](https://github.com/verstak-ai/skills/compare/v4.22.1...v4.23.0) (2026-12-31)
+
+
+### Features
+
+* **bench:** EvoCode-Bench v2 runner, dry qualification without paid calls ([40f0045](https://github.com/verstak-ai/skills/commit/40f0045e8c8ba062e94e67d6b216b6b1798fe134))
+* **bridge:** sync core v8.51.0 with the local oracle planner ([7530684](https://github.com/verstak-ai/skills/commit/753068486cca39bd7ba37d3a15a7c74ddf668ed3))
+
 ## [4.22.1](https://github.com/verstak-ai/skills/compare/v4.22.0...v4.22.1) (2026-12-30)
 
 
