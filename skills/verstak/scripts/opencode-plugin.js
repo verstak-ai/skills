@@ -503,7 +503,7 @@ var ROLES = [
 var SPAWNED_FOR_ENV = envName("SPAWNED_FOR");
 
 // js/delivery/version.ts
-var VERSION = "4.23.0";
+var VERSION = "4.24.0";
 var BUILD_MARK = "verstak-build";
 
 // js/delivery/words/absorb.ts
@@ -8846,6 +8846,15 @@ var GraphRetirements = class {
 import { mkdirSync as mkdirSync15, readdirSync as readdirSync7, readFileSync as readFileSync24, unlinkSync as unlinkSync9, writeFileSync as writeFileSync18 } from "node:fs";
 import { dirname as dirname9, join as join29 } from "node:path";
 
+// js/shared/harness-env.ts
+var HOME_ENV = [
+  "XDG_STATE_HOME",
+  "XDG_CONFIG_HOME",
+  "CODEX_HOME",
+  "DSH_HOME",
+  "PI_CODING_AGENT_DIR"
+];
+
 // js/shared/snapshot.ts
 var record2 = (v) => v && typeof v === "object" && !Array.isArray(v) ? v : {};
 function safeSkills(v) {
@@ -8863,6 +8872,20 @@ var REPLAY_ID_PREFIX = `${ID_PREFIX}thin-replay-`;
 var DAEMON_ENV = envName("BRIDGE_DAEMON");
 var NO_DAEMON_ENV = envName("BRIDGE_NO_DAEMON");
 var TOKEN_ENV = envName("BRIDGE_TOKEN");
+var PASS_ENV = /* @__PURE__ */ new Set([
+  "CLAUDE_PLUGIN_ROOT",
+  ...HOME_ENV,
+  "NODE_EXTRA_CA_CERTS",
+  "NODE_USE_ENV_PROXY",
+  "HTTP_PROXY",
+  "HTTPS_PROXY",
+  "NO_PROXY",
+  "ALL_PROXY",
+  "http_proxy",
+  "https_proxy",
+  "no_proxy",
+  "all_proxy"
+]);
 var HARNESS_SESSION_ENV = envName("HARNESS_SESSION");
 var HARNESS_TRANSCRIPT_ENV = envName("HARNESS_TRANSCRIPT");
 var BRIDGE_CAPABILITIES_ENV = envName("BRIDGE_CAPABILITIES");

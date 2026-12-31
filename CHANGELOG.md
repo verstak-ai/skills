@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.24.0](https://github.com/verstak-ai/skills/compare/v4.23.0...v4.24.0) (2026-12-31)
+
+
+### Features
+
+* **bridge:** sync core v8.52.0 with the harness-independent oracle planner ([#546](https://github.com/verstak-ai/skills/issues/546)) ([20ecd74](https://github.com/verstak-ai/skills/commit/20ecd74ae58cd0bfc68c44b9762d2a58369fe1e1))
+
 ## [4.23.0](https://github.com/verstak-ai/skills/compare/v4.22.1...v4.23.0) (2026-12-31)
 
 
