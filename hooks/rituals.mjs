@@ -118,6 +118,7 @@ var STRUCTURED_CAPABILITY = `${PRODUCT}/structured`;
 var SPAWN_LINE = `${PRODUCT}/spawned_for:`;
 var HALTS_CAPABILITY = `${PRODUCT}/halts`;
 var STANDING_CAPABILITY = `${PRODUCT}/standing`;
+var ORACLE_PLAN_CAPABILITY = `${PRODUCT}/oracle-plan`;
 var HINTS_KEY = `${PRODUCT}/hints`;
 var DONE_KEY = `${PRODUCT}/done`;
 var HINTS_WAKE_KEY = `${PRODUCT}/hints-wake`;
@@ -489,7 +490,7 @@ var ROLES = [
 var SPAWNED_FOR_ENV = envName("SPAWNED_FOR");
 
 // js/delivery/version.ts
-var VERSION = "4.22.1";
+var VERSION = "4.23.0";
 
 // js/delivery/words/take.ts
 var TAKE = {

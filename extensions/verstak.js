@@ -118,6 +118,7 @@ var STRUCTURED_CAPABILITY = `${PRODUCT}/structured`;
 var SPAWN_LINE = `${PRODUCT}/spawned_for:`;
 var HALTS_CAPABILITY = `${PRODUCT}/halts`;
 var STANDING_CAPABILITY = `${PRODUCT}/standing`;
+var ORACLE_PLAN_CAPABILITY = `${PRODUCT}/oracle-plan`;
 var HINTS_KEY = `${PRODUCT}/hints`;
 var DONE_KEY = `${PRODUCT}/done`;
 var HINTS_WAKE_KEY = `${PRODUCT}/hints-wake`;
@@ -497,7 +498,7 @@ var ROLES = [
 var SPAWNED_FOR_ENV = envName("SPAWNED_FOR");
 
 // js/delivery/version.ts
-var VERSION = "4.22.1";
+var VERSION = "4.23.0";
 var BUILD_MARK = "verstak-build";
 
 // js/delivery/words/absorb.ts
@@ -7805,6 +7806,23 @@ function guardOracleDispatch(id) {
   if (sent2) state2.left.add(sent2);
 }
 
+// js/bridge/oracle-plan-support.ts
+var PLAN_VERSION = 1;
+var S6 = scoped(() => ({ session: null, limits: null }));
+var withPlanAsked = (initParams) => withAsked(initParams, ORACLE_PLAN_CAPABILITY);
+var positive = (v) => Number.isSafeInteger(v) && v > 0;
+function limitsOf(answer2) {
+  const experimental = answer2.result?.capabilities?.experimental;
+  const sign = experimental?.[ORACLE_PLAN_CAPABILITY];
+  if (!Array.isArray(sign?.versions) || !sign.versions.includes(PLAN_VERSION)) return null;
+  const { maxBytes, maxDepth } = sign;
+  return positive(maxBytes) && positive(maxDepth) ? { maxBytes, maxDepth } : null;
+}
+function notePlanSupport(answer2, session) {
+  S6.session = session;
+  S6.limits = limitsOf(answer2);
+}
+
 // js/bridge/preinitialize.ts
 var g = scoped(() => ({
   phase: "inactive",
@@ -8103,37 +8121,37 @@ function sessionEnded(session) {
 
 // js/bridge/secretary-seat.ts
 var REGISTER_HELLO_GRACE_MS = 3e3;
-var S6 = scoped(() => ({
+var S7 = scoped(() => ({
   refused: false,
   acceptedWithoutEcho: /* @__PURE__ */ new Set(),
   screenedBySeat: /* @__PURE__ */ new Map()
 }));
 var seatKey2 = (p) => typeof p === "string" ? p : keyOf(String(p.realm ?? ""), normKarta(p.karta), String(p.name ?? ""));
 function needsSecretarySync(place) {
-  if (!place || CFG.satellite || S6.refused) return false;
-  return hasSecretary() !== (isServerScreened(place) || S6.acceptedWithoutEcho.has(seatKey2(place)));
+  if (!place || CFG.satellite || S7.refused) return false;
+  return hasSecretary() !== (isServerScreened(place) || S7.acceptedWithoutEcho.has(seatKey2(place)));
 }
 function noteServerSecretary(place, rawSecretary, fromHello = false) {
   const key3 = seatKey2(place);
-  S6.acceptedWithoutEcho.delete(key3);
+  S7.acceptedWithoutEcho.delete(key3);
   if (typeof rawSecretary === "string" && rawSecretary.trim()) {
-    S6.screenedBySeat.set(key3, {
+    S7.screenedBySeat.set(key3, {
       id: rawSecretary.trim(),
       ...fromHello ? {} : { registerAt: Date.now() }
     });
   } else if (rawSecretary === null) {
-    const prev = S6.screenedBySeat.get(key3);
+    const prev = S7.screenedBySeat.get(key3);
     if (fromHello && prev?.id && prev.registerAt !== void 0 && Date.now() - prev.registerAt <= REGISTER_HELLO_GRACE_MS) {
-      S6.screenedBySeat.set(key3, { id: prev.id });
+      S7.screenedBySeat.set(key3, { id: prev.id });
       return;
     }
-    S6.screenedBySeat.set(key3, { id: null });
+    S7.screenedBySeat.set(key3, { id: null });
   }
 }
-var secretaryAddress = (place) => S6.screenedBySeat.get(seatKey2(place))?.id ?? null;
+var secretaryAddress = (place) => S7.screenedBySeat.get(seatKey2(place))?.id ?? null;
 function isServerScreened(place) {
   if (place) return Boolean(secretaryAddress(place));
-  for (const entry of S6.screenedBySeat.values()) {
+  for (const entry of S7.screenedBySeat.values()) {
     if (entry.id) return true;
   }
   return false;
@@ -8241,14 +8259,14 @@ async function send(c) {
 }
 
 // js/bridge/statusheard.ts
-var S7 = scoped(() => ({ told: /* @__PURE__ */ new Set(), later: [] }));
+var S8 = scoped(() => ({ told: /* @__PURE__ */ new Set(), later: [] }));
 var MAX = 8;
 var str4 = (v) => typeof v === "string" ? v.trim() : "";
 function hearLater(text5) {
-  S7.later = [...S7.later, text5];
+  S8.later = [...S8.later, text5];
 }
 function toldTrim(doing) {
-  const told2 = S7.told;
+  const told2 = S8.told;
   told2.add(doing);
   for (const d of told2) if (told2.size > MAX) told2.delete(d);
 }
@@ -8258,11 +8276,11 @@ function heardStatus(f) {
   const message = str4(f.message) || str4(f.reason);
   let text5;
   if (f.type === "status_trimmed") {
-    if (doing && S7.told.delete(doing)) return;
+    if (doing && S8.told.delete(doing)) return;
     const max = typeof f.max === "number" && f.max > 0 ? f.max : null;
     text5 = W10.serverTrimmed(doing, max, message);
   } else text5 = W10.serverRejected(str4(f.code), message);
-  S7.later = [...S7.later.filter((t) => t !== text5), text5].slice(-MAX);
+  S8.later = [...S8.later.filter((t) => t !== text5), text5].slice(-MAX);
 }
 
 // js/shared/toolreads.ts
@@ -8499,6 +8517,7 @@ async function postOnceInner(msg, heard, caps, carrier, requestHeaders, signal, 
       noteSessionChange(state.confirmedSession, answerSession);
       state.confirmedSession = answerSession;
     }
+    if (msg.method === "initialize" && m.id === msg.id) notePlanSupport(m, answerSession);
     if (boundByHeader && msg.id !== void 0 && m.id === msg.id) noteBinding(m);
     if (isListChanged(m)) heardListChanged(msg, emit);
     else heard(m);
@@ -8534,7 +8553,7 @@ async function postOnceInner(msg, heard, caps, carrier, requestHeaders, signal, 
   boundByHeader = isInit ? standingHeader() : null;
   if (boundByHeader) headers2["x-nks-standing"] = boundByHeader;
   if (caps) headers2[CAPABILITIES_HEADER] = caps;
-  const sent2 = isInit ? { ...msg, params: withHintsAsked(withFieldsAsked(msg.params)) } : msg;
+  const sent2 = isInit ? { ...msg, params: withPlanAsked(withHintsAsked(withFieldsAsked(msg.params))) } : msg;
   const reqTimeoutMs = requestTimeoutMs(msg);
   const send2 = () => {
     if (stillBound && (!stillBound() || !sentSession || sentSession !== state.sessionId))
@@ -10140,13 +10159,13 @@ function earlierLaunch(env) {
   return seats2.length > 0;
 }
 var envPair = (env) => earlierLaunch(env) ? void 0 : spawnJson(env);
-var S8 = scoped(() => ({
+var S9 = scoped(() => ({
   target: null,
   pair: void 0,
   refused: null
 }));
 var refuseClaim = (text5) => {
-  S8.refused = text5;
+  S9.refused = text5;
 };
 function noteBbRefusal(a) {
   const thread = ownThread();
@@ -10211,12 +10230,12 @@ function launchPair(a) {
   const raw = a.spawned_for;
   const explicit = raw === void 0 || raw === null || isEmptySpawnPlaceholder(raw) ? void 0 : parseBridgeSpawn(raw, a.realm);
   const env = CFG.satellite ? void 0 : envOf(SPAWNED_FOR_ENV);
-  const inherited = S8.target === null || S8.target === target;
+  const inherited = S9.target === null || S9.target === target;
   const bbPair = inherited && env === void 0 ? bbLaunchBasis(a) : void 0;
   return mergeSpawn(
     explicit,
     inherited && env !== void 0 ? envPair(env) : bbPair,
-    S8.target === target ? S8.pair : void 0
+    S9.target === target ? S9.pair : void 0
   );
 }
 function launchPairOf(a) {
@@ -10227,12 +10246,12 @@ function launchPairOf(a) {
   }
 }
 function rememberBasis(a, pair) {
-  if (pair && S8.target === null) {
-    S8.target = targetOf(a);
-    S8.pair = pair;
+  if (pair && S9.target === null) {
+    S9.target = targetOf(a);
+    S9.pair = pair;
   }
 }
-var hasRememberedSpawn = () => Boolean(S8.pair);
+var hasRememberedSpawn = () => Boolean(S9.pair);
 
 // js/bridge/hold-binding.ts
 function receiptBinding(seat3) {
@@ -10302,7 +10321,7 @@ import { fileURLToPath as fileURLToPath2 } from "node:url";
 
 // js/bridge/claimseat.ts
 var key = (a) => keyOf(canonRealm(a.realm), normKarta(a.karta), String(a.name ?? ""));
-var S9 = scoped(() => ({
+var S10 = scoped(() => ({
   identities: /* @__PURE__ */ new Map(),
   receipts: /* @__PURE__ */ new Map(),
   /** The seats behind the receipts, as asked. */
@@ -10311,24 +10330,24 @@ var S9 = scoped(() => ({
 function noteClaimSeat(a, structured) {
   const seat3 = seatField(structured, "connect");
   if (!seat3) return;
-  S9.identities.set(key(a), {
+  S10.identities.set(key(a), {
     ...seat3.seat_id ? { seat_id: seat3.seat_id } : {},
     ...seat3.standing ? { standing: seat3.standing } : {},
     name: String(a.name ?? "")
   });
 }
 function claimIdentity(a) {
-  const known2 = S9.identities.get(key(a));
+  const known2 = S10.identities.get(key(a));
   if (known2?.seat_id || known2?.standing) return known2;
   const id = holdsStanding(canonRealm(a.realm), normKarta(a.karta), String(a.name ?? "")) ? standingIdIn(canonRealm(a.realm)) : null;
   return id ? { seat_id: id, name: String(a.name ?? "") } : {};
 }
 var noteClaimReceipt = (a, receipt) => {
-  S9.receipts.set(key(a), receipt);
-  S9.claimed.set(key(a), a);
+  S10.receipts.set(key(a), receipt);
+  S10.claimed.set(key(a), a);
 };
-var claimReceipt = (a) => S9.receipts.get(key(a));
-var launchSeatHeld = () => !!state.sessionId && state.standingSession === state.sessionId && [...S9.claimed.values()].some(
+var claimReceipt = (a) => S10.receipts.get(key(a));
+var launchSeatHeld = () => !!state.sessionId && state.standingSession === state.sessionId && [...S10.claimed.values()].some(
   (a) => holdsStanding(canonRealm(a.realm), normKarta(a.karta), String(a.name ?? ""))
 );
 
@@ -10771,14 +10790,14 @@ var unset = (v) => v == null || v === false || v === "" || isEmptySpawnPlacehold
 var takingArgs = (args) => Object.keys(args).filter((k) => !STATUS_ONLY_ARGS.has(k) && !unset(args[k]));
 
 // js/bridge/status.ts
-var S10 = scoped(() => ({
+var S11 = scoped(() => ({
   lastPublished: "",
   /** The last accepted line per seat (address key): sent, landed (the answer's doing) and trim. */
   accepted: /* @__PURE__ */ new Map()
 }));
 
 // js/bridge/context-state.ts
-var S11 = scoped(() => ({ pending: null, fault: null }));
+var S12 = scoped(() => ({ pending: null, fault: null }));
 
 // js/shared/agentstore.ts
 var TTL_MS = 10 * 6e4;
@@ -10962,7 +10981,7 @@ var newCount = () => ({
   /** The stages ahead were named to it from a whole read (#14820). */
   named: false
 });
-var S12 = scoped(() => ({
+var S13 = scoped(() => ({
   ...newCount(),
   /** Child sessions of the harness this bridge speaks for, by the harness's id. */
   kids: /* @__PURE__ */ new Map(),
@@ -11028,7 +11047,7 @@ var callTool2 = retryingReads((name, args) => callTool(name, args));
 var given = scoped(() => ({ gen: null, realityHolons: /* @__PURE__ */ new Set() }));
 
 // js/bridge/context-gate.ts
-var S13 = scoped(() => ({ last: null }));
+var S14 = scoped(() => ({ last: null }));
 
 // js/shared/api/places.ts
 var standing2 = (base, id) => `${areaRoot(base, "places")}/standings/s${seatFields(id).standing_seq}`;
@@ -11070,10 +11089,10 @@ function headers() {
 var P2 = scoped(() => ({ timer: null, step: 0 }));
 
 // js/bridge/passportmodel.ts
-var S14 = scoped(() => /* @__PURE__ */ new Map());
+var S15 = scoped(() => /* @__PURE__ */ new Map());
 var seatOf2 = (id) => {
-  let s = S14.get(id);
-  if (!s) S14.set(id, s = { want: "", confirmed: "", owed: false, busy: false });
+  let s = S15.get(id);
+  if (!s) S15.set(id, s = { want: "", confirmed: "", owed: false, busy: false });
   return s;
 };
 async function patch(id, url, model) {
@@ -11390,7 +11409,7 @@ var TEMPLATE_PARENTS = [
 var APPS_ENV = envName("DOCTOR_APPS");
 
 // js/bridge/skillrefresh.ts
-var S15 = scoped(() => ({ refreshing: null }));
+var S16 = scoped(() => ({ refreshing: null }));
 
 // js/bridge/pauserecord.ts
 var P4 = scoped(() => ({
@@ -11825,7 +11844,7 @@ var knocks = scoped(() => /* @__PURE__ */ new Map());
 var KNOCK_REPEAT_AFTER_MS = Number(process.env[envName("STAND_KNOCK_REPEAT_MS")]) || 12e4;
 
 // js/bridge/launchreturn.ts
-var S16 = scoped(() => ({
+var S17 = scoped(() => ({
   tried: false,
   /** The thread's return was judged, once per session. */
   up: false,
@@ -12769,7 +12788,7 @@ function refuseCall(base, token) {
 }
 
 // js/bridge/provider-failure.ts
-var S17 = scoped(() => ({
+var S18 = scoped(() => ({
   calls: /* @__PURE__ */ new Map(),
   sent: /* @__PURE__ */ new Map(),
   returned: /* @__PURE__ */ new WeakSet(),
@@ -12794,30 +12813,30 @@ async function post3(c) {
 }
 var keyOf4 = (c) => JSON.stringify([c.realm, c.room, c.invite]);
 function refuse(key3, c) {
-  const existing = S17.sent.get(key3);
+  const existing = S18.sent.get(key3);
   if (existing) return existing;
-  S17.calls.delete(key3);
+  S18.calls.delete(key3);
   const result = post3(c).catch((e) => {
     log(String(e));
     return false;
   });
-  S17.sent.set(key3, result);
+  S18.sent.set(key3, result);
   return result;
 }
 function noteProviderInvite(frame, resume) {
-  if (frame.event_kind !== "room.invite" || harnessName() !== OPENCODE_CLIENT || S17.returned.has(frame))
+  if (frame.event_kind !== "room.invite" || harnessName() !== OPENCODE_CLIENT || S18.returned.has(frame))
     return false;
   const call2 = providerInvite(frame);
   if (!call2) return false;
   const key3 = keyOf4(call2);
-  if (S17.until <= Date.now()) {
-    S17.calls.set(key3, call2);
+  if (S18.until <= Date.now()) {
+    S18.calls.set(key3, call2);
     return false;
   }
   const seat3 = H.currentKey;
   void refuse(key3, call2).then((told2) => {
     if (!told2 && seat3 && seat3 === H.currentKey) {
-      S17.returned.add(frame);
+      S18.returned.add(frame);
       resume();
     }
   }).catch((e) => log(String(e)));
