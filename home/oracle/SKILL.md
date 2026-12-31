@@ -33,6 +33,8 @@ Optional arguments:
 
 Make each next call only after reading the answer to the previous one; a series of calls is a chain of such steps.
 
+The oracle answers one request. Multi-step code-to-graph reconciliation and assembly of the whole picture are yours, run as a series of quick reads and single writes: each call narrow, its answer read whole before the next. Name what you could not establish `not_established` and never present it as found. If the series does not fit your window, hand the volume to a strong-model helper and keep the owner's decisions and the final reconciliation.
+
 On timeout or transport failure use the fallback immediately for this task. Check the actual record before completing any write whose outcome is uncertain. Supply only what is missing. Report unknown contracts, schemas and decisions without guessing. Never retry a balance refusal: tell the person once, naming the model and reason if supplied and passing along the links in the reply, then follow the fallback. Start the next task with the mediators. A permission refusal still stands: if personal memory refuses a write, stop that move. Never bypass it through direct tools.
 
 ## 2. Five mandatory moments to call `verstak_oracle`

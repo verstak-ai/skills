@@ -4,7 +4,9 @@ import { appendFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 
 import { ID_PREFIX } from "../delivery/index.ts";
+import { requestTimeoutMs } from "./capabilities.ts";
 import { CFG } from "./config.ts";
+import { UpstreamError } from "./errors.ts";
 import {
   checkKeyEcho,
   mediatorKey,
@@ -62,18 +64,46 @@ export async function callUpstreamMediator(
   args: Record<string, unknown>,
   callerId: string | number | null | undefined,
   clientKey?: unknown,
+  planHint?: () => Promise<{ hint: object | null; spent: number }>,
 ): Promise<JsonRpcMessage | null> {
   const schemas = await ensureUpstreamSchemas();
   checkOracleCancellation(callerId);
   if (!schemas.has(name)) return null;
   await ensureStanding();
   checkOracleCancellation(callerId);
+  // Outside client_context, the key and the triple's own account (#15813); no hint — no field.
+  const session = state.sessionId;
+  const { hint, spent: planSpent } = (await planHint?.()) ?? { hint: null, spent: 0 };
+  checkOracleCancellation(callerId);
+  if (hint) args = { ...args, plan_hint: hint };
+  if (session !== state.sessionId) {
+    // The session went while the plan was made: nothing was sent, the caller reopens and resends.
+    if (!state.sessionId)
+      throw new UpstreamError("session lost", "session", null, UpstreamError.NOT_SENT);
+    await ensureStanding();
+    checkOracleCancellation(callerId);
+  }
   const id = `${OWN_CALL_PREFIX}med-${++mediatorSeq}`;
   const kind = mediatorKind(name);
   // A gateway whose schema does not declare the key is sent none (#13545).
   const key = takesKey(schemas.get(name)) ? mediatorKey(clientKey) : null;
   const sent = key === null ? args : { ...args, idempotency_key: key };
   const controller = new AbortController();
+  const request: JsonRpcMessage = {
+    jsonrpc: "2.0",
+    id,
+    method: "tools/call",
+    params: { name, arguments: sent },
+  };
+  // The plan's time is taken from the call's own time, not added to it (#15812).
+  let timedOut = false;
+  const budget = planSpent > 0 ? Math.max(1, requestTimeoutMs(request) - planSpent) : 0;
+  const timer = budget
+    ? setTimeout(() => {
+        timedOut = true;
+        controller.abort();
+      }, budget)
+    : null;
   let got: JsonRpcMessage | null = null;
   try {
     await withUpstreamId(
@@ -81,7 +111,7 @@ export async function callUpstreamMediator(
       id,
       () =>
         post(
-          { jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: sent } },
+          request,
           (m) => {
             if (m.id === id) got = m;
           },
@@ -95,11 +125,20 @@ export async function callUpstreamMediator(
     // The answer already came — the stream broke after it, or the call was cancelled after it:
     // the real answer wins, never not_established (#13563, #13545).
     if (!got) {
-      if (!controller.signal.aborted)
+      if (timedOut && hasLeft(controller))
+        throw new MediatorNotEstablished(
+          kind,
+          "timeout",
+          key,
+          new Error(`no answer within ${budget}ms`),
+        );
+      if (!controller.signal.aborted || timedOut)
         throw notEstablishedOf(e, kind, key, hasLeft(controller)) ?? e;
       // Cancelled after it left: the gateway answers nothing (#13545), the bridge closes it.
       throw new MediatorNotEstablished(kind, "cancelled", key);
     }
+  } finally {
+    if (timer) clearTimeout(timer);
   }
   const reply = got as JsonRpcMessage | null;
   // The call left and its answer never came: that is not «the server lacks the tool».

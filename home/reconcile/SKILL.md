@@ -6,6 +6,7 @@ description: "Two-way reconciliation of code and graph at the end of a material 
 # reconcile — checking code and recorded decisions both ways
 
 Work through **oracle** and **collab**.
+Run the reconciliation yourself as a series of quick oracle reads and single writes, one narrow question per call; name what you could not establish `not_established`.
 If a mediator is missing or fails, read `direct`.
 
 After a substantive change name the area, version and paths that actually changed. Ask the oracle which rules apply here, which promises concern those paths and who relies on them. Ask the secretary which commitments remain open. Send questions about another area to its holder.

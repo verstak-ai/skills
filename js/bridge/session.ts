@@ -26,6 +26,7 @@ import { isMediatorCall } from "./mediators.ts";
 import { clickPending } from "./oauth/flow.ts";
 import { ORPHAN_FLOW_MS } from "./oauth/pacing.ts";
 import { tokenRequestsInFlight } from "./oauth/tokenrequest.ts";
+import { stopPlanner } from "./oracle-plan-run.ts";
 import { repeatLater } from "./orderack.ts";
 import { ordersSettled } from "./orderflight.ts";
 import { startJournal } from "./place-journal.ts";
@@ -268,6 +269,7 @@ function openIn(io: SessionIO, origin: SessionOrigin | null, scope: Scope | null
     stopHotConfigWatch();
     debug(`${why} — winding down`);
     closePreinitialize();
+    stopPlanner();
     // Handover to a successor daemon (daemon.ts): the seat is kept, calls in flight get a bounded drain.
     const handover = !!origin && handoverUnderway();
     const paused = suspended();

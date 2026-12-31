@@ -22,6 +22,7 @@ import {
 import {
   FRAME_MARK,
   MODEL_HEALTH_HEADER,
+  ORACLE_PLAN_CAPABILITY,
   ORCHESTRA_HEADER,
   serverProtocol,
   STRUCTURED_CAPABILITY,
@@ -113,6 +114,7 @@ test("the names our skills write stay the bridge's names", () => {
   assert.equal(tool("stand"), `${TOOL_PREFIX}stand`);
   assert.equal(BUILD_SERVER_URL, "https://mcp.verstak.ai/");
   assert.equal(STRUCTURED_CAPABILITY, "verstak/structured");
+  assert.equal(ORACLE_PLAN_CAPABILITY, "verstak/oracle-plan");
   assert.equal(serverProtocol.refusal, "verstak/refusal");
   assert.equal(FRAME_MARK, "[verstak]");
 });

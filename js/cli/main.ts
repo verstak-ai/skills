@@ -29,6 +29,7 @@ import { runDoctor } from "./doctor.ts";
 import { runInstall } from "./install.ts";
 import { runJournal } from "./journal.ts";
 import { runLogin } from "./login.ts";
+import { runOraclePlan } from "./oracle-plan.ts";
 import { runOrchestra } from "./orchestra.ts";
 import { answerPerson } from "./person.ts";
 import { runPrepare } from "./prepare.ts";
@@ -65,6 +66,7 @@ const SHORT = new Set<string | undefined>([
   "codex-hook",
   "memory-sync",
   "dev-oracle",
+  "oracle-plan",
   "install",
   "uninstall",
   "update",
@@ -173,6 +175,9 @@ function dispatch(): void {
       }
       break;
     }
+    case "oracle-plan":
+      runOraclePlan(rest);
+      break;
     case "watchdog":
       runWatchdog(rest);
       break;
