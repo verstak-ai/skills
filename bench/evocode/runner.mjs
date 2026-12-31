@@ -20,8 +20,9 @@ const inside = (parent, child) => {
   return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
 };
 
-export async function runTask({ task, arm, agent, newAgent, model, budget, ledger, root, generation, dose, hint = 'server' }) {
+export async function runTask({ task, arm, newAgent, model, budget, ledger, root, generation, dose, hint = 'server' }) {
   verify(generation);
+  if (typeof newAgent !== 'function') throw new Error('newAgent factory required: a cold session gets a fresh agent each round');
   const hidden = task.hiddenDirs ?? [task.hiddenDir];
   if (hidden.some((d) => inside(root, d))) throw new Error('hidden tests must live outside the runs root');
   const runId = `${task.id}.${arm.id}.d${dose}`;
@@ -54,6 +55,7 @@ export async function runTask({ task, arm, agent, newAgent, model, budget, ledge
       const t0 = Date.now();
       const res = await model.complete(req, { path: p });
       const paid = res.paid === true || res.paid === 'true' || res.paid === 1 || (res.usd ?? 0) > 0;
+      if (paid) paidSeen = true;
       ledger.record({
         runId,
         arm: arm.id,
@@ -84,7 +86,7 @@ export async function runTask({ task, arm, agent, newAgent, model, budget, ledge
       seenFiles: fs.readdirSync(workspace).length,
     };
     try {
-      await (newAgent ? newAgent() : agent)({ sessionId, round, requirement: rounds[i].requirement, workspace, scratch, memory, model: meter });
+      await newAgent()({ sessionId, round, requirement: rounds[i].requirement, workspace, scratch, memory, model: meter });
     } catch (e) {
       if (e instanceof BudgetStop) return { ...out, status: 'budget_stop', reason: e.message };
       if (e instanceof PaidRefused) return { ...out, status: 'refused_paid', reason: e.message };

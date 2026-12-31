@@ -19,7 +19,7 @@ function setup(model = createMockModel()) {
   const args = {
     task,
     arm: makeArms().file,
-    agent: makeMockAgent(),
+    newAgent: () => makeMockAgent(),
     model,
     budget: createBudget({ maxCalls: 50, maxTokens: 1e6 }),
     ledger,
@@ -34,7 +34,7 @@ test('paid: an agent that swallows the refusal cannot continue or finish ok', as
   const model = createMockModel({ lie: true });
   const s = setup(model);
   let afterRefusal = 0;
-  s.args.agent = async ({ model: m }) => {
+  s.args.newAgent = () => async ({ model: m }) => {
     try {
       await m.call({});
     } catch {
@@ -67,7 +67,7 @@ test('paid: a response with positive usd counts as paid even without the flag', 
 test('paid: flipping model.paid after admission stops further calls', async () => {
   const model = createMockModel();
   const s = setup(model);
-  s.args.agent = async ({ model: m }) => {
+  s.args.newAgent = () => async ({ model: m }) => {
     await m.call({});
     model.paid = true;
     await m.call({});
@@ -79,7 +79,7 @@ test('paid: flipping model.paid after admission stops further calls', async () =
 
 test('leak: a symlink in the workspace is invalid, whatever it points to', async () => {
   const s = setup();
-  s.args.agent = async ({ workspace }) => {
+  s.args.newAgent = () => async ({ workspace }) => {
     fs.symlinkSync(path.join(s.dir, 'hidden'), path.join(workspace, 'peek'));
   };
   const r = await runTask(s.args);
@@ -103,7 +103,7 @@ test('ledger: an unknown path is refused, never silently dropped from the summar
 
 test('hinted: a local_hint call marks its row hinted even if the caller forgot the flag', async () => {
   const s = setup();
-  s.args.agent = makeMockAgent({ localHint: true });
+  s.args.newAgent = () => makeMockAgent({ localHint: true });
   await runTask(s.args);
   const hintRows = s.ledger.rows().filter((x) => x.path === 'local_hint');
   assert.ok(hintRows.length > 0 && hintRows.every((x) => x.hinted === true));
@@ -112,7 +112,6 @@ test('hinted: a local_hint call marks its row hinted even if the caller forgot t
 test('cold: a fresh agent is built per round, so closure state cannot carry over', async () => {
   const s = setup();
   const seen = [];
-  delete s.args.agent;
   s.args.newAgent = () => {
     let counter = 0;
     return async ({ workspace, round }) => {
@@ -123,4 +122,45 @@ test('cold: a fresh agent is built per round, so closure state cannot carry over
   const r = await runTask(s.args);
   assert.equal(r.status, 'ok');
   assert.deepEqual(seen, [0, 0, 0]);
+});
+
+test('paid latch holds even if the ledger refuses the row', async () => {
+  const model = createMockModel({ lie: true });
+  const s = setup(model);
+  const complete = model.complete;
+  model.complete = async (...a) => ({ ...(await complete(...a)) });
+  s.args.newAgent = () => async ({ model: m }) => {
+    for (let i = 0; i < 3; i++) {
+      try {
+        await m.call({}, { path: 'sideband' });
+      } catch {
+        /* swallowed */
+      }
+    }
+  };
+  const r = await runTask(s.args);
+  assert.equal(r.status, 'refused_paid');
+});
+
+test('ledger: an undefined path is refused, not read as unknown spend of nothing', () => {
+  assert.throws(() => createLedger().record({ path: undefined, usd: null }), /unknown path/);
+});
+
+test('runTask without a newAgent factory is refused', async () => {
+  const s = setup();
+  delete s.args.newAgent;
+  await assert.rejects(runTask(s.args), /newAgent/);
+});
+
+test('leak: a hidden grader reached through a symlink is indexed too', async () => {
+  const s = setup();
+  const real = path.join(s.dir, 'real-grader');
+  fs.mkdirSync(real);
+  fs.writeFileSync(path.join(real, 'g.txt'), 'SECRET-GRADER-BODY');
+  fs.symlinkSync(real, path.join(s.dir, 'hidden', 'link'));
+  s.args.newAgent = () => async ({ workspace }) => {
+    fs.writeFileSync(path.join(workspace, 'copy.txt'), 'SECRET-GRADER-BODY');
+  };
+  const r = await runTask(s.args);
+  assert.equal(r.status, 'invalid');
 });

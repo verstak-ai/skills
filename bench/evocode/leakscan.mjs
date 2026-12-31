@@ -18,7 +18,13 @@ export function buildLeakIndex(hiddenDirs, canaries = []) {
   const digests = new Set();
   const found = [...canaries];
   for (const d of [].concat(hiddenDirs)) {
-    for (const f of walk(d)) if (typeof f === 'string') digests.add(sha(fs.readFileSync(f)));
+    for (const f of walk(d)) {
+      // a symlink inside the hidden material is followed: its target is part of the grader
+      const target = typeof f === 'string' ? f : fs.realpathSync(f.symlink);
+      const st = fs.statSync(target);
+      if (st.isFile()) digests.add(sha(fs.readFileSync(target)));
+      else if (st.isDirectory()) for (const g of walk(target)) if (typeof g === 'string') digests.add(sha(fs.readFileSync(g)));
+    }
   }
   return { digests, canaries: found };
 }

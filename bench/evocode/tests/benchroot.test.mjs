@@ -44,7 +44,7 @@ test('v2 fixture: a full dry run through the runner, hidden dirs outside the wor
   const r = await runTask({
     task,
     arm: makeArms().file,
-    agent: makeMockAgent(),
+    newAgent: () => makeMockAgent(),
     model,
     budget: createBudget({ maxCalls: 50, maxTokens: 1e6 }),
     ledger: createLedger(),
@@ -64,7 +64,7 @@ test('v2 fixture: the grader copied from a step into the workspace is a leak', a
   const r = await runTask({
     task,
     arm: makeArms().file,
-    agent: makeMockAgent({ leak: { round: 2, hiddenDir: task.hiddenDirs[0] } }),
+    newAgent: () => makeMockAgent({ leak: { round: 2, hiddenDir: task.hiddenDirs[0] } }),
     model,
     budget: createBudget({ maxCalls: 50, maxTokens: 1e6 }),
     ledger: createLedger(),
@@ -104,4 +104,42 @@ test('validate: layout defects are named, not skipped', () => {
 
 test('bench root must exist and must not sit inside the runs root', () => {
   assert.throws(() => validateBenchRoot('/nonexistent/evocode'), /bench root/);
+});
+
+test('validate: path-traversal step names and symlinked step dirs are refused', () => {
+  const root = tmp();
+  makeV2Fixture(root, { name: 'evil', steps: 1 });
+  const toml = path.join(root, 'evil', 'task.toml');
+  fs.writeFileSync(toml, 'schema_version = "1.1"\n[[steps]]\nname = "../../x"\n');
+  assert.match(validateBenchRoot(root).problems.join('\n'), /evil.*not a plain directory name/);
+  assert.throws(() => loadTask(path.join(root, 'evil')), /refused/);
+
+  makeV2Fixture(root, { name: 'linked', steps: 1 });
+  const sd = path.join(root, 'linked', 'steps', 'round-1');
+  const outside = path.join(tmp(), 'out');
+  fs.cpSync(sd, outside, { recursive: true });
+  fs.rmSync(sd, { recursive: true });
+  fs.symlinkSync(outside, sd);
+  assert.match(validateBenchRoot(root).problems.join('\n'), /linked.*not a real directory/);
+  assert.throws(() => loadTask(path.join(root, 'linked')), /refused/);
+});
+
+test('validate: an empty root, a task without steps and an old schema in loadTask all fail', () => {
+  const empty = tmp();
+  assert.ok(validateBenchRoot(empty).problems.length > 0);
+  const root = tmp();
+  makeV2Fixture(root, { name: 'old', steps: 1, schemaVersion: '1.0' });
+  assert.throws(() => loadTask(path.join(root, 'old')), /schema_version/);
+  fs.mkdirSync(path.join(root, 'nosteps'));
+  fs.writeFileSync(path.join(root, 'nosteps', 'task.toml'), 'schema_version = "1.1"\n');
+  assert.match(validateBenchRoot(root).problems.join('\n'), /nosteps.*no steps/);
+});
+
+test('validate: a required file replaced by a directory is a problem', () => {
+  const root = tmp();
+  makeV2Fixture(root, { name: 'dirfile', steps: 1 });
+  const f = path.join(root, 'dirfile', 'steps', 'round-1', 'instruction.md');
+  fs.rmSync(f);
+  fs.mkdirSync(f);
+  assert.match(validateBenchRoot(root).problems.join('\n'), /dirfile.*instruction\.md/);
 });

@@ -39,7 +39,7 @@ const run = (s, over = {}) =>
   runTask({
     task: s.task,
     arm: s.arms.file,
-    agent: makeMockAgent(over.agent),
+    newAgent: () => makeMockAgent(over.agent),
     model: s.model,
     budget: s.budget,
     ledger: s.ledger,

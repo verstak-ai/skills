@@ -42,13 +42,66 @@ const schemaOk = (v) => {
   return Number.isFinite(a) && (a > MIN_SCHEMA[0] || (a === MIN_SCHEMA[0] && (b ?? 0) >= MIN_SCHEMA[1]));
 };
 
+const SAFE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+
+function isRealDir(p, within) {
+  try {
+    if (!fs.lstatSync(p).isDirectory()) return false;
+    const rel = path.relative(fs.realpathSync(within), fs.realpathSync(p));
+    return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
+  } catch {
+    return false;
+  }
+}
+
+const isRealFile = (p) => {
+  try {
+    return fs.lstatSync(p).isFile();
+  } catch {
+    return false;
+  }
+};
+
 function readTask(dir) {
   const toml = parseToml(fs.readFileSync(path.join(dir, 'task.toml'), 'utf8'));
   return { name: path.basename(dir), toml };
 }
 
+function stepProblems(name, dir, toml) {
+  const problems = [];
+  if (!schemaOk(toml.schema_version)) {
+    problems.push(`${name}: schema_version ${toml.schema_version ?? '(missing)'} is below 1.1`);
+  }
+  if (toml.steps.length === 0) problems.push(`${name}: task.toml lists no steps`);
+  for (const s of toml.steps) {
+    if (!SAFE.test(s.name ?? '')) {
+      problems.push(`${name}: step name ${JSON.stringify(s.name)} is not a plain directory name`);
+      continue;
+    }
+    const stepsDir = path.join(dir, 'steps');
+    const sd = path.join(stepsDir, s.name);
+    if (!fs.existsSync(sd)) {
+      problems.push(`${name}: step ${s.name} has no directory`);
+      continue;
+    }
+    if (!isRealDir(sd, stepsDir)) {
+      problems.push(`${name}: step ${s.name} is not a real directory inside steps/`);
+      continue;
+    }
+    for (const rel of ['instruction.md', path.join('tests', 'test.sh'), path.join('solution', 'solve.sh')]) {
+      if (!isRealFile(path.join(sd, rel))) problems.push(`${name}: ${s.name} is missing ${rel} as a regular file`);
+    }
+    for (const sub of ['tests', 'solution']) {
+      if (!isRealDir(path.join(sd, sub), sd)) problems.push(`${name}: ${s.name} ${sub}/ is not a real directory`);
+    }
+  }
+  return problems;
+}
+
 export function loadTask(dir, { grader } = {}) {
   const { name, toml } = readTask(dir);
+  const bad = stepProblems(name, dir, toml);
+  if (bad.length) throw new Error(`bench task refused: ${bad.join('; ')}`);
   const hiddenDirs = [];
   const rounds = toml.steps.map((s) => {
     const sd = path.join(dir, 'steps', s.name);
@@ -77,24 +130,9 @@ export function validateBenchRoot(root) {
     if (!e.isDirectory() || !fs.existsSync(path.join(dir, 'task.toml'))) continue;
     tasks += 1;
     const { name, toml } = readTask(dir);
-    if (!schemaOk(toml.schema_version)) {
-      problems.push(`${name}: schema_version ${toml.schema_version ?? '(missing)'} is below 1.1`);
-    }
-    for (const s of toml.steps) {
-      steps += 1;
-      const sd = path.join(dir, 'steps', s.name);
-      if (!fs.existsSync(sd)) {
-        problems.push(`${name}: step ${s.name} has no directory`);
-        continue;
-      }
-      for (const [rel, what] of [
-        ['instruction.md', 'instruction.md'],
-        [path.join('tests', 'test.sh'), 'tests/test.sh'],
-        [path.join('solution', 'solve.sh'), 'solution/solve.sh'],
-      ]) {
-        if (!fs.existsSync(path.join(sd, rel))) problems.push(`${name}: ${s.name} is missing ${what}`);
-      }
-    }
+    steps += toml.steps.length;
+    problems.push(...stepProblems(name, dir, toml));
   }
+  if (tasks === 0) problems.push('bench root holds no task (a directory with task.toml)');
   return { tasks, steps, problems };
 }

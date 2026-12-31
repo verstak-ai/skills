@@ -35,7 +35,7 @@ for (const arm of Object.values(makeArms())) {
     const r = await runTask({
       task,
       arm,
-      agent: makeMockAgent({ localHint: hint === 'local' }),
+      newAgent: () => makeMockAgent({ localHint: hint === 'local' }),
       model,
       budget,
       ledger,
