@@ -1,10 +1,10 @@
-.PHONY: check-bb-plugin build validate check-bundles check-surface surface surface-asset check test hooks deps check-core check-api-paths lint format format-check typecheck build-js build-release check-js check-frozen pack-opencode
+.PHONY: test-bench check-bb-plugin build validate check-bundles check-surface surface surface-asset check test hooks deps check-core check-api-paths lint format format-check typecheck build-js build-release check-js check-frozen pack-opencode
 
 # Run the full CI gate locally: frontmatter contract + bundle sync + surface lint
 # + the JS ladder (core boundary → lint → format → types → shipped outputs are a
 # release build → the behavioural suites). Needs `make deps` once per clone.
 # check-frozen joins once the first release has shipped the frozen outputs.
-check: validate check-bundles check-surface check-core check-api-paths lint format-check typecheck check-js check-bb-plugin test
+check: validate check-bundles check-surface check-core check-api-paths lint format-check typecheck check-js check-bb-plugin test test-bench
 
 BB_PLUGIN := extensions/bb-verstak
 check-bb-plugin:
@@ -44,6 +44,11 @@ check-core:
 # Node): a path of the api anywhere else in the shipped code fails.
 check-api-paths:
 	@node scripts/check-api-paths.mjs
+
+# The EvoCode-Bench v2 runner's dry qualification (bench/evocode): mock models only, no paid calls.
+test-bench:
+	@node --test bench/evocode/tests/*.test.mjs
+	@node bench/evocode/cli.mjs >/dev/null
 
 # --- the JS ladder, over js/ (the single source of every shipped executable) ---
 lint:
