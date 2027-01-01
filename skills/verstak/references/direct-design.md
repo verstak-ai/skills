@@ -76,11 +76,13 @@ DO:
      (Contract, below): verstak_semantic_search(node_type="kriya", q=<before/after>)
   3. verstak_orient(lens="trace", focus=<phenomenon>) on the key ones → connected?
   4. A relay whose doer changes across a holon's edge → before Phase 3 find the
-     other side and agree one sample with it (methods/integrity.md); no other
-     side → a vimarsha on the path
+     other side and agree one sample with it; no other side → a vimarsha on
+     the path
   5. verstak_orient(lens="tensions") → anything new?
 OUT: cycles closed → Phase 3
 ```
+
+Step 4 finds the other side by `methods/integrity.md`.
 
 Operations: `methods/weaving.md`.
 

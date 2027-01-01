@@ -29,7 +29,7 @@ The projected role files carry no `model:` field:
 | `designer` | top | design documents from a decision already made, from code and graph (no graph writes) | `STATUS:` + `NODES:` + outcome and open questions (≤16 lines) |
 | `weaver` | top | the volume edit of many nodes a decision touches, on its own satellite bridge | `STATUS:` + `NODES:` + the `#N` changed and divergences (≤16 lines) |
 | `ingester` | middle | the intake and weaving of a story with many doers, by **intake** and the decider's sketch, on its own satellite bridge | `STATUS:` + `NODES:` + transitions, handoffs, sources, gaps and questions of substance (≤16 lines) |
-| `reviewer` | top | cold review of a branch's diff against the trunk; only the report file may be written to disk | `STATUS:` + `NODES:` + `file:line` findings + `INTEGRATION` with each neighbour's status by **integrity** (≤16 lines) |
+| `reviewer` | top | cold review of the diff between the base and head its brief names; only the report file may be written to disk | `STATUS:` + `NODES:` + `file:line` findings + `INTEGRATION` with each neighbour's status by **integrity** (≤16 lines) |
 | `verifier` | top | cold acceptance of behaviour on its canonical carrier, by the ways of checking the graph holds (**verifier**) and **reality-audit** | `STATUS:` + one `VERDICT: verified\|provisional\|contradicted\|blocked` line per claim, with the way or its absence, command, exit code, observation and limit |
 | `deputy` | middle | Deputy Chief of Staff (`post=deputy-chief-of-staff`), leading only the cases of an area the **foreman** assigned (take cards, receipts, deadlines) | `STATUS:` + nodes + the table "subject → case → holder → set → answer → remainder" |
 | `oracle-architect` | top | an architectural synthesis across holons and a heavy code-to-graph reconciliation in a narrow session, on a satellite with `--capabilities oracle` (**oracle**, `The return pendulum and the oracle-architect subagent`) | `STATUS:` + `NODES:` + a verified synthesis, its evidence ceiling and the forks left to the owner (≤16 lines) |
@@ -55,5 +55,15 @@ disallowedTools: mcp__verstak-bridge, mcp__plugin_verstak_verstak, mcp__verstak
 
 - **Check the artifact, not the subagent's report**: the diff, the files, the graph nodes with their neighbourhood and the probe's exit code are checked by the caller (`verstak`, `Work goes to subagents`); owner acts, decisions and first design are not delegated.
 - **No parallel writes to one place**: never run several writing doers over the same files or the same part of the graph at once.
-- **What an acceptance or review brief carries**: a `verifier` brief — the claim, its canonical carrier and an executable falsifier (**reality-audit**); a `reviewer` brief — the branch against the trunk, the touched graph nodes, the scope of your work with the list of its seam pairs, without your outcomes for them, and the request for an `INTEGRATION` report: the reviewer works out the seam itself, looks for calls in the code whatever the graph says, and compares with your list. On the tool surface, the tool's own description outranks the surface snapshot, the snapshot outranks the skill's text, a relaying bridge ranks last. Both write their evidence or report file to disk first, then the case line naming it.
+- **What an acceptance brief carries**, for a `verifier`: the claim, its canonical carrier and an executable falsifier (**reality-audit**).
+- **What a review brief carries**, for a `reviewer`, and nothing else:
+  - the launch line, the review tier and the path for the report;
+  - the repository and two exact revisions, the accepted base and the head under review (`git diff <base>..<head>`);
+  - references `#N` to the nodes the change closes or embodies, to the focus holon with its steward role, and to the scope of your work;
+  - the way of checking `#N` for each touched claim, with its whole `REALITY.md` row where the repository keeps one;
+  - the request for an `INTEGRATION` report;
+  - in a tree you laid by hand, "work only there" and the edit ban.
+
+  Your retelling, hints and conclusions stay out. Seam pairs with their outcomes are conclusions: they stand as lines in the change's case before the edit (**integrity**). The reviewer works out the seam itself, looks for calls in the code whatever the graph says, and reads your pairs after its own walk.
+- **Both**: on the tool surface, the tool's own description outranks the surface snapshot, the snapshot outranks the skill's text, a relaying bridge ranks last. Both write their evidence or report file to disk first, then the case line naming it.
 - **The `worker`'s shell rule**: never pass multi-line text or text with special characters as a shell argument — write it to a file and reread it before the push.
