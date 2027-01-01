@@ -1,40 +1,31 @@
 import { ORCHESTRA } from "../delivery/index.ts";
-import { type MyStanding, myStanding } from "../shared/api/places.ts";
+import { type SeatEnd, seatEnd } from "../shared/api/places.ts";
 import { words } from "../shared/lang.ts";
-import { seatKey } from "../shared/public-address.ts";
 import type { Run } from "./orchestra-runs.ts";
 
 /** The cause the api gave an ended seat (`ended_cause`, e.g. order_expired); null — not ended,
  * no cause, or not read. */
-export async function seatEndCause(base: string, token: string, r: Run): Promise<string | null> {
-  const cause = await seatRow(base, token, r);
-  return cause && typeof cause.ended_cause === "string" ? cause.ended_cause : null;
-}
+export const seatEndCause = async (base: string, token: string, r: Run): Promise<string | null> =>
+  (await seatOver(base, token, r.standing_id))?.cause ?? null;
 
 /** A failed or ambiguous read is never evidence that a seat ended. */
 export const seatEnded = async (base: string, token: string, r: Run): Promise<boolean> =>
-  !!(await seatRow(base, token, r));
+  !!(await seatOver(base, token, r.standing_id));
 
-/** The account's row of the run's seat, only when it is read whole and says ended. */
-async function seatRow(base: string, token: string, r: Run): Promise<MyStanding | null> {
+/** The end of the seat, only when it is read and says so: a refusal (403 without the writer's
+ * role, 404) says nothing of it. */
+export async function seatOver(
+  base: string,
+  token: string,
+  key: string | undefined,
+): Promise<SeatEnd | null> {
   try {
-    if (!r.standing_id) return null;
-    const res = await myStanding(base, r.standing_id, {
+    if (!key) return null;
+    const res = await seatEnd(base, key, {
       headers: { authorization: `Bearer ${token}` },
       signal: AbortSignal.timeout(10_000),
     });
-    if (!res.ok) return null;
-    const body: unknown = await res.json();
-    const rows: unknown = Array.isArray(body) ? body : (body as { items?: unknown } | null)?.items;
-    if (!Array.isArray(rows) || rows.length !== 1) return null;
-    const row: unknown = rows[0];
-    if (!row || typeof row !== "object" || Array.isArray(row)) return null;
-    const item = row as MyStanding;
-    return seatKey(item) === r.standing_id &&
-      typeof item.ended_at === "string" &&
-      Number.isFinite(Date.parse(item.ended_at))
-      ? item
-      : null;
+    return res.ok ? await res.json() : null;
   } catch {
     return null;
   }
