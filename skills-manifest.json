@@ -1,5 +1,5 @@
 {
-  "version": "4.25.1",
+  "version": "4.25.2",
   "files": [
     {"path":"skills/verstak/SKILL.md","mode":"100644","sha":"c8d933f7b5fdbad3c3c713db8ba63397b752c5ed"},
     {"path":"skills/verstak/methods/architect.md","mode":"100644","sha":"0da4dd9f8a5b6cd7503331cab709e16565edb2c3"},
@@ -31,7 +31,7 @@
     {"path":"skills/verstak/methods/weaving.md","mode":"100644","sha":"33d256c0801fb0b2b62af46f6f3081800592570d"},
     {"path":"skills/verstak/methods/work.md","mode":"100644","sha":"8699b22fca533d1ea40c85ffb724fe872a3e3ad9"},
     {"path":"skills/verstak/methods/writing.md","mode":"100644","sha":"8c4eec523ca6ff698d7e6254d888be7edece9d04"},
-    {"path":"skills/verstak/references/agy-plugin/hook.mjs","mode":"100644","sha":"47adc45fd01c7cb365db47560abb22251ac6cb19"},
+    {"path":"skills/verstak/references/agy-plugin/hook.mjs","mode":"100644","sha":"2b0ffdeb53a079139d1269fb54a98139353faa4b"},
     {"path":"skills/verstak/references/agy-plugin/hooks.json","mode":"100644","sha":"5c9baaa25fb59843b7614569b3a1534ec7426f73"},
     {"path":"skills/verstak/references/agy-plugin/plugin.json","mode":"100644","sha":"6f78a6c9751862f113c0bcf09b8d1ba2827ed087"},
     {"path":"skills/verstak/references/collaborate-channel.md","mode":"100644","sha":"0cf62366457b7386e73b9908f8fdb9b8d467b675"},
@@ -58,7 +58,7 @@
     {"path":"skills/verstak/references/door-repo-setup.md","mode":"100644","sha":"9f2ff86548bfb26e328e7c362f55b6893acc86fe"},
     {"path":"skills/verstak/references/door-start.md","mode":"100644","sha":"2d2864d88ce0700320047606153dd14291d5b55d"},
     {"path":"skills/verstak/references/dsh-plugin/cordis.patch.yml","mode":"100644","sha":"15ab50abd1c642be97ddf98899ab9c41f2eeeb4f"},
-    {"path":"skills/verstak/references/dsh-plugin/index.js","mode":"100644","sha":"138d3046f817da81445f56bcff38964dc91af8ff"},
+    {"path":"skills/verstak/references/dsh-plugin/index.js","mode":"100644","sha":"5f39ae05900e9f0bf5549762b3524e490f1721dd"},
     {"path":"skills/verstak/references/dsh-plugin/package.json","mode":"100644","sha":"3d398bd7abb7effad12c2c821063b26c6d806f01"},
     {"path":"skills/verstak/references/dsh-profile.yml","mode":"100644","sha":"5f2be7ff8858d1d6368fbad56ca2681fd38c20c3"},
     {"path":"skills/verstak/references/establish-mcp-harness-surfaces.md","mode":"100644","sha":"6c0e169b5dfac99aaea410726e740e731e8fc0c9"},
@@ -71,8 +71,8 @@
     {"path":"skills/verstak/references/writing-batch.md","mode":"100644","sha":"53a3312fc669cecd6647eb1dca609db94e2ebfac"},
     {"path":"skills/verstak/references/writing-given-as.md","mode":"100644","sha":"18b42393092a44cad24025164b83826acdcf7907"},
     {"path":"skills/verstak/references/writing-modes.md","mode":"100644","sha":"67636c2daa8c97adad4abe3f6d4c1989e97f9fe9"},
-    {"path":"skills/verstak/scripts/opencode-plugin.js","mode":"100644","sha":"1cf51ea058cc7b5f968c67c4fc0c3ea7b05f2081"},
-    {"path":"skills/verstak/scripts/verstak-bridge.mjs","mode":"100755","sha":"987dfdb708540cdc2c0b5919a1fe9f75ab75d21f"},
+    {"path":"skills/verstak/scripts/opencode-plugin.js","mode":"100644","sha":"1cd547229844d4f73822fd7dd3e51ed03134b980"},
+    {"path":"skills/verstak/scripts/verstak-bridge.mjs","mode":"100755","sha":"2353250547c9ebb393475f5724fb139b21b34efb"},
     {"path":"skills/verstak/templates/roadmap-template.html","mode":"100644","sha":"aceb996bb2340647cf82fb51e9c2ee91c66faf68"}
   ]
 }

@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 // js/delivery/version.ts
-var VERSION = "4.25.1";
+var VERSION = "4.25.2";
 var BUILD_MARK = "verstak-build";
 var CHANNEL_MARK = "verstak-build:release";
 
@@ -4870,8 +4870,17 @@ function patchStanding(base, id2, body, init) {
 }
 function myStanding(base, id2, init) {
   const { realm: realm2, standing_seq } = seatFields(id2);
-  const url = `${areaRoot(base, "places")}/me/standings?standing=s${standing_seq}&realm=${realm2}`;
-  return ask2(url, "GET", scope(id2, init));
+  const q = `status=active&standing=s${standing_seq}&realm=${realm2}`;
+  return ask2(`${areaRoot(base, "places")}/me/standings?${q}`, "GET", scope(id2, init));
+}
+function seatEnd(base, id2, init) {
+  const url = `${areaRoot(base, "places")}/channels/s${seatFields(id2).standing_seq}`;
+  return read(url, "GET", scope(id2, init), (v) => {
+    const x = rowOf(v);
+    if (seatKey(x) !== id2 || typeof x?.ended_at !== "string") return null;
+    if (!Number.isFinite(Date.parse(x.ended_at))) return null;
+    return { at: x.ended_at, cause: typeof x.ended_cause === "string" ? x.ended_cause : null };
+  });
 }
 function seatHoldsOf(v, id2) {
   const items2 = rowOf(v)?.items;
@@ -39092,26 +39101,16 @@ function asleepDue(r) {
 }
 
 // js/bridge/orchestra-seat-end.ts
-async function seatEndCause(base, token, r) {
-  const cause = await seatRow(base, token, r);
-  return cause && typeof cause.ended_cause === "string" ? cause.ended_cause : null;
-}
-var seatEnded3 = async (base, token, r) => !!await seatRow(base, token, r);
-async function seatRow(base, token, r) {
+var seatEndCause = async (base, token, r) => (await seatOver(base, token, r.standing_id))?.cause ?? null;
+var seatEnded3 = async (base, token, r) => !!await seatOver(base, token, r.standing_id);
+async function seatOver(base, token, key3) {
   try {
-    if (!r.standing_id) return null;
-    const res = await myStanding(base, r.standing_id, {
+    if (!key3) return null;
+    const res = await seatEnd(base, key3, {
       headers: { authorization: `Bearer ${token}` },
       signal: AbortSignal.timeout(1e4)
     });
-    if (!res.ok) return null;
-    const body = await res.json();
-    const rows2 = Array.isArray(body) ? body : body?.items;
-    if (!Array.isArray(rows2) || rows2.length !== 1) return null;
-    const row = rows2[0];
-    if (!row || typeof row !== "object" || Array.isArray(row)) return null;
-    const item = row;
-    return seatKey(item) === r.standing_id && typeof item.ended_at === "string" && Number.isFinite(Date.parse(item.ended_at)) ? item : null;
+    return res.ok ? await res.json() : null;
   } catch {
     return null;
   }
@@ -39151,14 +39150,15 @@ async function seatRead(base, token, key3, pair2) {
     });
     if (!res.ok) return nothing;
     const { items: items2 } = await res.json() ?? {};
-    const row = Array.isArray(items2) && items2.length === 1 ? items2[0] : null;
+    if (!Array.isArray(items2)) return nothing;
+    if (!items2.length) return { ...nothing, over: !!await seatOver(base, token, key3) };
+    const row = items2.length === 1 ? items2[0] : null;
     if (!row || seatKey(row) !== key3) return nothing;
-    const over2 = Number.isFinite(Date.parse(String(row.ended_at ?? "")));
     const [of, asked3] = [row.spawned_for, pair2];
     if (!heldSeat(row) || !of || of.room !== asked3?.room || of.invite !== asked3?.invite)
-      return { ...nothing, over: over2 };
+      return nothing;
     const { realm: realm2, standing_seq, channel_seq, holder_gen, standing: standing4 } = row;
-    return { standing: { realm: realm2, standing_seq, channel_seq, holder_gen, standing: standing4 }, over: over2 };
+    return { standing: { realm: realm2, standing_seq, channel_seq, holder_gen, standing: standing4 }, over: false };
   } catch {
     return nothing;
   }
