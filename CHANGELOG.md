@@ -1,5 +1,17 @@
 # Changelog
 
+## [4.25.0](https://github.com/verstak-ai/skills/compare/v4.24.0...v4.25.0) (2027-01-01)
+
+
+### Features
+
+* **bridge:** sync core v8.53.0; design keeps live practice, the seam comes before the edit ([#549](https://github.com/verstak-ai/skills/issues/549)) ([e58a7cd](https://github.com/verstak-ai/skills/commit/e58a7cdae2826f3d5eb01522332612660143b27a))
+
+
+### Bug Fixes
+
+* **skills:** tell seen practice from recorded, keep permission refusals, brief reviewers without outcomes ([#551](https://github.com/verstak-ai/skills/issues/551)) ([b7bc84b](https://github.com/verstak-ai/skills/commit/b7bc84b742270b9b73d0c06ecccf2323b0a9756a))
+
 ## [4.24.0](https://github.com/verstak-ai/skills/compare/v4.23.0...v4.24.0) (2026-12-31)
 
 
