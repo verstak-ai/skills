@@ -1,5 +1,5 @@
 # The bridge core, copied from the sibling delivery; refresh with scripts/sync-core.sh.
-commit 01e6337bed629c14551518f2d3fb2da617d882e1
+commit 9055c05736fcb236b8035ce2d9f663a28e035a91
 16650544b0addf8091d681613fbc8471ecaa27fbccb4e4f99f962b038d7c5628  js/bridge/absorb.ts
 2f41dd76cf2d9fc6adc3f30a2c7d75e978dcfd88a1162c655c6e1fcf17fd8047  js/bridge/addressmark.ts
 21783aa22d8fd4e0d6f5063e7452bb69addde65987ac20bec0bdd8559b2d57c8  js/bridge/agy-hook-host.ts
@@ -338,9 +338,9 @@ afadaca77604df8c05079282dd39a6885cb3bef17bc5ae67b55cfff92388e609  js/bridge/orch
 1bbb4192f6e59319be3f85c644df6b3c4cd1c85db89f7d852b41214baad48c7f  js/bridge/orchestra-runs-lock.ts
 70c0ee8e29c35c11e0c8680eab35862a0dc66c9dbf21bf4e1b001bd3079ed8f6  js/bridge/orchestra-runs.ts
 c596c83c105357c0f0879e38b798ecceee15775cb0eae85d307f1f4e54815ae1  js/bridge/orchestra-scope.ts
-0e5570ad06bae9a9eeccc68f3d5c03c39c2a4c6176418633838db51e7ba3501c  js/bridge/orchestra-seat-end.ts
+bc6c02c1442e11f1b5535c7df997121ea89a0ab536af30a335aa36f6f8fa41c2  js/bridge/orchestra-seat-end.ts
 52111f79580d1a6ac266df0ce26ad01b9b6311b7154a5c861992662a695d259f  js/bridge/orchestra-seat-revoked.ts
-567a0dbe2658e3a50f48a7aeef501aff7c6aa1a4a61663a8f0b1c5ca79fb81f0  js/bridge/orchestra-seat-whole.ts
+73033279beb9edcdddd4460b958b6bf37beb2f058c45a53a64db54f98b73edd0  js/bridge/orchestra-seat-whole.ts
 a43b716c886f6bbe57907c2063912deafad13f8703f938849e580cb9e8dfe708  js/bridge/orchestra-session.ts
 47ff7a0729ce61fa948f6e3d13bd8f6fd0c1eb06886fe69c0731927c9e4dd19a  js/bridge/orchestra-sleepable.ts
 e15c34a2bc7d93b1525c08e976bc175271bbc0688743fbf4c2a0ac64d217eff5  js/bridge/orchestra-start.ts
@@ -721,7 +721,7 @@ c270765428067716f27988a1a88976232259f7bd8c879309b8079670fb19233b  js/shared/api/
 9c80131350b35917075792edf9af480403b671bd3e2907aa492f07ebf387b4e9  js/shared/api/orchestra.ts
 94579362c72f8a81ff7a115cca15657848dbb334f7e5d63e63e5c64d11de7db7  js/shared/api/orders.ts
 cc978cb0391cb00ed4bcb6f3a8df2c38fd3347e98f49c5c3be8348697abf1408  js/shared/api/people.ts
-cfc420473e6c2ffb5925c3016562413c4143dba610dfea880f804992510d040f  js/shared/api/places.ts
+4b005cd2e8b893cd0fc42382602d73b05243c644e504b02389e7df5574a47dcd  js/shared/api/places.ts
 cb0a76fc853ba45a7831ac99c91542f7a98cee2a64439b9007b006f2efc3711c  js/shared/api/public-version.ts
 09642de0147371962f0a3ca85bff8b399bb5ba398c26f6f4617cd8e9eac993b6  js/shared/api/service.ts
 358d6fb5cb288205725c49d0ed8ba99b74250576082ad19d50ef4a0f9cca801f  js/shared/appserver.ts

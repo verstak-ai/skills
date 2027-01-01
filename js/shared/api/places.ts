@@ -108,25 +108,35 @@ export function patchStanding(
   );
 }
 
-/** One row of the account's seats. */
-export interface MyStanding {
-  id?: unknown;
-  standing_id?: unknown;
-  ended_at?: unknown;
-  /** Why the seat ended, as the api names it (order_expired observed on LAB 09.12). */
-  ended_cause?: unknown;
-}
-
-/** GET /places/v1/me/standings?standing=sN&realm=rN — the account's seat by its id: the query
- * names the graph itself, the header alone is refused 422 (#15404). */
+/** GET /places/v1/me/standings?status=active&standing=sN&realm=rN — the account's live seat by its
+ * id: the query names the graph itself, the header alone is refused 422 (#15404). Seats that are
+ * over this door does not give (#15943): their end is read by seatEnd. */
 export function myStanding(
   base: string,
   id: string,
   init: Init,
-): Promise<Answer<Listed<MyStanding> | null>> {
+): Promise<Answer<Listed<unknown> | null>> {
   const { realm, standing_seq } = seatFields(id);
-  const url = `${areaRoot(base, "places")}/me/standings?standing=s${standing_seq}&realm=${realm}`;
-  return ask(url, "GET", scope(id, init));
+  const q = `status=active&standing=s${standing_seq}&realm=${realm}`;
+  return ask(`${areaRoot(base, "places")}/me/standings?${q}`, "GET", scope(id, init));
+}
+
+/** The end of a seat: when, and the cause as the api names it (order_expired observed on LAB 09.12). */
+export interface SeatEnd {
+  at: string;
+  cause: string | null;
+}
+
+/** GET /places/v1/channels/sN — one known seat, over or not; only its end is read, the rest of a
+ * row that is over may go (№7424[174]). null — it stands, or the answer is not of this seat. */
+export function seatEnd(base: string, id: string, init: Init): Promise<Answer<SeatEnd | null>> {
+  const url = `${areaRoot(base, "places")}/channels/s${seatFields(id).standing_seq}`;
+  return read(url, "GET", scope(id, init), (v) => {
+    const x = rowOf(v);
+    if (seatKey(x) !== id || typeof x?.ended_at !== "string") return null;
+    if (!Number.isFinite(Date.parse(x.ended_at))) return null;
+    return { at: x.ended_at, cause: typeof x.ended_cause === "string" ? x.ended_cause : null };
+  });
 }
 
 /** What a seat holds, as the platform counts it: cases it sits in, its open lines, questions to it

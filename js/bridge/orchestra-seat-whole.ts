@@ -11,6 +11,7 @@ import { caseAddress, heldSeat, positiveSeq, seatKey } from "../shared/public-ad
 import { signalRun } from "./orchestra-dsh-reinvite.ts";
 import { isHeadless } from "./orchestra-headless.ts";
 import type { Run } from "./orchestra-runs.ts";
+import { seatOver } from "./orchestra-seat-end.ts";
 
 const TIMEOUT_MS = 10_000;
 type Row = Record<string, unknown>;
@@ -32,8 +33,8 @@ export function signalOwner(realm: string, s: Signal, runs: Record<string, Run>)
  * registers with (orchestra-dsh-reinvite.ts). */
 export const takesOver = (r: Run, pair: number): boolean => pair === r.pair && r.seat_pair !== pair;
 
-/** The account's row of the seat: its whole address, only when it stands for the same call; whether
- * it is over. An unread or doubtful row says neither. */
+/** The account's live row of the seat: its whole address, only when it stands for the same call; no
+ * such row — whether the seat is over. An unread or doubtful answer says neither. */
 async function seatRead(
   base: string,
   token: string,
@@ -48,14 +49,15 @@ async function seatRead(
     });
     if (!res.ok) return nothing;
     const { items } = ((await res.json()) ?? {}) as Row;
-    const row = Array.isArray(items) && items.length === 1 ? (items[0] as Row | null) : null;
+    if (!Array.isArray(items)) return nothing;
+    if (!items.length) return { ...nothing, over: !!(await seatOver(base, token, key)) };
+    const row = items.length === 1 ? (items[0] as Row | null) : null;
     if (!row || seatKey(row) !== key) return nothing;
-    const over = Number.isFinite(Date.parse(String(row.ended_at ?? "")));
     const [of, asked] = [row.spawned_for, pair] as (Row | null)[];
     if (!heldSeat(row) || !of || of.room !== asked?.room || of.invite !== asked?.invite)
-      return { ...nothing, over };
+      return nothing;
     const { realm, standing_seq, channel_seq, holder_gen, standing } = row;
-    return { standing: { realm, standing_seq, channel_seq, holder_gen, standing }, over };
+    return { standing: { realm, standing_seq, channel_seq, holder_gen, standing }, over: false };
   } catch {
     return nothing;
   }
