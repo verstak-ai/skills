@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.25.1](https://github.com/verstak-ai/skills/compare/v4.25.0...v4.25.1) (2027-01-01)
+
+
+### Bug Fixes
+
+* **bridge:** sync core v8.53.1; one home for the review brief, seam pairs go to the case ([#552](https://github.com/verstak-ai/skills/issues/552)) ([ccf6cc4](https://github.com/verstak-ai/skills/commit/ccf6cc48e196a045b628fedd22c3143113a501ee))
+
 ## [4.25.0](https://github.com/verstak-ai/skills/compare/v4.24.0...v4.25.0) (2027-01-01)
 
 
