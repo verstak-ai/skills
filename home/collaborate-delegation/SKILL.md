@@ -47,23 +47,23 @@ mcpServers:
 disallowedTools: mcp__verstak-bridge, mcp__plugin_verstak_verstak, mcp__verstak
 ```
 
-- For every writing or accepting role (`worker`, `designer`, `weaver`, `ingester`, `reviewer`, `verifier`, `deputy`) the brief's first line is `verstak <graph> <role> case #N from <your seat>`, in the assignment's child case (`open_room` with `parent_room`; `verstak`, `Work goes to subagents`); in Claude Code no more than one writing or accepting run per role file at a time. `reader` and `recaller` take no seat and run in parallel freely.
+- For every writing or accepting role (`worker`, `designer`, `weaver`, `ingester`, `reviewer`, `verifier`, `deputy`) the brief's first line is `verstak <graph> <role> case #N from <your seat>`, in the assignment's child case (`open_room` with `parent_room`; `direct`, `Work goes to subagents`); in Claude Code no more than one writing or accepting run per role file at a time. `reader` and `recaller` take no seat and run in parallel freely.
 - **The bridge didn't come up** (no `verstak_*` tools, an API 400 about `input_schema`, or `satellite_of` refused as "this bridge is a session's bridge") → the subagent uses no other bridge, calls no `verstak_stand`, `join` or `leave`, and says so on the line after `STATUS:`; the caller writes the outcome into the case itself and checks `verstak doctor` (and `verstak prepare --roles` where needed).
 - An agent launched by `opencode run` from the CLI runs only with `--standalone`, or with an explicit `opencode session delete <id>` of its own run when it ends, so the seat doesn't hang after the process.
 
 ## The caller's discipline
 
-- **Check the artifact, not the subagent's report**: the diff, the files, the graph nodes with their neighbourhood and the probe's exit code are checked by the caller (`verstak`, `Work goes to subagents`); owner acts, decisions and first design are not delegated.
+- **Check the artifact, not the subagent's report**: the diff, the files, the graph nodes with their neighbourhood and the probe's exit code are checked by the caller (`direct`, `Work goes to subagents`); owner acts, decisions and first design are not delegated.
 - **No parallel writes to one place**: never run several writing doers over the same files or the same part of the graph at once.
-- **What an acceptance brief carries**, for a `verifier`: the claim, its canonical carrier and an executable falsifier (**reality-audit**).
+- **What an acceptance brief carries**, for a `verifier`: the claim and what it stands on; its canonical carrier and an executable falsifier where you know them (**reality-audit**). The verifier checks both against the graph's ways of checking (**verifier**).
 - **What a review brief carries**, for a `reviewer`, and nothing else:
-  - the launch line, the review tier and the path for the report;
-  - the repository and two exact revisions, the accepted base and the head under review (`git diff <base>..<head>`);
+  - the launch line, the review tier and the path for the report; the number of the change's case when the launch line names another;
+  - the repository and two exact revisions, the accepted base and the head under review (`git diff <base>..<head>`); after a rebase the previous base too, so that findings already accepted are checked again;
   - references `#N` to the nodes the change closes or embodies, to the focus holon with its steward role, and to the scope of your work;
   - the way of checking `#N` for each touched claim, with its whole `REALITY.md` row where the repository keeps one;
   - the request for an `INTEGRATION` report;
   - in a tree you laid by hand, "work only there" and the edit ban.
 
-  Your retelling, hints and conclusions stay out. Seam pairs with their outcomes are conclusions: they stand as lines in the change's case before the edit (**integrity**). The reviewer works out the seam itself, looks for calls in the code whatever the graph says, and reads your pairs after its own walk.
+  Your retelling, hints and conclusions stay out, your seam pairs with their outcomes among them (**integrity**).
 - **Both**: on the tool surface, the tool's own description outranks the surface snapshot, the snapshot outranks the skill's text, a relaying bridge ranks last. Both write their evidence or report file to disk first, then the case line naming it.
 - **The `worker`'s shell rule**: never pass multi-line text or text with special characters as a shell argument — write it to a file and reread it before the push.

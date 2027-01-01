@@ -47,12 +47,12 @@ The trace doesn't reach a consumer the code or task implies → a model defect, 
 
 ### 3. Classify the state of integration
 
-Per seam pair (`methods/integrity.md`), one status; before code the author writes the pairs with their statuses as lines in the change's case:
+Per seam pair (`methods/integrity.md`), one outcome:
 
 - `ready` — the path is connected, no required vimarsha calls, the neighbour's named evidence is available;
 - `question` — a vimarsha seeking an answer holds the decision;
 - `wake` — a neighbouring holon's steward must answer or act;
-- `graph-gap` — connectivity breaks, or the behaviour lives only in prose or code; closed by arrows to the kriya that takes it, with its `actor`, not by a line in a body;
+- `graph-gap` — connectivity breaks, or the behaviour lives only in prose or code;
 - `unknown` — not enough evidence; never raise to `ready` by inference from source code.
 
 `ready` is only the evidence available here; behavioural readiness is accepted by `methods/reality-audit.md` on the carrier.
