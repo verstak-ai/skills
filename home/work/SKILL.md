@@ -54,7 +54,7 @@ Three mandatory moves before the first code edit:
 - **Delegate volume to subagents, keeping decisions and acceptance yourself:**
   - **`worker`** — volume code, builds, or background waiting on slow CI/rollouts; when the errand writes to a case, open a child case via `verstak_collab` and start the brief with `verstak <graph> <role> case #N`, target nodes, and positive plus negative verification probes;
   - **`oracle-architect`** (on a strong harness model, with its `--satellite --capabilities oracle` bridge) — cross-team design, affected-neighbor wavefront checks, and heavy two-way code-to-graph reconciliation at the end of a large wave (never delegate owner-will acts; check its synthesis and updated nodes via `verstak_oracle`);
-  - **`reviewer`** — one cold review of the finished batch. Give the graph references, exact base and head, required verification contracts, the scope of your work and the list of seam pairs with their outcomes, without any explanation from the author;
+  - **`reviewer`** — one cold review of the finished batch. Give the graph references, exact base and head, required verification contracts, the scope of your work and the list of its seam pairs, without their outcomes or any explanation from the author;
   - **`verifier`** — independent cold reality acceptance on the canonical carrier (never self-accept your own non-trivial behavioral claims).
 - **Self-review and consequence-based review triage before merge:**
   - before opening or updating a PR, read `git diff origin/main...HEAD` yourself (dead pointers, tool-surface drift, fragile error handling, edits outside scope, files growing past `150` lines);
