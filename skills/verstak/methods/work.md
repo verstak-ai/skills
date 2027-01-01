@@ -26,7 +26,10 @@ In a headless run a text-only answer can end the process. While work can proceed
 ## 2. Before code: five questions, personal way check, live blocker probe, and red-before-code
 
 Hold five answers from `verstak_oracle` and the codebase before editing files:
-1. **Where the seam runs:** which surface changes and which neighboring areas or roles depend on it.
+1. **Where the seam runs:** name the intended edit and its subject to the oracle and ask which neighboring areas and roles it touches. The answer comes from its reply, not from your judgment that the task is local:
+   - the oracle named a seam → open **integrity** and, before the first edit, give each named pair one outcome: `ready`, `question`, `wake`, `graph-gap` or `unknown`;
+   - "the task is local" holds only if the reply says outright that neighbors were looked for and none found, and then only for what is recorded: a handoff to a neighbor you meet in the code and not in the graph is a seam, so weave it in the same move;
+   - the seam wasn't worked out, or the reply is silent on neighbors → remove the cause if it is yours (name the subject of the edit, take your seat) and ask again. Still nothing → walk **integrity** yourself.
 2. **The "before → after" transition:** what concretely changes in behavior or state; if you cannot state it in one line, the task is not yet understood.
 3. **Failure cost:** what breaks if this is wrong, and how loudly.
 4. **Reversibility and sanction:** a branch, commit, or graph record rolls back cheaply; data resets, migrations, `--force`, public releases, and any action outside the repository require **prior human permission** (place a choice card via `verstak_collab` while proceeding with reversible independent work; an unanswered card is no permission).
@@ -45,7 +48,7 @@ Three mandatory moves before the first code edit:
 - **Delegate volume to subagents, keeping decisions and acceptance yourself:**
   - **`worker`** — volume code, builds, or background waiting on slow CI/rollouts; when the errand writes to a case, open a child case via `verstak_collab` and start the brief with `verstak <graph> <role> case #N`, target nodes, and positive plus negative verification probes;
   - **`oracle-architect`** (on a strong harness model, with its `--satellite --capabilities oracle` bridge) — cross-team design, affected-neighbor wavefront checks, and heavy two-way code-to-graph reconciliation at the end of a large wave (never delegate owner-will acts; check its synthesis and updated nodes via `verstak_oracle`);
-  - **`reviewer`** — one cold review of the finished batch. Give the graph references, exact base and head and required verification contracts without any explanation from the author;
+  - **`reviewer`** — one cold review of the finished batch. Give the graph references, exact base and head, required verification contracts, the scope of your work and the list of seam pairs with their outcomes, without any explanation from the author;
   - **`verifier`** — independent cold reality acceptance on the canonical carrier (never self-accept your own non-trivial behavioral claims).
 - **Self-review and consequence-based review triage before merge:**
   - before opening or updating a PR, read `git diff origin/main...HEAD` yourself (dead pointers, tool-surface drift, fragile error handling, edits outside scope, files growing past `150` lines);

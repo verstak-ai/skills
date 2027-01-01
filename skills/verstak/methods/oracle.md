@@ -25,7 +25,9 @@ Optional arguments:
 - **`realm`**: graph address (the full address, `rN`, or `mind`); when omitted, resolved from `.verstak.yaml` or the held seat.
 - **`show_refs`**: whether to show node (`#N`) and case (`№N`) numbers in prose. Defaults to `false` in conversational personal memory (`realm="mind"`) and `true` in project graphs and Companion; override explicitly when needed or asked. Structured `nodes` and `cases` are always returned in `_meta["verstak/mediator"]`.
 
-Make each next call only after reading the answer to the previous one; a series of calls is a chain of such steps.
+Make each next call only after reading the answer to the previous one; a series of calls is a chain of such steps. Ask for a compound action on one subject in one request. What was observed running, a proposal and a question to another role are separate requests: they differ in certainty and in the right to write. If part wasn't done, ask only for what remains.
+
+**"Recorded" in an answer is a word, not a record.** After every save read what was created or changed: the card where reading is open, otherwise a separate question, "What is now recorded about this, and what is it connected to?" Compare facts and names with your source, what runs with what is planned, and the connections with the neighbouring steps. Found something invented, distorted or connected to nothing → return a correction with the record's number before your next step. A refusal to save is about that request; don't call it a ban by the graph or the owner's decision.
 
 The oracle answers one request. Multi-step code-to-graph reconciliation and assembly of the whole picture are yours, run as a series of quick reads and single writes: each call narrow, its answer read whole before the next. Name what you could not establish `not_established` and never present it as found. If the series does not fit your window, hand the volume to a strong-model helper and keep the owner's decisions and the final reconciliation.
 

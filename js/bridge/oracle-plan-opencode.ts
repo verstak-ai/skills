@@ -3,11 +3,9 @@
 // service is never started here, and its list of credentials, which carries secrets, is never read.
 import { readFileSync } from "node:fs";
 import { request } from "node:http";
-import { homedir } from "node:os";
 import { join } from "node:path";
 
-import { envOf } from "../shared/scope.ts";
-import { modelName, parsed, type PlanAdapter } from "./oracle-plan-adapter.ts";
+import { harnessHome, modelName, parsed, type PlanAdapter } from "./oracle-plan-adapter.ts";
 import { MAX_OUTPUT, type PlanShell } from "./oracle-plan-run.ts";
 
 const GENERATE = "/api/experimental/generate/text";
@@ -18,12 +16,25 @@ const SETTINGS_PLUGIN = "opencode.config.provider";
  * The generation runs on the base configuration, so its state is what is asked about, not that of
  * the service's default directory. OpenCode drops it after an hour's idleness and raises it at the
  * next request; for the first ten seconds the providers stand at their catalog addresses and the
- * text would go there (observed on 2.6.7, graph @nks/nks-dev, #15839).
+ * text would go there (observed on 2.6.7, graph @nks/nks-dev, #15839). Which folder that is, the
+ * service alone knows: it may have been raised under another XDG_CONFIG_HOME than this session's.
  */
-const inBase = (path: string): string => {
-  const config = envOf("XDG_CONFIG_HOME") || join(homedir(), ".config");
-  return `${path}?location%5Bdirectory%5D=${encodeURIComponent(join(config, "opencode"))}`;
-};
+const at = (base: string, path: string): string =>
+  `${path}?location%5Bdirectory%5D=${encodeURIComponent(base)}`;
+
+/**
+ * The service's own settings folder: the first directory among its configuration's sources, there
+ * even without a settings file. The sources carry settings too; only this path is taken from them.
+ */
+async function baseOf(shell: PlanShell): Promise<string | null> {
+  const sources = parsed(await call(shell, "/api/config"));
+  if (!Array.isArray(sources)) return null;
+  const own = (sources as { type?: unknown; path?: unknown }[]).find((s) => s.type === "directory");
+  return typeof own?.path === "string" ? own.path : null;
+}
+
+/** Where the service's record lies: another state folder is another service with its own sign-ins. */
+const home = (): ReturnType<typeof harnessHome> => harnessHome("XDG_STATE_HOME", ".local", "state");
 
 interface Service {
   url: string;
@@ -32,9 +43,9 @@ interface Service {
 
 /** The background service as OpenCode itself records it. */
 function service(): Service | null {
-  const state = envOf("XDG_STATE_HOME") || join(homedir(), ".local", "state");
   try {
-    const row = JSON.parse(readFileSync(join(state, "opencode", "service.json"), "utf8")) as {
+    const record = join(home().dir, "opencode", "service.json");
+    const row = JSON.parse(readFileSync(record, "utf8")) as {
       url?: unknown;
       password?: unknown;
     };
@@ -50,16 +61,16 @@ function service(): Service | null {
 }
 
 function call(shell: PlanShell, path: string, body?: object): Promise<string | null> {
-  const at = service();
-  if (!at) return Promise.resolve(null);
+  const own = service();
+  if (!own) return Promise.resolve(null);
   return new Promise((resolve) => {
     const none = (): void => resolve(null);
     // An agent of its own: under NODE_USE_ENV_PROXY and in Bun the default one, as fetch, would hand
     // the service's password and the text to the proxy.
-    const req = request(at.url + path, {
+    const req = request(own.url + path, {
       agent: false,
       method: body ? "POST" : "GET",
-      headers: { authorization: at.auth, "content-type": "application/json" },
+      headers: { authorization: own.auth, "content-type": "application/json" },
       signal: shell.signal,
     });
     req.on("error", none);
@@ -99,13 +110,16 @@ export const opencodePlan: PlanAdapter = {
   provider: (model) => modelName(model)?.provider ?? null,
   async route(provider, shell) {
     // Asked first: what is read before the settings stand would pass for a changed connection.
-    const plugins = listed<Plugin>(await call(shell, inBase("/api/plugin")));
-    const settings = plugins?.find((p) => p.id === SETTINGS_PLUGIN);
-    if (settings?.state?.status !== "active") return null;
+    const base = await baseOf(shell);
+    const plugins = base && listed<Plugin>(await call(shell, at(base, "/api/plugin")));
+    if (!base || !plugins) return null;
+    const settings = plugins.find((p) => p.id === SETTINGS_PLUGIN);
+    if (settings?.state?.status !== "active")
+      return "still raising its settings after idleness, ask again in ten seconds";
     const [api, providers, integrations] = await Promise.all([
       call(shell, "/openapi.json"),
-      call(shell, inBase("/api/provider")),
-      call(shell, inBase("/api/integration")),
+      call(shell, at(base, "/api/provider")),
+      call(shell, at(base, "/api/integration")),
     ]);
     // The operation is experimental: an update may take it away (#15844).
     if (!api?.includes(`"${GENERATE}"`)) return null;
@@ -117,6 +131,7 @@ export const opencodePlan: PlanAdapter = {
     const url = own.settings?.baseURL;
     return {
       provider,
+      home: home().named,
       via: [...new Set(ways)].sort().join("+") || "none",
       endpoint: typeof url === "string" ? url : "default",
       subscription: ways.length > 0 && ways.every((w) => w === "oauth"),

@@ -3,11 +3,9 @@
 // read from the composed profile, so a plugin the person added is off too: tools, skills, project
 // instructions, MCP, telemetry and the stored session all go with their rows.
 import { readFileSync } from "node:fs";
-import { homedir } from "node:os";
 import { join } from "node:path";
 
-import { envOf } from "../shared/scope.ts";
-import { modelName, type PlanAdapter } from "./oracle-plan-adapter.ts";
+import { harnessHome, modelName, type PlanAdapter } from "./oracle-plan-adapter.ts";
 import { PLAN_SYSTEM } from "./oracle-plan-prompt.ts";
 import { type PlanShell } from "./oracle-plan-run.ts";
 
@@ -31,12 +29,11 @@ const KEPT = new Set([
   "headless-runner",
 ]);
 
-const home = (): Record<string, string> => ({
-  DSH_HOME: envOf("DSH_HOME") || join(homedir(), ".dsh"),
-});
+const home = (): ReturnType<typeof harnessHome> => harnessHome("DSH_HOME", ".dsh");
+const homeEnv = (): Record<string, string> => ({ DSH_HOME: home().dir });
 
 const profile = (shell: PlanShell): Promise<string | null> =>
-  shell.exec({ file: "dsh", argv: ["--profile", "headless", "--dump-config"], env: home() });
+  shell.exec({ file: "dsh", argv: ["--profile", "headless", "--dump-config"], env: homeEnv() });
 
 const rowsOf = (dump: string): string[] =>
   [...dump.matchAll(/^- id: (.+)$/gm)].map((m) => unquoted(m[1]));
@@ -61,7 +58,7 @@ const baseURL = (lines: string[], depth: number): string | undefined => {
 /** The address dsh takes from its own .env when the profile names none; that one line alone is read. */
 function envAddress(name: string): string | undefined {
   try {
-    const text = readFileSync(join(home().DSH_HOME, ".env"), "utf8");
+    const text = readFileSync(join(home().dir, ".env"), "utf8");
     const line = new RegExp(`^\\s*(?:export\\s+)?${name}\\s*=(.*)$`, "m").exec(text);
     return line ? unquoted(line[1]) : undefined;
   } catch {
@@ -91,7 +88,13 @@ export const dshPlan: PlanAdapter = {
     const address = endpoint((await profile(shell)) ?? "", provider);
     // dsh shows no sign of a subscription: only the person's word stands for one.
     if (!address) return null;
-    return { provider, via: "profile", endpoint: address, subscription: false };
+    return {
+      provider,
+      home: home().named,
+      via: "profile",
+      endpoint: address,
+      subscription: false,
+    };
   },
   async ask(model, prompt, shell) {
     const name = modelName(model);
@@ -117,7 +120,7 @@ export const dshPlan: PlanAdapter = {
       file: "dsh",
       argv: ["--profile", "headless", "--patch", patch],
       input: prompt,
-      env: home(),
+      env: homeEnv(),
     });
   },
 };

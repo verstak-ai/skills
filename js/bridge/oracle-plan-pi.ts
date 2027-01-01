@@ -1,12 +1,16 @@
 // pi as the plan's harness (graph @nks/nks-dev, node #15812): one printed turn with no tools,
 // extensions, skills, context files or saved session.
 import { existsSync, readFileSync } from "node:fs";
-import { homedir } from "node:os";
 import { join } from "node:path";
 
 import { parseJsonc } from "../shared/jsonc.ts";
-import { envOf } from "../shared/scope.ts";
-import { modelName, parsed, type PlanAdapter } from "./oracle-plan-adapter.ts";
+import {
+  harnessHome,
+  loginDue,
+  modelName,
+  parsed,
+  type PlanAdapter,
+} from "./oracle-plan-adapter.ts";
 import { PLAN_SYSTEM } from "./oracle-plan-prompt.ts";
 
 const BARE = [
@@ -22,7 +26,22 @@ const BARE = [
   "--offline",
 ];
 
-const agentDir = (): string => envOf("PI_CODING_AGENT_DIR") || join(homedir(), ".pi", "agent");
+const home = (): ReturnType<typeof harnessHome> =>
+  harnessHome("PI_CODING_AGENT_DIR", ".pi", "agent");
+const agentDir = (): string => home().dir;
+
+/** When the provider's sign-in ends: `auth check` calls an ended one ready too (pi 1.11.0). */
+function loginEnd(provider: string): unknown {
+  try {
+    const list = JSON.parse(readFileSync(join(agentDir(), "auth.json"), "utf8")) as Record<
+      string,
+      { expires?: unknown }
+    >;
+    return list[provider].expires;
+  } catch {
+    return null;
+  }
+}
 
 /** The provider's address where the person changed it in pi's own list; null — it cannot be read. */
 function endpoint(provider: string): string | null {
@@ -52,7 +71,9 @@ export const piPlan: PlanAdapter = {
     const address = endpoint(provider);
     if (said?.status !== "ready" || address === null) return null;
     const via = String(said.authType);
-    return { provider, via, endpoint: address, subscription: via === "oauth" };
+    const subscription = via === "oauth";
+    const due = subscription ? loginDue(loginEnd(provider)) : null;
+    return due ?? { provider, home: home().named, via, endpoint: address, subscription };
   },
   async ask(model, prompt, shell) {
     const name = modelName(model);
