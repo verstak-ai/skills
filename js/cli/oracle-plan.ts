@@ -17,6 +17,7 @@ import {
   type PlanHarness,
   revokePlan,
   unattestPlan,
+  wordsStanding,
 } from "../bridge/oracle-plan-consent.ts";
 import { BUSY, inPlanSlot } from "../bridge/oracle-plan-run.ts";
 import { selectedServer } from "../shared/server-choice.ts";
@@ -29,13 +30,15 @@ oracle-plan allow @owner/slug --harness <${PLAN_HARNESSES.join("|")}> --model <n
 oracle-plan revoke @owner/slug
 oracle-plan attest <provider>     shows how each harness here is connected to the provider
 oracle-plan attest <provider> --harness <name>     that harness's connection, as it is now, is paid by
-    a subscription and not by use; a changed way or address needs the word again
+    a subscription and not by use; a changed way or address, or another home of the harness, needs
+    a word of its own
 oracle-plan unattest <provider>
   --auth-dir <dir>
 `;
 const PROBE_MS = 15_000;
 
-type Routes = Map<PlanHarness, PlanRoute>;
+/** Words instead of a connection — the harness is here and cannot plan just now. */
+type Routes = Map<PlanHarness, PlanRoute | string>;
 /** How the harnesses of this machine reach the provider. */
 async function routesTo(provider: string): Promise<Routes | typeof BUSY> {
   const bounds = { ms: PROBE_MS, signal: new AbortController().signal, allowed: () => true };
@@ -46,6 +49,23 @@ async function routesTo(provider: string): Promise<Routes | typeof BUSY> {
   const routes: Routes = new Map();
   got?.forEach((route, i) => route && routes.set(PLAN_HARNESSES[i], route));
   return routes;
+}
+
+const shown = (r: PlanRoute | string): string =>
+  typeof r === "string"
+    ? r
+    : routePrint(r) +
+      (r.home ? `, home ${r.home}` : "") +
+      (r.subscription ? " (a subscription is seen, no word needed)" : "");
+
+/** The standing words by file; one written in a form no longer read is not called standing (#15897). */
+function standing(authDir: string): string[] {
+  const spoken = attestedProviders(authDir).map((p) => {
+    const words = wordsStanding(authDir, p).join(", ");
+    return `subscription-${p}: ${words || `not in force, give the word again: oracle-plan attest ${p}`}`;
+  });
+  const graphs = planFiles(authDir).filter((f) => f.startsWith("@"));
+  return [...graphs.map((f) => f.replace(/\.json$/, "").replace("+", "/")), ...spoken];
 }
 
 /** A provider's word goes with the last consent that uses the provider (#15838). */
@@ -80,13 +100,11 @@ export async function runOraclePlan(argv: string[]): Promise<void> {
       const routes = await routesTo(subject);
       if (routes === BUSY) return refuse("a plan is being made right now, try again");
       if (!routes.size) return refuse(`${subject}: no harness here is connected to it`);
-      for (const [name, r] of routes)
-        process.stdout.write(
-          `${name}: ${routePrint(r)}${r.subscription ? " (a subscription is seen, no word needed)" : ""}\n`,
-        );
+      for (const [name, r] of routes) process.stdout.write(`${name}: ${shown(r)}\n`);
       if (flags.has("harness")) {
         const route = harness && routes.get(harness);
         if (!route) return refuse(`${flags.get("harness")}: not connected to ${subject}`);
+        if (typeof route === "string") return refuse(`${harness}: ${route}`);
         if (!route.subscription) attestPlan(authDir, harness, route);
       }
     }
@@ -104,8 +122,7 @@ export async function runOraclePlan(argv: string[]): Promise<void> {
       grantPlan(authDir, server, subject, { harness, model });
     }
   } else if (action !== "status") return refuse(`${action}: unknown`);
-  const standing = planFiles(authDir).map((f) => f.replace(/\.json$/, "").replace("+", "/"));
-  process.stdout.write(`${standing.join("\n") || "none"}\n`);
+  process.stdout.write(`${standing(authDir).join("\n") || "none"}\n`);
   const last = lastPlan(authDir);
   if (last)
     process.stdout.write(

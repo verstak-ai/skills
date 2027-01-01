@@ -18,6 +18,7 @@ export const HARNESS_ENV: ReadonlySet<string> = new Set([
 export const HOME_ENV: readonly string[] = [
   "XDG_STATE_HOME",
   "XDG_CONFIG_HOME",
+  "CLAUDE_CONFIG_DIR",
   "CODEX_HOME",
   "DSH_HOME",
   "PI_CODING_AGENT_DIR",

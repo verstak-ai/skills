@@ -2,11 +2,16 @@
 // reads neither the person's config nor its rules, hooks and plugins. codex-cli 0.180.0 still
 // declares a code tool to the model, but its host is switched off, so a call to it fails closed;
 // a turn that tried any tool gives no plan.
-import { homedir } from "node:os";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { envOf } from "../shared/scope.ts";
-import { bareModel, parsed, type PlanAdapter } from "./oracle-plan-adapter.ts";
+import {
+  bareModel,
+  harnessHome,
+  loginDue,
+  parsed,
+  type PlanAdapter,
+} from "./oracle-plan-adapter.ts";
 import { PLAN_SYSTEM } from "./oracle-plan-prompt.ts";
 
 const OFF = [
@@ -52,9 +57,21 @@ const argv = (id: string, effort: string | null, system: string): string[] => [
   "-",
 ];
 
-const home = (): Record<string, string> => ({
-  CODEX_HOME: envOf("CODEX_HOME") || join(homedir(), ".codex"),
-});
+const home = (): ReturnType<typeof harnessHome> => harnessHome("CODEX_HOME", ".codex");
+const homeEnv = (): Record<string, string> => ({ CODEX_HOME: home().dir });
+
+/** When the ChatGPT token ends, ms: the one date in it is read, the token goes nowhere. */
+function loginEnd(): number | null {
+  try {
+    const { tokens } = JSON.parse(readFileSync(join(home().dir, "auth.json"), "utf8")) as {
+      tokens: { access_token: string };
+    };
+    const claims = Buffer.from(tokens.access_token.split(".")[1], "base64url").toString("utf8");
+    return (JSON.parse(claims) as { exp: number }).exp * 1000;
+  } catch {
+    return null;
+  }
+}
 
 const SPOKEN = new Set(["agent_message", "reasoning", "error"]);
 
@@ -80,10 +97,12 @@ export const codexPlan: PlanAdapter = {
   provider: (model) => (bareModel(model) ? "openai" : null),
   async route(provider, shell) {
     if (provider !== "openai") return null;
-    const status = { file: "codex", argv: ["login", "status"], env: home(), stderr: true };
+    const status = { file: "codex", argv: ["login", "status"], env: homeEnv(), stderr: true };
     const via = /^Logged in using (.+?)(?: - .*)?$/m.exec((await shell.exec(status)) ?? "")?.[1];
     if (!via) return null;
-    return { provider, via, endpoint: "default", subscription: via === "ChatGPT" };
+    const subscription = via === "ChatGPT";
+    const due = subscription ? loginDue(loginEnd()) : null;
+    return due ?? { provider, home: home().named, via, endpoint: "default", subscription };
   },
   async ask(model, prompt, shell) {
     const name = bareModel(model);
@@ -94,7 +113,7 @@ export const codexPlan: PlanAdapter = {
         file: "codex",
         argv: argv(name.id, name.effort, system),
         input: prompt,
-        env: home(),
+        env: homeEnv(),
       }),
     );
   },

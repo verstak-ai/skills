@@ -97,7 +97,11 @@ export function planConsent(authDir: string, server: string, realm: string): Pla
 export const consentsTo = (consent: PlanConsent | null, run: PlanRun): boolean =>
   !!consent?.runs.some((r) => r.harness === run.harness && r.model === run.model);
 
-/** The connections the person spoke for, by harness. */
+/** Whose word it is: the harness, and its home when that is not the usual one (#15898). */
+const wordKey = (harness: PlanHarness, { home }: PlanRoute): string =>
+  home === null ? harness : `${harness} ${home}`;
+
+/** The connections the person spoke for, by harness and its home. */
 function wordsOn(authDir: string, provider: string): Record<string, unknown> {
   const row = readRow(authDir, attestFile(provider));
   const said = row?.provider === provider && row.mode === "subscription" ? row.routes : null;
@@ -110,14 +114,15 @@ function writeWords(authDir: string, provider: string, routes: Record<string, un
 
 /** Whether this very connection is known to be paid by a subscription. */
 export const planPaid = (authDir: string, harness: PlanHarness, route: PlanRoute): boolean =>
-  route.subscription || wordsOn(authDir, route.provider)[harness] === routePrint(route);
+  route.subscription ||
+  wordsOn(authDir, route.provider)[wordKey(harness, route)] === routePrint(route);
 
 /** A connection seen now: when it is not the one the person spoke for, their word is gone (#15838). */
 export function planSeen(authDir: string, harness: PlanHarness, route: PlanRoute): void {
-  const words = wordsOn(authDir, route.provider);
-  if (words[harness] === undefined || words[harness] === routePrint(route)) return;
-  delete words[harness];
-  writeWords(authDir, route.provider, words);
+  const key = wordKey(harness, route);
+  const { [key]: word, ...others } = wordsOn(authDir, route.provider);
+  if (word === undefined || word === routePrint(route)) return;
+  writeWords(authDir, route.provider, others);
 }
 
 /** One harness — one model for the graph; the other harnesses' words stay. */
@@ -133,7 +138,7 @@ export const revokePlan = (authDir: string, realm: string): void =>
 export const attestPlan = (authDir: string, harness: PlanHarness, route: PlanRoute): void =>
   writeWords(authDir, route.provider, {
     ...wordsOn(authDir, route.provider),
-    [harness]: routePrint(route),
+    [wordKey(harness, route)]: routePrint(route),
   });
 export const unattestPlan = (authDir: string, provider: string): void =>
   rmSync(pathOf(authDir, attestFile(provider)), { force: true });
@@ -154,6 +159,12 @@ export const allowedRuns = (authDir: string): PlanRun[] =>
 /** The providers the person spoke for. */
 export const attestedProviders = (authDir: string): string[] =>
   planFiles(authDir).flatMap((f) => /^subscription-(.+)\.json$/.exec(f)?.[1] ?? []);
+/** What stands of the word on a provider: each harness with the home it was given for. */
+export const wordsStanding = (authDir: string, provider: string): string[] =>
+  Object.keys(wordsOn(authDir, provider)).map((key) => {
+    const [harness, ...home] = key.split(" ");
+    return `${harness} at ${home.join(" ") || "its usual home"}`;
+  });
 
 /** Whether any graph has a word at all: without one nothing further is looked up. */
 export const planAsked = (authDir: string): boolean =>

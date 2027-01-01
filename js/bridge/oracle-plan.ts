@@ -87,11 +87,11 @@ async function routeOf(
   authDir: string,
   { harness, model }: PlanRun,
   shell: PlanShell,
-): Promise<PlanRoute | null> {
+): Promise<PlanRoute | string | null> {
   const { provider, route } = PLAN_ADAPTERS[harness];
   const name = provider(model);
   const seen = name === null ? null : await route(name, shell.within(PROBE_MS));
-  if (seen) planSeen(authDir, harness, seen);
+  if (seen && typeof seen !== "string") planSeen(authDir, harness, seen);
   return seen;
 }
 
@@ -119,18 +119,23 @@ async function plan(
       async (shell) => {
         for (const run of ordered(consent.runs)) {
           const route = await routeOf(authDir, run, shell);
-          if (route && stands(authDir, graph, { run, route })) {
+          if (route === null || typeof route === "string") {
+            passed.push(`${run.harness}: ${route ?? "not available"}`);
+            continue;
+          }
+          if (stands(authDir, graph, { run, route })) {
             chosen = { run, route };
             break;
           }
-          passed.push(`${run.harness}: ${route ? "subscription not confirmed" : "not available"}`);
+          passed.push(`${run.harness}: subscription not confirmed`);
         }
         if (!chosen || shell.signal.aborted) return null;
         const { run, route } = chosen as Chosen;
         const said = await PLAN_ADAPTERS[run.harness].ask(run.model, prompt, shell);
         // The connection may have changed under the run; its text is then not taken (#15838).
         const now = said === null ? null : await routeOf(authDir, run, shell);
-        return now && routePrint(now) === routePrint(route) ? said : null;
+        const same = now && typeof now !== "string" && routePrint(now) === routePrint(route);
+        return same ? said : null;
       },
     );
     const hint = typeof text === "string" ? planHintOf(text, t) : null;
