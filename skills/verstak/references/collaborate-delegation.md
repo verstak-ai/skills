@@ -50,7 +50,7 @@ disallowedTools: mcp__verstak-bridge, mcp__plugin_verstak_verstak, mcp__verstak
 
 - **Check the artifact, not the subagent's report**: the diff, the files, the graph nodes with their neighbourhood and the probe's exit code are checked by the caller (`references/direct.md`, `Work goes to subagents`); owner acts, decisions and first design are not delegated.
 - **No parallel writes to one place**: never run several writing doers over the same files or the same part of the graph at once.
-- **What an acceptance brief carries**, for a `verifier`: the claim and what it stands on; its canonical carrier and an executable falsifier where you know them (**reality-audit**). The verifier checks both against the graph's ways of checking (**verifier**).
+- **What an acceptance brief carries**, for a `verifier`: the claim and what it stands on, its canonical carrier and an executable falsifier (**reality-audit**). The verifier checks the last two against the graph's ways of checking (**verifier**) and takes from there what the brief lacks.
 - **What a review brief carries**, for a `reviewer`, and nothing else:
   - the launch line, the review tier and the path for the report; the number of the change's case when the launch line names another;
   - the repository and two exact revisions, the accepted base and the head under review (`git diff <base>..<head>`); after a rebase the previous base too, so that findings already accepted are checked again;
