@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.25.3](https://github.com/verstak-ai/skills/compare/v4.25.2...v4.25.3) (2027-01-01)
+
+
+### Bug Fixes
+
+* **skills:** return the doer to the graph after a review and a refused record ([#556](https://github.com/verstak-ai/skills/issues/556)) ([72df4b0](https://github.com/verstak-ai/skills/commit/72df4b035298edc7401735ffa19bde92831ef813))
+
 ## [4.25.2](https://github.com/verstak-ai/skills/compare/v4.25.1...v4.25.2) (2027-01-01)
 
 
