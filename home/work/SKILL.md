@@ -58,7 +58,8 @@ Three mandatory moves before the first code edit:
   - **`verifier`** — independent cold reality acceptance on the canonical carrier (never self-accept your own non-trivial behavioral claims).
 - **Self-review and consequence-based review triage before merge:**
   - before opening or updating a PR, read `git diff origin/main...HEAD` yourself (dead pointers, tool-surface drift, fragile error handling, edits outside scope, files growing past `150` lines);
-  - triage every review finding **by its real-world consequence**, not its severity label: a defect in what a person sees or production data corruption is fixed and verified **before merge**; a narrow edge window with no user-visible harm may be recorded as a bounded risk via `verstak_oracle`; a stylistic preference without a defect holds no merge (record via `verstak_oracle` if worth keeping).
+  - start the triage with the findings about the graph, before any code: a broken handoff, a taking action or its actor missing, a seam pair you lack. Each closes with a connection in the graph (**integrity**), and fixing the code doesn't close it. The oracle refuses the record → **oracle** §1. One left open is named to the person, with whose answer it waits for;
+  - triage every other review finding **by its real-world consequence**, not its severity label: a defect in what a person sees or production data corruption is fixed and verified **before merge**; a narrow edge window with no user-visible harm may be recorded as a bounded risk via `verstak_oracle`; a stylistic preference without a defect holds no merge (record via `verstak_oracle` if worth keeping).
 
 ## 4. Terminal reality ladder
 
@@ -67,7 +68,7 @@ Before saying "done", "works", or "verified", climb four rungs. **reality-audit*
 1. **Freeze load-bearing claims** by contract precedence: latest owner correction → accepted specification → public API / schema / tests → doer's paraphrase (a paraphrase is never the contract).
 2. **Name each claim's canonical carrier and falsifier:** query `verstak_oracle` for the area's reality-verification rules (and `REALITY.md` where kept); cover boundary equivalence classes (`empty`, `missing`, `malformed`, both sides of thresholds). Record any new verification way via `verstak_oracle`.
 3. **Run the ladder, stopping at the first failure:** build or deploy the canonical shipped artifact first (scratch builds and mocks cap at `provisional`), then exercise the changed public path, the exact prior falsifier, and affected regressions. Any non-zero exit code is not `verified`, even on mixed green output; any edit after building requires re-running the tail. **For deployed services with background loops** (delivery queues, workers, timers), always inspect post-startup background-pass logs to confirm the loop actually ticks without errors.
-4. **One honest verdict per claim:** `verified` (always naming the observation ceiling), `provisional`, `contradicted`, or `blocked` (quoting the blocker verbatim). Pass the executed run, cold `verifier` verdict, and ceiling into `verstak_oracle`'s `provenance`.
+4. **One honest verdict per claim:** `verified` (always naming the observation ceiling), `provisional`, `contradicted`, or `blocked` (quoting the blocker verbatim). Pass the executed run, cold `verifier` verdict, and ceiling into `verstak_oracle`'s `provenance`, then read back what that last call recorded before you say the word (**oracle** §1).
 
 ## 5. Five-step post-merge closure and watch cycle
 
