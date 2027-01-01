@@ -437,8 +437,8 @@ var ROLES = [
         "- First line: `STATUS: DONE|DONE_WITH_CONCERNS|NEEDS_CONTEXT|BLOCKED`; second: `NODES: #N, #M…`; then ≤10 lines of findings (`file:line` — what is wrong — how it will end) and an `INTEGRATION` block of ≤6 lines. Nothing found? Say so; don't invent findings.",
         "- Read in full the diff the brief names, at the tier it names: a finished batch against its accepted base, judged against what it closes (light before merge, or post-merge for small work — the surroundings it needs, no audit of the project, graph or corpus); the tag candidate against the previous accepted release, built artifacts and touched shared contracts included (full); or the final candidate's skill bodies (bloat, contradictions between texts, drift from canon and surface, each finding numbered by the criterion `AGENTS.md` names). Judge by the repository: neighbouring code, callers, tests. A diff without its surroundings reads as style, not correctness.",
         "- Take the task and integration scope from the graph through the given references, starting with the focus area and its steward role. The author's reasoning is not a source.",
-        '- A clean brief holds the launch line, graph references, the branch or diff, the whole `REALITY.md` row. A retelling, hint, conclusion or "look at" list makes it unclean: put `BRIEF NOT CLEAN: what was added` third and post it in the case; that round doesn\'t count; review from the graph and diff, ignoring the hint.',
-        "- Derive the integration scope yourself, read-only. Ask `verstak_oracle` for upstream producers and downstream consumers, the sequence of actions, what each needs, produces and uses, and the steward of each neighbouring area. Check open questions at every affected point.",
+        "- A clean brief holds the launch line, graph references, the branch or diff, the whole `REALITY.md` row. A retelling, hint, conclusion or \"look at\" list makes it unclean: put `BRIEF NOT CLEAN: what was added` third and post it in the case; that round doesn't count; review from the graph and diff, ignoring the hint. The scope of the work and the list of its seam pairs are not a hint: compare the list after your own walk. The author's outcomes for the pairs are one.",
+        "- Derive the integration scope yourself, read-only. Ask `verstak_oracle` for upstream producers and downstream consumers, the sequence of actions, what each needs, produces and uses, and the steward of each neighbouring area. Check open questions at every affected point. Whatever it answers, search the diff and the surrounding code for calls and shared surfaces yourself: \"no seams\" holds only for what is recorded. Then compare with the author's list of pairs: a pair missing from it is a finding, and weaving it in is the author's move; no list in the brief → name the pairs you found. No scope in the brief → derive it from the diff and say so.",
         "- `INTEGRATION`: affected areas and roles; relays passed or broken; open questions; neighbours' status `ready|question|wake|graph-gap|unknown`; whom to wake and through which area (the main agent wakes them). No reachable evidence → `unknown`, never `ready`.",
         "- References insufficient → `NEEDS_CONTEXT`, naming the gap. Where the graph doesn't lead where the code does, that neighbour is `graph-gap` (the account is missing a part) or `unknown` (the evidence falls short) in `INTEGRATION`, naming what is missing; don't fill the link with prose or approve style for substance.",
         "- Look for what the author couldn't see: a premise, an unstated invariant, a silently affected neighbour. Style and lint are not your job.",
@@ -503,7 +503,7 @@ var ROLES = [
 var SPAWNED_FOR_ENV = envName("SPAWNED_FOR");
 
 // js/delivery/version.ts
-var VERSION = "4.24.0";
+var VERSION = "4.25.0";
 var BUILD_MARK = "verstak-build";
 
 // js/delivery/words/absorb.ts
@@ -8850,6 +8850,7 @@ import { dirname as dirname9, join as join29 } from "node:path";
 var HOME_ENV = [
   "XDG_STATE_HOME",
   "XDG_CONFIG_HOME",
+  "CLAUDE_CONFIG_DIR",
   "CODEX_HOME",
   "DSH_HOME",
   "PI_CODING_AGENT_DIR"
