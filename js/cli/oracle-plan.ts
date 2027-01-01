@@ -17,6 +17,7 @@ import {
   type PlanHarness,
   revokePlan,
   unattestPlan,
+  wordsHomeless,
   wordsStanding,
 } from "../bridge/oracle-plan-consent.ts";
 import { BUSY, inPlanSlot } from "../bridge/oracle-plan-run.ts";
@@ -61,8 +62,13 @@ const shown = (r: PlanRoute | string): string =>
 /** The standing words by file; one written in a form no longer read is not called standing (#15897). */
 function standing(authDir: string): string[] {
   const spoken = attestedProviders(authDir).map((p) => {
-    const words = wordsStanding(authDir, p).join(", ");
-    return `subscription-${p}: ${words || `not in force, give the word again: oracle-plan attest ${p}`}`;
+    const words = wordsStanding(authDir, p);
+    const lost = wordsHomeless(authDir, p);
+    if (lost.length || !words.length)
+      words.push(
+        `${lost.length ? `${lost.join(", ")} ` : ""}not in force, give the word again: oracle-plan attest ${p}`,
+      );
+    return `subscription-${p}: ${words.join("; ")}`;
   });
   const graphs = planFiles(authDir).filter((f) => f.startsWith("@"));
   return [...graphs.map((f) => f.replace(/\.json$/, "").replace("+", "/")), ...spoken];

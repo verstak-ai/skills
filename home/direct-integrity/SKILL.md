@@ -52,7 +52,7 @@ The trace doesn't reach a consumer the code or task implies → a model defect, 
 
 ### 3. Classify the state of integration
 
-Per touched lifecycle or neighbouring holon, one status:
+Per seam pair (**integrity**), one outcome:
 
 - `ready` — the path is connected, no required vimarsha calls, the neighbour's named evidence is available;
 - `question` — a vimarsha seeking an answer holds the decision;

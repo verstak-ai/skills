@@ -9,15 +9,19 @@ Give the oracle the boundary of the work, who answers for it and the promises th
 
 Ask, "What must arrive here, from where and with what guarantees? Who relies on the result, the order of steps or a shared rule?" Follow each changed handoff across team boundaries until the requirements and consequences stop changing. Check failures, retries and indirect users too. When the other end lies elsewhere, name both ends. If no recipient turns up, distinguish a missing connection in the account from a result nobody takes.
 
-Give grounds and a next move for each path.
+A **seam pair** is one handoff or shared rule between the part you change and one neighbour: what passes, who gives it, who takes it and who answers for the other side. The same result taken by two neighbours makes two pairs. Its failures and retries stay in the pair.
+
+Give each pair one outcome, with grounds and a next move.
 
 - `ready` — you've followed the path, settled the required questions and can reach the evidence. Check behaviour by **reality-audit**.
 - `question` — a decision remains. Use **inquiry**.
 - `wake` — a neighbour must act. Reach them through the secretary in the integration case.
-- `graph-gap` — part of the account is missing. Restore it by **design** or **weaving**.
+- `graph-gap` — part of the account is missing. Restore it by **design** or **weaving**. A handoff found in the code is restored by a connection: the neighbour's action that takes it, with its actor. Naming the recipient in a description doesn't close the gap.
 - `unknown` — evidence falls short. Say what you still need to see. Never raise it to `ready` by inference from the source code.
 
-A change isn't finished while a question about what it touches stays unanswered: each touched part is shown unaffected or given its question. An independent reviewer returns findings without edits. Without enough grounds, or where the account breaks, it returns that context is missing (`NEEDS_CONTEXT`), never an approval. The implementer returns observed discrepancies to the oracle, repairs gaps and repeats the walk.
+The author writes the pairs with their outcomes as lines in the change's case, the one the work runs in, before the first edit. They are conclusions, so they stay out of the review brief. The reviewer reads them in that case only after its own walk and compares: a pair the author lacks or an outcome it disagrees with is a finding.
+
+A change isn't finished while a question about what it touches stays unanswered: each touched part is shown unaffected or given its question. An independent reviewer returns findings without edits. A `graph-gap` comes first among them, in its case line and its final message, not only in the report file. Without enough grounds, or where the account breaks, it returns that context is missing (`NEEDS_CONTEXT`), never an approval. The implementer returns observed discrepancies to the oracle, repairs gaps and repeats the walk. It closes each `graph-gap` the reviewer named before calling the work ready, or says what stays open and why.
 
 ## Integration
 

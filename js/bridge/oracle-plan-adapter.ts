@@ -51,11 +51,17 @@ export function harnessHome(
  * Codex 0.180.0 refreshes at less than five minutes left (observed); the margin is twice that.
  */
 const LOGIN_LEFT_MS = 10 * 60_000;
-/** Why the sign-in is not to be touched now; null — it outlives the launch. `until` — ms of its end. */
-export const loginDue = (until: unknown): string | null =>
-  typeof until === "number" && until - Date.now() > LOGIN_LEFT_MS
+/**
+ * Why the sign-in is not to be touched now; null — it outlives the launch. `until` — ms of its end.
+ * An end nobody can read is not an end that is near: using the harness once does not mend it (#15923).
+ */
+export function loginDue(until: unknown): string | null {
+  if (typeof until !== "number" || !Number.isFinite(until))
+    return "when its sign-in ends cannot be read in its home, so it is left alone";
+  return until - Date.now() > LOGIN_LEFT_MS
     ? null
     : "its sign-in is due for a refresh, use the harness itself once";
+}
 
 export interface ModelName {
   provider: string;
