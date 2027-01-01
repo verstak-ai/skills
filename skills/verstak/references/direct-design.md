@@ -27,7 +27,7 @@ If a brainstorming skill is installed, use it for elicitation; its spec file is 
 
 A designed node is born **planned, not done** — the design triad, and the "done" stamp it must never carry: `methods/writing.md`, Decision 3. **Moving to `vartamana` is a separate, witnessed event**: the practice actually started, confirmed on its canonical carrier (`methods/reality-audit.md`), not by intent. Will matures `chanda → adhimoksha`; urgency and priority never go in `attrs`.
 
-**A design doesn't erase live practice.** What was observed running is recorded before the design. Leave alone the arrows and the body of a practised kriya whose transition touches a neighbouring holon until its steward answers: the planned kriya stands beside it, and the question to the neighbour names what it will replace.
+**A design doesn't erase live practice.** The practice that runs today is recorded before the design: `pratyakshita` only for what was seen running, `anumita` for what is known from records alone. Leave alone the arrows and the body of a practised kriya whose transition touches a neighbouring holon until its steward answers: the planned kriya stands beside it, and the question to the neighbour names what it will replace.
 
 ## A kriya born of will belongs to a transformation
 
@@ -55,6 +55,8 @@ DO:
   4. From the goal: "what produces this?" → a kriya + its ahara phenomenon
   5. Recurse until something is given from outside → an observation kriya
      (utpatti without ahara, actor whoever saw it)
+  6. List every outcome, refusal and missing input included: each reaches the
+     goal's sign of success and someone who takes it, or it isn't designed yet
 OUT: a path of kriyas from entry to goal → Phase 2
 ```
 
@@ -73,7 +75,10 @@ DO:
      like another agent's kriya? a real shared transition → an umbrella
      (Contract, below): verstak_semantic_search(node_type="kriya", q=<before/after>)
   3. verstak_orient(lens="trace", focus=<phenomenon>) on the key ones → connected?
-  4. verstak_orient(lens="tensions") → anything new?
+  4. A relay whose doer changes across a holon's edge → before Phase 3 find the
+     other side and agree one sample with it (methods/integrity.md); no other
+     side → a vimarsha on the path
+  5. verstak_orient(lens="tensions") → anything new?
 OUT: cycles closed → Phase 3
 ```
 
@@ -101,7 +106,7 @@ Only for graphs designing external systems (not a methodology or customer journe
 5. **Vimarshas only for what outlives the work** — a risk, a question of substance, an obligation to future actors — `posed_to` and anchored where the addressee orients (`methods/inquiry.md`, §1); one whose resolution moves the transformation is also its `anga`. A one-off task → `references/door-cases.md`, `One-off task`.
 6. **The transformation's seed** (`methods/writing.md`, Decision 5).
 7. Check vimarshas still calling and the holon's cases (`verstak_case(action="at", node=<holon>)`).
-8. On a freshly accepted transformation, run `methods/integrity.md`.
+8. On a freshly accepted transformation, repeat `methods/integrity.md`: the decision may have moved the relays checked in Phase 2.
 
 Out: an agent entering through the case or orient's `ACTIVE BIANHUA` knows what to do first. Cases call for work, vimarshas for thought; anagata kriyas don't call. **Next moment:** a stage ships → its kriya goes `vartamana` only on evidence (`methods/reality-audit.md`).
 
