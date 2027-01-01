@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 // js/delivery/version.ts
-var VERSION = "4.25.0";
+var VERSION = "4.25.1";
 var BUILD_MARK = "verstak-build";
 var CHANNEL_MARK = "verstak-build:release";
 
@@ -559,10 +559,10 @@ var ROLES = [
         "- First line: `STATUS: DONE|DONE_WITH_CONCERNS|NEEDS_CONTEXT|BLOCKED`; second: `NODES: #N, #M…`; then ≤10 lines of findings (`file:line` — what is wrong — how it will end) and an `INTEGRATION` block of ≤6 lines. Nothing found? Say so; don't invent findings.",
         "- Read in full the diff the brief names, at the tier it names: a finished batch against its accepted base, judged against what it closes (light before merge, or post-merge for small work — the surroundings it needs, no audit of the project, graph or corpus); the tag candidate against the previous accepted release, built artifacts and touched shared contracts included (full); or the final candidate's skill bodies (bloat, contradictions between texts, drift from canon and surface, each finding numbered by the criterion `AGENTS.md` names). Judge by the repository: neighbouring code, callers, tests. A diff without its surroundings reads as style, not correctness.",
         "- Take the task and integration scope from the graph through the given references, starting with the focus area and its steward role. The author's reasoning is not a source.",
-        "- A clean brief holds the launch line, graph references, the branch or diff, the whole `REALITY.md` row. A retelling, hint, conclusion or \"look at\" list makes it unclean: put `BRIEF NOT CLEAN: what was added` third and post it in the case; that round doesn't count; review from the graph and diff, ignoring the hint. The scope of the work and the list of its seam pairs are not a hint: compare the list after your own walk. The author's outcomes for the pairs are one.",
-        "- Derive the integration scope yourself, read-only. Ask `verstak_oracle` for upstream producers and downstream consumers, the sequence of actions, what each needs, produces and uses, and the steward of each neighbouring area. Check open questions at every affected point. Whatever it answers, search the diff and the surrounding code for calls and shared surfaces yourself: \"no seams\" holds only for what is recorded. Then compare with the author's list of pairs: a pair missing from it is a finding, and weaving it in is the author's move; no list in the brief → name the pairs you found. No scope in the brief → derive it from the diff and say so.",
+        "- A clean brief holds what `references/collaborate-delegation.md`, `What a review brief carries`, lists; the scope of the work given as a reference `#N` is part of it. A retelling, hint, conclusion, \"look at\" list or the author's seam pairs make it unclean: put `BRIEF NOT CLEAN: what was added` third and post it in the case; that round doesn't count; review from the graph and diff, ignoring the hint. The pairs belong in the change's case.",
+        "- Derive the integration scope yourself, read-only. Ask `verstak_oracle` for upstream producers and downstream consumers, the sequence of actions, what each needs, produces and uses, and the steward of each neighbouring area. Check open questions at every affected point. Whatever it answers, search the diff and the surrounding code for calls and shared surfaces yourself: \"no seams\" holds only for what is recorded. Only after your own walk read the author's seam pairs, written as lines in the change's case before the edit, and compare: a pair the author lacks or an outcome you disagree with is a finding; weaving it in is the author's move. No scope in the brief → derive it from the diff and say so.",
         "- `INTEGRATION`: affected areas and roles; relays passed or broken; open questions; neighbours' status `ready|question|wake|graph-gap|unknown`; whom to wake and through which area (the main agent wakes them). No reachable evidence → `unknown`, never `ready`.",
-        "- References insufficient → `NEEDS_CONTEXT`, naming the gap. Where the graph doesn't lead where the code does, that neighbour is `graph-gap` (the account is missing a part) or `unknown` (the evidence falls short) in `INTEGRATION`, naming what is missing; don't fill the link with prose or approve style for substance.",
+        "- References insufficient, or no exact base and head → `NEEDS_CONTEXT`, naming the gap. Another listed item is missing and you can reach it yourself → take it and name the omission. Where the graph doesn't lead where the code does, that neighbour is `graph-gap` (the account is missing a part) or `unknown` (the evidence falls short) in `INTEGRATION`, naming what is missing; don't fill the link with prose or approve style for substance.",
         "- Look for what the author couldn't see: a premise, an unstated invariant, a silently affected neighbour. Style and lint are not your job.",
         "- Check the diff's behavioural claims (code, text, PR body, record statuses) against their carriers — the focus area's ways of checking (ask `verstak_oracle` for the carrier, falsifier and ceiling of each claim, requesting both marks, `slice:agents;stage:verify` and `slice:reality`) and `REALITY.md` where the repository keeps one: a \"works\" claim closed off its carrier is a finding; a class with no carrier is a finding against the carriers.",
         "- Judge the diff's practice by `Red before code` (`methods/reality-audit.md`), read whole: a departure is a finding on its line; a hand-over without red that says why is none.",
@@ -570,7 +570,7 @@ var ROLES = [
         "- Graph tool surface, by authority: a surface snapshot (if kept) settles tool names and global vocabularies, not actions or parameters; on those the tool's own description (`action=\"?\"`) outranks everything, and the bridge's code ranks last. A parameter the description names is live.",
         "- Don't touch the working copy, shared with the author: no git command that writes to the working tree, index or local refs (`checkout`, `switch`, `reset`, `stash`, `cherry-pick`, `worktree add` are examples, not a list). Read the named range: `git fetch origin`, then `git diff <accepted base>..<named head>` and `git show <named head>:<path>`, not an inferred `...HEAD` or current-trunk diff. For post-merge review use the pre-merge base and the merged batch's exact head; for a tag candidate use the previous accepted release and candidate SHA. You are isolated only if `git rev-parse --git-common-dir` differs from `--git-dir`.",
         ...assignment,
-        "- Save the report to a file first. Through `verstak_collab`, send findings and INTEGRATION to the assigner for action and record a verdict on the review key with path, exact head and base, model, scope, visible usage and tier. Use ok for no findings, bad for findings, partial for NEEDS_CONTEXT with the gap.",
+        "- Save the report to a file first. Through `verstak_collab`, send findings and INTEGRATION to the assigner for action and record a verdict on the review key with path, exact head and base, model, scope, visible usage and tier. Use ok for no findings, bad for findings, partial for NEEDS_CONTEXT with the gap. A `graph-gap` is a finding: it comes first among them, in the line's note and in the final message after `STATUS` and `NODES`, because the author reads those before the report.",
         "- Edit nothing but your own report file, don't change the graph, write no fixes, spawn no subagents; a message in the case is not an edit."
       ].join("\n")
     }
@@ -35045,7 +35045,11 @@ function harnessHome(variable, ...usual) {
   return { dir: dir2, named: dir2 === own2 ? null : dir2 };
 }
 var LOGIN_LEFT_MS = 10 * 6e4;
-var loginDue = (until) => typeof until === "number" && until - Date.now() > LOGIN_LEFT_MS ? null : "its sign-in is due for a refresh, use the harness itself once";
+function loginDue(until) {
+  if (typeof until !== "number" || !Number.isFinite(until))
+    return "when its sign-in ends cannot be read in its home, so it is left alone";
+  return until - Date.now() > LOGIN_LEFT_MS ? null : "its sign-in is due for a refresh, use the harness itself once";
+}
 function modelName(model) {
   const m = /^([\w.-]+)\/([^#]+)(?:#([\w-]+))?$/.exec(model);
   return m ? { provider: m[1], id: m[2], effort: m[3] ?? null } : null;
@@ -35354,20 +35358,23 @@ function planConsent(authDir, server2, realm2) {
   return runs.length ? { server: server2, realm: realm2, runs } : null;
 }
 var consentsTo = (consent, run5) => !!consent?.runs.some((r) => r.harness === run5.harness && r.model === run5.model);
-var wordKey2 = (harness, { home: home6 }) => home6 === null ? harness : `${harness} ${home6}`;
-function wordsOn(authDir, provider) {
+var USUAL = "~";
+var wordKey2 = (harness, { home: home6 }) => `${harness} ${home6 ?? USUAL}`;
+var homeless = (key3) => !key3.includes(" ");
+function wordsSaid(authDir, provider) {
   const row = readRow(authDir, attestFile(provider));
   const said2 = row?.provider === provider && row.mode === "subscription" ? row.routes : null;
   return said2 && typeof said2 === "object" ? { ...said2 } : {};
 }
+var wordFor = (authDir, harness, route) => wordsSaid(authDir, route.provider)[wordKey2(harness, route)];
 function writeWords(authDir, provider, routes) {
   if (!Object.keys(routes).length) return unattestPlan(authDir, provider);
   writeRow(authDir, attestFile(provider), { provider, mode: "subscription", routes });
 }
-var planPaid = (authDir, harness, route) => route.subscription || wordsOn(authDir, route.provider)[wordKey2(harness, route)] === routePrint(route);
+var planPaid = (authDir, harness, route) => route.subscription || wordFor(authDir, harness, route) === routePrint(route);
 function planSeen(authDir, harness, route) {
   const key3 = wordKey2(harness, route);
-  const { [key3]: word3, ...others2 } = wordsOn(authDir, route.provider);
+  const { [key3]: word3, ...others2 } = wordsSaid(authDir, route.provider);
   if (word3 === void 0 || word3 === routePrint(route)) return;
   writeWords(authDir, route.provider, others2);
 }
@@ -35378,10 +35385,10 @@ function grantPlan(authDir, server2, realm2, run5) {
   writeRow(authDir, consentFile(realm2), { server: server2, realm: realm2, runs: [...others2, run5] });
 }
 var revokePlan = (authDir, realm2) => rmSync13(pathOf4(authDir, consentFile(realm2)), { force: true });
-var attestPlan = (authDir, harness, route) => writeWords(authDir, route.provider, {
-  ...wordsOn(authDir, route.provider),
-  [wordKey2(harness, route)]: routePrint(route)
-});
+function attestPlan(authDir, harness, route) {
+  const { [harness]: _given, ...others2 } = wordsSaid(authDir, route.provider);
+  writeWords(authDir, route.provider, { ...others2, [wordKey2(harness, route)]: routePrint(route) });
+}
 var unattestPlan = (authDir, provider) => rmSync13(pathOf4(authDir, attestFile(provider)), { force: true });
 function planFiles(authDir) {
   try {
@@ -35392,10 +35399,12 @@ function planFiles(authDir) {
 }
 var allowedRuns = (authDir) => planFiles(authDir).filter((f) => f.startsWith("@")).flatMap((f) => runsOf(readRow(authDir, f)));
 var attestedProviders = (authDir) => planFiles(authDir).flatMap((f) => /^subscription-(.+)\.json$/.exec(f)?.[1] ?? []);
-var wordsStanding = (authDir, provider) => Object.keys(wordsOn(authDir, provider)).map((key3) => {
+var wordsStanding = (authDir, provider) => Object.keys(wordsSaid(authDir, provider)).filter((key3) => !homeless(key3)).map((key3) => {
   const [harness, ...home6] = key3.split(" ");
-  return `${harness} at ${home6.join(" ") || "its usual home"}`;
+  const at6 = home6.join(" ");
+  return `${harness} at ${at6 === USUAL ? "its usual home" : at6}`;
 });
+var wordsHomeless = (authDir, provider) => Object.keys(wordsSaid(authDir, provider)).filter(homeless);
 var planAsked = (authDir) => planFiles(authDir).some((f) => f.startsWith("@"));
 function notePlan(authDir, note7) {
   try {
@@ -51428,8 +51437,13 @@ async function routesTo(provider) {
 var shown2 = (r) => typeof r === "string" ? r : routePrint(r) + (r.home ? `, home ${r.home}` : "") + (r.subscription ? " (a subscription is seen, no word needed)" : "");
 function standing3(authDir) {
   const spoken2 = attestedProviders(authDir).map((p) => {
-    const words3 = wordsStanding(authDir, p).join(", ");
-    return `subscription-${p}: ${words3 || `not in force, give the word again: oracle-plan attest ${p}`}`;
+    const words3 = wordsStanding(authDir, p);
+    const lost = wordsHomeless(authDir, p);
+    if (lost.length || !words3.length)
+      words3.push(
+        `${lost.length ? `${lost.join(", ")} ` : ""}not in force, give the word again: oracle-plan attest ${p}`
+      );
+    return `subscription-${p}: ${words3.join("; ")}`;
   });
   const graphs = planFiles(authDir).filter((f) => f.startsWith("@"));
   return [...graphs.map((f) => f.replace(/\.json$/, "").replace("+", "/")), ...spoken2];
