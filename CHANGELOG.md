@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.25.2](https://github.com/verstak-ai/skills/compare/v4.25.1...v4.25.2) (2027-01-01)
+
+
+### Bug Fixes
+
+* **bridge:** sync core v8.53.2; a launched seat's end is read from that seat ([#554](https://github.com/verstak-ai/skills/issues/554)) ([add8e46](https://github.com/verstak-ai/skills/commit/add8e461f080f782efc2d609f4953582424b1c02))
+
 ## [4.25.1](https://github.com/verstak-ai/skills/compare/v4.25.0...v4.25.1) (2027-01-01)
 
 
