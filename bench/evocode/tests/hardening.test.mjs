@@ -18,7 +18,7 @@ function setup(model = createMockModel()) {
   const ledger = createLedger();
   const args = {
     task,
-    arm: makeArms().file,
+    arm: makeArms().notes,
     newAgent: () => makeMockAgent(),
     model,
     budget: createBudget({ maxCalls: 50, maxTokens: 1e6 }),

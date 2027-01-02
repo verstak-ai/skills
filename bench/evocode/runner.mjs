@@ -96,7 +96,8 @@ export async function runTask({ task, arm, newAgent, model, budget, ledger, root
     const findings = scanWorkspace(workspace, index);
     if (findings.length) return { ...out, status: 'invalid', reason: 'leak', findings };
 
-    const now = new Set(rounds.slice(0, round).flatMap((r, j) => (r.check(workspace) ? [j + 1] : [])));
+    const now = new Set();
+    for (let j = 0; j < round; j++) if (await rounds[j].check(workspace)) now.add(j + 1);
     rec.regressions = [...passed].filter((n) => !now.has(n));
     rec.newFailures = now.has(round) ? [] : [round];
     rec.carriedFailures = rounds
