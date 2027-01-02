@@ -38,7 +38,7 @@ function setup(opts = {}) {
 const run = (s, over = {}) =>
   runTask({
     task: s.task,
-    arm: s.arms.file,
+    arm: s.arms.notes,
     newAgent: () => makeMockAgent(over.agent),
     model: s.model,
     budget: s.budget,
@@ -130,7 +130,7 @@ test('arms: two dose points; the same run id cannot reuse a root', async () => {
 });
 
 test('arms: every arm runs at both dose points with its own store', async () => {
-  const s = setup();
+  const s = setup({ maxCalls: 500 });
   const stores = new Set();
   for (const arm of Object.values(s.arms)) {
     for (const dose of DOSES) {

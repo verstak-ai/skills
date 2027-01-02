@@ -4,14 +4,48 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { DOSES, makeArms } from './arms.mjs';
+import { DOSES, HINTED_ARMS, makeArms } from './arms.mjs';
 import { createBudget } from './budget.mjs';
 import { freeze } from './generation.mjs';
 import { createLedger } from './ledger.mjs';
 import { runTask } from './runner.mjs';
 import { createMockModel, makeMockAgent, makeSyntheticTask } from './synthetic.mjs';
 
-import { resolveBenchRoot, validateBenchRoot } from './benchroot.mjs';
+import { loadTask, resolveBenchRoot, validateBenchRoot } from './benchroot.mjs';
+import { buildManifest } from './manifest.mjs';
+
+// `--manifest --bench-root DIR --task NAME --model ID --revision REV --calls-per-round N --tokens-per-round N
+// --local-calls-per-round N [--price-in X --price-out Y --output-share Z]` prints the freeze manifest and ceilings.
+if (process.argv.includes('--manifest')) {
+  const a = (n) => {
+    const i = process.argv.indexOf(n);
+    return i > -1 ? process.argv[i + 1] : undefined;
+  };
+  const num = (n) => {
+    if (a(n) === undefined) throw new Error(`${n} required`);
+    return Number(a(n));
+  };
+  const dir = path.join(resolveBenchRoot({ flag: a('--bench-root') }), a('--task') ?? '');
+  const t = loadTask(dir);
+  const price = a('--price-in')
+    ? { inputPerMTok: num('--price-in'), outputPerMTok: num('--price-out'), outputShare: num('--output-share') }
+    : null;
+  const m = buildManifest({
+    taskDir: dir,
+    taskId: t.id,
+    revision: a('--revision') ?? 'unpinned',
+    model: a('--model'),
+    rounds: t.rounds.length,
+    limits: {
+      callsPerRound: num('--calls-per-round'),
+      tokensPerRound: num('--tokens-per-round'),
+      localCallsPerRound: num('--local-calls-per-round'),
+    },
+    price,
+  });
+  console.log(JSON.stringify({ hash: m.generation.hash, config: m.generation.config, ceilings: m.ceilings }, null, 2));
+  process.exit(0);
+}
 
 // Optional: `--bench-root DIR` (or EVOCODE_BENCH_DIR) only validates the external v2 layout; nothing is run on it.
 const flagAt = process.argv.indexOf('--bench-root');
@@ -31,7 +65,7 @@ const report = [];
 
 for (const arm of Object.values(makeArms())) {
   for (const dose of DOSES) {
-    const hint = arm.id === 'product' ? 'local' : 'server';
+    const hint = HINTED_ARMS.includes(arm.id) ? 'local' : 'server';
     const r = await runTask({
       task,
       arm,

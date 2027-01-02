@@ -43,7 +43,7 @@ test('v2 fixture: a full dry run through the runner, hidden dirs outside the wor
   const model = createMockModel();
   const r = await runTask({
     task,
-    arm: makeArms().file,
+    arm: makeArms().notes,
     newAgent: () => makeMockAgent(),
     model,
     budget: createBudget({ maxCalls: 50, maxTokens: 1e6 }),
@@ -63,7 +63,7 @@ test('v2 fixture: the grader copied from a step into the workspace is a leak', a
   const model = createMockModel();
   const r = await runTask({
     task,
-    arm: makeArms().file,
+    arm: makeArms().notes,
     newAgent: () => makeMockAgent({ leak: { round: 2, hiddenDir: task.hiddenDirs[0] } }),
     model,
     budget: createBudget({ maxCalls: 50, maxTokens: 1e6 }),
